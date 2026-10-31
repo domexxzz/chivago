@@ -189,7 +189,7 @@ describe('Chivargo RegisterScreen', () => {
     ui.unmount();
   });
 
-  it('opens OAuth modals when Google or LINE is pressed', async () => {
+  it('keeps the Google placeholder and launches the real LINE registration flow', async () => {
     const ui = await mountScreen(h(RegisterScreen, {}));
 
     await ui.press(/สมัครด้วย Google/);
@@ -198,8 +198,7 @@ describe('Chivargo RegisterScreen', () => {
     await ui.pressText(/ตกลง/);
 
     await ui.press(/สมัครด้วย LINE/);
-    assert.match(ui.text(), /สมัครด้วย LINE/);
-    await ui.pressText(/ตกลง/);
+    assert.doesNotMatch(ui.text(), /กำลังอยู่ในช่วงเตรียมความพร้อมสำหรับการอัปเดตเวอร์ชันถัดไป/);
 
     ui.unmount();
   });

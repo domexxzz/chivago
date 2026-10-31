@@ -24,6 +24,7 @@ import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -55,7 +56,7 @@ import {
 
 import chivagoColorLogo from '../../assets/chivago-color-logo.png';
 import loginFooterWaves from '../../assets/login-footer-waves.png';
-import { api } from '../api/client.ts';
+import { api, lineLoginUrl } from '../api/client.ts';
 import { adoptKey, ensureAccount } from '../api/account.ts';
 import { setLoggedIn } from '../state/auth.ts';
 import { CONSENT_VERSION } from '../state/store.tsx';
@@ -843,8 +844,15 @@ export function RegisterScreen({
 
               <Pressable
                 onPress={() => {
-                  setOauthProvider('LINE');
-                  setOauthModalOpen(true);
+                  if (accountType === 'operator' && !businessName.trim()) {
+                    setErrorMessage(t({ en: 'Enter your business name before continuing with LINE.', th: 'กรุณากรอกชื่อธุรกิจก่อนสมัครด้วย LINE', zh: '使用 LINE 注册前请输入商家名称。' }));
+                    return;
+                  }
+                  setErrorMessage(null);
+                  void Linking.openURL(lineLoginUrl({
+                    intent: 'register', accountType,
+                    businessName: accountType === 'operator' ? businessName : undefined,
+                  })).catch(() => setErrorMessage(t({ en: 'Could not open LINE registration.', th: 'ไม่สามารถเปิดการสมัครด้วย LINE ได้', zh: '无法打开 LINE 注册。' })));
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={t({ en: 'Sign up with LINE', th: 'สมัครด้วย LINE', zh: '使用 LINE 注册' })}

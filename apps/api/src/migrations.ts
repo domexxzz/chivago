@@ -48,6 +48,37 @@ function addColumn(db: DB, table: string, column: string, definition: string): b
 export function migrate(db: DB): string[] {
   const applied: string[] = [];
 
+  // -- External identity providers ----------------------------------------
+  // OAuth state and completion tickets are server-owned, short-lived and
+  // one-time. The browser never receives a long-lived device key in its URL.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS user_identities (
+      provider TEXT NOT NULL,
+      provider_user_id TEXT NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (provider, provider_user_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_user_identities_user ON user_identities(user_id);
+    CREATE TABLE IF NOT EXISTS oauth_states (
+      state_hash TEXT PRIMARY KEY,
+      provider TEXT NOT NULL,
+      nonce TEXT NOT NULL,
+      code_verifier TEXT NOT NULL,
+      intent TEXT NOT NULL,
+      account_type TEXT NOT NULL,
+      business_name TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS oauth_login_tickets (
+      ticket_hash TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_oauth_tickets_created ON oauth_login_tickets(created_at);
+  `);
+
   // -- Host credentials -----------------------------------------------------
   // The console replaced a single CHIVAGO_HOST_SECRET shared by every host.
   // That secret let Samui Municipality approve Ocean Lab's submissions, which

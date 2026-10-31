@@ -61,6 +61,7 @@ import './src/polyfills/location-emitter.ts';
 import { loadLocale, t, useLocale } from './src/i18n/locale.ts';
 import { loadArea, placeFromUrl } from './src/state/area.ts';
 import { clearLoggedIn, hasLoggedIn, isGuest, setGuest, setLoggedIn } from './src/state/auth.ts';
+import { adoptKey } from './src/api/account.ts';
 import { GuestBand, GuestGate } from './src/components/GuestGate.tsx';
 import { GuestActionProvider } from './src/components/GuestActionGate.tsx';
 import { useServerConfig } from './src/state/server-config.ts';
@@ -90,6 +91,7 @@ export default function App() {
 
   const [authReady, setAuthReady] = React.useState(false);
   const [loggedIn, setLoggedInState] = React.useState(false);
+
   const [guest, setGuestState] = React.useState(false);
   const [signedInAccountType, setSignedInAccountType] = React.useState<'traveller' | 'operator' | undefined>();
   const [profileRefreshKey, setProfileRefreshKey] = React.useState(0);
@@ -149,6 +151,38 @@ export default function App() {
   // Route state: it belongs to the pushed screen and dies with it.
   const [companion, setCompanion] = React.useState<Companion | null>(null);
   const toast = useToast();
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const ticket = params.get('line_ticket');
+    const lineError = params.get('line_error');
+    if (!ticket && !lineError) return;
+    params.delete('line_ticket');
+    params.delete('line_error');
+    const clean = `${window.location.pathname}${params.size ? `?${params}` : ''}${window.location.hash}`;
+    window.history.replaceState({}, '', clean);
+    if (lineError) {
+      toast.show(t({ en: 'LINE sign-in was not completed. Please try again.', th: 'เข้าสู่ระบบด้วย LINE ไม่สำเร็จ กรุณาลองใหม่' }));
+      nav.push('login');
+      return;
+    }
+    void (async () => {
+      const result = await api.completeLineLogin(ticket!);
+      if (!result.ok) {
+        toast.show(result.error);
+        nav.push('login');
+        return;
+      }
+      await adoptKey(result.data.deviceKey);
+      await setLoggedIn(true);
+      await setGuest(false);
+      setLoggedInState(true);
+      setGuestState(false);
+      setSignedInAccountType(result.data.accountType);
+      toast.show(t({ en: 'Signed in with LINE successfully', th: 'เข้าสู่ระบบด้วย LINE สำเร็จ' }));
+      nav.selectTab('home');
+    })();
+  }, []);
   // The account first: every other request carries its key in a header.
   const account = useAccount();
   const { profile, loaded: profileLoaded, save } = useProfile(account.ready);

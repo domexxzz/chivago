@@ -83,7 +83,7 @@ describe('Chivargo LoginScreen', () => {
     ui.unmount();
   });
 
-  it('opens OAuth notice modal when Google or LINE is pressed', async () => {
+  it('keeps the placeholder notice for Google and launches the real LINE flow', async () => {
     const ui = await mountScreen(h(LoginScreen, {}));
 
     // Press Google button
@@ -92,10 +92,10 @@ describe('Chivargo LoginScreen', () => {
     assert.match(ui.text(), /กำลังเตรียมพร้อมสำหรับการอัปเดตเวอร์ชันถัดไป/);
     await ui.pressText(/ตกลง/);
 
-    // Press LINE button
+    // LINE now leaves the app for the real OAuth authorization page rather
+    // than promising a future update in a modal.
     await ui.press(/เข้าสู่ระบบด้วย LINE/);
-    assert.match(ui.text(), /เข้าสู่ระบบด้วย LINE/);
-    await ui.pressText(/ตกลง/);
+    assert.doesNotMatch(ui.text(), /กำลังเตรียมพร้อมสำหรับการอัปเดตเวอร์ชันถัดไป/);
 
     ui.unmount();
   });

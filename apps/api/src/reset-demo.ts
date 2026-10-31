@@ -110,6 +110,9 @@ export const TRAVELLER_TABLES = [
   // Accounts and parties are the traveller's, not the pilot's. Both arrived
   // after this list was written, and the schema guard below did its job: the
   // reset refused to run at all until they were classified.
+  // External sign-in state is temporary/person-owned. Tickets and provider
+  // identities reference users, so they must go before the account rows.
+  'oauth_login_tickets', 'oauth_states', 'user_identities',
   'user_accounts', 'device_keys', 'link_codes',
   // A party's invitations and the requests to join them go with the party -
   // children first, so the foreign keys never see an orphan.

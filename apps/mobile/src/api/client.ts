@@ -209,6 +209,13 @@ export const API_BASE =
     ? ''
     : process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8787';
 
+export function lineLoginUrl(input: { intent: 'login' | 'register'; accountType?: 'traveller' | 'operator'; businessName?: string }): string {
+  const params = new URLSearchParams({ intent: input.intent });
+  if (input.accountType) params.set('accountType', input.accountType);
+  if (input.businessName?.trim()) params.set('businessName', input.businessName.trim());
+  return `${API_BASE}/auth/line/start?${params.toString()}`;
+}
+
 /** Device-scoped identity. No sign-up: the least personal data is the safest. */
 let deviceUser = 'demo-user';
 export const setDeviceUser = (id: string): void => { deviceUser = id; };
@@ -387,6 +394,16 @@ const del = <T>(path: string) => call<T>(path, { method: 'DELETE' });
 const upload = <T>(path: string, form: FormData) => call<T>(path, { method: 'POST', body: form }, 60_000);
 
 export const api = {
+
+  completeLineLogin: (ticket: string) => post<{
+    userId: string;
+    deviceKey: string;
+    name: string;
+    email: string;
+    phone: string;
+    accountType: 'traveller' | 'operator';
+    businessName: string | null;
+  }>('/auth/line/complete', { ticket }),
   health: () => get<{ status: string }>('/health'),
 
   shops: (q: { area?: string; category?: string; search?: string; minRating?: number; openNow?: boolean; owner?: 'me' } = {}) => {

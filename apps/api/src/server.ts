@@ -31,6 +31,7 @@ import {
   registerDevice as registerAccountDevice, resolveDevice, revokeDevice,
 } from './account-service.ts';
 import { loginUser, registerUser, UserAuthError } from './user-account-service.ts';
+import { consumeLineTicket, finishLineAuth, LineAuthError, startLineAuth } from './line-auth-service.ts';
 import {
   ShopError, deleteReview as deleteShopReview, deleteShop, getShop, listReviews as listShopReviews,
   listShops, ownReview, ownedShop, replyReview, reportShopReview, saveReview as saveShopReview, saveShop,
@@ -802,6 +803,59 @@ app.post('/auth/login', async (c) => {
     if (err instanceof UserAuthError) {
       return fail(c, err.code, err.message, err.status);
     }
+    throw err;
+  }
+});
+
+app.get('/auth/line/start', (c) => {
+  try {
+    return c.redirect(startLineAuth(db, {
+      intent: c.req.query('intent'), accountType: c.req.query('accountType'), businessName: c.req.query('businessName'),
+    }));
+  } catch (err) {
+    if (err instanceof LineAuthError) return fail(c, err.code, err.message, err.status);
+    throw err;
+  }
+});
+
+app.get('/auth/line/callback', async (c) => {
+  try {
+    const error = c.req.query('error');
+    if (error) throw new LineAuthError('LINE_CANCELLED', 'LINE Login was cancelled.', 400);
+    const result = await finishLineAuth(db, c.req.query('code') ?? '', c.req.query('state') ?? '');
+    return c.redirect(result.redirect);
+  } catch (err) {
+    const message = err instanceof LineAuthError ? err.code : 'LINE_LOGIN_FAILED';
+    const base = process.env.CHIVAGO_PUBLIC_URL || '/';
+    const redirect = new URL(base, new URL(c.req.url).origin);
+    redirect.searchParams.set('line_error', message);
+    return c.redirect(redirect.toString());
+  }
+});
+
+// The LINE channel was originally configured with the site root as its
+// callback. Intercept only an actual OAuth response; ordinary visits continue
+// to the static web app registered near the end of this file.
+app.get('/', async (c, next) => {
+  if (!c.req.query('state') || (!c.req.query('code') && !c.req.query('error'))) return next();
+  try {
+    if (c.req.query('error')) throw new LineAuthError('LINE_CANCELLED', 'LINE Login was cancelled.', 400);
+    const result = await finishLineAuth(db, c.req.query('code') ?? '', c.req.query('state') ?? '');
+    return c.redirect(result.redirect);
+  } catch (err) {
+    const message = err instanceof LineAuthError ? err.code : 'LINE_LOGIN_FAILED';
+    const redirect = new URL(process.env.CHIVAGO_PUBLIC_URL || '/', new URL(c.req.url).origin);
+    redirect.searchParams.set('line_error', message);
+    return c.redirect(redirect.toString());
+  }
+});
+
+app.post('/auth/line/complete', async (c) => {
+  const body = await c.req.json<{ ticket?: string }>().catch(() => ({} as { ticket?: string }));
+  try {
+    return ok(c, consumeLineTicket(db, body.ticket ?? ''));
+  } catch (err) {
+    if (err instanceof LineAuthError) return fail(c, err.code, err.message, err.status);
     throw err;
   }
 });

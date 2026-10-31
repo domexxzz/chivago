@@ -20,6 +20,7 @@ import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -46,7 +47,7 @@ import {
 
 import chivagoColorLogo from '../../assets/chivago-color-logo.png';
 import loginFooterWaves from '../../assets/login-footer-waves.png';
-import { api } from '../api/client.ts';
+import { api, lineLoginUrl } from '../api/client.ts';
 import { adoptKey, ensureAccount } from '../api/account.ts';
 import { setLoggedIn } from '../state/auth.ts';
 import { color, font, radius, shadow } from '../theme/index.ts';
@@ -464,7 +465,12 @@ export function LoginScreen({
 
             {/* Alternative Authentication: LINE */}
             <Pressable
-              onPress={() => setOauthNoticeProvider('LINE')}
+              onPress={() => {
+                setErrorMessage(null);
+                void Linking.openURL(lineLoginUrl({ intent: 'login' })).catch(() => {
+                  setErrorMessage(t({ en: 'Could not open LINE Login.', th: 'ไม่สามารถเปิด LINE Login ได้', zh: '无法打开 LINE 登录。' }));
+                });
+              }}
               accessibilityRole="button"
               accessibilityLabel={t({ en: 'Sign in with LINE', th: 'เข้าสู่ระบบด้วย LINE', zh: '使用 LINE 登录' })}
               style={({ pressed }) => [
