@@ -240,6 +240,13 @@
     // Absent here rather than guessed, because the container's address is not
     // known until it is deployed. Add it with `wrangler secret put` together
     // with CHIVAGO_TRANSCODE_TOKEN.
+
+    // CHIVAGO_MARKET_SECRET is also deliberately absent, and is a SECRET:
+    // `wrangler secret put CHIVAGO_MARKET_SECRET`. It is the one credential
+    // MarketVerse holds - the market next door has no users table and asks
+    // POST /internal/identity who a device key belongs to. Until it is set,
+    // every caller in the market is anonymous, which is the safe direction and
+    // not a bug to chase. See docs/81.
   },
 
   // Cache rules live in `apps/mobile/public/_headers`, NOT here.

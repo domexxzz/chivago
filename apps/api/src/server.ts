@@ -101,6 +101,7 @@ import {
   ForbiddenIncidentKind, IncidentAlreadyStored, InvalidIncident, receiveCameraIncident,
 } from './camera-incident-service.ts';
 import { MIN_SECRET_LENGTH, verifyIncidentSignature } from './incident-signature.ts';
+import { MIN_MARKET_SECRET_LENGTH, deviceKeyFrom, marketSecretAccepted } from './market-identity.ts';
 import { getCourts } from './courts.ts';
 import { getStalls } from './stalls.ts';
 import { getWeather } from './weather.ts';
@@ -394,6 +395,16 @@ const groqConcierge = () => {
 };
 
 const conciergeRateLimit = createConciergeRateLimiter();
+/*
+  The market's identity calls, throttled by the limiter this API already has.
+
+  Keyed on the CALLING ADDRESS and applied before the secret is checked, so a
+  guesser works against a ceiling rather than against the clock. 240 a minute
+  is generous for the one machine that is meant to be here: MarketVerse holds
+  a positive answer for sixty seconds per device key, so this is 240 distinct
+  people a minute walking into the market from one POP, not 240 page loads.
+*/
+const marketIdentityRateLimit = createConciergeRateLimiter(240, 60_000);
 
 
 const oncall = webhookTransport();
@@ -2893,6 +2904,70 @@ const operatorRefused = (c: Context<AppEnv>): Response | null => {
   }
   return null;
 };
+
+/**
+ * POST /internal/identity - who a device key belongs to, and nothing else.
+ *
+ * The market next door (MarketVerse, its own repository and its own database)
+ * has no users table and no buyer sign-in. It borrows identity from here: the
+ * browser already holds a ChivaGo device key, the market asks this route who
+ * that is, and it keeps the returned id and nothing more. Loyalty points can
+ * then follow one person across both products without the market ever being
+ * told a name, an email or a phone number.
+ *
+ * THE ANSWER'S SHAPE IS A CONTRACT, not this file's house style. The caller
+ * (`server/identity.ts` over there) reads `userId` at the TOP LEVEL of the
+ * body, so this is the one route in this API that does not answer through
+ * `ok()` - an `{ ok: true, data: { userId } }` envelope would read as
+ * "unknown" to a caller that is already written and deployed. Exactly one
+ * field goes out, which is the whole privacy claim the split rests on and the
+ * thing a reviewer will check first.
+ *
+ *   -> POST { "deviceKey": "chv_..." }   header: x-market-secret: <secret>
+ *   <- 200  { "userId": "u-123" }        a key this side knows
+ *   <- 200  { "userId": null }           anything else about the key
+ *   <- 403  { ok: false, ... }           not the market
+ *
+ * AN UNKNOWN KEY IS A NEGATIVE ANSWER, NOT AN ERROR. A missing, malformed,
+ * revoked and never-issued key all answer 200 with null, because a 400 on one
+ * of them and a 200 on another is a way to ask "does this key exist?" without
+ * holding it. The caller treats null and every non-2xx alike as "nobody", so
+ * it loses nothing by not being told which.
+ *
+ * The secret is `CHIVAGO_MARKET_SECRET`, set with `wrangler secret put` and
+ * never in `wrangler.jsonc`. Missing and wrong are one refusal, in constant
+ * time; see `market-identity.ts` for why that costs a random placeholder.
+ */
+app.post('/internal/identity', async (c) => {
+  if (!marketIdentityRateLimit.take(clientAddress(c))) {
+    return fail(c, 'RATE_LIMITED', 'Too many identity lookups. Try again in a minute.', 429);
+  }
+  const secret = process.env.CHIVAGO_MARKET_SECRET;
+  if (!marketSecretAccepted(secret, c.req.header('x-market-secret'))) {
+    // Logged with its LENGTH, never its value - the rule in handoff section 2.
+    // Said once per refusal and only about THIS deployment's configuration:
+    // the answer above is identical either way.
+    if (secret === undefined || secret.length < MIN_MARKET_SECRET_LENGTH) {
+      console.error(
+        `[chivago] CHIVAGO_MARKET_SECRET is ${secret === undefined ? 'unset' : `${secret.length} characters`}; `
+        + 'the market cannot ask who anybody is.',
+      );
+    }
+    return fail(c, 'FORBIDDEN', 'Market credentials required', 403);
+  }
+
+  // An identity answer is nobody's to cache, least of all a proxy's.
+  c.header('cache-control', 'no-store, private');
+  c.header('x-content-type-options', 'nosniff');
+
+  const key = deviceKeyFrom(await boundedJson(c, 4 * 1024).catch(() => null));
+  // `resolveDevice` is the same lookup every authenticated request in this API
+  // makes, revoked keys and disabled accounts included. `?? null` because the
+  // body must carry the field either way: an absent `userId` and a null one
+  // mean the same thing to the caller, and one of them is a shape change.
+  const userId = key === null ? null : resolveDevice(db, key);
+  return c.json({ userId: userId ?? null });
+});
 
 app.post('/internal/host-key', async (c) => {
   const refused = operatorRefused(c);
