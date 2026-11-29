@@ -3073,6 +3073,44 @@ app.post('/internal/open-area', async (c) => {
   });
 });
 
+/*
+  WHO A DEVICE KEY BELONGS TO, FOR THE MARKET AND NOBODY ELSE.
+
+  MarketVerse is a separate product with its own database, and it borrows
+  identity from here rather than keeping its own buyers: it hands over the
+  key the browser already holds and gets back the user id, so points can
+  follow one person across both products. It gets nothing else - no name, no
+  email, no phone, no position. A market that never holds those cannot lose
+  them.
+
+  ITS OWN SECRET, NOT THE HOST SECRET. CHIVAGO_HOST_SECRET approves quest
+  proofs; a credential that can approve proofs has no business answering
+  "who is this", and one that answers "who is this" must not be able to
+  approve anything. Separate secrets also rotate separately, so a leak on the
+  market's side is fixed without touching the team's tooling.
+
+  Same refusals as the other machine routes: unset is 403, set but short is
+  503 so a weak value is noticed instead of quietly trusted, wrong is 403 in
+  constant time. An unknown or revoked key is 404 - the market treats every
+  failure as "anonymous", and nothing is leaked by saying the key was not
+  found to the one caller who already proved it holds the secret.
+*/
+app.post('/internal/market/whois', async (c) => {
+  const secret = process.env.CHIVAGO_MARKET_SECRET;
+  if (!secret) return fail(c, 'FORBIDDEN', 'Market credentials required', 403);
+  if (secret.length < MIN_SECRET_LENGTH) {
+    return fail(c, 'MARKET_SECRET_UNSAFE', 'Market machine credential is not configured safely.', 503);
+  }
+  if (!constantTimeEqual(new TextEncoder().encode(c.req.header('x-market-secret') ?? ''), new TextEncoder().encode(secret))) {
+    return fail(c, 'FORBIDDEN', 'Market credentials required', 403);
+  }
+  const body = (await boundedJson(c, 1024)) as { deviceKey?: unknown } | null;
+  const key = typeof body?.deviceKey === 'string' ? body.deviceKey : undefined;
+  const userId = resolveDevice(db, key);
+  if (!userId) return fail(c, 'UNKNOWN_DEVICE', 'This device is not signed in.', 404);
+  return ok(c, { userId });
+});
+
 app.post('/internal/verify', async (c) => {
   const secret = process.env.CHIVAGO_HOST_SECRET;
   if (!secret) {
