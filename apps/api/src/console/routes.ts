@@ -6,11 +6,10 @@
  */
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { Hono } from 'hono';
 
 import type { DB } from '../db.ts';
+import { MODERNIST_CSS } from './stylesheet.ts';
 import {
   login, logout, pruneSessions, readCookie, resolveSession,
   SESSION_COOKIE, SESSION_TTL_MS, type HostSession,
@@ -20,9 +19,13 @@ import {
   type EsgPeriod, type ListingKind, type Sponsor, type Sponsorship,
 } from '@chivago/core';
 import { listQuests } from '../repo.ts';
+import { acceptInvite, HostInviteRefused, readInvite } from '../host-invite-service.ts';
+import { inviteClosedPage, invitePage, inviteWelcomePage } from './invite.ts';
 import { sponsorPage } from './sponsor.ts';
 import { esgPage } from './esg.ts';
+import { coastalPage } from './coastal.ts';
 import { questsPage } from './quests.ts';
+import { mountQuestDesk } from './quest-desk-routes.ts';
 import { reviewDeclaredPage } from './review-declared.ts';
 import {
   InvalidCountersignature, countersignaturesFor, recordCountersignature, withdrawCountersignature,
@@ -45,11 +48,13 @@ import { inquiriesPage } from './inquiries.ts';
 import { kpiReading } from '../kpi-service.ts';
 import { statementMissingPage, statementPage } from './statement.ts';
 import { storiesPage } from './stories.ts';
-import { pendingStories, readStoryMedia, reviewStory, setStoriesOpen, storiesOpen } from '../story-service.ts';
+import { decidedStories, fetchStoryMedia, pendingStories, reviewStory, setStoriesOpen, storiesOpen } from '../story-service.ts';
 import {
   InvalidPeriod, draftStatement, issueStatement, readStatement, statementsFor,
 } from '../statement-service.ts';
 import { activityInPeriod } from '../esg-service.ts';
+import { coastalCalibration, recordDriftRun } from '../coastal-calibration.ts';
+import { publishedDriftRun } from '../drift-sidecar.ts';
 import { evidenceFor } from '../evidence-service.ts';
 import { evidenceCsv, evidencePage } from './evidence.ts';
 import {
@@ -69,11 +74,11 @@ import { pendingQueue, queueStats, recentDecisions, reviewItem } from '../review
 import {
   DEFAULT_LOCALE, isLocale, LOCALE_COOKIE, localeFromAcceptLanguage, type Locale,
 } from './i18n.ts';
-import { readPhotoForHost } from '../uploads.ts';
+import { readAdventureEvidencePhotoForHost, readPhotoForHost } from '../uploads.ts';
 import { questCountsFor, resolveVerification } from '../quest-service.ts';
 import { recordAssistAtDecision } from '../assist-service.ts';
 import {
-  assistFragment, assistPending, detailPage, historyPage, loginPage, messagePage, queuePage,
+  adventureReviewPage, assistFragment, assistPending, detailPage, historyPage, loginPage, messagePage, queuePage,
 } from './views.ts';
 import { sosDeskPage } from './sos-desk.ts';
 import { acknowledgeAlert, liveAlerts, recentAlerts, resolveAlert } from '../sos-service.ts';
@@ -96,7 +101,28 @@ import {
   type ActivityFacts, type KpiMeasure, type Placement,
 } from '@chivago/core';
 import { flaggedModerators, moderatorWatch } from '../moderator-watch.ts';
+import { mediaBytes } from '../media-store.ts';
 import { isModerationReasonKey } from '@chivago/core';
+import {
+  InvalidAdminAction, adminCounts, adminPlaces, adminPosts, adminUsers, editAdminUser,
+  grantToUser, grantableItems, saveAdminPlace, setPlaceHidden, setPostHidden,
+} from '../admin-service.ts';
+import { adminPage } from './admin.ts';
+import { adventureCmsPage } from './adventure-cms.ts';
+import { seasonCmsPage } from './season-cms.ts';
+import {
+  AdventureCmsError, addAdventureChapter, addAdventureNode, adventureContentDetail,
+  cloneAdventureToDraft, createAdventureContent, listAdventureContent, setAdventureContentStatus,
+  type AdventureCmsStatus,
+} from '../adventure-cms-service.ts';
+import {
+  SeasonError, addSeasonItem, bindSeasonQuest, createSeason, listSeasonsForAdmin, setSeasonStatus,
+} from '../season-service.ts';
+import type { SeasonStatus } from '@chivago/core';
+import {
+  ActivityVerificationError, createActivityQr, pendingEvidenceForHost, reviewEvidence,
+  qrCodesForHost, revokeActivityQr, setPolicy,
+} from '../activity-verification-service.ts';
 
 /**
  * CSRF token, derived from the session token.
@@ -182,7 +208,22 @@ export interface ConsoleHooks {
   afterDecision?: () => void;
 }
 
-export function consoleRoutes(db: DB, hooks: ConsoleHooks = {}): Hono {
+export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {}): Hono {
+  /*
+    `server.ts` receives its database after import (Node opens a file; Workers
+    supply Durable Object storage). A plain argument would capture the
+    pre-initialisation `undefined` forever. Tests still pass a concrete DB;
+    production passes a getter and this proxy resolves it on every operation.
+  */
+  const db: DB = typeof database === 'function'
+    ? new Proxy({} as DB, {
+      get(_target, property) {
+        const current = database();
+        const value = Reflect.get(current as object, property);
+        return typeof value === 'function' ? value.bind(current) : value;
+      },
+    })
+    : database;
   const app = new Hono();
 
   /**
@@ -202,18 +243,36 @@ export function consoleRoutes(db: DB, hooks: ConsoleHooks = {}): Hono {
    * computes to none - so on /console/apply the first three required fields
    * were invisible to the business trying to fill them in.
    */
-  const STYLESHEET = join(import.meta.dirname, '..', '..', 'public', 'modernist.css');
+  /*
+    Served from the bundle, not from disk.
 
-  app.get('/assets/modernist.css', (c) => {
-    const css = readFileSync(STYLESHEET, 'utf8');
-    return c.body(css, 200, { 'content-type': 'text/css; charset=utf-8' });
-  });
+    It was a `readFileSync` of `public/modernist.css`, which is fine on one
+    machine and impossible on Cloudflare Workers - there is no disk, and the
+    route answered 503 there. That is not cosmetic, for the reason above: with
+    no stylesheet the custom property is undefined, the border shorthand is
+    invalid, and the first three required fields on /console/apply are
+    invisible to the business filling them in.
+
+    `stylesheet.ts` is generated from the .css file by
+    `scripts/build-console-css.mjs`, so the CSS is still CSS to edit, and
+    `stylesheet.test.ts` fails the build if the two drift. In the bundle it is
+    always there - no deploy step to forget, which a stylesheet the console
+    cannot do without should not depend on.
+  */
+  app.get('/assets/modernist.css', (c) =>
+    c.body(MODERNIST_CSS, 200, {
+      'content-type': 'text/css; charset=utf-8',
+      // Hashless name, so it must revalidate: a console whose stylesheet is a
+      // year stale is the invisible-borders bug again, arriving by cache.
+      'cache-control': 'no-cache',
+    }));
 
   const currentSession = (c: { req: { header: (n: string) => string | undefined } }) =>
     resolveSession(db, readCookie(c.req.header('cookie'), SESSION_COOKIE));
 
   /** Whether to draw the Reviews tab at all. Hidden, not disabled. */
-  const canModerate = (s: HostSession) => s.role === 'moderator';
+  const canModerate = (s: HostSession) => s.role === 'moderator' || s.role === 'admin';
+  const canAdmin = (s: HostSession) => s.role === 'admin';
 
   /** An operator's login: its listings and its questions, nothing else. */
   const marketplaceOnly = (s: HostSession) => s.hostType === 'operator';
@@ -279,6 +338,43 @@ export function consoleRoutes(db: DB, hooks: ConsoleHooks = {}): Hono {
 
   // -- Sign in ------------------------------------------------------------
 
+  // -- An invitation to verify (host-invite-service.ts) ---------------------
+  // Public like /login: the link itself is the credential, once.
+
+  app.get('/invite/:token', (c) => {
+    const invite = readInvite(db, c.req.param('token'));
+    c.header('cache-control', 'no-store');
+    if (invite.state !== 'open') return c.html(inviteClosedPage(localeFor(c), invite.state), 404);
+    return c.html(invitePage(localeFor(c), invite));
+  });
+
+  app.post('/invite/:token', async (c) => {
+    const token = c.req.param('token');
+    const locale = localeFor(c);
+    c.header('cache-control', 'no-store');
+    const invite = readInvite(db, token);
+    if (invite.state !== 'open') return c.html(inviteClosedPage(locale, invite.state), 404);
+    const form = await c.req.parseBody();
+    const reviewer = String(form.reviewer ?? '').trim();
+    if (!reviewer) return c.html(invitePage(locale, invite, true), 400);
+    let accepted: { hostId: string; key: string };
+    try {
+      accepted = acceptInvite(db, token, reviewer);
+    } catch (err) {
+      if (err instanceof HostInviteRefused) return c.html(inviteClosedPage(locale, 'used'), 409);
+      throw err;
+    }
+    const session = login(db, accepted.key, reviewer);
+    if (session) {
+      c.header('set-cookie', [
+        `${SESSION_COOKIE}=${session.token}`, 'Path=/console', 'HttpOnly', 'SameSite=Strict',
+        `Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`,
+        process.env.CHIVAGO_SECURE_COOKIES === '1' ? 'Secure' : '',
+      ].filter(Boolean).join('; '));
+    }
+    return c.html(inviteWelcomePage(locale, invite.hostName, accepted.key));
+  });
+
   app.get('/login', (c) => c.html(loginPage(localeFor(c))));
 
   app.post('/login', async (c) => {
@@ -292,10 +388,19 @@ export function consoleRoutes(db: DB, hooks: ConsoleHooks = {}): Hono {
     }
     const form = await c.req.parseBody();
     const key = String(form.key ?? '').trim();
-    const reviewer = String(form.reviewer ?? '').trim() || null;
+    const username = String(form.username ?? '').trim() || null;
+    const reviewerTyped = String(form.reviewer ?? '').trim();
+    const reviewer = reviewerTyped || username;
+    // An access key is shared by an organisation, so the key says WHICH
+    // organisation and only the typed name says who. Without it the history
+    // reads "—" where the person vouching for the work belongs. Asked before
+    // the key is checked, so this answer says nothing about the key.
+    if (key && !username && !reviewerTyped) {
+      return c.html(loginPage(localeFor(c), 'reviewer'), 400);
+    }
 
     pruneSessions(db);
-    const session = login(db, key, reviewer);
+    const session = login(db, key, reviewer, username);
     if (session) clearLoginFailures(address);
     else noteLoginFailure(address);
     if (!session) {
@@ -404,6 +509,8 @@ export function consoleRoutes(db: DB, hooks: ConsoleHooks = {}): Hono {
       // a moderator approves it.
       c.req.path.endsWith('/apply') ||
       c.req.path.endsWith('/assets/modernist.css') ||
+      // An invitation link (host-invite-service.ts): the token is the credential.
+      c.req.path.includes('/invite/') ||
       c.req.path.includes('/lang/')
     ) {
       return next();
@@ -422,8 +529,211 @@ export function consoleRoutes(db: DB, hooks: ConsoleHooks = {}): Hono {
     return next();
   });
 
+  const requireAdmin = (c: Parameters<typeof currentSession>[0]): HostSession | null => {
+    const session = currentSession(c);
+    return session && canAdmin(session) ? session : null;
+  };
+
+  const adminFailure = (c: { text: (value: string, status?: 400 | 403 | 404) => Response }, err: unknown) => {
+    if (err instanceof InvalidAdminAction) return c.text(err.message, 400);
+    throw err;
+  };
+
+  // -- Global administration ---------------------------------------------
+  app.get('/admin', (c) => {
+    const session = requireAdmin(c);
+    if (!session) return c.text('Not found', 404);
+    const query = (c.req.query('q') ?? '').trim().slice(0, 100);
+    return c.html(adminPage({
+      locale: localeFor(c), hostName: session.hostName, reviewer: session.reviewer,
+      csrf: csrfFor(session), query, users: adminUsers(db, query), places: adminPlaces(db, query),
+      posts: adminPosts(db, query), items: grantableItems(), counts: adminCounts(db),
+      notice: c.req.query('notice') ?? null,
+    }));
+  });
+
+  app.post('/admin/users/:id', async (c) => {
+    const session = requireAdmin(c); if (!session) return c.text('Not found', 404);
+    const form = await c.req.parseBody();
+    if (!csrfValid(session, form.csrf)) return c.text('Session expired', 403);
+    try {
+      editAdminUser(db, session.hostId, c.req.param('id'), {
+        displayName: String(form.displayName ?? ''),
+        accountType: String(form.accountType) === 'operator' ? 'operator' : 'traveller',
+        disabled: String(form.disabled ?? '') === '1',
+      });
+      return c.redirect('/console/admin?notice=user-saved', 303);
+    } catch (err) { return adminFailure(c, err); }
+  });
+
+  app.post('/admin/places', async (c) => {
+    const session = requireAdmin(c); if (!session) return c.text('Not found', 404);
+    const form = await c.req.parseBody();
+    if (!csrfValid(session, form.csrf)) return c.text('Session expired', 403);
+    try {
+      saveAdminPlace(db, session.hostId, {
+        id: String(form.id ?? ''), nameEn: String(form.nameEn ?? ''), nameTh: String(form.nameTh ?? ''),
+        layer: String(form.layer ?? ''), province: String(form.province ?? ''),
+        lat: Number(form.lat), lng: Number(form.lng),
+      });
+      return c.redirect('/console/admin?notice=place-saved', 303);
+    } catch (err) { return adminFailure(c, err); }
+  });
+
+  app.post('/admin/places/:id/visibility', async (c) => {
+    const session = requireAdmin(c); if (!session) return c.text('Not found', 404);
+    const form = await c.req.parseBody();
+    if (!csrfValid(session, form.csrf)) return c.text('Session expired', 403);
+    try {
+      setPlaceHidden(db, session.hostId, c.req.param('id'), String(form.hidden) === '1');
+      return c.redirect('/console/admin?notice=place-visibility-saved', 303);
+    } catch (err) { return adminFailure(c, err); }
+  });
+
+  app.post('/admin/posts/:id/visibility', async (c) => {
+    const session = requireAdmin(c); if (!session) return c.text('Not found', 404);
+    const form = await c.req.parseBody();
+    if (!csrfValid(session, form.csrf)) return c.text('Session expired', 403);
+    try {
+      setPostHidden(db, session.hostId, c.req.param('id'), String(form.hidden) === '1');
+      return c.redirect('/console/admin?notice=post-visibility-saved', 303);
+    } catch (err) { return adminFailure(c, err); }
+  });
+
+  app.post('/admin/grants', async (c) => {
+    const session = requireAdmin(c); if (!session) return c.text('Not found', 404);
+    const form = await c.req.parseBody();
+    if (!csrfValid(session, form.csrf)) return c.text('Session expired', 403);
+    const kind = String(form.kind ?? '');
+    if (!['trip', 'green', 'exp', 'item'].includes(kind)) return c.text('Invalid grant', 400);
+    try {
+      grantToUser(db, session.hostId, { userId: String(form.userId ?? ''),
+        kind: kind as 'trip' | 'green' | 'exp' | 'item', amount: Number(form.amount),
+        itemKey: String(form.itemKey ?? ''), note: String(form.note ?? '') });
+      return c.redirect('/console/admin?notice=grant-complete', 303);
+    } catch (err) { return adminFailure(c, err); }
+  });
+
+  const adventureCmsFailure = (c: { redirect: (location: string, status: 303) => Response }, err: unknown) => {
+    if (err instanceof AdventureCmsError) {
+      return c.redirect(`/console/admin/adventures?error=${encodeURIComponent(err.message)}`, 303);
+    }
+    throw err;
+  };
+
+  app.get('/admin/adventures', (c) => {
+    const session = requireAdmin(c); if (!session) return c.text('Not found', 404);
+    const details = listAdventureContent(db).map((arc) => adventureContentDetail(db, arc.id));
+    const places = db.prepare('SELECT id,name_en,name_th FROM places WHERE admin_hidden_at IS NULL ORDER BY name_en').all() as Array<{ id: string; name_en: string; name_th: string }>;
+    const quests = db.prepare('SELECT id,name_en,name_th FROM quests ORDER BY name_en').all() as Array<{ id: string; name_en: string; name_th: string }>;
+    return c.html(adventureCmsPage({
+      locale: localeFor(c), hostName: session.hostName, reviewer: session.reviewer, csrf: csrfFor(session), details,
+      places: places.map((p) => ({ id: p.id, name: `${p.name_th} · ${p.name_en}` })),
+      quests: quests.map((q) => ({ id: q.id, name: `${q.name_th} · ${q.name_en}` })),
+      notice: c.req.query('notice') ?? null, error: c.req.query('error') ?? null,
+    }));
+  });
+
+  app.post('/admin/adventures', async (c) => {
+    const session = requireAdmin(c); if (!session) return c.text('Not found', 404);
+    const form = await c.req.parseBody();
+    if (!csrfValid(session, form.csrf)) return c.text('Session expired', 403);
+    try {
+      createAdventureContent(db, session.hostId, form);
+      return c.redirect('/console/admin/adventures?notice=adventure-draft-created', 303);
+    } catch (err) { return adventureCmsFailure(c, err); }
+  });
+
+  app.post('/admin/adventures/:id/chapters', async (c) => {
+    const session = requireAdmin(c); if (!session) return c.text('Not found', 404);
+    const form = await c.req.parseBody();
+    if (!csrfValid(session, form.csrf)) return c.text('Session expired', 403);
+    try {
+      addAdventureChapter(db, session.hostId, c.req.param('id'), form);
+      return c.redirect('/console/admin/adventures?notice=chapter-created', 303);
+    } catch (err) { return adventureCmsFailure(c, err); }
+  });
+
+  app.post('/admin/adventures/:id/chapters/:chapterId/nodes', async (c) => {
+    const session = requireAdmin(c); if (!session) return c.text('Not found', 404);
+    const form = await c.req.parseBody();
+    if (!csrfValid(session, form.csrf)) return c.text('Session expired', 403);
+    try {
+      addAdventureNode(db, session.hostId, c.req.param('id'), c.req.param('chapterId'), form);
+      return c.redirect('/console/admin/adventures?notice=location-created', 303);
+    } catch (err) { return adventureCmsFailure(c, err); }
+  });
+
+  app.post('/admin/adventures/:id/status', async (c) => {
+    const session = requireAdmin(c); if (!session) return c.text('Not found', 404);
+    const form = await c.req.parseBody();
+    if (!csrfValid(session, form.csrf)) return c.text('Session expired', 403);
+    const status = String(form.status ?? '');
+    if (!['draft', 'published', 'archived'].includes(status)) return c.text('Invalid status', 400);
+    try {
+      setAdventureContentStatus(db, session.hostId, c.req.param('id'), status as AdventureCmsStatus);
+      return c.redirect(`/console/admin/adventures?notice=${encodeURIComponent(`adventure-${status}`)}`, 303);
+    } catch (err) { return adventureCmsFailure(c, err); }
+  });
+
+  app.post('/admin/adventures/:id/clone', async (c) => {
+    const session = requireAdmin(c); if (!session) return c.text('Not found', 404);
+    const form = await c.req.parseBody();
+    if (!csrfValid(session, form.csrf)) return c.text('Session expired', 403);
+    try {
+      cloneAdventureToDraft(db, session.hostId, c.req.param('id'), form.newId);
+      return c.redirect('/console/admin/adventures?notice=adventure-cloned-to-draft', 303);
+    } catch (err) { return adventureCmsFailure(c, err); }
+  });
+
+  const seasonCmsFailure = (c: { redirect: (location: string, status: 303) => Response }, err: unknown) => {
+    if (err instanceof SeasonError) return c.redirect(`/console/admin/seasons?error=${encodeURIComponent(err.message)}`, 303);
+    throw err;
+  };
+
+  app.get('/admin/seasons', (c) => {
+    const session = requireAdmin(c); if (!session) return c.text('Not found', 404);
+    const quests = db.prepare('SELECT id,name_en,name_th FROM quests ORDER BY name_en').all() as Array<{ id: string; name_en: string; name_th: string }>;
+    return c.html(seasonCmsPage({
+      locale: localeFor(c), hostName: session.hostName, reviewer: session.reviewer, csrf: csrfFor(session),
+      seasons: listSeasonsForAdmin(db), quests: quests.map((q) => ({ id: q.id, name: `${q.name_th} · ${q.name_en}` })),
+      notice: c.req.query('notice') ?? null, error: c.req.query('error') ?? null,
+    }));
+  });
+
+  app.post('/admin/seasons', async (c) => {
+    const session = requireAdmin(c); if (!session) return c.text('Not found', 404);
+    const form = await c.req.parseBody(); if (!csrfValid(session, form.csrf)) return c.text('Session expired', 403);
+    try { createSeason(db, session.hostId, form); return c.redirect('/console/admin/seasons?notice=season-draft-created', 303); }
+    catch (err) { return seasonCmsFailure(c, err); }
+  });
+
+  app.post('/admin/seasons/:id/quests', async (c) => {
+    const session = requireAdmin(c); if (!session) return c.text('Not found', 404);
+    const form = await c.req.parseBody(); if (!csrfValid(session, form.csrf)) return c.text('Session expired', 403);
+    try { bindSeasonQuest(db, session.hostId, c.req.param('id'), String(form.questId ?? ''), form.coinReward); return c.redirect('/console/admin/seasons?notice=quest-bound', 303); }
+    catch (err) { return seasonCmsFailure(c, err); }
+  });
+
+  app.post('/admin/seasons/:id/items', async (c) => {
+    const session = requireAdmin(c); if (!session) return c.text('Not found', 404);
+    const form = await c.req.parseBody(); if (!csrfValid(session, form.csrf)) return c.text('Session expired', 403);
+    try { addSeasonItem(db, session.hostId, c.req.param('id'), form); return c.redirect('/console/admin/seasons?notice=item-added', 303); }
+    catch (err) { return seasonCmsFailure(c, err); }
+  });
+
+  app.post('/admin/seasons/:id/status', async (c) => {
+    const session = requireAdmin(c); if (!session) return c.text('Not found', 404);
+    const form = await c.req.parseBody(); if (!csrfValid(session, form.csrf)) return c.text('Session expired', 403);
+    const status = String(form.status ?? '');
+    if (!['draft','scheduled','active','ended','archived'].includes(status)) return c.text('Invalid status', 400);
+    try { setSeasonStatus(db, session.hostId, c.req.param('id'), status as SeasonStatus); return c.redirect('/console/admin/seasons?notice=season-status-updated', 303); }
+    catch (err) { return seasonCmsFailure(c, err); }
+  });
+
   app.get('/', (c) => {
     const session = currentSession(c)!;
+    if (canAdmin(session)) return c.redirect('/console/admin', 303);
     const items = pendingQueue(db, session.hostId);
     const stats = queueStats(db, session.hostId);
     return c.html(
@@ -445,6 +755,109 @@ export function consoleRoutes(db: DB, hooks: ConsoleHooks = {}): Hono {
     const session = currentSession(c)!;
     c.header('cache-control', 'no-store');
     return c.json({ pending: queueStats(db, session.hostId).pending });
+  });
+
+  // Adventure activity verification uses the same host session and CSRF
+  // boundary as Quest proof. JSON keeps it usable by the responsive console.
+  app.get('/adventure/evidence', (c) => {
+    const session = currentSession(c)!;
+    c.header('cache-control', 'private, no-store');
+    return c.json({
+      evidence: pendingEvidenceForHost(db, session.hostId),
+      qrCodes: qrCodesForHost(db, session.hostId),
+      csrf: csrfFor(session),
+    });
+  });
+
+  app.get('/adventure/reviews', (c) => {
+    const session = currentSession(c)!;
+    const evidence = pendingEvidenceForHost(db, session.hostId);
+    return c.html(adventureReviewPage(
+      localeFor(c), session.hostName, session.reviewer, evidence,
+      csrfFor(session), queueStats(db, session.hostId).pending + evidence.length,
+    ));
+  });
+
+  app.post('/adventure/evidence/:id/decide', async (c) => {
+    const session = currentSession(c)!;
+    const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
+    if (!csrfValid(session, c.req.header('x-csrf-token'))) return c.json({ error: 'session expired' }, 403);
+    try {
+      const evidence = reviewEvidence(db, {
+        hostId: session.hostId,
+        reviewer: session.reviewer ?? session.hostName,
+        evidenceId: c.req.param('id'),
+        approved: body.approved === true,
+        reason: typeof body.reason === 'string' ? body.reason : null,
+      });
+      return c.json({ data: evidence });
+    } catch (err) {
+      if (err instanceof ActivityVerificationError) return c.json({ error: err.message, code: err.code }, err.status as 400);
+      throw err;
+    }
+  });
+
+  app.post('/adventure/qr', async (c) => {
+    const session = currentSession(c)!;
+    const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
+    if (!csrfValid(session, c.req.header('x-csrf-token'))) return c.json({ error: 'session expired' }, 403);
+    const secret = process.env.CHIVAGO_QR_SIGNING_SECRET ?? '';
+    try {
+      const created = createActivityQr(db, {
+        hostId: session.hostId,
+        nodeId: String(body.nodeId ?? ''),
+        type: body.type === 'dynamic' ? 'dynamic' : 'static',
+        createdBy: session.reviewer ?? session.hostName,
+        signingSecret: secret,
+        ttlSeconds: typeof body.ttlSeconds === 'number' ? body.ttlSeconds : undefined,
+      });
+      return c.json({ data: created });
+    } catch (err) {
+      if (err instanceof ActivityVerificationError) return c.json({ error: err.message, code: err.code }, err.status as 400);
+      throw err;
+    }
+  });
+
+  app.post('/adventure/qr/:id/revoke', (c) => {
+    const session = currentSession(c)!;
+    if (!csrfValid(session, c.req.header('x-csrf-token'))) return c.json({ error: 'session expired' }, 403);
+    return c.json({ data: { revoked: revokeActivityQr(db, session.hostId, c.req.param('id'), session.reviewer ?? session.hostName) } });
+  });
+
+  app.post('/adventure/policies/:nodeId', async (c) => {
+    const session = currentSession(c)!;
+    if (!canAdmin(session)) return c.json({ error: 'not found' }, 404);
+    if (!csrfValid(session, c.req.header('x-csrf-token'))) return c.json({ error: 'session expired' }, 403);
+    const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
+    try {
+      const policy = setPolicy(db, String(body.hostId ?? session.hostId), {
+        nodeId: c.req.param('nodeId'),
+        requiresGps: body.requiresGps !== false,
+        requiresQr: body.requiresQr === true,
+        requiresEvidence: body.requiresEvidence === true,
+        requiresHost: body.requiresHost === true,
+        geofenceRadiusM: Number(body.geofenceRadiusM ?? 150),
+        rewardPoints: Number(body.rewardPoints ?? 0),
+        rewardExp: Number(body.rewardExp ?? 0),
+        rewardCurrency: body.rewardCurrency === 'green' ? 'green' : 'trip',
+      });
+      return c.json({ data: policy });
+    } catch (err) {
+      if (err instanceof ActivityVerificationError) return c.json({ error: err.message, code: err.code }, err.status as 400);
+      throw err;
+    }
+  });
+
+  app.get('/adventure/evidence/photo/:id', async (c) => {
+    const session = currentSession(c)!;
+    const blob = await readAdventureEvidencePhotoForHost(db, session.hostId, c.req.param('id'));
+    if (!blob) return c.text('Not found', 404);
+    return c.body(new Uint8Array(blob.bytes), 200, {
+      'content-type': blob.mime,
+      'cache-control': 'private, no-store',
+      'content-security-policy': "default-src 'none'",
+      'x-content-type-options': 'nosniff',
+    });
   });
 
   app.get('/history', (c) => {
@@ -501,12 +914,12 @@ export function consoleRoutes(db: DB, hooks: ConsoleHooks = {}): Hono {
   });
 
   /** Photo bytes. Authorisation is enforced in the SQL, not here. */
-  app.get('/photo/:id', (c) => {
+  app.get('/photo/:id', async (c) => {
     const session = currentSession(c)!;
-    const blob = readPhotoForHost(db, session.hostId, c.req.param('id'));
+    const blob = await readPhotoForHost(db, session.hostId, c.req.param('id'));
     if (!blob) return c.text('Not found', 404);
-    // Hono wants a plain Uint8Array; a Node Buffer's backing store is
-    // typed loosely enough that TypeScript rejects it.
+    // Hono wants a plain Uint8Array over a plain ArrayBuffer; the bytes may
+    // arrive over a buffer type TypeScript treats more loosely, so re-wrap.
     return c.body(new Uint8Array(blob.bytes), 200, {
       'content-type': blob.mime,
       // Photos of volunteers are personal data. Never let a shared proxy hold
@@ -563,7 +976,7 @@ export function consoleRoutes(db: DB, hooks: ConsoleHooks = {}): Hono {
     const counts = questCountsFor(db, sponsorships.map((s) => s.questId));
     const outcome = sponsorOutcome(sponsor, sponsorships, counts);
 
-    const names = new Map(listQuests(db).map((q) => [q.id, q.name.en]));
+    const names = new Map(listQuests(db, undefined, { everyHostQuest: true }).map((q) => [q.id, q.name.en]));
     const rows = sponsorships.map((s) => {
       const found = counts.find((x) => x.questId === s.questId);
       return {
@@ -616,6 +1029,38 @@ export function consoleRoutes(db: DB, hooks: ConsoleHooks = {}): Hono {
     return c.html(esgPage(
       localeFor(c), session.hostName, session.reviewer, report, organisations, basisFor(db, partner.id),
     ));
+  });
+
+  /**
+   * The field team's page: did the drift model point at the shorelines that
+   * turned out to matter?
+   *
+   * The run is read over HTTP from our own origin rather than from a copy, so
+   * the console and the traveller's map can never be ranking two different
+   * coastlines - see drift-sidecar.ts. A null run is a page that says so and
+   * reports every weighed kilo as unattributed, which is why nothing here
+   * refuses to render without one.
+   *
+   * NOT SCOPED BY HOST, unlike the statement below, and that is deliberate:
+   * a shoreline is not anybody's property, and a calibration computed from
+   * one host's approvals only would answer a question nobody is asking. The
+   * `/console` prefix is already behind the session gate.
+   */
+  app.get('/coastal', async (c) => {
+    const session = currentSession(c)!;
+    const period = readPeriod(c.req.query('from'), c.req.query('to'));
+    const run = await publishedDriftRun();
+    /*
+      Kept the moment it is seen, rather than by a cron somebody will not
+      notice has stopped. Until `drift_runs` existed every run but the latest
+      had been overwritten, so no cleanup in the whole history of this project
+      could be compared with the prediction it was supposed to test - see the
+      table's note in migrations.ts. Seeing the same run again is the normal
+      case and costs one ignored insert.
+    */
+    recordDriftRun(db, run, new Date().toISOString());
+    const report = coastalCalibration(db, run, period.from, period.to);
+    return c.html(coastalPage(localeFor(c), session.hostName, session.reviewer, report));
   });
 
   /**
@@ -719,6 +1164,8 @@ export function consoleRoutes(db: DB, hooks: ConsoleHooks = {}): Hono {
     agree an indicator - setting one is an act with a partner behind it, the
     same shape as funding.
   */
+  mountQuestDesk(app, { db, currentSession, localeFor, canModerate, csrfFor, csrfValid });
+
   app.get('/quests', (c) => {
     const session = currentSession(c)!;
     const period = readPeriod(c.req.query('from'), c.req.query('to'));
@@ -1260,6 +1707,7 @@ export function consoleRoutes(db: DB, hooks: ConsoleHooks = {}): Hono {
       reviewer: session.reviewer,
       canModerate: canModerate(session),
       pending: pendingStories(db, session.hostId),
+      decided: decidedStories(db, session.hostId),
       csrf: csrfFor(session),
       open: storiesOpen(db),
     }));
@@ -1300,7 +1748,7 @@ export function consoleRoutes(db: DB, hooks: ConsoleHooks = {}): Hono {
             .filter((a) => a.orgId === org.id),
         };
       }),
-      quests: listQuests(db).map((q) => ({ id: q.id, name: q.name.en })),
+      quests: listQuests(db, undefined, { everyHostQuest: true }).map((q) => ({ id: q.id, name: q.name.en })),
       error: c.req.query('error') ?? null,
       notice: c.req.query('notice') ?? null,
     }));
@@ -1650,9 +2098,9 @@ export function consoleRoutes(db: DB, hooks: ConsoleHooks = {}): Hono {
   });
 
   for (const which of ['media', 'poster'] as const) {
-    app.get(`/stories/:id/${which}`, (c) => {
+    app.get(`/stories/:id/${which}`, async (c) => {
       const session = currentSession(c)!;
-      const blob = readStoryMedia(db, c.req.param('id'), which, { forHost: session.hostId });
+      const blob = await fetchStoryMedia(db, c.req.param('id'), which, { forHost: session.hostId });
       if (!blob) return c.text('Not found', 404);
       return c.body(new Uint8Array(blob.bytes), 200, {
         'content-type': blob.mime,
@@ -1758,7 +2206,7 @@ export function consoleRoutes(db: DB, hooks: ConsoleHooks = {}): Hono {
   /** Refuse anything under /reviews to a non-moderator, in one place. */
   const requireModerator = (c: { req: { header: (n: string) => string | undefined } }) => {
     const session = currentSession(c)!;
-    return session.role === 'moderator' ? session : null;
+    return canModerate(session) ? session : null;
   };
 
   // Reports on locally owned shops share the existing moderator session.
@@ -1845,13 +2293,19 @@ export function consoleRoutes(db: DB, hooks: ConsoleHooks = {}): Hono {
     }).join('');
     return c.html(`<!doctype html><html lang="${en ? 'en' : 'th'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${en ? 'Guide approvals' : 'ตรวจสอบโปรไฟล์ไกด์'}</title><link rel="stylesheet" href="/console/assets/modernist.css"></head><body style="padding:24px;max-width:900px;margin:auto;background:#edf6f9"><nav><a href="/console/shop-reviews">← ${en ? 'Shop review reports' : 'รายงานรีวิวร้านค้า'}</a></nav><h1>${en ? 'Guide profiles awaiting approval' : 'โปรไฟล์ไกด์ที่รอตรวจสอบ'}</h1><p>${en ? 'Approval does NOT control visibility. A guide profile is public as soon as its owner marks it active, whether it was approved, rejected, or never reviewed — approving or rejecting here records your decision and changes nothing a traveller sees. To take a profile down, deactivate it. License images are private and accessible to moderators only.' : 'การอนุมัติ “ไม่ได้” ควบคุมการแสดงผล โปรไฟล์ไกด์จะเป็นสาธารณะทันทีที่เจ้าของตั้งเป็น active ไม่ว่าจะอนุมัติ ปฏิเสธ หรือยังไม่เคยตรวจ — การกดอนุมัติหรือปฏิเสธที่นี่เป็นการบันทึกการตัดสินใจของคุณ และไม่เปลี่ยนสิ่งที่นักท่องเที่ยวเห็น หากต้องการเอาโปรไฟล์ลง ให้ปิดสถานะ active ภาพใบอนุญาตเป็นข้อมูลส่วนตัวและผู้ดูแลเท่านั้นที่เปิดดูได้'}</p>${entries || `<p>${en ? 'No guide profiles are waiting for review. Expect this list to stay empty: nothing in the app can add to it any more, because the licence and profile-photo upload screens were removed. An empty list does not mean every guide has been checked.' : 'ไม่มีโปรไฟล์ไกด์ที่รอตรวจสอบ และรายการนี้มีแนวโน้มจะว่างตลอด เพราะไม่มีส่วนใดในแอปที่เพิ่มเข้ามาได้อีก หน้าจออัปโหลดใบอนุญาตและรูปโปรไฟล์ถูกถอดออกไปแล้ว รายการว่างไม่ได้หมายความว่าไกด์ทุกคนถูกตรวจแล้ว'}</p>`}</body></html>`);
   });
-  app.get('/guides/:id/license', (c) => {
+  app.get('/guides/:id/license', async (c) => {
     if (!requireModerator(c)) return c.html(messagePage(localeFor(c), 'moderatorsOnly', 'moderatorsOnlyBlurb'), 403);
-    const doc = db.prepare(`SELECT d.mime_type,d.bytes FROM local_guide_documents d JOIN local_shops s ON s.id=d.shop_id
-      WHERE d.shop_id=? AND s.service_type='guide'`).get(c.req.param('id')) as { mime_type: string; bytes: Uint8Array } | undefined;
+    const doc = db.prepare(`SELECT d.mime_type,d.bytes,d.storage_key FROM local_guide_documents d JOIN local_shops s ON s.id=d.shop_id
+      WHERE d.shop_id=? AND s.service_type='guide'`).get(c.req.param('id')) as { mime_type: string; bytes: Uint8Array; storage_key: string | null } | undefined;
     if (!doc) return c.text('Not found', 404);
+    // The licence may live in the object store now; see media-store.ts.
+    const bytes = await mediaBytes(doc);
+    if (!bytes) {
+      if (doc.storage_key) console.error('[chivago] media: licence missing from the object store', doc.storage_key);
+      return c.text('Not found', 404);
+    }
     c.header('content-type', doc.mime_type); c.header('cache-control', 'private, no-store'); c.header('x-content-type-options', 'nosniff');
-    return c.body(Buffer.from(doc.bytes));
+    return c.body(Buffer.from(bytes));
   });
   app.post('/guides/:id/decide', async (c) => {
     const session = requireModerator(c);

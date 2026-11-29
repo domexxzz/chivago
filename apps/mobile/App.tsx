@@ -7,28 +7,36 @@
 
 import React from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { View, useWindowDimensions } from 'react-native';
+import { Linking, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import {
-  IBMPlexSansThai_600SemiBold, IBMPlexSansThai_700Bold,
-} from '@expo-google-fonts/ibm-plex-sans-thai';
-import { Anuphan_400Regular, Anuphan_600SemiBold } from '@expo-google-fonts/anuphan';
+  NotoSansThai_400Regular, NotoSansThai_500Medium,
+  NotoSansThai_600SemiBold, NotoSansThai_700Bold,
+} from '@expo-google-fonts/noto-sans-thai';
 import { IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono';
 
-import { emptyBalances, strings, type Balances, type ItineraryItem, type ScoredPlace } from '@chivago/core';
+import {
+  emptyBalances, mapsDirectionsUrl, navigationProviderFor, strings,
+  type Balances, type ItineraryItem, type ScoredPlace,
+} from '@chivago/core';
 import { api } from './src/api/client.ts';
+import { forgetKey } from './src/api/account.ts';
 import { useOutboxFlush } from './src/state/outbox-hook.ts';
 import { color } from './src/theme/index.ts';
 import {
   useAccount, useLayers, useNav, useNotifications, useProfile, useSos, useToast, type ScreenKey,
 } from './src/state/store.tsx';
 import type { DeepLink } from './src/notifications/push.ts';
-import { NavigationRail, ScreenTransition, SosBanner, TabBar, Toast, WIDE_TABS_AT } from './src/components/Shell.tsx';
+import { AiGuideButton, NavigationRail, ScreenTransition, SosBanner, TabBar, Toast, WIDE_TABS_AT } from './src/components/Shell.tsx';
 import { LoadingState } from './src/components/States.tsx';
 import { OnboardingScreen } from './src/screens/Onboarding.tsx';
 import { MapScreen } from './src/screens/MapScreen.tsx';
+import { NavigateScreen } from './src/screens/NavigateScreen.tsx';
+import type { NavDestination } from './src/navigation/session.ts';
 import { ALL_OF_THE_FAIR, FairScreen, type FairView } from './src/screens/FairScreen.tsx';
+import { ALL_OF_THE_CAMPUS, BuildingsScreen, type BuildingsView } from './src/screens/BuildingsScreen.tsx';
+import { CampusServicesScreen } from './src/screens/CampusServicesScreen.tsx';
 import { PlaceScreen } from './src/screens/PlaceScreen.tsx';
 import { MissionsScreen } from './src/screens/MissionsScreen.tsx';
 import { QuestDetailScreen } from './src/screens/QuestDetail.tsx';
@@ -37,21 +45,30 @@ import { MarketScreen } from './src/screens/MarketScreen.tsx';
 import { AskScreen } from './src/screens/AskScreen.tsx';
 import { ImpactScreen } from './src/screens/ImpactScreen.tsx';
 import { HomeScreen } from './src/screens/HomeScreen.tsx';
+import { LocalPicksScreen } from './src/screens/LocalPicksScreen.tsx';
+import { MiniGameScreen } from './src/screens/MiniGameScreen.tsx';
+import type { MiniGameKey } from './src/games/index.ts';
 import { PassportScreen } from './src/screens/PassportScreen.tsx';
 import { MascotsScreen } from './src/screens/MascotsScreen.tsx';
 import { MascotRoomScreen } from './src/screens/MascotRoom.tsx';
+import { FashionScreen } from './src/screens/FashionScreen.tsx';
 import { SummonScreen } from './src/screens/SummonScreen.tsx';
 import { AccountScreen } from './src/screens/AccountScreen.tsx';
 import { LoginScreen } from './src/screens/LoginScreen.tsx';
 import { RegisterScreen } from './src/screens/RegisterScreen.tsx';
-import { GuestProfileScreen, ProfileScreen } from './src/screens/ProfileScreen.tsx';
+import { ProfileScreen } from './src/screens/ProfileScreen.tsx';
 import { EditProfileScreen } from './src/screens/EditProfileScreen.tsx';
+import { ConnectAppScreen } from './src/screens/ConnectAppScreen.tsx';
+import { CommunityFeedScreen } from './src/screens/CommunityFeedScreen.tsx';
 import { ShopProfileScreen } from './src/screens/ShopProfileScreen.tsx';
 import { ShopManageScreen } from './src/screens/ShopManageScreen.tsx';
 import { MedalsScreen } from './src/screens/MedalsScreen.tsx';
 import { PartyScreen } from './src/screens/PartyScreen.tsx';
 import { FindPartyScreen } from './src/screens/FindPartyScreen.tsx';
 import { GameScreen } from './src/screens/GameScreen.tsx';
+import { AdventureScreen } from './src/screens/AdventureScreen.tsx';
+import { TravelJournalScreen } from './src/screens/TravelJournalScreen.tsx';
+import { SeasonScreen } from './src/screens/SeasonScreen.tsx';
 import { SafetyScreen } from './src/screens/SafetyScreen.tsx';
 import { TripScreen, type TripState } from './src/screens/TripScreen.tsx';
 import { ConciergeScreen } from './src/screens/ConciergeScreen.tsx';
@@ -61,21 +78,14 @@ import './src/polyfills/location-emitter.ts';
 import { loadLocale, t, useLocale } from './src/i18n/locale.ts';
 import { formatDate } from './src/i18n/format.ts';
 import { loadArea, placeFromUrl } from './src/state/area.ts';
-import { clearLoggedIn, hasLoggedIn, isGuest, setGuest, setLoggedIn } from './src/state/auth.ts';
-import { GuestBand, GuestGate } from './src/components/GuestGate.tsx';
+import { clearGuest, clearLoggedIn, hasLoggedIn, isGuest, setGuest, setLoggedIn } from './src/state/auth.ts';
+import { GuestBand } from './src/components/GuestGate.tsx';
 import { GuestActionProvider } from './src/components/GuestActionGate.tsx';
+import { setGuestSandboxActive } from './src/demo/mode.ts';
 import { useServerConfig } from './src/state/server-config.ts';
+import { promoScreen } from './src/navigation/promo-link.ts';
 import { UnfencedBand } from './src/components/UnfencedBand.tsx';
 import { ErrorBoundary } from './src/components/ErrorBoundary.tsx';
-
-/**
- * Screens that are about one person. A guest (see `state/auth.ts`) is shown
- * `GuestGate` in their place: an anonymous empty wallet presented as theirs
- * would be a lie, and spending or editing needs an account to land on.
- */
-const GUEST_GATED: ReadonlySet<ScreenKey> = new Set<ScreenKey>([
-  'editProfile', 'wallet', 'market', 'account', 'shopManage',
-]);
 
 export default function App() {
   const { width: viewportWidth } = useWindowDimensions();
@@ -84,12 +94,15 @@ export default function App() {
   // is used on a beach with one bar of signal, and a font that fails to load
   // takes the whole type system with it.
   const [fontsReady] = useFonts({
-    IBMPlexSansThai_600SemiBold, IBMPlexSansThai_700Bold,
-    Anuphan_400Regular, Anuphan_600SemiBold,
+    NotoSansThai_400Regular, NotoSansThai_500Medium,
+    NotoSansThai_600SemiBold, NotoSansThai_700Bold,
     IBMPlexMono_500Medium,
   });
 
   const nav = useNav('login');
+  const [partyInviteCode, setPartyInviteCode] = React.useState<string | null>(null);
+  const [missionsInitialSection, setMissionsInitialSection] = React.useState<'quests' | 'party'>('quests');
+  const consumeMissionsInitialSection = React.useCallback(() => setMissionsInitialSection('quests'), []);
   const detailScroll = React.useRef<Record<string, { offset: number }>>({});
   const scrollStateFor = (key: string) => detailScroll.current[key] ??= { offset: 0 };
 
@@ -105,6 +118,26 @@ export default function App() {
       setAuthReady(true);
     });
   }, []);
+
+  // Party invite links are application links, so handle them at the
+  // composition root instead of only while PartyScreen happens to be open.
+  // This lets an OS camera open a QR invitation directly into the join flow.
+  React.useEffect(() => {
+    const openPartyInvite = (url: string | null) => {
+      if (!url) return;
+      const match = /[?&]code=([^&#]+)/i.exec(url);
+      if (!match?.[1]) return;
+      try {
+        setPartyInviteCode(decodeURIComponent(match[1]).trim());
+        nav.push('party');
+      } catch {
+        // A malformed external URL is ignored rather than breaking app boot.
+      }
+    };
+    void Linking.getInitialURL().then(openPartyInvite);
+    const subscription = Linking.addEventListener('url', ({ url }) => openPartyInvite(url));
+    return () => subscription.remove();
+  }, [nav.push]);
 
   /*
     THESE TWO ARE MEMOISED AND THE OTHERS ARE NOT, FOR A REASON.
@@ -137,12 +170,45 @@ export default function App() {
   // in the Map tab because the ASK happens on the place screen, and the tab
   // is remounted by its own key when the area changes.
   const [wayTo, setWayTo] = React.useState<ScoredPlace | null>(null);
+  // A concierge result set is a group of highlighted map pins, not a route.
+  // Routing still starts only after the traveller chooses Navigate.
+  const [mapRecommendations, setMapRecommendations] = React.useState<ScoredPlace[]>([]);
+  /*
+    Where the navigator is taking them, and what to open on arrival.
+
+    Separate from `wayTo`, which is a SCORED PLACE and always will be - it
+    is what the map's way banner draws and what the place screen asks for.
+    A business is not one of those, and the navigator does not care: it
+    needs a name and a coordinate. Keeping the destination in its own piece
+    of state is what lets the shop screen's "นำทาง" reach the same
+    navigator as the map's, without either of them pretending to be the
+    other's kind of thing.
+  */
+  const [navTo, setNavTo] = React.useState<{ destination: NavDestination; kind: 'place' | 'shop' } | null>(null);
+  const navigateTo = React.useCallback((destination: NavDestination, kind: 'place' | 'shop') => {
+    // ChivarGo's own turn-by-turn map is intentionally scoped to Koh
+    // Sichang. Everywhere else is handed to Google Maps. Leaving `origin`
+    // out makes Google start from the phone's current position while still
+    // letting the traveller replace it in Google's own start field.
+    if (navigationProviderFor(destination) === 'google') {
+      void Linking.openURL(mapsDirectionsUrl(destination));
+      return;
+    }
+    setNavTo({ destination, kind });
+    nav.push('navigate');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nav.push]);
   // The fair lot the traveller asked to see on the map (docs/66), kept here like `wayTo`,
   // and the list it was found in, so the way back from the lot finds the same list.
   // Opening the fair afresh - its card on Home, its pill on the map - starts from the whole directory.
   const [fairFocus, setFairFocus] = React.useState<{ fairId: string; code: string } | null>(null);
   const [fairView, setFairView] = React.useState<FairView>(ALL_OF_THE_FAIR);
   const openFair = () => { setFairView(ALL_OF_THE_FAIR); nav.push('fair'); };
+  // The campus building asked for, kept beside the fair's lot and for the same
+  // reason: the map follows the request, and the way back finds the same list.
+  const [buildingFocus, setBuildingFocus] = React.useState<{ id: string } | null>(null);
+  const [buildingsView, setBuildingsView] = React.useState<BuildingsView>(ALL_OF_THE_CAMPUS);
+  const openBuildings = () => { setBuildingsView(ALL_OF_THE_CAMPUS); nav.push('buildings'); };
   // The language. Resolved once before the first screen (stored choice, else
   // the phone's), and a change re-renders from here, which reaches every
   // t() below: nothing in this tree is memoised against its parent.
@@ -153,6 +219,10 @@ export default function App() {
   React.useEffect(() => { void loadArea(); }, []);
   // Route state: it belongs to the pushed screen and dies with it.
   const [companion, setCompanion] = React.useState<Companion | null>(null);
+  // Which mini-game the game tab opened. Carried here rather than in the nav
+  // state for the same reason `companion` is: it belongs to one pushed screen
+  // and nothing else in the app has any use for it.
+  const [gameKey, setGameKey] = React.useState<MiniGameKey | null>(null);
   const toast = useToast();
   // The account first: every other request carries its key in a header.
   const account = useAccount();
@@ -199,6 +269,12 @@ export default function App() {
   /** Bumped whenever the server-owned balance may have changed. */
   const [walletKey, setWalletKey] = React.useState(0);
   const refreshWallet = React.useCallback(() => setWalletKey((k) => k + 1), []);
+
+  /** Leave the sandbox before real credentials are submitted. */
+  const openLogin = React.useCallback(() => {
+    setGuestSandboxActive(false);
+    nav.push('login');
+  }, [nav]);
 
   /**
    * Stable, because QuestDetail runs it from an effect. An inline arrow here
@@ -254,6 +330,20 @@ export default function App() {
     }
   }, [profileLoaded, authReady, loggedIn, guest, nav]);
 
+  // Keep the requested destination through the existing sign-in/onboarding flow.
+  const promoOpened = React.useRef(false);
+  React.useEffect(() => {
+    if (typeof window === 'undefined' || !profileLoaded || !authReady || !localeReady || !(loggedIn || guest)) return;
+    if (['login', 'register', 'onboarding'].includes(nav.screen)) return;
+    const open = () => {
+      const screen = promoScreen(window.location.search);
+      if (screen) nav.push(screen);
+    };
+    if (!promoOpened.current) { promoOpened.current = true; open(); }
+    window.addEventListener('popstate', open);
+    return () => window.removeEventListener('popstate', open);
+  }, [profileLoaded, authReady, localeReady, loggedIn, guest, nav.screen, nav.push]);
+
   /*
     ABOVE THE EARLY RETURN, and it has to stay there.
 
@@ -279,15 +369,6 @@ export default function App() {
   }
 
   const renderScreen = (screen: ScreenKey) => {
-    if (guest && GUEST_GATED.has(screen)) {
-      return (
-        <GuestGate
-          onSignIn={() => nav.push('login')}
-          onRegister={() => nav.push('register')}
-          onBack={nav.stack.length > 0 ? nav.pop : undefined}
-        />
-      );
-    }
     switch (screen) {
       case 'onboarding':
         return (
@@ -324,7 +405,15 @@ export default function App() {
       case 'concierge':
         return (
           <ConciergeScreen
+            onBack={nav.pop}
+            onOpenMap={() => nav.selectTab('map')}
             onOpenPlace={(id) => nav.push('place', { placeId: id })}
+            onShowOnMap={(place) => { setWayTo(null); setMapRecommendations([place]); nav.selectTab('map'); }}
+            onShowRecommendationsOnMap={(places) => { setWayTo(null); setMapRecommendations(places); nav.selectTab('map'); }}
+            onNavigatePlace={(place) => {
+              setWayTo(navigationProviderFor(place) === 'chivago' ? place : null);
+              navigateTo({ id: place.id, name: place.name, lat: place.lat, lng: place.lng }, 'place');
+            }}
             onAction={(action) => {
               // The concierge hands OFF rather than reimplementing a screen.
               if (action === 'plan' || action === 'route' || action === 'price') {
@@ -350,6 +439,16 @@ export default function App() {
             onPlanDay={() => nav.push('trip')}
             onOpenPlace={openPlaceOnMap}
             onOpenShop={(id) => nav.push('shop', { shopId: id })}
+            onNavigateShop={(shop) => {
+              if (shop.lat === null || shop.lng === null) return;
+              navigateTo({
+                id: shop.id,
+                name: { en: shop.name, th: shop.name, zh: shop.name },
+                lat: shop.lat,
+                lng: shop.lng,
+              }, 'shop');
+            }}
+            onNavigateDropOff={(point) => navigateTo({ id: point.id, name: point.name, lat: point.lat, lng: point.lng }, 'place')}
             onOpenQuest={openQuestOnMap}
             onSeeAllQuests={() => nav.selectTab('quests')}
             onAskConcierge={() => nav.push('concierge')}
@@ -359,11 +458,53 @@ export default function App() {
             onOpenProfile={() => nav.push('profile')}
             balances={balances}
             wayTo={wayTo}
+            recommendedPlaces={mapRecommendations}
+            onClearRecommendations={() => setMapRecommendations([])}
             onClearWay={() => setWayTo(null)}
+            onNavigate={(place) => {
+              const destination = { id: place.id, name: place.name, lat: place.lat, lng: place.lng };
+              // Keep the in-app route banner only for the island router. An
+              // external Google handoff must not leave a stale ChivarGo line
+              // behind when the traveller returns to the app.
+              setWayTo(navigationProviderFor(destination) === 'chivago' ? place : null);
+              navigateTo(destination, 'place');
+            }}
             fairFocus={fairFocus}
             onClearFair={() => setFairFocus(null)}
             onOpenFair={openFair}
             onBackToFair={() => nav.push('fair')}
+            buildingFocus={buildingFocus}
+            onClearBuilding={() => setBuildingFocus(null)}
+            onOpenBuildings={openBuildings}
+          />
+        );
+
+      /*
+        TURN-BY-TURN. It takes the destination from `wayTo`, which is the
+        same piece of state the map's way banner already reads - so the
+        place somebody asked the way to and the place they are navigating to
+        cannot drift apart.
+
+        With no destination there is nothing to navigate, which happens only
+        if the screen is reached by a deep link; it falls back to the map
+        rather than to an empty navigator.
+      */
+      case 'navigate':
+        return (
+          <NavigateScreen
+            destination={navTo?.destination ?? null}
+            onBack={nav.pop}
+            /*
+              On arrival, back to whatever this was. A place opens its place
+              screen; a business opens its own, which is where its hours,
+              its phone and its reviews are - and which is almost certainly
+              the screen the traveller set off from.
+            */
+            onOpenPlace={(id) => {
+              if (navTo?.kind === 'shop') { nav.push('shop', { shopId: id }); return; }
+              setWayTo(null);
+              nav.push('place', { placeId: id });
+            }}
           />
         );
 
@@ -409,6 +550,12 @@ export default function App() {
             onOpen={(id) => nav.push('quest', { questId: id })}
             onOpenMarket={() => nav.push('market')}
             onOpenProfile={() => nav.push('profile')}
+            onOpenGame={(key) => { setGameKey(key); nav.push('miniGame'); }}
+            onOpenAdventure={() => nav.push('adventure')}
+            onOpenParty={() => nav.push('party')}
+            onFindParty={() => nav.push('findParty')}
+            initialSection={missionsInitialSection}
+            onInitialSectionConsumed={consumeMissionsInitialSection}
           />
         );
 
@@ -428,13 +575,31 @@ export default function App() {
           <GameScreen
             onOpenCompanion={(c) => { setCompanion(c); nav.push('companion'); }}
             onOpenMascots={() => nav.push('mascots')}
-            onOpenSummon={() => nav.push('summon')}
-            onOpenMedals={() => nav.push('medals')}
-            onOpenPassport={() => nav.push('passport')}
             onOpenParty={() => nav.push('party')}
             onOpenProfile={() => nav.push('profile')}
+            onOpenWallet={() => nav.push('wallet')}
+            onOpenFashion={() => nav.push('fashion')}
           />
         );
+      case 'adventure':
+        return (
+          <AdventureScreen
+            onBack={nav.pop}
+            onOpenPlace={(id) => nav.push('place', { placeId: id })}
+            onOpenJournal={() => nav.push('journal')}
+            onOpenSeason={() => nav.push('season')}
+            onOpenMissions={() => nav.selectTab('quests')}
+            onOpenExplore={() => nav.selectTab('map')}
+            onToast={toast.show}
+            onPointsChanged={onPointsChanged}
+          />
+        );
+      case 'journal':
+        return <TravelJournalScreen onBack={nav.pop} onToast={toast.show} />;
+      case 'season':
+        return <SeasonScreen onBack={nav.pop} onToast={toast.show} />;
+      case 'miniGame':
+        return <MiniGameScreen gameKey={gameKey ?? ''} onBack={nav.pop} />;
       case 'wallet':
         return (
           <WalletScreen
@@ -447,6 +612,10 @@ export default function App() {
             onMarkRead={notifications.markRead}
             onMarkAllRead={notifications.markAllRead}
             onOpenQuest={(id) => nav.push('quest', { questId: id })}
+            onOpenMascots={() => nav.push('mascots')}
+            onOpenSummon={() => nav.push('summon')}
+            onOpenCollect={() => nav.push('game')}
+            onOpenMedals={() => nav.push('medals')}
           />
         );
 
@@ -464,17 +633,22 @@ export default function App() {
         return (
           <HomeScreen
             onOpenMap={() => nav.selectTab('map')}
-            onOpenQuests={() => nav.selectTab('quests')}
+            onOpenQuests={() => { setMissionsInitialSection('quests'); nav.selectTab('quests'); }}
             onOpenQuest={(id) => nav.push('quest', { questId: id })}
             onOpenWallet={() => nav.push('wallet')}
             onOpenMarket={() => nav.push('market')}
             onOpenFair={openFair}
+            onOpenCampus={() => nav.push('campus')}
+            onOpenBuildings={openBuildings}
             onOpenPassport={() => nav.push('passport')}
             onOpenMascots={() => nav.push('mascots')}
             onOpenImpact={() => nav.push('impact')}
             onOpenConcierge={() => nav.push('concierge')}
-            onOpenParty={() => nav.push('party')}
+            onOpenParty={() => { setMissionsInitialSection('party'); nav.selectTab('quests'); }}
             onOpenStays={() => nav.push('stays')}
+            onOpenSummon={() => nav.push('summon')}
+            onOpenLocalPicks={() => nav.push('localPicks')}
+            onOpenCommunity={() => nav.push('community')}
             onOpenSafety={() => nav.selectTab('safety')}
             onOpenProfile={() => nav.push('profile')}
             onOpenPlace={(id) => nav.push('place', { placeId: id })}
@@ -483,28 +657,65 @@ export default function App() {
           />
         );
 
+      case 'localPicks':
+        return (
+          <LocalPicksScreen
+            onBack={nav.pop}
+            onOpenShop={(id) => nav.push('shop', { shopId: id })}
+            onOpenMap={() => nav.selectTab('map')}
+            /*
+              The same navigator the map and the shop screen use, not a second
+              one. On Koh Sichang `navigationProviderFor` keeps the route
+              in-app; anywhere else it hands off to Google. A pick that opened
+              its own kind of map would be a third answer to "how do I get
+              there" on a screen that already has two.
+            */
+            onNavigate={(destination) => navigateTo(destination, 'place')}
+          />
+        );
+
+      case 'community':
+        return <CommunityFeedScreen onBack={nav.pop} onToast={toast.show} />;
+
       case 'profile':
-        if (guest) {
-          return <GuestProfileScreen onBack={nav.pop} onSignIn={() => nav.push('login')} onRegister={() => nav.push('register')} />;
-        }
         return (
           <ProfileScreen
             refreshKey={profileRefreshKey}
             onOpenEditProfile={() => nav.push('editProfile')}
             onOpenShops={() => nav.push('shopManage')}
-            accountTypeOverride={signedInAccountType}
+            accountTypeOverride={guest ? 'traveller' : signedInAccountType}
             onBack={nav.pop}
             onOpenAccount={() => nav.push('account')}
             onOpenWallet={() => nav.push('wallet')}
             onOpenPassport={() => nav.push('passport')}
             onOpenMedals={() => nav.push('medals')}
             onOpenCompanion={(c) => { setCompanion(c); nav.push('companion'); }}
+            onOpenSafety={() => nav.push('safety')}
             onLogout={async () => {
-              await clearLoggedIn();
+              if (guest) await clearGuest();
+              else await clearLoggedIn();
               setSignedInAccountType(undefined);
               setLoggedInState(false);
+              setGuestState(false);
               nav.reset('login');
-              toast.show(t({ en: 'Logged out successfully', th: 'ออกจากระบบเรียบร้อยแล้ว', zh: '已成功退出登录' }));
+              toast.show(t(guest
+                ? { en: 'Demo session ended', th: 'จบการทดลองใช้งานแล้ว', zh: '演示会话已结束' }
+                : { en: 'Logged out successfully', th: 'ออกจากระบบเรียบร้อยแล้ว', zh: '已成功退出登录' }));
+            }}
+            onDeleteAccount={guest ? undefined : async () => {
+              // Throwing keeps the dialog open with its error: nothing local is
+              // cleared until the server has said the account is gone.
+              const res = await api.deleteProfile();
+              if (!res.ok || !res.data.deleted) throw new Error(res.ok ? 'not deleted' : res.error);
+              // From here the account IS gone, so nothing below may throw: a
+              // throw would show "nothing was removed", which would be false.
+              await clearLoggedIn().catch(() => undefined);
+              await forgetKey().catch(() => undefined);
+              setSignedInAccountType(undefined);
+              setLoggedInState(false);
+              setGuestState(false);
+              nav.reset('login');
+              toast.show(t({ en: 'Your account has been deleted', th: 'ลบบัญชีของคุณเรียบร้อยแล้ว', zh: '你的账号已删除' }));
             }}
           />
         );
@@ -512,8 +723,11 @@ export default function App() {
       case 'editProfile':
         return <EditProfileScreen onBack={nav.pop} onSaved={() => { setProfileRefreshKey((k) => k + 1); nav.pop(); }} />;
 
+      case 'connectApp':
+        return <ConnectAppScreen onBack={nav.pop} />;
+
       case 'shop':
-        return <ShopProfileScreen scrollState={scrollStateFor(`shop:${nav.shopId}`)} shopId={nav.shopId ?? ''} guest={guest || !loggedIn} onSignIn={() => nav.push('login')} onBack={nav.pop} onEdit={() => { if (loggedIn && !guest) nav.push('shopManage', { shopId: nav.shopId ?? undefined }); }} />;
+        return <ShopProfileScreen scrollState={scrollStateFor(`shop:${nav.shopId}`)} shopId={nav.shopId ?? ''} guest={false} onSignIn={openLogin} onBack={nav.pop} onEdit={() => { if (loggedIn && !guest) nav.push('shopManage', { shopId: nav.shopId ?? undefined }); }} onNavigate={(shop) => navigateTo({ id: shop.id, name: { en: shop.name, th: shop.name, zh: shop.name }, lat: shop.lat, lng: shop.lng }, 'shop')} />;
 
       case 'shopManage':
         return <ShopManageScreen initialShopId={nav.shopId} onBack={nav.pop} onOpenShop={(id) => nav.push('shop', { shopId: id })} />;
@@ -529,6 +743,9 @@ export default function App() {
 
       case 'mascot':
         return <MascotRoomScreen code={nav.code ?? 'TH-84'} onBack={nav.pop} />;
+
+      case 'fashion':
+        return <FashionScreen onBack={nav.pop} />;
 
       case 'summon':
         return <SummonScreen onBack={nav.pop} />;
@@ -546,6 +763,7 @@ export default function App() {
         return (
           <LoginScreen
             onLoginSuccess={async (accountType) => {
+              setGuestSandboxActive(false);
               await setLoggedIn(true);
               setLoggedInState(true);
               setGuestState(false);
@@ -557,10 +775,19 @@ export default function App() {
             onGuest={loggedIn || guest ? undefined : async () => {
               await setGuest(true);
               setGuestState(true);
-              toast.show(t({ en: 'Browsing as a guest', th: 'เข้าชมแบบผู้เยี่ยมชม', zh: '正在以访客身份浏览' }));
+              refreshWallet();
+              setProfileRefreshKey((k) => k + 1);
+              toast.show(t({
+                en: 'Demo mode: explore everything. Changes reset when you reload.',
+                th: 'โหมดเดโม: ทดลองได้ทุกอย่าง ข้อมูลจะรีเซ็ตเมื่อรีโหลด',
+                zh: '演示模式：可体验全部功能，重新加载后数据会重置。',
+              }));
               nav.selectTab('home');
             }}
-            onBack={nav.stack.length > 0 ? nav.pop : undefined}
+            onBack={nav.stack.length > 0 ? () => {
+              if (guest) setGuestSandboxActive(true);
+              nav.pop();
+            } : undefined}
           />
         );
 
@@ -569,6 +796,7 @@ export default function App() {
           <RegisterScreen
             initialAccountType={nav.accountType ?? 'traveller'}
             onRegisterSuccess={async (accountType) => {
+              setGuestSandboxActive(false);
               await setLoggedIn(true);
               setLoggedInState(true);
               setGuestState(false);
@@ -592,7 +820,15 @@ export default function App() {
         );
 
       case 'party':
-        return <PartyScreen onBack={nav.pop} onToast={toast.show} onFind={() => nav.push('findParty')} />;
+        return (
+          <PartyScreen
+            onBack={nav.pop}
+            onToast={toast.show}
+            onFind={() => nav.push('findParty')}
+            initialInviteCode={partyInviteCode ?? undefined}
+            onInviteCodeConsumed={() => setPartyInviteCode(null)}
+          />
+        );
       case 'findParty':
         return <FindPartyScreen onBack={nav.pop} onToast={toast.show} />;
 
@@ -607,6 +843,7 @@ export default function App() {
             onCancel={sos.cancel}
             onShare={sos.shareLink}
             firing={sos.firing}
+            onBack={nav.pop}
             onOpenProfile={() => nav.push('profile')}
           />
         );
@@ -625,6 +862,26 @@ export default function App() {
       case 'stays':
         return <AskScreen onBack={nav.pop} onToast={toast.show} />;
 
+      case 'campus':
+        return (
+          <CampusServicesScreen
+            onBack={nav.pop}
+            onOpenQuests={() => nav.selectTab('quests')}
+            onToast={toast.show}
+          />
+        );
+
+      case 'buildings':
+        return (
+          <BuildingsScreen
+            onBack={nav.pop}
+            initialView={buildingsView}
+            onViewChange={setBuildingsView}
+            onShowOnMap={(b) => { setBuildingFocus({ id: b.id }); nav.selectTab('map'); }}
+            onOpenPlace={(id) => nav.push('place', { placeId: id })}
+          />
+        );
+
       case 'fair':
         return (
           <FairScreen
@@ -638,11 +895,20 @@ export default function App() {
     }
   };
 
-  const showTabs = nav.screen !== 'onboarding' && nav.screen !== 'login' && nav.screen !== 'register' && nav.screen !== 'shopManage';
+  /*
+    The navigator joins the list of screens with no chrome over them.
+
+    A tab bar across the bottom of a turn-by-turn view covers the trip panel,
+    and the AI button covers the re-centre control - the same collision the
+    mini-game note below describes. The way out of the navigator is its own
+    Back and its own Stop, both of which are on the screen.
+  */
+  const showTabs = nav.screen !== 'onboarding' && nav.screen !== 'login' && nav.screen !== 'register'
+    && nav.screen !== 'shopManage' && nav.screen !== 'navigate';
 
   return (
     <SafeAreaProvider>
-      <GuestActionProvider guest={guest} onSignIn={() => nav.push('login')} onRegister={() => nav.push('register')}>
+      <GuestActionProvider guest={guest} onSignIn={openLogin} onRegister={() => nav.push('register')}>
       <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }} edges={['top', 'bottom']}>
         <StatusBar style="dark" />
 
@@ -650,10 +916,29 @@ export default function App() {
             checking where anybody is. See apps/api/src/fence.ts: the switch
             is allowed to exist only because the app is required to say so. */}
         {fenceOff ? <UnfencedBand /> : null}
-        {guest && showTabs ? <GuestBand onSignIn={() => nav.push('login')} /> : null}
+        {guest && showTabs ? <GuestBand onSignIn={openLogin} /> : null}
 
         <View style={{ flex: 1, width: '100%', maxWidth: 1440, alignSelf: 'center', flexDirection: wideShell ? 'row' : 'column' }}>
-          {showTabs && wideShell ? <NavigationRail active={nav.activeTab} onChange={nav.selectTab} /> : null}
+          {showTabs && wideShell ? (
+            <NavigationRail
+              active={nav.activeTab}
+              onChange={nav.selectTab}
+              /*
+                A cell, so it resets the stack the way every other cell does.
+                It reads selected across the whole Collect layer as well as
+                the wallet: on a rail that layer is entered from the backpack,
+                and a tablist with nothing selected strands the reader.
+              */
+              onOpenBackpack={() => nav.reset('wallet')}
+              backpackActive={nav.screen === 'wallet' || nav.activeTab === 'game'}
+              onOpenCommunity={() => nav.reset('community')}
+              communityActive={nav.screen === 'community'}
+              onOpenConnectApp={() => nav.reset('localPicks')}
+              connectAppActive={nav.screen === 'localPicks'}
+              onOpenProfile={() => nav.reset('profile')}
+              profileActive={nav.screen === 'profile'}
+            />
+          ) : null}
           <View style={{ flex: 1, minWidth: 0 }}>
             <ErrorBoundary key={nav.screen} onReset={() => nav.selectTab('home')}>
               <ScreenTransition screenKey={nav.screen}>{renderScreen(nav.screen)}</ScreenTransition>
@@ -667,7 +952,25 @@ export default function App() {
           <SosBanner onPress={() => nav.selectTab('safety')} />
         ) : null}
 
-        {showTabs && !wideShell ? <TabBar active={nav.activeTab} onChange={nav.selectTab} /> : null}
+        {/*
+          Not over a mini-game. A game fills the viewport with a document that
+          has its own controls, and this button landed on top of the one that
+          restarts it - the same way it landed on Home's last door before it
+          moved up to 120. There is nothing to move it above here: the page
+          below is a browser and the app cannot see what is under the button.
+        */}
+        {showTabs && nav.screen !== 'concierge' && nav.screen !== 'safety' && nav.screen !== 'miniGame' ? (
+          <AiGuideButton wide={wideShell} onPress={() => nav.push('concierge')} />
+        ) : null}
+
+        {showTabs && !wideShell ? (
+          <TabBar
+            active={nav.activeTab}
+            onChange={nav.selectTab}
+            onOpenLocalPicks={() => nav.reset('localPicks')}
+            localPicksActive={nav.screen === 'localPicks'}
+          />
+        ) : null}
 
         <Toast message={toast.message} />
       </SafeAreaView>

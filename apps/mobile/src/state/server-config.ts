@@ -17,8 +17,12 @@ import { api } from '../api/client.ts';
 export interface ServerConfig {
   /** The server is not checking positions. Say so, loudly. */
   fenceOff: boolean;
-  /** Nothing is reviewed before it is public. Say so before somebody posts. */
-  autoApprove: boolean;
+  /**
+   * Clips and photographs people post go public with nobody looking at them
+   * first. Say so before somebody posts. Named for what it governs: quest
+   * proof is never auto-approved, and the old name did not make that clear.
+   */
+  storiesAutoApprove: boolean;
   /** Proof photos may be shown to an AI for the host (docs/64). Say so before somebody sends them. */
   aiAssist: boolean;
 }
@@ -32,7 +36,7 @@ export interface ServerConfig {
  * be checked, nor into sending a photograph on the belief that no machine
  * will look at it. The notice says "may", so it stays true either way.
  */
-export const FENCED: ServerConfig = { fenceOff: false, autoApprove: false, aiAssist: true };
+export const FENCED: ServerConfig = { fenceOff: false, storiesAutoApprove: false, aiAssist: true };
 
 let inFlight: Promise<ServerConfig> | null = null;
 
@@ -42,7 +46,11 @@ export function serverConfig(): Promise<ServerConfig> {
     (res) => (res.ok
       ? {
           fenceOff: res.data.fenceOff === true,
-          autoApprove: res.data.autoApprove === true,
+          // The new name wins; `autoApprove` is the deprecated alias a server
+          // older than the rename still sends alone. `??` and not `||` so a
+          // server saying `storiesAutoApprove: false` is believed rather than
+          // falling through to the alias.
+          storiesAutoApprove: (res.data.storiesAutoApprove ?? res.data.autoApprove) === true,
           // Only an explicit false stands the notice down; an older server
           // that does not send the field gets the careful reading.
           aiAssist: res.data.aiAssist !== false,
@@ -52,6 +60,39 @@ export function serverConfig(): Promise<ServerConfig> {
   );
   return inFlight;
 }
+
+/** How long `locationOff` waits for the server's word before reading the GPS anyway. */
+export const LOCATION_PATIENCE_MS = 1_500;
+
+/**
+ * True when the app must not read the GPS for quests, check-ins, adventure
+ * stops or the map: the server has opened the fence (apps/api/src/fence.ts),
+ * so a position would be measured against nothing, and asking for one would
+ * only put a permission dialog in front of a tester who is not on the island.
+ *
+ * Awaits the shared fetch, so the answer is the server's and not the FENCED
+ * default a component holds before the fetch lands - but only for
+ * LOCATION_PATIENCE_MS. A failed fetch, or one still out after that, is
+ * FENCED, which keeps reading the GPS: the side that cannot refuse an honest
+ * visit, and the one that does not leave a phone on one bar of island signal
+ * waiting eight seconds for a map dot it used to get at once. The root fetches
+ * the config at launch, so in practice the answer is long settled by the time
+ * anybody opens a map or presses a button.
+ *
+ * SOS and live party sharing do not ask this. Somebody in trouble is found by
+ * their position whatever the fence says.
+ */
+export const locationOff = async (): Promise<boolean> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const patience = new Promise<ServerConfig>((resolve) => {
+    timer = setTimeout(() => resolve(FENCED), LOCATION_PATIENCE_MS);
+  });
+  try {
+    return (await Promise.race([serverConfig(), patience])).fenceOff;
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 /** Test seam: forget the cached answer. */
 export const __resetServerConfig = (): void => { inFlight = null; };

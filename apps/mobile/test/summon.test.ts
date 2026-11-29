@@ -3,7 +3,7 @@ import { test, describe } from 'node:test';
 
 import {
   DUST_FROM_DUPLICATE, DUST_TO_FORGE, MYTHIC_PITY, RARE_PITY, RARITIES,
-  RARITY_EFFECTIVE_PERCENT, RARITY_EFFECTIVE_WEIGHT, RARITY_PERCENT, RARITY_WEIGHT,
+  DAILY_PULL_LIMIT, RARITY_EFFECTIVE_PERCENT, RARITY_EFFECTIVE_WEIGHT, RARITY_PERCENT, RARITY_WEIGHT,
   SPIRITS, WEIGHT_TOTAL, type SpiritRarity,
 } from '@chivago/core';
 import { MascotMark } from '../src/components/MascotMark.tsx';
@@ -78,19 +78,19 @@ describe('a card says nothing before it has been met', () => {
   });
 });
 
-describe('the odds the screen prints are the odds a player meets', () => {
+describe('the published base odds are exact and pity is disclosed separately', () => {
   /*
-    The panel used to print the ROLL BAND under the word "odds" - 3% mythic,
-    against about 5% once the floors are counted (docs/68). The server now
-    sends both, `rates` being the one a player meets, and this holds the
-    screen to printing that one.
+    The production contract publishes the exact configured rarity table.
+    Pity is a separate, stateful guarantee and must not be blended into the
+    base table. The long-run figure with the floors in it is printed as well,
+    in its own labelled sentence (see the tests at the end of this block).
 
     Rendered, not inspected: the number has to reach the text a thumb is
     held over, and a test that read `rules.rates` straight back would have
     passed on the old screen too.
   */
   const rules = (): SummonState['rules'] => ({
-    rates: RARITY_EFFECTIVE_PERCENT,
+    rates: RARITY_PERCENT,
     effectiveWeights: RARITY_EFFECTIVE_WEIGHT,
     rollBand: RARITY_PERCENT,
     weights: RARITY_WEIGHT,
@@ -103,33 +103,49 @@ describe('the odds the screen prints are the odds a player meets', () => {
     notice: { en: 'x', th: 'x' },
   });
 
-  test('every rarity shows its effective rate, floors included', () => {
+  test('every rarity shows its exact configured base rate', () => {
     const out = html(h(RulesPanel, { rules: rules() }));
     for (const r of RARITIES) {
       assert.ok(
-        out.includes(`${RARITY_EFFECTIVE_PERCENT[r]}%`),
-        `${r}: the panel does not print its effective rate (${RARITY_EFFECTIVE_PERCENT[r]}%)`,
+        out.includes(`${RARITY_PERCENT[r]}%`),
+        `${r}: the panel does not print its base rate (${RARITY_PERCENT[r]}%)`,
       );
     }
-    assert.ok(out.includes('5.01%'), 'the mythic rate on screen is not the one a player meets');
-    assert.ok(/floors included/i.test(out), 'the heading does not say the floors are in the table');
+    assert.match(out, /Published base drop rates/i);
   });
 
-  test('the roll band is printed too, and labelled as one roll', () => {
+  test('pity guarantees are named separately from the base table', () => {
     const out = html(h(RulesPanel, { rules: rules() }));
-    assert.ok(/One roll on its own/i.test(out), 'the roll band is not named on the screen');
-    for (const r of RARITIES) {
-      assert.ok(out.includes(`${RARITY_PERCENT[r]}%`), `${r}: the roll band is missing from the panel`);
-    }
+    assert.match(out, new RegExp(`rare within ${RARE_PITY} summons`, 'i'));
+    assert.match(out, new RegExp(`mythic within ${MYTHIC_PITY}`, 'i'));
+    assert.match(out, /Pity guarantees are applied separately/i);
   });
 
-  test('a mythic reads higher than its roll band, which is the whole correction', () => {
+  test('the configured rarity probabilities total exactly one hundred percent', () => {
     const out = html(h(RulesPanel, { rules: rules() }));
-    const shown = out.match(/(\d+(?:\.\d+)?)%/g) ?? [];
-    assert.ok(shown.includes('5.01%') && shown.includes('3%'), `both mythic numbers should be on screen: ${shown.join(' ')}`);
-    assert.ok(
-      RARITY_EFFECTIVE_PERCENT.mythic > RARITY_PERCENT.mythic,
-      'if these are ever equal the floors stopped working, not the screen',
-    );
+    assert.equal(RARITIES.reduce((sum, rarity) => sum + RARITY_PERCENT[rarity], 0), 100);
+    assert.ok(out.includes('5.01%'));
+  });
+
+  /*
+    The long-run figure is printed as its OWN sentence, under the base table
+    and named for what it is - never in place of a base rate. A judge who asks
+    "what are the real odds of a mythic?" gets the number with the floor in it.
+  */
+  test('the long-run rates with the floors counted in are printed apart from the base table', () => {
+    const out = html(h(RulesPanel, { rules: { ...rules(), effectiveRates: RARITY_EFFECTIVE_PERCENT } }));
+    assert.match(out, /With the guarantees counted in/i);
+    for (const r of RARITIES) assert.ok(out.includes(`${RARITY_EFFECTIVE_PERCENT[r]}%`), `${r}: no long-run rate`);
+  });
+
+  test('the daily ceiling is printed when the server publishes one', () => {
+    const out = html(h(RulesPanel, { rules: { ...rules(), dailyPullLimit: DAILY_PULL_LIMIT } }));
+    assert.match(out, new RegExp(`Up to ${DAILY_PULL_LIMIT} pulls a day`, 'i'));
+  });
+
+  test('an older server without either field still renders the panel', () => {
+    const out = html(h(RulesPanel, { rules: rules() }));
+    assert.doesNotMatch(out, /With the guarantees counted in/i);
+    assert.doesNotMatch(out, /pulls a day/i);
   });
 });

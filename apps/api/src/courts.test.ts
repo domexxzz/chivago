@@ -50,7 +50,7 @@ describe('getCourts', () => {
     const svc = fakeService(() => answer());
     const r = await ask(svc.fetchImpl);
     assert.equal(svc.asked[0], `${BASE}/api/court-status`);
-    assert.equal(svc.inits[0]?.redirect, 'error', 'a redirect is not followed to another host');
+    assert.equal(svc.inits[0]?.redirect, 'manual', 'a redirect is not followed to another host (and never as error, which workerd refuses)');
     assert.equal(r.provider, 'badminton-booking');
     assert.equal(r.provenance, 'live');
     assert.equal(r.observedAt, new Date(T0).toISOString());
@@ -252,7 +252,7 @@ describe('GET /places/:id/courts', () => {
   const realFetch = globalThis.fetch;
 
   before(async () => {
-    const server = await import('./server.ts');
+    const server = await import('./server-node.ts');
     app = server.app;
     const p = SEED_PLACES.find((x) => x.id === 'sinthani-badminton')!;
     const safety = SAFETY_PHRASES[p.id]!;

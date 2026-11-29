@@ -16,8 +16,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { Image, Linking, Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { ArrowLeft, Cloud, ExternalLink, Heart, MapPin, ShieldCheck, Sun, Trees, Waves, X } from 'lucide-react-native';
 import {
-  areaByKey, areaOfPlace, courtSourceFor, findProvince, isBookingLink, newlyEarned, stallSourceFor, strings,
-  type MedalState, type MedalsView, type ScoredPlace,
+  areaByKey, areaOfPlace, courtSourceFor, crowdingKindOf, findProvince, isBookingLink, newlyEarned, stallSourceFor, strings,
+  type Fix, type MedalState, type MedalsView, type ScoredPlace,
 } from '@chivago/core';
 import { api } from '../api/client.ts';
 import type { PickedMedia } from '../api/client.ts';
@@ -25,7 +25,7 @@ import { creditWord, fitsWhole, photoBackdrop, photoUri } from '../api/photos.ts
 import { useAsync } from '../state/store.tsx';
 import { cachedPlace, placeWithFallback } from '../offline/public-cache.ts';
 import { cachedImageUri } from '../offline/image-cache.ts';
-import { useServerConfig } from '../state/server-config.ts';
+import { locationOff, useServerConfig } from '../state/server-config.ts';
 import { pickStoryMedia, postStory } from '../state/tell-story.ts';
 import { color, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
 import { AccentNumeral, Body, Heading, Label } from '../components/Type.tsx';
@@ -41,6 +41,7 @@ import { GettingThere } from '../components/GettingThere.tsx';
 import { StoriesBlock } from '../components/Stories.tsx';
 import { StallsCard } from '../components/Stalls.tsx';
 import { CourtsCard } from '../components/Courts.tsx';
+import { CrowdingCard } from '../components/CrowdingStrip.tsx';
 
 /*
   WHERE THE SECOND COLUMN STARTS, and why it is this number.
@@ -124,7 +125,7 @@ export function PlaceScreen({
   // finished. The server does the counting both times; the phone compares.
   const medals = useAsync(() => api.medals(), [placeId]);
   // Whether a clip is looked at before it is public. See apps/api/src/fence.ts.
-  const { autoApprove } = useServerConfig();
+  const { storiesAutoApprove } = useServerConfig();
   const requireAccount = useRequireAccount();
 
   React.useEffect(() => {
@@ -150,39 +151,44 @@ export function PlaceScreen({
   const checkIn = async (): Promise<{ ok: boolean; error?: string }> => {
     if (requireAccount({ en: 'Please sign in or create an account to check in and collect points.', th: 'กรุณาสมัครสมาชิกหรือเข้าสู่ระบบเพื่อเช็กอินและรับคะแนน', zh: '请登录或注册账号，以签到并获得积分。' })) return { ok: false };
     setBusy(true);
-    const perm = await Location.requestForegroundPermissionsAsync();
-    if (!perm.granted) {
-      setBusy(false);
-      const msg = t({
-        en: 'Location permission is needed to check in here.',
-        th: 'ต้องอนุญาตให้เข้าถึงตำแหน่งเพื่อเช็กอินที่นี่',
-        zh: '需要位置权限才能在这里签到。',
-      });
-      onToast(msg);
-      // A declined permission is the commonest way the phone cannot prove a
-      // visit. The other half is offered here too.
-      setOfferNote(true);
-      return { ok: false, error: msg };
+    // No GPS at all while the server has opened the fence. See server-config.ts.
+    let fix: Fix | null = null;
+    if (!(await locationOff())) {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (!perm.granted) {
+        setBusy(false);
+        const msg = t({
+          en: 'Location permission is needed to check in here.',
+          th: 'ต้องอนุญาตให้เข้าถึงตำแหน่งเพื่อเช็กอินที่นี่',
+          zh: '需要位置权限才能在这里签到。',
+        });
+        onToast(msg);
+        // A declined permission is the commonest way the phone cannot prove a
+        // visit. The other half is offered here too.
+        setOfferNote(true);
+        return { ok: false, error: msg };
+      }
+      // A fix that times out or fails must release the button, not strand it.
+      let pos: Location.LocationObject;
+      try {
+        pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      } catch {
+        setBusy(false);
+        const msg = t(strings.checkin.noFix);
+        onToast(msg);
+        setOfferNote(true);
+        return { ok: false, error: msg };
+      }
+      // The fix's own accuracy and mock flag travel with it - the second
+      // signal the server reads. See docs/30.
+      fix = {
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        accuracyM: pos.coords.accuracy ?? null,
+        mocked: pos.mocked ?? false,
+      };
     }
-    // A fix that times out or fails must release the button, not strand it.
-    let pos: Location.LocationObject;
-    try {
-      pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-    } catch {
-      setBusy(false);
-      const msg = t(strings.checkin.noFix);
-      onToast(msg);
-      setOfferNote(true);
-      return { ok: false, error: msg };
-    }
-    // The fix's own accuracy and mock flag travel with it - the second
-    // signal the server reads. See docs/30.
-    const res = await api.checkIn(placeId, {
-      lat: pos.coords.latitude,
-      lng: pos.coords.longitude,
-      accuracyM: pos.coords.accuracy ?? null,
-      mocked: pos.mocked ?? false,
-    });
+    const res = await api.checkIn(placeId, fix);
     setBusy(false);
     if (!res.ok) {
       onToast(res.error);
@@ -259,7 +265,11 @@ export function PlaceScreen({
     setTelling(true);
     const ok = await postStory(placeId, media, caption, onToast);
     setTelling(false);
-    if (ok) { setStoriesPending((n) => n + 1); stories.reload(); }
+    if (ok) {
+      setStoriesPending((n) => n + 1);
+      stories.reload();
+      onToast(t(strings.place.storyPosted));
+    }
     return ok;
   };
 
@@ -321,6 +331,16 @@ export function PlaceScreen({
         other place screen makes no extra request.
       */}
       {courtSourceFor(place.data.id) ? <CourtsCard placeId={place.data.id} /> : null}
+
+      {/*
+        How crowded it is, from the people in it. Only where somebody may
+        report (CROWDING_PLACES), so every other place screen makes no extra
+        request - and NOT at the food court, whose strip belongs under its
+        stalls, where the kitchen's own wait is.
+      */}
+      {crowdingKindOf(place.data.id) && !stallSourceFor(place.data.id)
+        ? <CrowdingCard placeId={place.data.id} kind={crowdingKindOf(place.data.id)!} />
+        : null}
 
       {/* The API checked this link; it is checked again here before a tap can take anyone anywhere. */}
       {isBookingLink(place.data.bookingUrl) ? (
@@ -389,7 +409,10 @@ export function PlaceScreen({
       justCheckedIn={checkedIn}
       // One sheet takes the stars, the words and the clip, so the
       // things it needs to do all three live here.
-      storiesOpen={stories.data?.open ?? false}
+      // Check-in stories now have their own polaroid composer above. Keeping
+      // media out of the review sheet makes the difference explicit: reviews
+      // require a verified visit; social posts do not.
+      storiesOpen={false}
       busy={telling}
       onPickMedia={pickMedia}
       onPostStory={sendStory}
@@ -409,6 +432,9 @@ export function PlaceScreen({
       open={stories.data?.open ?? false}
       stories={stories.data?.stories ?? []}
       pending={storiesPending}
+      busy={telling}
+      onPickMedia={pickMedia}
+      onPostStory={sendStory}
     />
   );
 
@@ -749,16 +775,34 @@ function BreakdownSheet({
               <Body size={13} style={{ marginTop: 8 }}>
                 {air?.source ?? t({ en: 'Seeded baseline', th: 'ค่าพื้นฐานตั้งต้น', zh: '预置基准值' })}
               </Body>
-              {/* Said plainly, because the alternative is implying a precision
-                  the data does not have. Thailand has no air monitoring station
-                  on Koh Samui; the nearest is ~87 km away on the mainland. */}
+              {/* Said plainly, because the alternative is implying a
+                  precision the data does not have.
+
+                  THE STATION SENTENCE BELONGS TO SAMUI AND TO NOWHERE ELSE.
+                  It used to run under every air reading in the app, so a
+                  traveller on a Koh Sichang beach was told, as though it were
+                  about the sand under them, a checked fact about an island on
+                  the far side of the gulf. The modelled-area caveat is true of
+                  every reading we serve and stays where it is; the station
+                  fact shows where someone went and looked the station up.
+                  Another area earns its own sentence the same way, by someone
+                  looking, and not before. */}
               <Body size={13} colour={color.neutral700} style={{ marginTop: 8 }}>
                 {t({
-                  en: 'Air is modelled for an ~11 km area, not this exact spot. Thailand has no monitoring station on Koh Samui — the nearest is about 87 km away on the mainland — so island-wide readings are the honest resolution today.',
-                  th: 'ค่าอากาศเป็นแบบจำลองครอบคลุมพื้นที่ราว 11 กม. ไม่ใช่จุดนี้จุดเดียว เกาะสมุยไม่มีสถานีตรวจวัดอากาศ สถานีที่ใกล้ที่สุดอยู่ห่างราว 87 กม. บนฝั่ง ค่าระดับเกาะจึงเป็นความละเอียดที่ตรงไปตรงมาที่สุดในวันนี้',
-                  zh: '空气数据按约 11 km 的范围建模，并非这一个具体位置。苏梅岛上没有监测站，最近的一座在约 87 km 外的陆地上，因此岛屿尺度的读数是今天能给出的最诚实的精度。',
+                  en: 'Air is modelled for an ~11 km area, not this exact spot, so an area-wide reading is the honest resolution today.',
+                  th: 'ค่าอากาศเป็นแบบจำลองครอบคลุมพื้นที่ราว 11 กม. ไม่ใช่จุดนี้จุดเดียว ค่าระดับเกาะจึงเป็นความละเอียดที่ตรงไปตรงมาที่สุดในวันนี้',
+                  zh: '空气数据按约 11 km 的范围建模，并非这一个具体位置，因此岛屿尺度的读数是今天能给出的最诚实的精度。',
                 })}
               </Body>
+              {areaOfPlace(place) === 'samui' ? (
+                <Body size={13} colour={color.neutral700} style={{ marginTop: 8 }}>
+                  {t({
+                    en: 'Thailand has no monitoring station on Koh Samui — the nearest is about 87 km away on the mainland.',
+                    th: 'เกาะสมุยไม่มีสถานีตรวจวัดอากาศ สถานีที่ใกล้ที่สุดอยู่ห่างราว 87 กม. บนฝั่ง',
+                    zh: '苏梅岛上没有监测站，最近的一座在约 87 km 外的陆地上。',
+                  })}
+                </Body>
+              ) : null}
             </View>
           </ScrollView>
         </View>

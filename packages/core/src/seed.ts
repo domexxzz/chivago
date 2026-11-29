@@ -22,6 +22,7 @@
 import type { Offer, Place, Quest, QuestHost, AirStation } from './types.ts';
 import type { TransitRoute } from './transit.ts';
 import { metresBetween } from './presence.ts';
+import { dropOffQuests } from './drop-off.ts';
 
 // ---------------------------------------------------------------------------
 // Hosts
@@ -743,16 +744,16 @@ export const SEED_PLACES: Place[] = [
   {
     // OSM way 242270752: หาดถ้ำพัง, the island's swimming beach.
     id: 'sc-thamphang',
-    name: { en: 'Tham Phang Beach', th: 'หาดถ้ำพัง', zh: '探蓬海滩' },
+    name: { en: 'Tham Phang Beach (Ao Atsadang)', th: 'หาดถ้ำพัง (อ่าวอัษฎางค์)', zh: '探蓬海滩（阿萨当湾）' },
     short: 'Tham Phang', layer: 'Green', province: 'TH-20',
     lat: 13.1454, lng: 100.806835,
     meta: 'Beach · Outdoor · Air modelled',
     blurb: {
-      en: 'The beach on the west coast, and the one the island\'s litter reaches first.',
-      th: 'หาดฝั่งตะวันตกของเกาะ และเป็นที่ที่ขยะไปถึงก่อน',
-      zh: '岛西岸的海滩，也是岛上垃圾最先漂到的一处。',
+      en: 'The island\'s principal swimming beach on the west coast at Ao Atsadang, also known for sunset views.',
+      th: 'ชายหาดเล่นน้ำหลักทางฝั่งตะวันตกของเกาะในอ่าวอัษฎางค์ และเป็นจุดชมพระอาทิตย์ตกสำคัญ',
+      zh: '位于岛西岸阿萨当湾的主要游泳海滩，也是重要的日落观景点。',
     },
-    tags: ['Beach', 'Swimming'],
+    tags: ['Beach', 'Swimming', 'Sunset', 'Ao Atsadang'],
     photo: {
       url: '/media/places/sc-thamphang.jpg',
       credit: 'ChivarGo team · Koh Sichang',
@@ -847,6 +848,80 @@ export const SEED_PLACES: Place[] = [
     },
     metrics: { aqi: 40, crowdDensity: 3.5, safetyIndex: 6.0, walkability: 6.5 },
   },
+  {
+    /*
+      THE FIRST PLACE ON THIS ISLAND THAT IS NOT A MAPPED FEATURE, and the
+      first that is somebody's business. Both are deliberate and both were
+      the owner's call, asked and answered on 15 November 2026.
+
+      THE POSITION IS THE PROPERTY'S OWN. The owner gave
+      13.156753478777897, 100.80878104485248 - rounded here to six decimals,
+      about 0.1 m, which is what every other coordinate in this file carries.
+      OpenStreetMap was asked first and has nothing called Koniix: 250 m
+      around the point holds Tiew Pai Park Resort at 199 m and three unnamed
+      `guest_house` nodes. For a private property the owner is a better
+      source than OSM, not a worse one - it is simply a different claim, and
+      `sichang.test.ts` now records which of the two each place rests on
+      rather than assuming OSM for all of them.
+
+      NO PHOTOGRAPH. `photo: null`, which is what the island's own five
+      places carried until the team went and photographed them, and it is
+      the honest state: there is no picture of this place anybody here has
+      the right to publish. A URL with no credit and licence beside it would
+      be the app claiming a right it does not have - see the photograph test.
+
+      WELLNESS, NOT GREEN. Green on this map carries an environmental claim -
+      the beach where the island's litter arrives first, the museum of the
+      sea - and a private stay makes none. Wellness is where the palace sits:
+      somewhere to be calm.
+
+      THE BLURB SAYS WHAT THE NAME SAYS AND NO MORE. No rooms, no price, no
+      facilities, because none were given. docs/61: a business's claims are
+      the business's to make, and this app makes none on their behalf.
+    */
+    id: 'sc-koniix-garden-cottage',
+    name: {
+      en: 'Koniix Garden Cottage',
+      // A brand name is not translated.
+      th: 'Koniix Garden Cottage',
+      zh: 'Koniix Garden Cottage',
+    },
+    short: 'Koniix', layer: 'Wellness', province: 'TH-20',
+    lat: 13.156753, lng: 100.808781,
+    /*
+      ACCOMMODATION LEADS THE LINE, because that is what somebody standing on
+      the island wants to know first, and because `layer` cannot say it: the
+      five layers are Green, Wellness, Food, Safe and Quest, and each one has
+      a companion and a 3D rig behind it (`companions.ts`, `creature3d/`). A
+      sixth would be a game change, not a label change. Wellness is where it
+      sits on the map; the page says what it is.
+    */
+    meta: 'Accommodation · Position from the property · Air modelled',
+    blurb: {
+      en: 'A garden cottage stay on the island. Rooms and opening are not confirmed here — ask the property before travelling.',
+      th: 'ที่พักแบบคอทเทจในสวนบนเกาะ ยังไม่ได้ยืนยันรายละเอียดห้องและการเปิดให้บริการ กรุณาสอบถามที่พักก่อนเดินทาง',
+      zh: '岛上的花园小屋住宿。房型与营业情况尚未在此确认，出行前请先向该住宿查询。',
+    },
+    tags: ['Accommodation', 'Garden', 'Sea view'],
+    /*
+      THE PROPERTY'S OWN PHOTOGRAPH, given by the owner on 15 November - the
+      roof terrace, looking north over the strait to Si Racha. It replaces the
+      `photo: null` this place opened with, which is why `sichang.test.ts` no
+      longer lists it among the places without one.
+
+      Credited and licensed like the island's other six. "Used with
+      permission" is the claim being made here and the only one: the app does
+      not own this picture, it was given for this purpose, and the credit is
+      printed under it on the place screen in the traveller's language.
+    */
+    photo: {
+      url: '/media/places/sc-koniix-garden-cottage.jpg',
+      credit: 'Koniix Garden Cottage',
+      licence: 'Provided by the property · used with permission',
+      sourceUrl: 'https://github.com/domexxzz/chivago/tree/main/apps/mobile/public/media/places',
+    },
+    metrics: { aqi: 40, crowdDensity: 1.0, safetyIndex: 6.0, walkability: 6.0 },
+  },
 ];
 
 /**
@@ -863,12 +938,14 @@ export const SEED_PLACES: Place[] = [
  * Those stops are real too and are not here: a student asking how to leave
  * campus needs the stop at the gate, and ninety of them would bury it.
  *
- * NO CAMPUS SHUTTLE. The university's own service is published nowhere this
- * app can read, so there is no `kind: 'campus'` route below and the screen
- * says so in words. A line drawn along the roads because the roads look right
- * would be believed, and somebody would stand at a stop that is not a stop.
+ * NO CAMPUS SHUTTLE. RMUTT describes its own service on its website, with no
+ * stop positions and two timetables that disagree, so there is no
+ * `kind: 'campus'` route below and the screen links to the university's page
+ * instead (see `campusShuttlePage` in transit.ts). A line drawn along the roads
+ * because the roads look right would be believed, and somebody would stand at a
+ * stop that is not a stop.
  *
- * Nothing here carries a timetable, because nobody publishes one. See
+ * Nothing here carries a timetable, because none has been confirmed. See
  * `headwayFrom` in transit.ts for what the app says instead.
  */
 export const SEED_TRANSIT: TransitRoute[] = [
@@ -948,6 +1025,13 @@ export const SAFETY_PHRASES: Record<string, { en: string; th: string; zh?: strin
   'sc-palace': { en: 'Staffed grounds', th: 'มีเจ้าหน้าที่ดูแล', zh: '园区有工作人员' },
   'sc-shops': { en: 'Town street', th: 'ถนนในตัวเมือง', zh: '镇上的街道' },
   'sc-marinestation': { en: 'Access not confirmed', th: 'ยังไม่ยืนยันว่าเข้าได้', zh: '尚未确认可否进入' },
+  // A stay is somebody's home ground, not a doorway to walk through. The
+  // phrase says so rather than implying the grounds are open to look round.
+  'sc-koniix-garden-cottage': {
+    en: 'Private property — ask before entering',
+    th: 'เป็นพื้นที่ส่วนบุคคล ควรติดต่อก่อนเข้า',
+    zh: '私人场所，进入前请先联系',
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -1093,36 +1177,211 @@ export const SEED_QUESTS: Quest[] = [
     lat: 13.8413167, lng: 100.5747727, geofenceRadiusM: 100,
   },
   /*
-    Koh Sichang's two waste quests, for the field trial of the Spark Hack
-    proposal (docs/68). SAMPLES, and named so: the team hosts and verifies
-    them itself, because no shop or the municipality has agreed to yet. The
-    Data Pack says the island's bottleneck is waste reaching the incinerator
-    unsorted, so the first asks a day-tripper to bring theirs sorted to the
-    pier before the boat home.
+    Koh Sichang's five quests, from the field guide of 12 November 2026
+    ("Chiva Go x Sichang - 5 เควส"), which replaced the three waste samples
+    that stood here before it. The guide is a DESIGN, not a report: it says so
+    on every page, and its own XP column calls itself a proposal rather than a
+    measured value.
+
+    Still SAMPLES, and still named so in all three languages. The team hosts
+    and verifies them itself because no shop and not the municipality has
+    agreed to anything yet, and the day one of them does is the day the
+    "(ตัวอย่าง)" comes off that quest and nothing else changes.
+
+    What the guide asks for and this does NOT do: three check-ins inside one
+    quest, the ingredient game, the two-question knowledge check, the shop's
+    confirmation of a purchase, the route log. A quest here is still one
+    anchor, one geofence, one host pressing verify. The extra steps live in
+    the guide and in what the host checks, not in enforcement - which is the
+    honest shape for a sample whose hosts are us.
+
+    Green, not the guide's XP, and inside the band the rest of the island's
+    quests already use: the beach rate was 120 for forty-five minutes, the
+    pier drop-off 60 for fifteen. These sit between those, lower per minute as
+    they get longer, exactly as the three they replace did. 540 Green across
+    the five, which keeps the cheapest Green reward in the marketplace (250)
+    reachable from quests alone.
   */
   {
-    id: 'q-sc-dropoff',
-    esgPillar: 'environmental',
+    id: 'q-sc-explorer',
+    esgPillar: 'social',
     code: 'SC-01',
-    name: { en: 'Bring your waste back sorted (sample)', th: 'นำขยะที่แยกแล้วมาส่งที่ท่าเรือ (ตัวอย่าง)', zh: '把分类好的垃圾带回来（示例）' },
-    where: { en: 'Tha Lang pier, Koh Sichang', th: 'ท่าเรือท่าล่าง เกาะสีชัง', zh: '塔朗码头，锡昌岛' },
-    duration: { en: '15 min', th: '15 นาที', zh: '15 分钟' },
-    rewardPoints: 60, rewardCurrency: 'green',
+    name: {
+      en: 'Sichang Explorer (sample)',
+      th: 'นักสำรวจเกาะสีชัง (ตัวอย่าง)',
+      zh: '锡昌岛探索者（示例）',
+    },
+    where: {
+      en: 'Phra Chudadhuj Palace, Koh Sichang',
+      th: 'พระจุฑาธุชราชฐาน เกาะสีชัง',
+      zh: '朱他度皇家行宫，锡昌岛',
+    },
+    duration: { en: '60 min', th: '60 นาที', zh: '60 分钟' },
+    rewardPoints: 120, rewardCurrency: 'green',
     host: SEED_HOSTS.sichangTeam!, kind: 'today',
-    lat: 13.161443, lng: 100.810441, geofenceRadiusM: 120,
+    lat: 13.1504555, lng: 100.8180568, geofenceRadiusM: 120,
   },
   {
-    id: 'q-sc-beach',
-    esgPillar: 'environmental',
+    id: 'q-sc-recipe',
+    esgPillar: 'social',
     code: 'SC-02',
-    name: { en: 'Tham Phang beach clean-up (sample)', th: 'เก็บขยะหาดถ้ำพัง (ตัวอย่าง)', zh: '探蓬海滩清洁（示例）' },
-    where: { en: 'Tham Phang Beach, Koh Sichang', th: 'หาดถ้ำพัง เกาะสีชัง', zh: '探蓬海滩，锡昌岛' },
+    name: {
+      en: 'Secret Recipe (sample)',
+      th: 'ตามล่ารสชาติสีชัง (ตัวอย่าง)',
+      zh: '寻味锡昌（示例）',
+    },
+    where: {
+      en: 'Shop row by Tha Lang pier, Koh Sichang',
+      th: 'ย่านร้านค้าหน้าท่าล่าง เกาะสีชัง',
+      zh: '塔朗码头旁的商铺街，锡昌岛',
+    },
+    duration: { en: '30 min', th: '30 นาที', zh: '30 分钟' },
+    rewardPoints: 90, rewardCurrency: 'green',
+    host: SEED_HOSTS.sichangTeam!, kind: 'today',
+    lat: 13.160059, lng: 100.809817, geofenceRadiusM: 120,
+  },
+  {
+    /*
+      The waste quest the three samples before it collapse into. Tham Phang is
+      kept as its anchor because it is the one of the three with a beach to
+      clean, and 120 for forty-five minutes is that quest's own old rate,
+      carried over unchanged.
+    */
+    id: 'q-sc-trash-hero',
+    esgPillar: 'environmental',
+    code: 'SC-03',
+    name: {
+      en: 'Trash Hero (sample)',
+      th: 'ฮีโร่พิทักษ์เกาะ (ตัวอย่าง)',
+      zh: '海岛垃圾英雄（示例）',
+    },
+    where: {
+      en: 'Tham Phang Beach, Koh Sichang',
+      th: 'หาดถ้ำพัง เกาะสีชัง',
+      zh: '探蓬海滩，锡昌岛',
+    },
     duration: { en: '45 min', th: '45 นาที', zh: '45 分钟' },
     rewardPoints: 120, rewardCurrency: 'green',
     host: SEED_HOSTS.sichangTeam!, kind: 'today',
     lat: 13.1454, lng: 100.806835, geofenceRadiusM: 120,
   },
+  /*
+    Five Koh Sichang pilot briefs from the 12 Nov 2026 field-trial pack.
+
+    They award EXP only. `rewardPoints` therefore stays zero: turning EXP
+    into Trip or Green Points would create a payment the pilot pack never
+    promised. The normal verified quest workflow handles their GPS arrival,
+    evidence upload and Koh Sichang host review before releasing EXP.
+  */
+  {
+    id: 'q-sg-explorer',
+    code: 'SG-01',
+    name: { en: 'Sichang Explorer', th: 'นักสำรวจเกาะสีชัง', zh: '锡昌岛探索家' },
+    where: { en: 'Koh Sichang', th: 'เกาะสีชัง', zh: '锡昌岛' },
+    duration: { en: 'Pilot schedule', th: 'ตามรอบทดลอง', zh: '试运行时段' },
+    rewardPoints: 0, rewardExp: 150, rewardCurrency: 'trip',
+    host: SEED_HOSTS.sichangTeam!, kind: 'today',
+    lat: 13.14909, lng: 100.818436, geofenceRadiusM: 120,
+  },
+  {
+    id: 'q-sg-secret-recipe',
+    code: 'SG-02',
+    name: { en: 'Secret Recipe', th: 'ตามล่ารสชาติสีชัง', zh: '锡昌风味寻味' },
+    where: { en: 'Tha Lang shop row, Koh Sichang', th: 'ย่านร้านค้าหน้าท่าล่าง เกาะสีชัง', zh: '锡昌岛塔朗码头商铺街' },
+    duration: { en: 'Pilot schedule', th: 'ตามรอบทดลอง', zh: '试运行时段' },
+    rewardPoints: 0, rewardExp: 150, rewardCurrency: 'trip',
+    host: SEED_HOSTS.sichangTeam!, kind: 'today',
+    lat: 13.160059, lng: 100.809817, geofenceRadiusM: 120,
+  },
+  {
+    id: 'q-sg-trash-hero',
+    code: 'SG-03',
+    name: { en: 'Trash Hero', th: 'ฮีโร่พิทักษ์เกาะ', zh: '岛屿守护英雄' },
+    where: { en: 'Supervised activity, Koh Sichang', th: 'กิจกรรมที่มีผู้ดูแล เกาะสีชัง', zh: '锡昌岛有监督活动' },
+    duration: { en: 'Pilot schedule', th: 'ตามรอบกิจกรรม', zh: '按活动时段' },
+    rewardPoints: 0, rewardExp: 200, rewardCurrency: 'trip',
+    host: SEED_HOSTS.sichangTeam!, kind: 'weekend',
+    lat: 13.1454, lng: 100.806835, geofenceRadiusM: 120,
+  },
+  {
+    id: 'q-sg-local-treasure',
+    code: 'SG-04',
+    name: { en: 'Local Treasure', th: 'ตามล่าของดีสีชัง', zh: '锡昌好物寻宝' },
+    where: { en: 'Local shops, Koh Sichang', th: 'ร้านค้าท้องถิ่น เกาะสีชัง', zh: '锡昌岛本地商店' },
+    duration: { en: 'Pilot schedule', th: 'ตามรอบทดลอง', zh: '试运行时段' },
+    rewardPoints: 0, rewardExp: 150, rewardCurrency: 'trip',
+    host: SEED_HOSTS.sichangTeam!, kind: 'today',
+    lat: 13.160059, lng: 100.809817, geofenceRadiusM: 120,
+  },
+  {
+    id: 'q-sg-green-journey',
+    code: 'SG-05',
+    name: { en: 'Green Journey', th: 'เที่ยวเกาะอย่างใส่ใจ', zh: '绿色环岛之旅' },
+    where: { en: 'Verified route, Koh Sichang', th: 'เส้นทางที่ตรวจสอบแล้ว เกาะสีชัง', zh: '锡昌岛已核验路线' },
+    duration: { en: 'Pilot schedule', th: 'ตามรอบทดลอง', zh: '试运行时段' },
+    rewardPoints: 0, rewardExp: 150, rewardCurrency: 'trip',
+    host: SEED_HOSTS.sichangTeam!, kind: 'weekend',
+    lat: 13.161443, lng: 100.810441, geofenceRadiusM: 120,
+  },
 ];
+
+/**
+ * Quests currently published in ChivarGo.
+ *
+ * `SEED_QUESTS` remains the historical content catalogue because completed
+ * progress and ledger rows can still refer to an older quest. New clients,
+ * API reads and fresh database seeds publish only the five verified Koh
+ * Sichang field-trial quests. Keeping that boundary in one exported value
+ * prevents a stale database or the offline demo from bringing retired quests
+ * back into the UI.
+ */
+export const ACTIVE_QUEST_CODES = ['SG-01', 'SG-02', 'SG-03', 'SG-04', 'SG-05'] as const;
+
+export function isActiveQuestCode(code: string): boolean {
+  return (ACTIVE_QUEST_CODES as readonly string[]).includes(code.toUpperCase());
+}
+
+/*
+  The drop-off quests are appended rather than listed, because they are
+  derived from `DROP_OFF_POINTS` and there is no second place to keep in
+  step. With no point agreed on the island there is nothing to append, so
+  this is a no-op today and publishes DO-01 the day a shop says yes.
+
+  They are not filtered by `isActiveQuestCode`: a code that only exists
+  because a point exists cannot also need an entry in a list of live codes,
+  and adding one would be the allow-list mistake the note below describes.
+*/
+export const ACTIVE_QUESTS: Quest[] = [
+  ...SEED_QUESTS.filter((quest) => isActiveQuestCode(quest.code)),
+  ...dropOffQuests(),
+];
+
+/**
+ * The mark a retired quest carries, in its own code.
+ *
+ * RETIREMENT IS WRITTEN INTO THE DATA, not held in a list here, and the
+ * difference is not a style preference - it is the only version that cannot
+ * empty the app.
+ *
+ * The first attempt published an allow-list: `q.code IN ('SG-01'..'SG-05')`.
+ * Two facts turned that into an outage. The live database holds quests this
+ * seed has never listed - Samui and the campuses, `BC-04`, `MG-11`, `KU-01`
+ * and the rest - and an allow-list hides every one of them. And the SG rows
+ * are not in the live database yet, because the only way content reaches a
+ * Durable Object is an operator running `POST /internal/open-area`. Asked
+ * against production on 14 November 2026, that filter published 0 of 16.
+ *
+ * A quest is retired at the moment its replacement arrives, by the same
+ * transaction, in the same database - `retireSupersededQuests` renames the
+ * code it is giving up. So there is no window where the island has nothing,
+ * no list for anybody to forget, and a database that never ran the migration
+ * keeps serving exactly what it served yesterday.
+ */
+export const RETIRED_CODE_PREFIX = 'X-';
+
+export function isRetiredQuestCode(code: string): boolean {
+  return code.toUpperCase().startsWith(RETIRED_CODE_PREFIX);
+}
 
 // ---------------------------------------------------------------------------
 // Marketplace
@@ -1353,6 +1612,46 @@ export const SEED_OFFERS: Offer[] = [
     merchant: 'Koh Tao Coral Sanctuary Volunteers',
     merchantShort: 'Coral Sanctuary',
     costPoints: 850,
+    currency: 'green',
+    imageUrl: null,
+    available: true,
+  },
+  {
+    /*
+      The first reward on Koh Sichang, and the only one not from Samui.
+
+      Until this, every offer in the marketplace was a Samui merchant, so a
+      traveller standing on Sichang with Green Points earned on Sichang could
+      only spend them on an island four hundred kilometres away. That is not
+      a bug in the code; it is the marketplace having been built for one
+      island. The Offer type has no area, so this one shows up everywhere -
+      the same way the Samui offers already show up here.
+
+      The producer is real and comes from the municipality's OTOP register,
+      which is where the pitch deck's page of island goods comes from too.
+      It is named in Thai because that is how the register names it, and a
+      romanisation invented here would be this file naming a real business
+      something it does not call itself.
+
+      `example: true` for the same reason the Samui ones carry it: NOBODY HAS
+      ASKED THEM. The app says so under the merchant - "ตัวอย่าง · ร้านยัง
+      ไม่ได้ร่วมโครงการ" - and this stays an example until somebody walks
+      into the shop and comes back with a yes. `valueTHB` stays null on the
+      same rule as the rest: what it is worth is the merchant's to say.
+
+      200 Green because the island's three sample quests come to 270, so one
+      round of the work reaches it, and because Samui's nearest comparable
+      good - the upcycled tote - is 250. Not read back from any price.
+    */
+    id: 'o-sc-1',
+    example: true,
+    // Unpriced until the merchant says what it is worth.
+    valueTHB: null,
+    category: 'Local experience',
+    name: 'Sea-pattern batik cloth',
+    merchant: 'มาลีบาติก เกาะสีชัง',
+    merchantShort: 'มาลีบาติก',
+    costPoints: 200,
     currency: 'green',
     imageUrl: null,
     available: true,

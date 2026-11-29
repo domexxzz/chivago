@@ -16,16 +16,24 @@
  */
 
 import React from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
-import { ChevronRight, Footprints, MapPin, Scale, Sparkles, Star, Ticket } from 'lucide-react-native';
+import { Image, ImageBackground, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+/*
+  The line icons that remain belong to the LEDGER's entry types - a quest,
+  a check-in, a voucher - which the reference design does not illustrate.
+  Everything the reference does draw now comes from `BackpackIcon.tsx`.
+*/
+import { Footprints, MapPin, Scale, ShieldCheck, Sparkles, Star, Ticket, Users } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { tint, type TintKey } from '@chivago/tokens';
 import {
-  ledgerDate,
+  ledgerDate, featuredMascot, provinceCompanions,
   ledgerLine,
   formatAmount, levelProgressPct, strings,
+  type MedalState,
+  type ProvinceCompanion,
   type Wallet,
   type Companion,
+  type Voucher,
 } from '@chivago/core';
 import { api, type InboxItem } from '../api/client.ts';
 import { STAGE_LABEL } from './CompanionHome.tsx';
@@ -34,15 +42,26 @@ import { color, currencyTone, gutter, layout, onFill, radius, shadow } from '../
 import { AccentNumeral, Body, Heading, Label } from '../components/Type.tsx';
 import { Creature } from '../components/Creature.tsx';
 import { Button } from '../components/Button.tsx';
-import { OceanBackdrop, TravelHeroBackdrop } from '../components/Shell.tsx';
+import { OceanBackdrop } from '../components/Shell.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/States.tsx';
+import { MyCollection } from '../components/MyCollection.tsx';
+import { BackpackIcon } from '../components/BackpackIcon.tsx';
+import { CurrencyItemCard, RewardInventory } from '../components/AdventureInventory.tsx';
+import { MascotPortrait } from '../components/MascotPortrait.tsx';
+import { InteractiveTravelDuo } from '../components/InteractiveTravelDuo.tsx';
 import { t } from '../i18n/locale.ts';
 import { formatInteger } from '../i18n/format.ts';
+import adventureDuo from '../../assets/backpack-adventure-duo-v1.png';
+import lighthouseBanner from '../../assets/menu/backpack-lighthouse-banner.png';
+import backpackWorld from '../../assets/backpack-tropical-world-v1.png';
+import gashaponArt from '../../assets/menu-travel-box-v1.png';
+import explorerCharacterIcon from '../../assets/backpack/backpack-explorer-v2.png';
+import petCharacterIcon from '../../assets/backpack/backpack-dog-v2.png';
 
 export function WalletScreen({
   onOpenCompanion,
   onOpenMarket, onOpenAccount, refreshKey, notifications, unread, onMarkRead, onMarkAllRead,
-  onOpenQuest,
+  onOpenQuest, onOpenMascots = () => {}, onOpenSummon = () => {}, onOpenCollect, onOpenMedals,
 }: {
   onOpenMarket: () => void;
   onOpenAccount: () => void;
@@ -53,57 +72,526 @@ export function WalletScreen({
   onMarkAllRead: () => void;
   onOpenQuest: (id: string) => void;
   onOpenCompanion: (c: Companion) => void;
+  onOpenMascots?: () => void;
+  onOpenSummon?: () => void;
+  /** The Collect lobby, behind "View all" on the collection rail. */
+  onOpenCollect?: () => void;
+  /** The Medals screen, behind every medal slot in the reward inventory. */
+  onOpenMedals?: () => void;
 }) {
   const wallet = useAsync(() => api.wallet(), [refreshKey]);
   const companions = useAsync(() => api.companions(), [refreshKey]);
+  /*
+    The passport, for ONE thing: which province emblem belongs on the
+    companions card. It is read separately and allowed to fail - a backpack
+    whose mascot is missing still shows every balance, rank and collectible
+    on it, the same bargain the companion fetch already makes.
+  */
+  const passport = useAsync(() => api.passport(), [refreshKey]);
+  const province = React.useMemo<ProvinceCompanion | null>(
+    () => (passport.data ? featuredMascot(provinceCompanions(passport.data.evidence ?? [])) : null),
+    [passport.data],
+  );
+  /*
+    The medals, for the reward inventory. Read on their own and allowed to
+    fail: without them the inventory shows the five rank slots it always had
+    and no medal slots at all, rather than seven drawn locked on a guess.
+  */
+  const medals = useAsync(() => api.medals(), [refreshKey]);
+  const vouchers = useAsync(() => api.vouchers(), [refreshKey]);
+  const { width } = useWindowDimensions();
+  const wide = width >= 900;
+  const phone = width < 560;
+  /*
+    Three columns need about 360px each before the rank tiles and the
+    collection cards start clipping; below that two of them merge and the
+    collection takes the full width under them.
+  */
+  const three = width >= 1180;
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: color.bg }} showsVerticalScrollIndicator={false}>
-      <View
-        style={{
-          paddingHorizontal: gutter,
-          paddingTop: 22,
-          paddingBottom: 20,
-          backgroundColor: '#028090',
-          borderBottomLeftRadius: 28,
-          borderBottomRightRadius: 28,
-          overflow: 'hidden',
-          shadowColor: '#004E64',
-          shadowOffset: { width: 0, height: 4 },
-          shadowOpacity: 0.14,
-          shadowRadius: 10,
-          elevation: 3,
-        }}
-      >
-        <TravelHeroBackdrop compact focalPoint="right" />
-        <Label size={10} tracking={0.16} colour="#D5F6FF">
-          {t({ en: 'YOUR WALLET', th: 'กระเป๋าแต้มของคุณ', zh: '你的钱包' })}
-        </Label>
-        <Heading size={26} tracking={-0.5} colour="#FFFFFF" style={{ marginTop: 4 }}>
-          {`${t(strings.common.greenPoints)} & ${t(strings.common.tripPoints)}`}
-        </Heading>
-      </View>
+    /*
+      THE SKY, NOT THE PHOTOGRAPH.
+
+      The island photo is still here and still doing its job - it is what
+      makes this screen feel like somewhere rather than a form - but it sits
+      under a much heavier veil than it used to. Three white cards standing
+      on a full-strength tropical photograph is two busy things fighting:
+      the gold plaques, the rank tiles and the wooden shelf are the loud
+      part of this page, and the ground they stand on should not be.
+    */
+    /*
+      `overflow: hidden` IS LOAD-BEARING HERE, and it fixes a bug older than
+      this layout.
+
+      react-native-web lays this background out at the image's NATURAL size -
+      1672 x 941 - rather than at the size of the box it fills, so on a
+      375px phone the document itself became 1672px wide and the whole
+      screen scrolled sideways against a band of empty sea. Measured on the
+      unmodified screen before this redesign, so it is not something the
+      three columns introduced; clipping the frame is what stops it.
+    */
+    <ImageBackground
+      source={backpackWorld}
+      resizeMode="cover"
+      imageStyle={{ opacity: 0.55 }}
+      style={{ flex: 1, backgroundColor: '#E8F6FD', overflow: 'hidden' }}
+    >
+      <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(232,246,253,0.78)' }} />
+    <ScrollView style={{ flex: 1, backgroundColor: 'transparent' }} showsVerticalScrollIndicator={false}>
+      <BackpackHeader wallet={wallet.data} />
 
       {wallet.loading ? <LoadingState /> : null}
       {wallet.error ? <ErrorState message={wallet.error} onRetry={wallet.reload} /> : null}
       {wallet.data ? (
-        <>
-          <Balances wallet={wallet.data} />
-          <Inbox
-            items={notifications}
-            unread={unread}
-            onMarkRead={onMarkRead}
-            onMarkAllRead={onMarkAllRead}
-            onOpenQuest={onOpenQuest}
+        /*
+          THREE COLUMNS, and the split is the design.
+
+          What the traveller carries, what they have earned, and what they
+          have collected are three different questions, and the reference
+          layout answers them side by side rather than stacking one long
+          scroll. Each column is a white card on the sky: a backpack, a
+          reward case, and a display shelf with the account rows beneath it.
+
+          The widths are where the CONTENT breaks, not where a device is.
+          Below 1180 the collection column is wider than the other two put
+          together and drops under them; below 780 everything stacks, in the
+          order a thumb reads it.
+        */
+        <View style={{ width: '100%', maxWidth: 1440, alignSelf: 'center', paddingBottom: 40 }}>
+          <View
+            style={{
+              flexDirection: three ? 'row' : 'column',
+              alignItems: 'flex-start',
+              gap: phone ? 12 : 16,
+              paddingHorizontal: phone ? 10 : gutter,
+              marginTop: 16,
+            }}
+          >
+            <View style={{ flex: three ? 1 : undefined, width: three ? undefined : '100%', gap: phone ? 12 : 16 }}>
+              <TravelBoxDoor onOpen={onOpenSummon} />
+              <VoucherInventory vouchers={vouchers.data ?? []} />
+              <SectionPanel
+                icon={<BackpackIcon name="my-backpack" size={46} />}
+                title={t({ en: 'My Backpack', th: 'กระเป๋าของฉัน', zh: '我的背包' })}
+              >
+                <Balances wallet={wallet.data} embedded />
+              </SectionPanel>
+              <MascotAndPet
+                companions={companions.data?.companions ?? null}
+                province={province}
+                motionReady={companions.data !== null && passport.data !== null}
+                onOpenCompanion={onOpenCompanion}
+                onOpenMascots={onOpenMascots}
+              />
+            </View>
+
+            <View style={{ flex: three ? 1 : undefined, width: three ? undefined : '100%', gap: phone ? 12 : 16 }}>
+              {/*
+                NOT WRAPPED IN A TITLED PANEL, and that is the point of the
+                comment: `RewardInventory` already draws its own header -
+                the gift tile, the words "Reward Inventory", the "1 of 12
+                unlocked" count - so a second heading above it said the
+                same two words twice, one above the other. The first
+                version of this layout did exactly that.
+              */}
+              <RankLadder wallet={wallet.data} embedded medals={medals.data?.medals ?? null} onOpenMedals={onOpenMedals} />
+              <SectionPanel>
+                <LevelBlock wallet={wallet.data} embedded />
+              </SectionPanel>
+            </View>
+
+            {/*
+              The widest of the three, because a shelf of seven exhibits and
+              three account rows need the room - and because this is the
+              column somebody opens the screen to look at.
+            */}
+            <View style={{ flex: three ? 1.18 : undefined, width: three ? undefined : '100%', gap: phone ? 12 : 16 }}>
+              {companions.data ? (
+                <MyCollection
+                  companions={companions.data.companions}
+                  onOpenCompanion={onOpenCompanion}
+                  onOpenMascots={onOpenMascots}
+                  onOpenSummon={onOpenSummon}
+                  onOpenCollect={onOpenCollect}
+                />
+              ) : null}
+              <Companions data={companions.data} onOpenCompanion={onOpenCompanion} />
+              <Ledger wallet={wallet.data} onOpenMarket={onOpenMarket} />
+              <AccountRow onOpenAccount={onOpenAccount} />
+              {/*
+                The inbox is not in the reference layout and is not dropped
+                for it: it is where a host's reply to a quest arrives, and
+                losing that would cost a traveller an answer they are
+                waiting for. It sits last in the column somebody scrolls.
+              */}
+              <Inbox
+                items={notifications}
+                unread={unread}
+                onMarkRead={onMarkRead}
+                onMarkAllRead={onMarkAllRead}
+                onOpenQuest={onOpenQuest}
+              />
+            </View>
+          </View>
+
+          {/*
+            THE PAGE ENDS AT AN ISLAND.
+
+            The reference closes on a strip of sea with a lighthouse on it,
+            and it is doing real work: three columns of unequal height leave
+            a ragged bottom edge, and a full-width band underneath gives the
+            eye somewhere for the page to finish. Decorative, so it is
+            hidden from a screen reader entirely.
+          */}
+          <Image
+            source={lighthouseBanner}
+            resizeMode="cover"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={{
+              width: '100%',
+              height: phone ? 86 : 118,
+              marginTop: phone ? 14 : 20,
+              borderRadius: 26,
+              alignSelf: 'center',
+              maxWidth: 1440 - (phone ? 20 : gutter * 2),
+            }}
           />
-          <LevelBlock wallet={wallet.data} />
-          <RankLadder wallet={wallet.data} />
-          <Companions data={companions.data} onOpenCompanion={onOpenCompanion} />
-          <Ledger wallet={wallet.data} onOpenMarket={onOpenMarket} />
-          <AccountRow onOpenAccount={onOpenAccount} />
-        </>
+        </View>
       ) : null}
     </ScrollView>
+    </ImageBackground>
+  );
+}
+
+function TravelBoxDoor({ onOpen }: { onOpen: () => void }) {
+  return <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={t({ en: 'Open Gashapon', th: 'เปิด Gashapon', zh: '打开 Gashapon' })} style={[shadow.card, { marginHorizontal: gutter, padding: 16, borderRadius: 20, backgroundColor: '#F1E8FF', borderWidth: 2, borderColor: '#C4A8EE', flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
+    <Image source={gashaponArt} resizeMode="contain" style={{ width: 50, height: 50 }} />
+    <View style={{ flex: 1 }}><Heading size={17} colour="#3D286A">Gashapon</Heading><Body size={13} colour="#604A82">{t({ en: 'Pull collectibles and view everything you own here.', th: 'สุ่มของสะสม แล้วกลับมาดูของที่ได้รับในกระเป๋า', zh: '抽取收藏品，并在背包查看所得物品。' })}</Body></View>
+  </Pressable>;
+}
+
+function VoucherInventory({ vouchers }: { vouchers: Voucher[] }) {
+  return <View style={[shadow.card, { marginHorizontal: gutter, padding: 16, borderRadius: 20, backgroundColor: color.surface, borderWidth: 1, borderColor: '#DCEFF5' }]}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}><Ticket size={23} color={color.brand} /><Heading size={17}>{t({ en: 'Discounts & coupons', th: 'ส่วนลดและคูปอง', zh: '折扣与优惠券' })}</Heading></View>
+    {vouchers.length === 0 ? <Body size={13} colour={color.neutral600} style={{ marginTop: 9 }}>{t({ en: 'No coupons in your backpack yet.', th: 'ยังไม่มีคูปองในกระเป๋า', zh: '背包里还没有优惠券。' })}</Body> : vouchers.slice(0, 6).map((voucher) => {
+      const source = voucher.sourceKind === 'quest'
+        ? t({ en: 'Quest reward', th: 'รางวัลจากเควส', zh: '任务奖励' })
+        : voucher.sourceKind === 'gacha'
+          ? t({ en: 'Gashapon reward', th: 'รางวัลจาก Gashapon', zh: 'Gashapon 奖励' })
+          : t({ en: 'Redeemed with points', th: 'แลกด้วยแต้ม', zh: '使用积分兑换' });
+      return <View key={voucher.id} style={{ marginTop: 10, padding: 12, borderRadius: 14, backgroundColor: voucher.status === 'active' ? '#FFF8E7' : color.neutral200, borderWidth: 1, borderColor: voucher.status === 'active' ? '#E9C96D' : color.neutral300 }}><View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}><Heading size={14} style={{ flex: 1 }}>{voucher.merchant}</Heading><Label size={9} colour={voucher.status === 'active' ? color.accent700 : color.neutral600}>{voucher.status.toUpperCase()}</Label></View><Body size={13} colour={color.neutral700} style={{ marginTop: 4 }}>{source}</Body><Label size={9} colour={color.neutral600} style={{ marginTop: 4, textTransform: 'none' }}>{voucher.code}</Label></View>;
+    })}
+  </View>;
+}
+
+/**
+ * The capsule at the top: who this backpack belongs to, and how far along.
+ *
+ * The level block drops BELOW the title under 540px rather than shrinking
+ * beside it. A progress bar squeezed into a third of a 375px screen is a bar
+ * nobody can read, and the two lines it carries - "Level 3" and "60 / 1,200
+ * EXP" - wrap into each other long before the bar itself runs out of room.
+ */
+function BackpackHeader({ wallet }: { wallet: Wallet | null }) {
+  const progression = wallet?.progression ?? null;
+  const pct = progression ? levelProgressPct(progression.exp) : 0;
+  const { width } = useWindowDimensions();
+  const stacked = width < 540;
+  return (
+    <View style={{
+      marginHorizontal: stacked ? 10 : gutter,
+      marginTop: stacked ? 8 : 10,
+      paddingHorizontal: stacked ? 14 : 20,
+      paddingVertical: stacked ? 14 : 18,
+      borderRadius: 26,
+      borderWidth: 3,
+      borderColor: '#0B3B68',
+      borderBottomColor: '#E8B943',
+      borderBottomWidth: 5,
+      backgroundColor: '#BDEEFF',
+      overflow: 'hidden',
+      shadowColor: '#075076',
+      shadowOffset: { width: 0, height: 7 },
+      shadowOpacity: 0.24,
+      shadowRadius: 14,
+      elevation: 6,
+    }}>
+      <OceanBackdrop subtle />
+      <Image source={backpackWorld} resizeMode="cover" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0.22 }} />
+      <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(211,243,252,0.58)' }} />
+      <View pointerEvents="none" style={{ position: 'absolute', width: 220, height: 220, borderRadius: 110, right: -58, top: -98, borderWidth: 3, borderColor: 'rgba(13,137,166,0.12)' }} />
+      <View pointerEvents="none" style={{ position: 'absolute', width: 150, height: 150, borderRadius: 75, right: -12, top: -52, borderWidth: 2, borderColor: 'rgba(232,185,67,0.18)' }} />
+      <View style={{ flexDirection: stacked ? 'column' : 'row', alignItems: stacked ? 'stretch' : 'center', gap: stacked ? 12 : 14 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, flex: stacked ? undefined : 1, minWidth: 0 }}>
+          <View style={{ width: stacked ? 50 : 58, height: stacked ? 50 : 58, borderRadius: stacked ? 17 : 20, borderWidth: 3, borderColor: '#F4D06B', backgroundColor: '#0B5F82', alignItems: 'center', justifyContent: 'center', shadowColor: '#075076', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.24, shadowRadius: 8, elevation: 4 }}>
+            <BackpackIcon name="my-backpack" size={stacked ? 28 : 34} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Label size={10} tracking={0.18} colour="#0B6B89">
+              {t({ en: 'CHIVARGO ADVENTURE INVENTORY', th: 'คลังไอเทมนักผจญภัย CHIVARGO', zh: 'CHIVARGO 冒险物品栏' })}
+            </Label>
+            <Heading size={stacked ? 25 : 34} tracking={-0.7} colour="#082E53" style={{ marginTop: 3 }}>
+              {t(strings.tabs.backpack)}
+            </Heading>
+          </View>
+        </View>
+        {progression ? (
+          <View
+            accessible
+            accessibilityLabel={`${t(strings.wallet.level(progression.level))}. ${t(strings.wallet.levelBar(progression.intoLevel, progression.levelSpan))}`}
+            style={{
+              width: stacked ? undefined : 190,
+              maxWidth: stacked ? undefined : '42%',
+              padding: 10,
+              borderRadius: 17,
+              borderWidth: 2,
+              borderColor: '#0B3B68',
+              backgroundColor: 'rgba(255,255,255,0.9)',
+              shadowColor: '#075076',
+              shadowOffset: { width: 0, height: 4 },
+              shadowOpacity: 0.18,
+              shadowRadius: 8,
+              elevation: 3,
+            }}
+          >
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <Heading size={14} colour="#8A5A00">{t(strings.wallet.level(progression.level))}</Heading>
+              <Label size={9} tracking={0} colour="#082E53" style={{ textTransform: 'none' }}>
+                {t(strings.wallet.levelBar(progression.intoLevel, progression.levelSpan))}
+              </Label>
+            </View>
+            <View style={{ height: 9, borderRadius: 5, overflow: 'hidden', backgroundColor: '#CFE4ED', marginTop: 7 }}>
+              <View style={{ width: `${pct}%`, height: '100%', borderRadius: 4, backgroundColor: '#35D3D0' }} />
+            </View>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * The two faces in the backpack: a province emblem and the traveller's pet.
+ *
+ * NEITHER IS INVENTED. The mascot is whichever province this traveller has
+ * the most evidence in (`featuredMascot`), and when they have been nowhere
+ * the tile says so and still opens the collection - a backpack showing an
+ * emblem for a province nobody visited would be picturing a trip that did not
+ * happen. The pet is the first companion they actually hold, and an empty
+ * collection gets a stated locked state rather than a silhouette to guess at.
+ *
+ * An egg keeps its species hidden here exactly as it does everywhere else:
+ * the tile reads the egg's name, never the animal's.
+ */
+/**
+ * The ChivarGo traveller and his dog, breathing slightly.
+ *
+ * DECORATION, and marked as such: no accessibility node, no press target.
+ * They are the brand's own characters, not this traveller's mascot or pet -
+ * those are the two tiles beside them, which come from real evidence. Making
+ * the dog pressable would make it look like the traveller's pet, and their
+ * pet may well be an unhatched beach egg.
+ *
+ * The float is four pixels over 2.6 seconds and stops entirely for anybody
+ * who asked their system for less motion.
+ */
+/**
+ * One of the three cards the backpack is built from.
+ *
+ * A white card on the sky with a title and a drawn icon beside it - the
+ * same furniture for all three columns, so "My Backpack", "Reward
+ * Inventory" and the level block read as parts of one page rather than
+ * three components that happen to be next to each other.
+ *
+ * NO HEADING WITHOUT A TITLE. The level block is a panel with no header at
+ * all: it carries its own "Level 2 · Newcomer" line, and a second title
+ * above it would say the same word twice.
+ *
+ * The chrome is deliberately quiet - a hairline, a soft shadow, generous
+ * radius - because everything inside it is loud: gold plaques, rank tiles,
+ * a wooden shelf. A heavy frame around those competes with them.
+ */
+function SectionPanel({
+  icon, title, right, children,
+}: {
+  icon?: React.ReactNode;
+  title?: string;
+  /** A control that belongs to the section, such as "View all". */
+  right?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const { width } = useWindowDimensions();
+  const compact = width < 560;
+  return (
+    <View
+      style={{
+        width: '100%',
+        backgroundColor: color.surface,
+        borderRadius: 26,
+        borderWidth: 1,
+        borderColor: '#E2EEF5',
+        padding: compact ? 14 : 18,
+        gap: title ? (compact ? 12 : 14) : 0,
+        shadowColor: '#0B5A86',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.1,
+        shadowRadius: 20,
+        elevation: 3,
+      }}
+    >
+      {title ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          {icon ? (
+            <View
+              style={{
+                width: compact ? 46 : 54, height: compact ? 46 : 54, borderRadius: 16,
+                backgroundColor: '#EAF7FB', alignItems: 'center', justifyContent: 'center',
+              }}
+            >
+              {icon}
+            </View>
+          ) : null}
+          <Heading size={compact ? 20 : 24} colour={color.brandDeep} style={{ flex: 1, minWidth: 0 }}>{title}</Heading>
+          {right}
+        </View>
+      ) : null}
+      {children}
+    </View>
+  );
+}
+
+function MascotAndPet({
+  companions,
+  province,
+  motionReady,
+  onOpenCompanion,
+  onOpenMascots,
+}: {
+  companions: Companion[] | null;
+  province: ProvinceCompanion | null;
+  motionReady: boolean;
+  onOpenCompanion: (companion: Companion) => void;
+  onOpenMascots: () => void;
+}) {
+  const pet = companions?.[0] ?? null;
+  const mascotName = province ? t(province.mascot.name) : '';
+  const provinceName = province ? t(province.province.name) : '';
+  const { width } = useWindowDimensions();
+  const compact = width < 560;
+  return (
+    <View style={{
+      minHeight: compact ? 228 : 286,
+      padding: 15,
+      borderRadius: 24,
+      borderWidth: 3,
+      borderColor: '#123E68',
+      backgroundColor: '#DDF4FC',
+      shadowColor: '#082E53',
+      shadowOffset: { width: 0, height: 5 },
+      shadowOpacity: 0.15,
+      shadowRadius: 10,
+      elevation: 4,
+      overflow: 'visible',
+    }}>
+      <View pointerEvents="none" style={{ position: 'absolute', inset: 7, borderRadius: 17, borderWidth: 1, borderColor: 'rgba(255,255,255,0.9)' }} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <BackpackIcon name="companions-badge" size={24} />
+        <Heading size={17} colour="#082E53">{t({ en: 'Characters & Pets', th: 'ตัวละครและสัตว์เลี้ยง', zh: '角色与宠物' })}</Heading>
+      </View>
+      <InteractiveTravelDuo
+        compact={compact}
+        petSignal={motionReady ? (pet ? `${pet.species.key}:${pet.stage}` : 'locked') : null}
+        mascotSignal={motionReady ? (province ? province.province.code : 'locked') : null}
+      />
+      <View style={{
+        marginTop: 12,
+        marginLeft: compact ? '43%' : '49%',
+        gap: 10,
+        zIndex: 3,
+      }}>
+        <Pressable
+          onPress={onOpenMascots}
+          accessibilityRole="button"
+          accessibilityLabel={province
+            ? t({
+              en: `${mascotName}, the character representing ${provinceName}. Open the Character collection.`,
+              th: `${mascotName} ตัวละครประจำ${provinceName} เปิดคอลเลกชันตัวละคร`,
+              zh: `${mascotName}，代表${provinceName}的角色。打开角色收藏。`,
+            })
+            : t({
+              en: 'No character yet. Open the Character collection.',
+              th: 'ยังไม่มีตัวละคร เปิดคอลเลกชันตัวละคร',
+              zh: '尚无角色。打开角色收藏。',
+            })}
+          style={({ pressed }) => ({
+            minHeight: compact ? 78 : 96,
+            padding: 10,
+            borderRadius: 18,
+            borderWidth: 3,
+            borderColor: province ? '#E2B13E' : '#7592AA',
+            backgroundColor: pressed
+              ? (province ? '#FFF0BD' : '#DFE8EE')
+              : (province ? '#FFF8DE' : '#EAF1F5'),
+            alignItems: 'center',
+            justifyContent: 'center',
+            shadowColor: province ? '#8B650E' : '#183B59',
+            shadowOffset: { width: 0, height: 4 },
+            shadowOpacity: 0.18,
+            shadowRadius: 7,
+            elevation: 3,
+          })}
+        >
+          {province
+            ? <MascotPortrait mascot={province.mascot} size={58} />
+            : <Image source={explorerCharacterIcon} resizeMode="contain" style={{ width: 40, height: 48, opacity: 0.78 }} />}
+          <Label size={9} tracking={0.08} colour={province ? '#7B5714' : '#607A91'}>
+            {province
+              ? t({ en: 'CHARACTER', th: 'ตัวละคร', zh: '角色' })
+              : t({ en: 'NO CHARACTER YET', th: 'ยังไม่มีตัวละคร', zh: '尚无角色' })}
+          </Label>
+        </Pressable>
+        {pet ? (
+          <Pressable
+            onPress={() => onOpenCompanion(pet)}
+            accessibilityRole="button"
+            accessibilityLabel={`${t(pet.stage === 'egg' ? pet.species.eggName : pet.species.name)}, ${t(STAGE_LABEL[pet.stage])}`}
+            style={({ pressed }) => ({
+              minHeight: compact ? 78 : 96,
+              padding: 10,
+              borderRadius: 18,
+              borderWidth: 3,
+              borderColor: '#19769A',
+              backgroundColor: pressed ? '#D7F2FA' : '#EAF8FC',
+              alignItems: 'center',
+              justifyContent: 'center',
+              shadowColor: '#07566F',
+              shadowOffset: { width: 0, height: 4 },
+              shadowOpacity: 0.18,
+              shadowRadius: 7,
+              elevation: 3,
+            })}
+          >
+            <Creature species={pet.species.key} stage={pet.stage} size={58} />
+            <Label size={9} tracking={0.08} colour="#0B6386">{t({ en: 'PET', th: 'สัตว์เลี้ยง', zh: '宠物' })}</Label>
+          </Pressable>
+        ) : (
+          <View
+            accessible
+            accessibilityLabel={t({
+              en: 'No pet yet. Check in anywhere to find your first egg.',
+              th: 'ยังไม่มีสัตว์เลี้ยง เช็กอินที่ไหนก็ได้เพื่อพบไข่ใบแรก',
+              zh: '还没有宠物。在任何地方签到，找到你的第一颗蛋。',
+            })}
+            style={{ minHeight: compact ? 78 : 96, padding: 10, borderRadius: 18, borderWidth: 3, borderColor: '#7592AA', backgroundColor: '#EAF1F5', alignItems: 'center', justifyContent: 'center', gap: 6, shadowColor: '#183B59', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.16, shadowRadius: 7, elevation: 3 }}
+          >
+            <Image source={petCharacterIcon} resizeMode="contain" style={{ width: 44, height: 40, opacity: 0.78 }} />
+            <Label size={9} tracking={0.08} colour="#607A91">{t({ en: 'NO PET YET', th: 'ยังไม่มีสัตว์เลี้ยง', zh: '尚无宠物' })}</Label>
+          </View>
+        )}
+      </View>
+    </View>
   );
 }
 
@@ -135,6 +623,7 @@ function AccountRow({ onOpenAccount }: { onOpenAccount: () => void }) {
         },
       ]}
     >
+      <BackpackIcon name="your-account" size={34} />
       <View style={{ flex: 1 }}>
         <Heading size={15}>{t({ en: 'Your account', th: 'บัญชีของคุณ', zh: '你的账号' })}</Heading>
         <Label size={9} tracking={0.04} colour={color.neutral600} style={{ marginTop: 5, textTransform: 'none' }}>
@@ -145,7 +634,7 @@ function AccountRow({ onOpenAccount }: { onOpenAccount: () => void }) {
           })}
         </Label>
       </View>
-      <ChevronRight size={18} color={color.brand} strokeWidth={2} />
+      <BackpackIcon name="chevron-right" width={13} height={19} />
     </Pressable>
   );
 }
@@ -158,52 +647,149 @@ function AccountRow({ onOpenAccount }: { onOpenAccount: () => void }) {
  * from, because two numbers with no explanation read as one number split in
  * two, and the difference between them is the whole design.
  */
-export function Balances({ wallet }: { wallet: Wallet }) {
+export function Balances({ wallet, embedded = false }: { wallet: Wallet; embedded?: boolean }) {
+  const { width } = useWindowDimensions();
+  const compact = width < 560;
   return (
+    /*
+      TWO PLAQUES ON THE SKY, not two rows in a panel.
+
+      The card that used to box them in made the pair read as one component
+      with a divider. They are two separate things a traveller carries, and
+      standing them apart on the background is what says so before a word is
+      read.
+    */
+    /*
+      STACKED AT EVERY WIDTH. Side by side on a phone gave each plaque about
+      170px, and an emblem worth looking at plus a figure worth reading do
+      not fit in that - the figure was the thing that shrank. Stacked, both
+      keep their size and the page simply grows.
+    */
     <View
-      style={[shadow.card, {
-        flexDirection: 'row',
-        marginHorizontal: gutter,
-        marginTop: 16,
-        padding: 20,
-        gap: 20,
-        backgroundColor: color.surface,
-        borderRadius: 24,
-        borderWidth: 1,
-        borderColor: '#DCEFF5',
-        overflow: 'hidden',
-      }]}
+      style={{
+        gap: compact ? 10 : 14,
+        flexDirection: 'column',
+        marginHorizontal: embedded ? 0 : gutter,
+        marginTop: embedded ? 0 : 16,
+      }}
     >
-      <OceanBackdrop subtle />
-      <Purse
+      <CurrencyItemCard
+        kind="star"
         figure={wallet.balances.green}
         label={t(strings.common.greenPoints)}
+        title={t({ en: 'Star Points', th: 'แต้มดาว', zh: '星星点数' })}
         note={t(strings.common.greenPointsNote)}
-        accent
+        compact={compact}
       />
-      <Purse
+      <CurrencyItemCard
+        kind="flag"
         figure={wallet.balances.trip}
         label={t(strings.common.tripPoints)}
+        title={t({ en: 'Travel Flags', th: 'ธงเดินทาง', zh: '旅行旗帜' })}
         note={t(strings.common.tripPointsNote)}
+        compact={compact}
       />
     </View>
   );
 }
 
 export function Purse({
-  figure, label, note, accent = false,
-}: { figure: number; label: string; note: string; accent?: boolean }) {
+  figure, label, displayLabel, note, accent = false, icon: Icon, compact = false,
+}: { figure: number; label: string; displayLabel?: string; note: string; accent?: boolean; icon?: LucideIcon; compact?: boolean }) {
+  /*
+    A PARCHMENT PLAQUE, not a tile.
+
+    Both purses wear the same weathered card because they are the same kind
+    of object - a figure the traveller carries - and the design asks for them
+    to read as two items in a pack rather than two panels in a dashboard.
+
+    What stays DIFFERENT is everything that matters: the emblem (a gold star
+    against a teal flag), the frame it sits in, the name, and the one line
+    saying where the figure came from. The two currencies have to survive
+    being read quickly, and a traveller holding both will otherwise take them
+    for one number split in two.
+  */
+  const frame = accent ? '#C9962F' : '#1C7E9C';
   return (
-    <View style={{ flex: 1 }} accessibilityLabel={`${figure} ${label}. ${note}`}>
-      <Label size={10} tracking={0.16}>{label}</Label>
-      {accent ? (
-        <AccentNumeral size={40}>{formatInteger(figure)}</AccentNumeral>
-      ) : (
-        <Heading size={40} tracking={-0.8}>{formatInteger(figure)}</Heading>
-      )}
-      <Label size={9} tracking={0} colour={color.neutral600} style={{ textTransform: 'none' }}>
-        {note}
-      </Label>
+    <View
+      accessible
+      accessibilityLabel={`${formatInteger(figure)} ${label}. ${note}`}
+      style={{
+        flex: compact ? 1 : undefined,
+        minWidth: 0,
+        minHeight: compact ? 116 : 104,
+        padding: compact ? 4 : 6,
+        borderRadius: compact ? 18 : 20,
+        borderWidth: 3,
+        borderColor: frame,
+        backgroundColor: '#EFDDB2',
+        shadowColor: '#6B4C14',
+        shadowOffset: { width: 0, height: 5 },
+        shadowOpacity: 0.26,
+        shadowRadius: 9,
+        elevation: 4,
+      }}
+    >
+      {/* The inner rule. A plaque has a face inset from its edge. */}
+      <View
+        style={{
+          flex: 1,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: compact ? 7 : 12,
+          paddingHorizontal: compact ? 7 : 10,
+          paddingVertical: compact ? 7 : 9,
+          borderRadius: compact ? 14 : 15,
+          borderWidth: 1,
+          borderColor: accent ? '#D9B868' : '#8FBDCE',
+          backgroundColor: '#F7ECCE',
+        }}
+      >
+        <View
+          style={{
+            width: compact ? 44 : 62,
+            height: compact ? 44 : 62,
+            borderRadius: compact ? 22 : 31,
+            borderWidth: 3,
+            borderColor: accent ? '#E8C25C' : '#53C6D6',
+            backgroundColor: accent ? '#F5C53F' : '#17A2B6',
+            alignItems: 'center',
+            justifyContent: 'center',
+            shadowColor: accent ? '#9A6A0B' : '#07586E',
+            shadowOffset: { width: 0, height: 3 },
+            shadowOpacity: 0.3,
+            shadowRadius: 5,
+            elevation: 3,
+          }}
+        >
+          {Icon ? <Icon size={compact ? 24 : 34} color="#FFFFFF" fill={accent ? '#FFFFFF' : 'transparent'} strokeWidth={2.2} /> : null}
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 7 }}>
+            <Label size={compact ? 9 : 11} tracking={compact ? 0.03 : 0.08} colour="#4A3410">{displayLabel ?? label}</Label>
+            {displayLabel && displayLabel !== label ? (
+              <Label size={9} tracking={0.03} colour="#7B673F" style={{ textTransform: 'none', fontSize: 8 }}>{label}</Label>
+            ) : null}
+          </View>
+          {/* The figure in a navy capsule, the way a plaque carries a number. */}
+          <View style={{ alignSelf: 'flex-start', minWidth: compact ? 58 : 96, paddingHorizontal: compact ? 9 : 14, paddingVertical: 4, borderRadius: 13, backgroundColor: '#0E3A63' }}>
+            {/*
+              White on the navy capsule, in both purses. `accent700` is a dark
+              gold and reads as a smudge against this background; the accent
+              survives on the emblem and the frame, where it has the contrast
+              to mean something.
+            */}
+            {accent ? (
+              <AccentNumeral size={compact ? 21 : 26} style={{ color: '#FFFFFF' }}>{formatInteger(figure)}</AccentNumeral>
+            ) : (
+              <Heading size={compact ? 21 : 26} tracking={-0.6} colour="#FFFFFF">{formatInteger(figure)}</Heading>
+            )}
+          </View>
+          <Label size={9} tracking={0} colour="#6B5424" style={{ textTransform: 'none', fontSize: compact ? 7 : 9 }}>
+            {note}
+          </Label>
+        </View>
+      </View>
     </View>
   );
 }
@@ -216,19 +802,19 @@ export function Purse({
  * passes it - and worse, fell when they spent. EXP cannot fall, so this bar
  * only ever moves one way.
  */
-export function LevelBlock({ wallet }: { wallet: Wallet }) {
+export function LevelBlock({ wallet, embedded = false }: { wallet: Wallet; embedded?: boolean }) {
   const { progression: p } = wallet;
   const pct = levelProgressPct(p.exp);
   return (
     <View
       style={[shadow.card, {
-        marginHorizontal: gutter,
-        marginTop: 12,
+        marginHorizontal: embedded ? 0 : gutter,
+        marginTop: embedded ? 0 : 12,
         padding: 16,
         backgroundColor: color.surface,
         borderRadius: radius.md,
-        borderWidth: 1,
-        borderColor: '#DCEFF5',
+        borderWidth: 2,
+        borderColor: '#123E68',
       }]}
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
@@ -263,58 +849,19 @@ export function LevelBlock({ wallet }: { wallet: Wallet }) {
   );
 }
 
-/** The five ranks. Earned squares fill; locked squares state the level needed. */
-export function RankLadder({ wallet }: { wallet: Wallet }) {
-  return (
-    <View
-      style={[
-        shadow.card,
-        {
-          marginHorizontal: gutter,
-          marginTop: 12,
-          padding: 16,
-          backgroundColor: color.surface,
-          borderRadius: radius.md,
-          borderWidth: 1,
-          borderColor: '#DCEFF5',
-        },
-      ]}
-    >
-      <Label size={10} tracking={0.14}>{t(strings.wallet.ranks)}</Label>
-      <View style={{ flexDirection: 'row', gap: 6, marginTop: 12 }}>
-        {wallet.progression.ladder.map((rank) => (
-          <View
-            key={rank.key}
-            accessibilityLabel={`${t(rank.label)}, ${rank.earned ? 'reached' : `locked until level ${rank.fromLevel}`}`}
-            style={{
-              flex: 1,
-              aspectRatio: 1,
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 4,
-              padding: 4,
-              borderWidth: layout.ruleStrong,
-              borderRadius: radius.sm,
-              borderColor: rank.earned ? color.gold : color.neutral300,
-              backgroundColor: rank.earned ? color.gold : '#F7FBFD',
-            }}
-          >
-            <Heading size={15} colour={rank.earned ? onFill.gold : color.neutral500}>
-              {String(rank.index).padStart(2, '0')}
-            </Heading>
-            <Label
-              size={9}
-              tracking={0.06}
-              colour={rank.earned ? onFill.gold : color.neutral500}
-              style={{ textAlign: 'center', fontSize: 8 }}
-            >
-              {t(rank.label)}
-            </Label>
-          </View>
-        ))}
-      </View>
-    </View>
-  );
+/**
+ * The reward inventory: the five ranks and the seven medals, as one case.
+ *
+ * Kept under its old name because it is still the rank ladder - the first
+ * five slots are `progression.ladder`, in order - and because the screen
+ * tests read it by that name. `medals` is optional so a caller that only has
+ * the wallet still gets the ladder; it simply gets no medal slots rather
+ * than invented ones.
+ */
+export function RankLadder({
+  wallet, medals = null, onOpenMedals,
+}: { wallet: Wallet; embedded?: boolean; medals?: readonly MedalState[] | null; onOpenMedals?: () => void }) {
+  return <RewardInventory progression={wallet.progression} medals={medals} onOpenMedals={onOpenMedals} />;
 }
 /**
  * What kind of line a ledger entry is, said with an icon on a flat tint.
@@ -325,6 +872,8 @@ export function RankLadder({ wallet }: { wallet: Wallet }) {
  */
 const ENTRY_LOOK: Record<Wallet['ledger'][number]['kind'], { Icon: LucideIcon; tone: TintKey }> = {
   quest_reward: { Icon: Sparkles, tone: 'lilac' },
+  activity_reward: { Icon: ShieldCheck, tone: 'teal' },
+  party_reward: { Icon: Users, tone: 'sky' },
   checkin: { Icon: MapPin, tone: 'sky' },
   walk: { Icon: Footprints, tone: 'teal' },
   review: { Icon: Star, tone: 'peach' },
@@ -337,7 +886,10 @@ export function Ledger({ wallet, onOpenMarket }: { wallet: Wallet; onOpenMarket:
   return (
     <View style={{ paddingHorizontal: gutter, paddingVertical: 16 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Label size={10} tracking={0.14}>{t(strings.wallet.ledger)}</Label>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
+          <BackpackIcon name="ledger" size={26} />
+          <Label size={10} tracking={0.14}>{t(strings.wallet.ledger)}</Label>
+        </View>
         <Button label={t(strings.wallet.spendPoints)} onPress={onOpenMarket} variant="ghost" />
       </View>
 
@@ -535,7 +1087,10 @@ function Companions({
         flexDirection: 'row', justifyContent: 'space-between',
         alignItems: 'baseline', paddingHorizontal: gutter,
       }}>
-        <Label size={10} tracking={0.16}>{t(strings.profile.companions)}</Label>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <BackpackIcon name="companions" size={26} />
+          <Label size={10} tracking={0.16}>{t(strings.profile.companions)}</Label>
+        </View>
         <Label size={10} tracking={0.12} colour={color.neutral600}>
           {`${summary.found}/${summary.total} · ${summary.grown} ${t(strings.profile.companionsGrown)}`}
         </Label>

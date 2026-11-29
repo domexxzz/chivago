@@ -12,13 +12,13 @@ import { test, describe, before } from 'node:test';
 
 delete process.env.CHIVAGO_OPEN_IDENTITY;
 process.env.CHIVAGO_DB = ':memory:';
-process.env.CHIVAGO_HOST_SECRET = 'test-host-secret';
+process.env.CHIVAGO_HOST_SECRET = 'test-host-secret-at-least-32-characters';
 
-const { app, db } = await import('./server.ts');
+const { app, db } = await import('./server-node.ts');
 const { readCookie } = await import('./host-auth.ts');
 const { getAir, CROSS_CHECK_TOLERANCE } = await import('./air.ts');
 type AirSources = import('./air.ts').AirSources;
-const { openTestDb } = await import('./db.ts');
+const { openTestDb } = await import('./db-node.ts');
 const { issueStatement } = await import('./statement-service.ts');
 const { setStoriesOpen, STORY_FORM_MAX_BYTES } = await import('./story-service.ts');
 const { MAX_BYTES, MAX_PHOTOS_PER_PROOF } = await import('./uploads.ts');
@@ -95,7 +95,7 @@ describe('an SOS with no fix is recorded as no fix', () => {
 });
 
 describe('the machine verification path must name its host', () => {
-  const secret = { 'x-host-secret': 'test-host-secret' };
+  const secret = { 'x-host-secret': 'test-host-secret-at-least-32-characters' };
 
   test('leaving hostId out is refused, not treated as "any host"', async () => {
     const raw = await post('/internal/verify', { userId: 'x', questId: 'q-a', proofId: 'p', approved: true }, secret);
@@ -121,7 +121,7 @@ describe('the machine verification path must name its host', () => {
     ).run(JSON.stringify({ work: 'shown', weight: null, concerns: [], suggestedReason: null, photos: [], summary: { en: 'x', th: 'ก' } }), now);
     const raw = await post('/internal/verify', {
       userId: 'u-machine', questId: 'q-a', proofId: 'p-machine', approved: true, hostId: 'h-a',
-    }, { 'x-host-secret': 'test-host-secret' });
+    }, { 'x-host-secret': 'test-host-secret-at-least-32-characters' });
     assert.equal(raw.status, 200);
     const p = db.prepare("SELECT approved, assist_at_decision FROM proofs WHERE id='p-machine'").get() as Record<string, unknown>;
     assert.equal(p.approved, 1);
@@ -525,12 +525,12 @@ describe('a summon receipt is checkable by a stranger', () => {
     assert.equal((await app.request('/summon', { method: 'POST' })).status, 401);
   });
 
-  test('the published rates it serves are the ones with the floors in them', async () => {
+  test('the published rates are the exact base table and pity is separate', async () => {
     const body = await json(await app.request('/summon', { headers: auth() }));
     assert.equal(body.ok, true);
-    const { rates, rollBand } = body.data.rules;
-    assert.ok(rates.mythic > rollBand.mythic, 'the screen is being served the pre-floor band as "rates" again');
-    assert.ok(rates.rare > rollBand.rare);
-    assert.equal(rollBand.mythic, 3, 'the roll band itself moved, which is a different change');
+    const { rates, rollBand, pity } = body.data.rules;
+    assert.deepEqual(rates, { common: 56.26, uncommon: 25.32, rare: 13.41, mythic: 5.01 });
+    assert.deepEqual(rollBand, rates, 'receipt verification and the displayed base table must agree');
+    assert.deepEqual(pity, { mythic: 27, rare: 7 });
   });
 });

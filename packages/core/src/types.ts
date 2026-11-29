@@ -313,6 +313,14 @@ export interface Quest {
    */
   duration: Bilingual;
   rewardPoints: number;
+  /**
+   * EXP earned independently of wallet points.
+   *
+   * Most existing quests omit this and continue to earn EXP equal to their
+   * point reward. Pilot quests can promise progression without inventing a
+   * Trip or Green Point payment.
+   */
+  rewardExp?: number;
   /** Which currency the reward pays in. Environmental work pays green. */
   rewardCurrency: Currency;
   host: QuestHost;
@@ -321,6 +329,8 @@ export interface Quest {
   lng: number;
   /** Metres. Arrival is geofence-verified against this. */
   geofenceRadiusM: number;
+  /** Dates and seats, on an activity a campus host wrote (host-quest.ts). */
+  event?: { startsAt: string; endsAt: string; seats: number; taken: number; closed: boolean };
 }
 
 /**
@@ -437,7 +447,7 @@ export interface LedgerEntry {
    * the ledger alone.
    */
   exp: number;
-  kind: 'quest_reward' | 'checkin' | 'walk' | 'review' | 'redemption' | 'adjustment';
+  kind: 'quest_reward' | 'activity_reward' | 'party_reward' | 'checkin' | 'walk' | 'review' | 'redemption' | 'adjustment';
   /** Idempotency key. The award must never double-fire. */
   sourceRef: string;
 }
@@ -481,6 +491,12 @@ export interface Offer {
    * count of verified merchants. Absent means false.
    */
   example?: boolean;
+  /**
+   * The shop in the app this reward belongs to. Absent for a partner offer
+   * settled outside the app. When present, only that shop's owner can mark a
+   * voucher for it used (shop-reward-service.ts).
+   */
+  shopId?: string;
   /** False when the merchant paused redemptions or stock ran out. */
   available: boolean;
 }
@@ -508,6 +524,9 @@ export interface Voucher {
   expiresAt: string;
   redeemedAt: string | null;
   status: 'active' | 'redeemed' | 'expired' | 'cancelled';
+  /** Where this exact voucher entered the backpack. */
+  sourceKind?: 'marketplace' | 'quest' | 'gacha';
+  sourceRef?: string | null;
 }
 
 // ---------------------------------------------------------------------------

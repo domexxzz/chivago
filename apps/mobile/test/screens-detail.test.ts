@@ -7,15 +7,17 @@
  * the Expo stub now carries a `control` a test can steer.
  */
 
-import { describe, mock, test } from 'node:test';
+import { beforeEach, describe, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement as h } from 'react';
 import { Linking } from 'react-native';
 
 import { act } from 'react-test-renderer';
 import { motion } from '@chivago/tokens';
+import { areaByKey, DEFAULT_AREA, type ScoredPlace } from '@chivago/core';
 import { mountScreen, offline, refuses, server, settle } from './interact.ts';
 import { __setLocaleForTests } from '../src/i18n/locale.ts';
+import { __setAreaForTests } from '../src/state/area.ts';
 import { control, resetControl } from './stubs/native.mjs';
 import { place, progress, quest, review, shield, summary, wallet } from './fixtures.ts';
 
@@ -190,6 +192,32 @@ describe('a place, and checking in to it', () => {
       assert.equal(net.calls.filter((c) => c.method === 'POST').length, 0);
       ui.unmount();
     } finally { net.restore(); resetControl(); }
+  });
+
+  test('with the fence open it asks for no location and sends none', async () => {
+    // The trial switch (apps/api/src/fence.ts). Permission is REFUSED here on
+    // purpose: if the screen still asked, the check-in would never be sent.
+    __resetServerConfig();
+    const net = server({
+      'GET /config': { fenceOff: true, autoApprove: false },
+      'GET /places/chaweng': place(),
+      'GET /checkins/today': [],
+      'POST /places/chaweng/checkin': {
+        placeId: 'chaweng', placeName: 'Chaweng Beach', awarded: true, pointsAwarded: 40,
+        balances: { trip: 360, green: 1240 }, exp: 40, distanceM: 0,
+      },
+    });
+    try {
+      control.permission = { granted: false, status: 'denied' };
+      const ui = await mountScreen(h(PlaceScreen, props()));
+      await ui.pressText(/Check in here/);
+      await settle();
+
+      const posted = net.calls.find((c) => c.method === 'POST' && c.path === '/places/chaweng/checkin');
+      assert.ok(posted, 'the check-in must still reach the server');
+      assert.deepEqual(posted.body, {}, 'no position is read, so none is sent');
+      ui.unmount();
+    } finally { net.restore(); resetControl(); __resetServerConfig(); }
   });
 
   test('it says how far away the place is, and which way', async () => {
@@ -396,6 +424,30 @@ describe('a quest, from joining to verification', () => {
     } finally { net.restore(); }
   });
 
+  test('a Koh Sichang pilot shows its real criteria and opens the verified quest workflow', async () => {
+    const pilot = quest({
+      id: 'q-sg-explorer',
+      code: 'SG-01',
+      name: { en: 'Sichang Explorer', th: 'นักสำรวจเกาะสีชัง', zh: '锡昌岛探索家' },
+      where: { en: 'Koh Sichang', th: 'เกาะสีชัง', zh: '锡昌岛' },
+      duration: { en: 'Pilot schedule', th: 'ตามรอบทดลอง', zh: '试运行时段' },
+      rewardPoints: 0,
+      rewardExp: 150,
+      rewardCurrency: 'trip',
+    });
+    const net = server({ 'GET /quests/q-sg-explorer': { quest: pilot, progress: null } });
+    try {
+      const ui = await mountScreen(h(QuestDetailScreen, props({ questId: pilot.id })));
+      const said = ui.text();
+      assert.match(said, /150 XP/);
+      assert.match(said, /Check in at 3 designated points/);
+      assert.match(said, /Answer at least 5 of 6 questions correctly/);
+      assert.match(said, /Open for participation/);
+      assert.match(said, /Join this quest/);
+      ui.unmount();
+    } finally { net.restore(); }
+  });
+
   test('joining posts, and the screen moves on to arriving', async () => {
     // Joining reloads the quest rather than trusting the POST's own reply, so
     // the route has to answer the way the server would the second time.
@@ -430,6 +482,28 @@ describe('a quest, from joining to verification', () => {
       assert.deepEqual(posted.body, { lat: 9.5357, lng: 100.0617, accuracyM: 12, mocked: false });
       ui.unmount();
     } finally { net.restore(); resetControl(); }
+  });
+
+  test('with the fence open, arriving asks for no location and sends none', async () => {
+    // Refused permission again: the arrival only goes through if the screen
+    // never asked. A tester in a hall is not on the island to be measured.
+    __resetServerConfig();
+    const net = server({
+      'GET /config': { fenceOff: true, autoApprove: false },
+      'GET /quests/q1': detail(progress({ stage: 'joined' })),
+      'POST /quests/q1/arrive': progress({ stage: 'arrived', arrivedAt: '2026-08-31T02:00:00.000Z' }),
+    });
+    try {
+      control.permission = { granted: false, status: 'denied' };
+      const ui = await mountScreen(h(QuestDetailScreen, props()));
+      await ui.pressText(/I'm at the site/);
+      await settle();
+
+      const posted = net.calls.find((c) => c.path === '/quests/q1/arrive');
+      assert.ok(posted, 'arriving must still reach the server');
+      assert.deepEqual(posted.body, {}, 'no position is read, so none is sent');
+      ui.unmount();
+    } finally { net.restore(); resetControl(); __resetServerConfig(); }
   });
 
   test('a quest awaiting the host says who is checking, not "done"', async () => {
@@ -585,7 +659,15 @@ describe('a verified quest, and whose record it is on', () => {
     try {
       const ui = await mountScreen(h(QuestDetailScreen, props()));
       await settle();
-      assert.match(ui.text(), /logged to the Samui impact ledger/);
+      assert.match(ui.text(), /logged to the ChivarGo impact ledger/);
+      /*
+        THE LEDGER IS THE APP'S, NOT AN ISLAND'S. This line told a traveller
+        who had just carried waste to a drop-off on Koh Sichang that the
+        record went into Samui's ledger. The quest fixture here is a Samui
+        one and says "Samui Municipality" a few words earlier, so the guard
+        is against the ledger being filed under a place, not against the word.
+      */
+      assert.doesNotMatch(ui.text(), /Samui impact ledger/, 'the ledger belongs to an island again');
       assert.doesNotMatch(ui.text(), /kg waste|4\.2/, 'a number the app does not hold');
       ui.unmount();
     } finally { unweighed.restore(); }
@@ -607,9 +689,9 @@ describe('the safety shield', () => {
     alert: null, onFire: noop, onCancel: noop, onShare: noop, firing: false, ...over,
   });
   const alert = {
-    id: 's1', status: 'dispatching' as const, lat: 9.5357, lng: 100.0617,
-    locationLabel: 'Bophut, 400 m', firedAt: '2026-08-31T05:00:00.000Z',
-    acknowledgedAt: null, acknowledgedBy: null, nearestHospital: 'Bandon International Hospital',
+    id: 's1', status: 'dispatching' as const, lat: 13.161443, lng: 100.810441,
+    locationLabel: 'Tha Lang pier, 120 m', firedAt: '2026-08-31T05:00:00.000Z',
+    acknowledgedAt: null, acknowledgedBy: null, nearestHospital: 'Koh Sichang Hospital',
     note: null, shareUrl: 'https://chiva.go/s/abc', lastPositionAt: null,
     dispatches: [], contactsReached: 2, contactsTotal: 3,
   };
@@ -634,7 +716,7 @@ describe('the safety shield', () => {
       const ui = await mountScreen(h(SafetyScreen, props({ alert })));
       const said = ui.text();
       assert.match(said, /2 of 3 contacts reached/);
-      assert.match(said, /Bophut, 400 m/, 'the location is on screen');
+      assert.match(said, /Tha Lang pier, 120 m/, 'the location is on screen');
       assert.match(said, /Nobody has picked this up yet/, 'unacknowledged must say so');
       ui.unmount();
     } finally { net.restore(); }
@@ -677,7 +759,7 @@ describe('the safety shield', () => {
         // this test passed with `always` stripped from all ten lines.
         assert.match(said, /ส่งรถพยาบาลไม่ได้/, `"we cannot send an ambulance", in ${locale}`);
         assert.match(said, /ยังไม่มีเจ้าหน้าที่รับเรื่อง/, `"nobody has picked this up", in ${locale}`);
-        assert.match(said, /Bophut, 400 m/, `the location, in ${locale}`);
+        assert.match(said, /Tha Lang pier, 120 m/, `the location, in ${locale}`);
         ui.unmount();
       }
     } finally {
@@ -705,26 +787,26 @@ describe('the safety shield', () => {
     try {
       const ui = await mountScreen(h(SafetyScreen, props()));
       const said = ui.text();
-      assert.match(said, /Koh Samui Hospital/);
-      assert.match(said, /0-7791-3200/, 'printed the way it is dialled locally');
-      assert.match(said, /Bophut Police Station/);
+      assert.match(said, /Koh Sichang Hospital emergency room/);
+      assert.match(said, /088-7504872/, 'printed the way it is dialled locally');
+      assert.match(said, /Koh Sichang Police Station/);
       ui.unmount();
     } finally { net.restore(); }
   });
 
   test('with an alert live, the nearest station comes first', async () => {
-    // The alert fixture is in Bophut. Bophut station is 2.4 km away and Koh
-    // Samui station is 14 km. A list that puts the far one first is a list
-    // that sends help the long way round.
+    // The alert fixture is at Tha Lang pier. The hospital has an official map
+    // coordinate; the police contact page publishes only its street address,
+    // so the UI must not fabricate a police-station distance.
     const net = server({ 'GET /shield': shield() });
     try {
       const ui = await mountScreen(h(SafetyScreen, props({ alert })));
       const said = ui.text();
-      const bophut = said.indexOf('Bophut Police Station');
-      const samui = said.indexOf('Koh Samui Police Station');
-      assert.ok(bophut > -1 && samui > -1, 'both stations are listed');
-      assert.ok(bophut < samui, 'the 2.4 km station is above the 14 km one');
-      assert.match(said, /2\.4 km away/, 'and it says how far, so the wait makes sense');
+      const hospital = said.indexOf('Koh Sichang Hospital emergency room');
+      const police = said.indexOf('Koh Sichang Police Station');
+      assert.ok(hospital > -1 && police > -1, 'both responders are listed');
+      assert.ok(hospital < police, 'the responder with a verified coordinate is ordered first');
+      assert.match(said, /0\.[1-9] km away/, 'and it says the measured hospital distance');
       ui.unmount();
     } finally { net.restore(); }
   });
@@ -746,7 +828,7 @@ describe('the safety shield', () => {
     try {
       const ui = await mountScreen(h(SafetyScreen, props()));
       const said = ui.labels().join(' | ');
-      for (const n of ['1669', '191', '1155', '0-7791-3200', '0-7741-4567']) {
+      for (const n of ['1669', '191', '1155', '088-7504872', '0 3821 6218']) {
         assert.match(said, new RegExp(n.replace(/-/g, '\-')), `${n} has no dial control`);
       }
       ui.unmount();
@@ -769,7 +851,7 @@ describe('the safety shield', () => {
     try {
       const said = (await mountScreen(h(SafetyScreen, props()))).text();
       assert.match(said, /1669/);
-      assert.match(said, /Koh Samui Hospital/);
+      assert.match(said, /Koh Sichang Hospital/);
     } finally { net.restore(); }
   });
 });
@@ -965,8 +1047,10 @@ describe('the trip day, planned by the server', () => {
       await settle();
 
       assert.equal(plans().length, 2, 'changing the energy must replan');
-      // The area rides along: a day is planned in one area (docs/43).
-      assert.deepEqual(plans()[1]!.body, { energy: 'gentle', area: 'samui' });
+      // The area rides along: a day is planned in one area (docs/43). Which
+      // area is not what this test is about, so it reads the default rather
+      // than naming one - it broke when the default moved to Koh Sichang.
+      assert.deepEqual(plans()[1]!.body, { energy: 'gentle', area: DEFAULT_AREA });
       ui.unmount();
     } finally { net.restore(); }
   });
@@ -1020,6 +1104,29 @@ describe('onboarding, three steps and out', () => {
     assert.match(said, /Step 1 of 3/);
     assert.match(said, /Wellness & spa/, 'the first question is about purpose');
     assert.doesNotMatch(said, /Gentle/, 'step two is not on screen yet');
+    ui.unmount();
+  });
+
+  /**
+   * THE FIRST LINE OF THE APP NAMES THE PILOT, AND THE PILOT MOVES.
+   *
+   * Under the wordmark it read "Koh Samui" for months after the pilot had
+   * moved to Koh Sichang, so the first words anyone read on opening the app
+   * named an island the app was no longer about - including anyone being shown
+   * it for the first time, which is the one audience that cannot tell the
+   * difference between a stale label and a confused product.
+   *
+   * The assertion reads DEFAULT_AREA rather than naming an island, so moving
+   * the pilot again moves this test with the screen instead of reddening it.
+   */
+  test('the line under the wordmark names the area the app opens on', async () => {
+    const ui = await mountScreen(h(OnboardingScreen, { onFinish: noop }));
+    const said = ui.text();
+    const opensOn = areaByKey(DEFAULT_AREA).name.en;
+    assert.match(said, new RegExp(opensOn), `the way in does not name ${opensOn}`);
+    if (DEFAULT_AREA !== 'samui') {
+      assert.doesNotMatch(said, /Koh Samui/, 'the first pilot is still named on the way in');
+    }
     ui.unmount();
   });
 
@@ -1429,8 +1536,36 @@ describe('the companion collection on the wallet', () => {
   });
 });
 
-describe('the concierge screen, which answers without a server', () => {
-  const props = (over = {}) => ({ onOpenPlace: noop, onAction: noop, ...over });
+describe('the concierge screen, which shows only server-backed answers', () => {
+  // The concierge suggests places in the CURRENT area, and the fixture is on
+  // Samui, so the area is said out loud here rather than inherited from
+  // DEFAULT_AREA - which is Koh Sichang, where this place is not.
+  beforeEach(() => { __setAreaForTests('samui'); __setLocaleForTests('en'); });
+
+  const props = (over = {}) => ({ onOpenMap: noop, onOpenPlace: noop, onAction: noop, ...over });
+  const chat = (over: Record<string, unknown> = {}) => ({
+    conversationId: 'conversation-1',
+    reply: {
+      intent: 'recommend', lang: 'en', text: 'Chaweng is the quietest verified option in this set.',
+      suggestions: [{
+        placeId: 'chaweng', name: { en: 'Chaweng Beach', th: 'หาดเฉวง' },
+        because: { en: 'Estimated crowd · 2 check-ins in the last hour', th: 'ค่าประเมิน' },
+        healthyScore: 82, photoUrl: null, distanceKm: 1.2,
+        crowd: { checkinsLastHour: 2, estimateLabel: { en: 'Low', th: 'น้อย' }, provenance: 'live-checkins-plus-estimate' },
+      }],
+      dial: [], action: null,
+    },
+    source: 'groq', model: 'openai/gpt-oss-120b',
+    analysis: {
+      intent: 'CROWD', confidence: 0.94, language: 'en',
+      entities: { category: null, placeName: null, time: null, budgetBaht: null, travelMode: null, quiet: true, indoor: false, nearMe: false, familyFriendly: false, showMore: false, closest: false },
+      contextReference: 'none', requiredActions: ['get_crowd_information'], needsClarification: false, sentiment: 'neutral',
+    },
+    quickReplies: ['How do I get there?'], weather: null,
+    evidence: [{ kind: 'crowd', label: 'Crowd information', source: 'ChivaGo check-ins + survey estimate', fetchedAt: '2026-11-16T08:00:00Z', validity: 'estimated' }],
+    aiNotice: null, retryable: false, recommendations: null,
+    ...over,
+  });
 
   test('it opens with questions, not an empty box', async () => {
     // An empty chat makes the reader guess what it is for. They guess
@@ -1451,21 +1586,57 @@ describe('the concierge screen, which answers without a server', () => {
     } finally { net.restore(); }
   });
 
+  test('restores chat history and requires confirmation before permanently clearing it', async () => {
+    const net = server({
+      'GET /places': [place()],
+      'GET /concierge/history': {
+        conversationId: 'saved-conversation',
+        messages: [
+          { role: 'user', content: 'Recommend a quiet beach', createdAt: '2026-11-16T08:00:00Z' },
+          { role: 'assistant', content: 'Lamai Beach matches that request.', createdAt: '2026-11-16T08:00:01Z' },
+        ],
+      },
+      'DELETE /concierge/history': { cleared: true, deletedConversations: 1 },
+    });
+    try {
+      const ui = await mountScreen(h(ConciergeScreen, props()));
+      assert.match(ui.text(), /Recommend a quiet beach/);
+      assert.match(ui.text(), /Lamai Beach matches that request/);
+
+      await ui.press(/Clear chat/i);
+      assert.match(ui.text(), /Clear chat history/);
+      assert.match(ui.text(), /permanently deleted/);
+      assert.equal(net.calls.some((call) => call.method === 'DELETE'), false, 'opening the warning deleted history');
+
+      await ui.press(/Cancel/i);
+      assert.match(ui.text(), /Lamai Beach matches that request/);
+      await ui.press(/Clear chat/i);
+      await ui.press(/Confirm clear chat/i);
+      await settle();
+
+      assert.ok(net.calls.some((call) => call.method === 'DELETE' && call.path === '/concierge/history?area=samui'));
+      assert.doesNotMatch(ui.text(), /Lamai Beach matches that request/);
+      assert.match(ui.text(), /Try asking/i);
+      ui.unmount();
+    } finally { net.restore(); }
+  });
+
   test('asking in English answers in English, with a reason', async () => {
-    const net = server({ 'GET /places': [place()] });
+    const net = server({ 'GET /places': [place()], 'POST /concierge/chat': chat() });
     try {
       const ui = await mountScreen(h(ConciergeScreen, props()));
       await ui.pressText(/Somewhere quiet/);
       const said = ui.text();
-      assert.match(said, /Quietest right now/i);
-      assert.match(said, /people per 100/, 'recommended with no measurement behind it');
+      assert.match(said, /quietest verified option/i);
+      assert.match(said, /Estimated crowd/, 'recommended with no measurement behind it');
+      assert.doesNotMatch(said, /Healthy Score|\b82\b/, 'a health score leaked into a tourism recommendation');
       ui.unmount();
     } finally { net.restore(); }
   });
 
   test('a place suggestion is a control, not a sentence about a place', async () => {
     const opened: string[] = [];
-    const net = server({ 'GET /places': [place()] });
+    const net = server({ 'GET /places': [place()], 'POST /concierge/chat': chat() });
     try {
       const ui = await mountScreen(h(ConciergeScreen, props({
         onOpenPlace: (id: string) => { opened.push(id); },
@@ -1473,6 +1644,141 @@ describe('the concierge screen, which answers without a server', () => {
       await ui.pressText(/Somewhere quiet/);
       await ui.pressText(/Chaweng/);
       assert.deepEqual(opened, ['chaweng'], 'the suggestion did not open the place');
+      ui.unmount();
+    } finally { net.restore(); }
+  });
+
+  test('shows thinking, then grounded Groq cards, distance, sources and contextual quick replies', async () => {
+    let release!: (value: unknown) => void;
+    const pending = new Promise((resolve) => { release = resolve; });
+    const net = server({ 'GET /places': [place()], 'POST /concierge/chat': () => pending });
+    try {
+      const ui = await mountScreen(h(ConciergeScreen, props()));
+      await ui.pressText(/Somewhere quiet/);
+      assert.match(ui.text(), /checking ChivaGo data/i);
+
+      release(chat());
+      await settle();
+      const said = ui.text();
+      assert.match(said, /GROQ AI · CHIVAGO VERIFIED DATA/i);
+      assert.match(said, /1\.2 km/);
+      assert.match(said, /Crowd information\s*:\s*ChivaGo check-ins \+ survey estimate · estimated/);
+      assert.match(said, /How do I get there/);
+      assert.deepEqual(net.calls.find((call) => call.path === '/concierge/chat')?.body, {
+        message: 'Somewhere quiet', area: 'samui', conversationId: null,
+        location: { lat: 9.5357, lng: 100.0617, accuracyM: 12 },
+      });
+      ui.unmount();
+    } finally { net.restore(); }
+  });
+
+  test('renders structured recommendation cards and hands map and navigation to existing screens', async () => {
+    const mapped: string[] = [];
+    const navigated: string[] = [];
+    const net = server({
+      'GET /places': [place()],
+      'POST /concierge/chat': chat({
+        recommendations: {
+          title: { en: 'Places ranked for your location', th: 'สถานที่เรียงตามตำแหน่งของคุณ', zh: '按你的位置排序的地点' },
+          hasMore: false,
+          limitations: [],
+          items: [{
+            placeId: 'chaweng', name: { en: 'Chaweng Beach', th: 'หาดเฉวง', zh: '查汶海滩' },
+            category: { en: 'Nature', th: 'ธรรมชาติ', zh: '自然' },
+            description: { en: 'A real place description.', th: 'คำอธิบายสถานที่จริง', zh: '真实地点描述。' },
+            image: null, coordinates: { lat: 9.53, lng: 100.06 }, distanceKm: 1.2,
+            rating: { average: 4.5, reviewCount: 8 }, openingStatus: null,
+            source: { name: 'ChivaGo database', fetchedAt: '2026-11-16T08:00:00Z', lastUpdatedAt: null },
+            reason: { en: '1.2 km from the permitted location', th: 'ห่าง 1.2 กม.', zh: '距离 1.2 公里' },
+            verificationStatus: 'partially-verified', score: 87, scoreBreakdown: [],
+          }],
+        },
+      }),
+    });
+    try {
+      const ui = await mountScreen(h(ConciergeScreen, props({
+        onShowOnMap: (item: ScoredPlace) => { mapped.push(item.id); },
+        onNavigatePlace: (item: ScoredPlace) => { navigated.push(item.id); },
+      })));
+      await ui.pressText(/Somewhere quiet/);
+      await settle();
+      assert.match(ui.text(), /Places ranked for your location/);
+      assert.match(ui.text(), /A real place description/);
+      assert.match(ui.text(), /4\.5\s*\(\s*8\s*\)/);
+      assert.match(ui.text(), /ChivaGo database · partially-verified/);
+      await ui.pressText(/^Map$/);
+      await ui.pressText(/^Navigate$/);
+      assert.deepEqual(mapped, ['chaweng']);
+      assert.deepEqual(navigated, ['chaweng']);
+      ui.unmount();
+    } finally { net.restore(); }
+  });
+
+  test('renders an ordered trip and opens every recommended marker together', async () => {
+    const second = place({ id: 'lamai', name: { en: 'Lamai Beach', th: 'หาดละไม' }, lat: 9.47, lng: 100.04 });
+    const mapped: string[][] = [];
+    const item = (p: ScoredPlace, score: number) => ({
+      placeId: p.id, name: p.name, category: { en: 'Nature', th: 'ธรรมชาติ', zh: '自然' },
+      description: p.blurb, image: null, coordinates: { lat: p.lat, lng: p.lng }, distanceKm: null,
+      rating: null, openingStatus: null,
+      source: { name: 'ChivaGo database' as const, fetchedAt: '2026-11-16T08:00:00Z', lastUpdatedAt: null },
+      reason: { en: 'Selected for variety', th: 'คัดเพื่อความหลากหลาย', zh: '多样性' },
+      verificationStatus: 'partially-verified' as const, score, scoreBreakdown: [],
+    });
+    const net = server({
+      'GET /places': [place(), second],
+      'POST /concierge/chat': chat({
+        recommendations: {
+          title: { en: 'Recommended places', th: 'สถานที่แนะนำ', zh: '推荐地点' },
+          hasMore: false, limitations: [], items: [item(place(), 88), item(second, 82)],
+        },
+        tripRecommendation: {
+          title: { en: 'AI trip recommendation', th: 'ทริปแนะนำจาก AI', zh: 'AI 行程推荐' },
+          durationLabel: { en: 'Half-day · 2 places', th: 'ครึ่งวัน · 2 สถานที่', zh: '半日 · 2 个地点' },
+          stops: [
+            { order: 1, placeId: 'chaweng', name: place().name, coordinates: { lat: place().lat, lng: place().lng } },
+            { order: 2, placeId: 'lamai', name: second.name, coordinates: { lat: second.lat, lng: second.lng } },
+          ],
+          routeStatus: 'calculate-on-map',
+          limitation: { en: 'ChivaGo Routing calculates the actual route on the map.', th: 'คำนวณเส้นทางจริงบนแผนที่', zh: '在地图计算实际路线。' },
+        },
+      }),
+    });
+    try {
+      const ui = await mountScreen(h(ConciergeScreen, props({
+        onShowRecommendationsOnMap: (items: ScoredPlace[]) => { mapped.push(items.map((entry) => entry.id)); },
+      })));
+      await ui.pressText(/Somewhere quiet/);
+      await settle();
+      assert.match(ui.text(), /AI trip recommendation/);
+      assert.match(ui.text(), /1\s*Chaweng Beach/);
+      assert.match(ui.text(), /2\s*Lamai Beach/);
+      await ui.pressText(/View all stops on map/);
+      assert.deepEqual(mapped, [['chaweng', 'lamai']]);
+      ui.unmount();
+    } finally { net.restore(); }
+  });
+
+  test('shows no fabricated fallback and retries the same question against the server', async () => {
+    let calls = 0;
+    const net = server({
+      'GET /places': [place()],
+      'POST /concierge/chat': () => {
+        calls += 1;
+        return calls === 1 ? refuses('UPSTREAM', 'Groq unavailable') : chat();
+      },
+    });
+    try {
+      const ui = await mountScreen(h(ConciergeScreen, props()));
+      await ui.pressText(/Somewhere quiet/);
+      await settle();
+      assert.match(ui.text(), /could not reach the server/i);
+      assert.match(ui.text(), /No answer was generated/i);
+      assert.doesNotMatch(ui.text(), /quietest verified option/i);
+      await ui.pressText(/^Retry$/i);
+      await settle();
+      assert.equal(calls, 2);
+      assert.match(ui.text(), /CHIVAGO VERIFIED DATA/i);
       ui.unmount();
     } finally { net.restore(); }
   });

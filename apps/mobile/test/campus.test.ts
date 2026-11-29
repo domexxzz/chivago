@@ -76,6 +76,17 @@ const routes = () => ({
 let restore: (() => void) | null = null;
 afterEach(() => { restore?.(); restore = null; __setAreaForTests('samui'); });
 
+/*
+  On a phone, Home keeps the areas behind one "Area: …" button (the compact
+  header from #275): a list that opens downwards with every area in it and
+  none in a sideways scroller. A wider screen shows the chips inline and has
+  no such button. Either way an area is one tap from Home, which is the rule
+  these tests hold; only how that tap is reached changed.
+*/
+const openAreaMenu = async (ui: { find: (l: RegExp) => unknown; press: (l: RegExp) => Promise<void> }) => {
+  if (ui.find(/^Area: /)) await ui.press(/^Area: /);
+};
+
 describe('Home frames one area', () => {
   test('on the island it shows the island, and not the campus', async () => {
     __setAreaForTests('samui');
@@ -89,14 +100,14 @@ describe('Home frames one area', () => {
     ui.unmount();
   });
 
-  test('on the campus it shows the campus, and not the island', async () => {
+  test('on the campus it shows campus places without reviving retired campus quests', async () => {
     __setAreaForTests('ku-sriracha');
     const s = server(routes()); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, props));
     const said = ui.text();
     assert.match(said, /KU Sriracha/);
     assert.match(said, /Campus park/);
-    assert.match(said, /Campus clean-up/);
+    assert.doesNotMatch(said, /Campus clean-up/, 'only the active Koh Sichang quest catalogue is published');
     assert.doesNotMatch(said, /Chaweng/, 'an island place on the campus screen');
     assert.match(said, /Average score across 1 place/, 'the average is of the campus only');
     ui.unmount();
@@ -106,20 +117,22 @@ describe('Home frames one area', () => {
     __setAreaForTests('samui');
     const s = server(routes()); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, props));
+    await openAreaMenu(ui);
     await ui.pressText(/KU Sriracha/);
     assert.match(ui.text(), /Campus park/);
     assert.doesNotMatch(ui.text(), /Chaweng/);
     ui.unmount();
   });
 
-  test('Bangkhen shows only its library and local walk with honest score wording', async () => {
+  test('Bangkhen shows its library, no retired quest, and honest score wording', async () => {
     __setAreaForTests('samui');
     const s = server(routes()); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, props));
+    await openAreaMenu(ui);
     await ui.pressText(/KU Bangkhen/);
     const said = ui.text();
     assert.match(said, /Kasetsart University Library/);
-    assert.match(said, /Three Founders campus walk/);
+    assert.doesNotMatch(said, /Three Founders campus walk/, 'retired campus quests stay out of the active catalogue');
     assert.match(said, /Average score across 1 place/);
     assert.match(said, /Healthy Score · area average/);
     assert.match(said, /Places in this area/);
@@ -285,6 +298,7 @@ describe('every area chip can be seen', () => {
     __setAreaForTests('samui');
     const s = server(routes()); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, props));
+    await openAreaMenu(ui);
     noHiddenChip(ui as never);
     ui.unmount();
   });

@@ -8,11 +8,13 @@
  * have steered, and write down enough that the roll can be rechecked later
  * by somebody who does not trust us.
  *
- * NOTHING OF VALUE IS DRAWN. A summon returns a spirit. It does not touch
- * `wallets`, it does not write to `ledger`, it issues no voucher and it
- * grants no EXP. `summon-service.test.ts` holds that by assertion, because
- * the day it stops being true is the day this stops being a collection and
- * becomes a draw under the Gambling Act (docs/58, docs/68).
+ * THE DRAW IS COSMETIC, AND ONLY COSMETIC. For a while an operator could
+ * attach a merchant coupon to a named reward through `gacha_coupon_rewards`.
+ * That let a roll hand out something with a baht value on it, which is the
+ * one part of a gamble this box is built without (docs/68, "Judge-proof").
+ * The table stays in the schema so old rows do not break a migration, but
+ * nothing here reads it. A shop coupon comes from a deed (`issueQuestCoupon`),
+ * never from a roll.
  *
  * NO BALANCE IS STORED. Charms are counted off the ledger, dust is the SUM
  * of a signed column on the rows this file writes, and a collection is the
@@ -31,18 +33,57 @@
 
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import {
-  DUST_FROM_DUPLICATE, DUST_TO_FORGE, MYTHIC_PITY, RARE_PITY, RARITIES,
+  DUST_FROM_DUPLICATE, DUST_TO_FORGE, MYTHIC_PITY, POOL, POOL_COUNT, POOL_VERSION,
+  COSTUME_RARITY, DAILY_PULL_LIMIT, PULL_CURRENCY, PULL_COST, RARE_PITY, RARITIES, ROLL_POOL,
   RARITY_EFFECTIVE_PERCENT, RARITY_EFFECTIVE_WEIGHT, RARITY_PERCENT,
-  RARITY_WEIGHT, SPIRITS, WEIGHT_TOTAL, advancePity, drawSpirit, islandDateKey, spiritFor,
-  type PityState, type Spirit, type SpiritRarity,
+  RARITY_WEIGHT, SPIRITS, TEN_PULL_COST, TEN_PULL_SIZE, WEIGHT_TOTAL,
+  advancePity, drawItem, islandDateKey, itemFor, itemKey, itemsForCategory, pullCost, spiritFor,
+  type PityState, type DrawnItem, type Spirit, type SpiritRarity, type SummonCategory,
 } from '@chivago/core';
 import { row, rows, transact, type DB } from './db.ts';
 import { notReversed } from './ledger-sql.ts';
+import { applyMovement, getBalances } from './wallet-service.ts';
 
 // ---------------------------------------------------------------------------
 // Refusals
 // ---------------------------------------------------------------------------
 
+/**
+ * Not enough Trip Points for the pulls asked for.
+ *
+ * Names the currency and the shortfall, the way `InsufficientPoints` does
+ * for a voucher, because a traveller holding two balances needs to know
+ * WHICH one is short - and because the other one, Green, can never be the
+ * answer here however full it is.
+ */
+export class NotEnoughPoints extends Error {
+  readonly have: number;
+  readonly need: number;
+  constructor(have: number, need: number) {
+    super(`That takes ${need} Trip Points and you have ${have}.`);
+    this.name = 'NotEnoughPoints';
+    this.have = have;
+    this.need = need;
+  }
+}
+/**
+ * The day's pulls are used up.
+ *
+ * Says how many were made, what the ceiling is and when it lifts, so the
+ * screen can say "back at midnight" instead of a bare no.
+ */
+export class DailyPullLimit extends Error {
+  readonly used: number;
+  readonly limit: number;
+  readonly resetsAt: string;
+  constructor(used: number, limit: number, resetsAt: string) {
+    super(`That is today's ${limit} pulls (${used} made). The box opens again at midnight, island time.`);
+    this.name = 'DailyPullLimit';
+    this.used = used;
+    this.limit = limit;
+    this.resetsAt = resetsAt;
+  }
+}
 export class NoCharms extends Error {
   readonly earned: number;
   readonly spent: number;
@@ -73,6 +114,48 @@ export class AlreadyHave extends Error {
   constructor(key: string) {
     super(`${key} is already in your collection - forging is for the ones you are missing.`);
     this.name = 'AlreadyHave';
+  }
+}
+/*
+  NO PARAMETER PROPERTIES ANYWHERE IN THIS REPOSITORY.
+
+  `constructor(readonly category: ...)` is valid TypeScript and this project
+  cannot run it. Everything here is executed by `node --experimental-strip-
+  types`, which ERASES types rather than compiling them - and a parameter
+  property is not a type, it is a field declaration plus an assignment that
+  the compiler has to emit. Node refuses the whole file:
+
+    SyntaxError [ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX]:
+    TypeScript parameter property is not supported in strip-only mode
+
+  which takes the entire API server down at boot, not just this class. The
+  fields are declared and assigned by hand instead; the class's shape is
+  unchanged for anyone constructing or catching it.
+*/
+export class NoEligibleRewards extends Error {
+  readonly category: SummonCategory;
+  readonly rarity: SpiritRarity;
+
+  constructor(category: SummonCategory, rarity: SpiritRarity) {
+    super(`No active ${rarity} rewards are configured for the ${category} banner.`);
+    this.name = 'NoEligibleRewards';
+    this.category = category;
+    this.rarity = rarity;
+  }
+}
+export class InvalidRewardPool extends Error {
+  readonly rewardKey: string;
+
+  constructor(rewardKey: string) {
+    super(`The active reward pool contains an unknown reward: ${rewardKey}.`);
+    this.name = 'InvalidRewardPool';
+    this.rewardKey = rewardKey;
+  }
+}
+export class IdempotencyConflict extends Error {
+  constructor() {
+    super('That idempotency key was already used for a different pull request.');
+    this.name = 'IdempotencyConflict';
   }
 }
 
@@ -273,6 +356,14 @@ export interface SummonRow {
   nonce: number | null; roll: number | null; pick: number | null;
   spirit_key: string; rarity: SpiritRarity; by_pity: 'mythic' | 'rare' | null;
   duplicate: number; dust: number; created_at: string;
+  /** 'spirit' or 'costume'. Every row written before the fashion went in is a spirit. */
+  item_kind: 'spirit' | 'costume';
+  /** The box this was drawn from. 1 is spirits alone; see `draw-pool.ts`. */
+  pool_version: number;
+  /** Trip Points this pull cost. 0 on a forge and on every charm-era row. */
+  cost_points: number;
+  category: SummonCategory;
+  transaction_id: string | null;
 }
 
 /** Keys this traveller holds, and how many of each. */
@@ -281,6 +372,9 @@ export function heldBy(db: DB, userId: string): Map<string, number> {
   for (const r of rows<{ spirit_key: string; n: number }>(
     db.prepare('SELECT spirit_key, COUNT(*) AS n FROM summons WHERE user_id = ? GROUP BY spirit_key').all(userId),
   )) held.set(r.spirit_key, r.n);
+  for (const r of rows<{ item_key: string; n: number }>(
+    db.prepare('SELECT item_key, COUNT(*) AS n FROM admin_inventory_grants WHERE user_id = ? GROUP BY item_key').all(userId),
+  )) held.set(r.item_key, (held.get(r.item_key) ?? 0) + r.n);
   return held;
 }
 
@@ -290,9 +384,10 @@ export const dustFor = (db: DB, userId: string): number => row<{ n: number }>(
 )?.n ?? 0;
 
 /** The pity counters, read off the rolls in order. Never stored. */
-export function pityFor(db: DB, userId: string): PityState {
+export function pityFor(db: DB, userId: string, category: SummonCategory = 'mascot'): PityState {
   const past = rows<{ rarity: SpiritRarity }>(
-    db.prepare("SELECT rarity FROM summons WHERE user_id = ? AND source = 'summon' ORDER BY created_at, nonce").all(userId),
+    db.prepare("SELECT rarity FROM summons WHERE user_id = ? AND source = 'summon' AND category = ? ORDER BY created_at, nonce")
+      .all(userId, category),
   );
   let pity: PityState = { sinceMythic: 0, sinceRare: 0 };
   for (const r of past) pity = advancePity(pity, r.rarity);
@@ -319,74 +414,308 @@ export function rollFor(seed: string, userId: string, nonce: number): { roll: nu
   return { roll, pick, digest };
 }
 
+/** Version 3 binds the banner into the committed roll, so the same nonce on
+ * different banners can never be used to steer toward the same result. */
+export function rollForCategory(
+  seed: string, userId: string, category: SummonCategory, nonce: number,
+): { roll: number; pick: number; digest: string } {
+  const digest = createHmac('sha256', Buffer.from(seed, 'hex'))
+    .update(`${userId}:${category}:${nonce}`, 'utf8').digest('hex');
+  return {
+    roll: parseInt(digest.slice(0, 8), 16) % WEIGHT_TOTAL,
+    pick: parseInt(digest.slice(8, 16), 16),
+    digest,
+  };
+}
+
 export interface SummonResult {
   id: string;
-  spirit: Spirit;
+  /**
+   * What came out. `spirit` stays for the forge door and for every caller
+   * that predates the fashion going into the box; `prize` is the one to read.
+   */
+  item: DrawnItem;
+  spirit: Spirit | null;
   rarity: SpiritRarity;
   byPity: 'mythic' | 'rare' | null;
-  /** True when this spirit was already held. It became stardust instead. */
+  /** True when this one was already held. It became stardust instead. */
   duplicate: boolean;
   dustGained: number;
   dust: number;
   charms: CharmBreakdown;
   pity: PityState;
+  category: SummonCategory;
+  /** First acquisition of this reward through any inventory source. */
+  isNew: boolean;
+  transactionId: string;
+  /**
+   * Always null. Kept so a client a version behind, which still reads the
+   * field, reads "no coupon" rather than undefined. A roll never pays a
+   * coupon (see the header).
+   */
+  coupon: null;
   /** Everything a third party needs to recheck this roll once the seed is out. */
-  receipt: { epochId: string; commitment: string; nonce: number; roll: number; pick: number };
+  receipt: { epochId: string; commitment: string; nonce: number; roll: number; pick: number; poolVersion: number };
+}
+
+/** One tap: the pulls it made, what it cost, and the balance left. */
+export interface PullResult {
+  transactionId: string;
+  category: SummonCategory;
+  results: SummonResult[];
+  /** Trip Points debited. The sum the client showed on the button. */
+  cost: number;
+  /** Trip Points left afterwards. */
+  tripPoints: number;
+  dust: number;
+  pity: PityState;
+}
+
+export interface PullRequest {
+  category: SummonCategory;
+  quantity: 1 | 10;
+  idempotencyKey: string;
+}
+
+interface RewardPoolRow {
+  reward_key: string;
+  weight: number;
 }
 
 /**
- * Spend one charm, draw one spirit.
- *
- * The whole thing is one transaction, and the nonce is taken inside it. Two
- * taps that arrive together therefore do not both read "you have one charm"
- * and both spend it: the second collides with the unique index on
- * (user, epoch, nonce) and is retried against the state the first one left.
+ * Seed the operator-controlled pool with the real catalogue. INSERT OR IGNORE
+ * is deliberate: once a row exists, its active flag and weight belong to the
+ * database/operator and an application restart must not overwrite them.
  */
-export function summon(db: DB, userId: string, now = new Date()): SummonResult {
-  return transact(db, () => {
-    const charms = charmsFor(db, userId);
-    if (charms.available < 1) throw new NoCharms(charms.earned, charms.spent);
+export function ensureRewardPool(db: DB, now = new Date()): void {
+  const insert = db.prepare(
+    `INSERT OR IGNORE INTO gacha_reward_pool
+       (reward_key, category, rarity, weight, active, updated_at)
+     VALUES (?,?,?,?,1,?)`,
+  );
+  for (const category of ['mascot', 'fashion'] as const) {
+    for (const item of itemsForCategory(category)) {
+      insert.run(itemKey(item), category, item.rarity, 100, now.toISOString());
+    }
+  }
+}
 
-    // Inside the transaction, before the epoch is read: a rotation that
-    // happened half a statement later would hand this summon a seed that is
-    // already published, which is the one thing the commitment forbids.
+/** Select within a rarity using the weights stored in the database. */
+function rewardFromPool(
+  db: DB, category: SummonCategory, rarity: SpiritRarity, pick: number,
+): DrawnItem {
+  const eligible = rows<RewardPoolRow>(
+    db.prepare(
+      `SELECT reward_key, weight FROM gacha_reward_pool
+       WHERE category = ? AND rarity = ? AND active = 1
+       ORDER BY reward_key`,
+    ).all(category, rarity),
+  );
+  if (eligible.length === 0) throw new NoEligibleRewards(category, rarity);
+
+  const validated = eligible.map((entry) => {
+    const item = itemFor(entry.reward_key);
+    if (!item || !itemsForCategory(category).some((candidate) => itemKey(candidate) === entry.reward_key)) {
+      throw new InvalidRewardPool(entry.reward_key);
+    }
+    return { item, weight: entry.weight };
+  });
+  const total = validated.reduce((sum, entry) => sum + entry.weight, 0);
+  if (!Number.isSafeInteger(total) || total <= 0) throw new NoEligibleRewards(category, rarity);
+  let target = pick % total;
+  for (const entry of validated) {
+    if (target < entry.weight) return entry.item;
+    target -= entry.weight;
+  }
+  throw new NoEligibleRewards(category, rarity);
+}
+
+/**
+ * Spend Trip Points, draw one item or ten.
+ *
+ * WHAT GOES IN IS A CURRENCY NOW, AND WHAT COMES OUT STILL IS NOT. The pull
+ * debits Trip Points through the ordinary ledger path - one `redemption` row,
+ * zero EXP, the same movement a voucher makes - and hands back decoration.
+ * Nothing it returns can be sold, sent, spent or redeemed anywhere, so the
+ * exchange runs one way and there is nothing here to cash out. The tests in
+ * `summon-service.test.ts` hold both halves of that.
+ *
+ * GREEN POINTS CANNOT PAY. `PULL_CURRENCY` is `'trip'`, it is read from core
+ * rather than typed here, and a test pins it. Green is the figure an ESG
+ * auditor is asked to trust; it must never be spendable on a game.
+ *
+ * ONE TRANSACTION, ONE DEBIT, N ROLLS. The nonces are taken inside the
+ * transaction, so two taps arriving together do not both read the same
+ * balance: the second collides with the unique index on (user, epoch, nonce)
+ * and is retried against the state the first one left. The debit's
+ * `sourceRef` names the epoch and the first nonce, which makes a retried
+ * delivery idempotent rather than a second charge.
+ */
+export function pull(
+  db: DB,
+  userId: string,
+  request: PullRequest | number = 1,
+  now = new Date(),
+  limits: PullLimits = {},
+): PullResult {
+  const dailyLimit = limits.dailyLimit ?? DAILY_PULL_LIMIT;
+  // Numeric calls are retained for internal callers and old tests. The HTTP
+  // route is strict and always supplies the full request with an idempotency
+  // key generated by the client.
+  const asked: PullRequest = typeof request === 'number'
+    ? {
+      category: 'mascot',
+      quantity: request === TEN_PULL_SIZE ? TEN_PULL_SIZE : 1,
+      idempotencyKey: `internal-${randomUUID()}`,
+    }
+    : request;
+  const count = asked.quantity;
+  const cost = pullCost(count);
+
+  return transact(db, () => {
+    ensureRewardPool(db, now);
+    const replay = row<{ response_json: string | null; category: SummonCategory; quantity: number }>(
+      db.prepare('SELECT response_json, category, quantity FROM gacha_transactions WHERE user_id = ? AND idempotency_key = ?')
+        .get(userId, asked.idempotencyKey),
+    );
+    if (replay) {
+      if (replay.category !== asked.category || replay.quantity !== asked.quantity) throw new IdempotencyConflict();
+      if (replay.response_json) return JSON.parse(replay.response_json) as PullResult;
+    }
+
+    // After the replay check, so a retried delivery of the pull that reached
+    // the ceiling is answered rather than refused.
+    const today = pullsToday(db, userId, now);
+    if (today.used + count > dailyLimit) throw new DailyPullLimit(today.used, dailyLimit, today.resetsAt);
+
+    const balance = getBalances(db, userId)[PULL_CURRENCY];
+    if (balance < cost) throw new NotEnoughPoints(balance, cost);
+
     rotateEpochs(db, now);
     const epoch = currentEpoch(db, now);
-    const nonce = (row<{ n: number }>(
+    const transactionId = randomUUID();
+    db.prepare(
+      `INSERT INTO gacha_transactions
+         (id, user_id, category, quantity, idempotency_key, cost_points, response_json, created_at)
+       VALUES (?,?,?,?,?,?,NULL,?)`,
+    ).run(transactionId, userId, asked.category, count, asked.idempotencyKey, cost, now.toISOString());
+
+    const first = (row<{ n: number }>(
       db.prepare("SELECT COALESCE(MAX(nonce), 0) AS n FROM summons WHERE user_id = ? AND epoch_id = ? AND source = 'summon'")
         .get(userId, epoch.id),
     )?.n ?? 0) + 1;
 
-    const { roll, pick } = rollFor(epoch.seed!, userId, nonce);
-    const drawn = drawSpirit(roll, pick, pityFor(db, userId));
+    const keyDigest = createHash('sha256').update(asked.idempotencyKey, 'utf8').digest('hex').slice(0, 24);
+    applyMovement(db, {
+      userId,
+      label: count === TEN_PULL_SIZE ? 'Ten pulls at the traveller\'s box' : 'One pull at the traveller\'s box',
+      subject: asked.category,
+      host: 'ChivarGo',
+      amount: -cost,
+      currency: PULL_CURRENCY,
+      kind: 'redemption',
+      sourceRef: `gacha:${userId}:${keyDigest}`,
+      occurredAt: now.toISOString(),
+    });
 
-    const held = heldBy(db, userId);
-    const duplicate = held.has(drawn.spirit.key);
-    const dustGained = duplicate ? DUST_FROM_DUPLICATE[drawn.rarity] : 0;
+    const results: SummonResult[] = [];
+    let pity = pityFor(db, userId, asked.category);
+    const have = heldBy(db, userId);
 
-    const id = randomUUID();
-    db.prepare(
-      `INSERT INTO summons (id, user_id, epoch_id, source, nonce, roll, pick, spirit_key, rarity,
-         by_pity, duplicate, dust, created_at)
-       VALUES (?,?,?,'summon',?,?,?,?,?,?,?,?,?)`,
-    ).run(
-      id, userId, epoch.id, nonce, roll, pick, drawn.spirit.key, drawn.rarity,
-      drawn.byPity, duplicate ? 1 : 0, dustGained, now.toISOString(),
-    );
+    for (let i = 0; i < count; i += 1) {
+      const nonce = first + i;
+      const { roll, pick } = rollForCategory(epoch.seed!, userId, asked.category, nonce);
+      // drawItem owns the published rarity and pity arithmetic. The concrete
+      // reward is then selected from the active, weighted DB pool only.
+      const rarityDecision = drawItem(roll, pick, pity);
+      const item = rewardFromPool(db, asked.category, rarityDecision.rarity, pick);
+      const key = itemKey(item);
+      const duplicate = (have.get(key) ?? 0) > 0;
+      have.set(key, (have.get(key) ?? 0) + 1);
+      const dustGained = duplicate ? DUST_FROM_DUPLICATE[rarityDecision.rarity] : 0;
 
-    return {
-      id,
-      spirit: drawn.spirit,
-      rarity: drawn.rarity,
-      byPity: drawn.byPity,
-      duplicate,
-      dustGained,
-      dust: dustFor(db, userId),
-      charms: charmsFor(db, userId),
-      pity: pityFor(db, userId),
-      receipt: { epochId: epoch.id, commitment: epoch.commitment, nonce, roll, pick },
+      const id = randomUUID();
+      db.prepare(
+        `INSERT INTO summons (id, user_id, epoch_id, source, nonce, roll, pick, spirit_key, rarity,
+           by_pity, duplicate, dust, created_at, item_kind, pool_version, cost_points, category, transaction_id)
+         VALUES (?,?,?,'summon',?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      ).run(
+        id, userId, epoch.id, nonce, roll, pick, key, rarityDecision.rarity,
+        rarityDecision.byPity, duplicate ? 1 : 0, dustGained, now.toISOString(),
+        item.kind, POOL_VERSION, i === 0 ? cost : 0, asked.category, transactionId,
+      );
+
+      pity = advancePity(pity, rarityDecision.rarity);
+      results.push({
+        id,
+        item,
+        spirit: item.kind === 'spirit' ? item.spirit : null,
+        rarity: rarityDecision.rarity,
+        byPity: rarityDecision.byPity,
+        duplicate,
+        isNew: !duplicate,
+        category: asked.category,
+        transactionId,
+        coupon: null,
+        dustGained,
+        dust: 0,
+        charms: charmsFor(db, userId),
+        pity,
+        receipt: { epochId: epoch.id, commitment: epoch.commitment, nonce, roll, pick, poolVersion: POOL_VERSION },
+      });
+    }
+
+    const dust = dustFor(db, userId);
+    for (const result of results) result.dust = dust;
+    const response: PullResult = {
+      transactionId,
+      category: asked.category,
+      results,
+      cost,
+      tripPoints: getBalances(db, userId)[PULL_CURRENCY],
+      dust,
+      pity,
     };
+    db.prepare('UPDATE gacha_transactions SET response_json = ? WHERE id = ?')
+      .run(JSON.stringify(response), transactionId);
+    return response;
   });
+}
+
+/** One pull, for the callers that only ever wanted one. */
+export function summon(db: DB, userId: string, now = new Date(), limits: PullLimits = {}): SummonResult {
+  return pull(db, userId, 1, now, limits).results[0]!;
+}
+
+/**
+ * Overrides for a caller that is not a traveller. Only tests pass one, to
+ * walk thirty pulls to the mythic floor without faking thirty days. The HTTP
+ * route never does, so the published ceiling is the one that applies.
+ */
+export interface PullLimits {
+  dailyLimit?: number;
+}
+
+/*
+  THE ISLAND DAY AS A UTC WINDOW. Asia/Bangkok has had no daylight saving
+  since 1920, so the day starts at a fixed +07:00. created_at is a UTC ISO
+  string, which sorts the way it compares, so the count is a range scan.
+*/
+const ISLAND_OFFSET = '+07:00';
+const DAY_MS = 86_400_000;
+
+function islandDayWindow(now: Date): { start: string; end: string } {
+  const start = new Date(`${islandDateKey(now)}T00:00:00${ISLAND_OFFSET}`);
+  return { start: start.toISOString(), end: new Date(start.getTime() + DAY_MS).toISOString() };
+}
+
+/** Pulls made today, both banners, and when the count resets. Forges are not pulls. */
+export function pullsToday(db: DB, userId: string, now = new Date()): { used: number; resetsAt: string } {
+  const { start, end } = islandDayWindow(now);
+  const used = row<{ n: number }>(db.prepare(
+    "SELECT COUNT(*) AS n FROM summons WHERE user_id = ? AND source = 'summon' AND created_at >= ? AND created_at < ?",
+  ).get(userId, start, end))?.n ?? 0;
+  return { used: Number(used), resetsAt: end };
 }
 
 /**
@@ -419,15 +748,29 @@ export function forge(db: DB, userId: string, spiritKey: string, now = new Date(
 
     return {
       id,
+      /*
+        The forge stays SPIRITS ONLY, and that is not an omission.
+
+        Its job is the rule "nothing is behind luck alone": every drawable
+        thing needs a certain path to it. A costume already has one and
+        always did - `costumesFor` awards them, without replacement, one per
+        host-verified quest - so the fashion going into the box did not put
+        anything behind luck that was not reachable by walking.
+      */
+      item: { kind: 'spirit', spirit, rarity: spirit.rarity },
       spirit,
       rarity: spirit.rarity,
       byPity: null,
       duplicate: false,
+      isNew: true,
+      category: 'mascot',
+      transactionId: id,
+      coupon: null,
       dustGained: 0,
       dust: dustFor(db, userId),
       charms: charmsFor(db, userId),
-      pity: pityFor(db, userId),
-      receipt: { epochId: epoch.id, commitment: epoch.commitment, nonce: 0, roll: 0, pick: 0 },
+      pity: pityFor(db, userId, 'mascot'),
+      receipt: { epochId: epoch.id, commitment: epoch.commitment, nonce: 0, roll: 0, pick: 0, poolVersion: POOL_VERSION },
     };
   });
 }
@@ -444,19 +787,16 @@ export function forge(db: DB, userId: string, spiritKey: string, now = new Date(
  * outcome is absent from it.
  */
 export const publishedRules = () => ({
-  /*
-    THE RATES A PLAYER MEETS, floors included. `rates` is the field the app
-    prints under the word "rate", so it has to be the number that actually
-    happens - it used to be the roll band, which reads as a promise of 3%
-    mythic against about 5% in play (docs/68).
-  */
-  rates: RARITY_EFFECTIVE_PERCENT,
+  /* Exact configured base rates. Pity is disclosed and applied separately. */
+  rates: RARITY_PERCENT,
+  /* What a player meets once the floors are counted in: at or above the base
+     for rare and mythic. Printed beside the base so neither number is taken
+     for the other (docs/68). */
+  effectiveRates: RARITY_EFFECTIVE_PERCENT,
+  /* Pulls per island day, both banners together. */
+  dailyPullLimit: DAILY_PULL_LIMIT,
   effectiveWeights: RARITY_EFFECTIVE_WEIGHT,
-  /*
-    The roll band, kept and named for what it is: what one roll is compared
-    against before a floor can lift it. A stranger recomputing a receipt
-    needs this one, not the table above.
-  */
+  /* Kept for receipt verification and older clients. */
   rollBand: RARITY_PERCENT,
   weights: RARITY_WEIGHT,
   weightTotal: WEIGHT_TOTAL,
@@ -473,21 +813,55 @@ export const publishedRules = () => ({
     would be drawing a different product (docs/68).
   */
   notice: {
-    en: 'A summon costs a charm you earned, never money. It yields a spirit and nothing else - no points, no vouchers, no prizes.',
-    th: 'การอัญเชิญใช้เครื่องรางที่คุณสะสมเอง ไม่ใช่เงิน และได้เป็นภูตเท่านั้น ไม่มีแต้ม ไม่มีคูปอง ไม่มีของรางวัล',
-    zh: '召唤消耗的是你自己赢得的护符，绝不需要花钱。它只会带来一只精灵，别无其他——没有积分，没有代金券，没有奖品。',
+    en: `A pull uses Trip Points only, never money or Green Points. Trip Points come from check-ins, walks, reviews and quests, and cannot be bought. It returns no points, no vouchers, no prizes — only a cosmetic collectible. Up to ${DAILY_PULL_LIMIT} pulls a day.`,
+    th: `การสุ่มใช้เฉพาะแต้มทริป ไม่ใช้เงินจริงหรือแต้มกรีน แต้มทริปได้จากการเช็กอิน เดิน รีวิว และทำเควสเท่านั้น ซื้อด้วยเงินไม่ได้ ผลที่ได้เป็นของสะสมตกแต่งอย่างเดียว ไม่มีเงินสด คูปอง หรือของรางวัลที่แลกมูลค่าได้ สุ่มได้ไม่เกินวันละ ${DAILY_PULL_LIMIT} ครั้ง`,
+    zh: `抽取只使用旅行积分，绝不使用现金或绿色积分。旅行积分来自签到、步行、评价和任务，不能用钱购买。所得仅为装饰收藏品，不含现金、代金券或可兑换奖品。每天最多抽 ${DAILY_PULL_LIMIT} 次。`,
   },
 });
 
 export function summonState(db: DB, userId: string, now = new Date()) {
+  ensureRewardPool(db, now);
   const held = heldBy(db, userId);
   const epoch = currentEpoch(db, now);
+  const banner = (category: SummonCategory) => {
+    const catalogue = itemsForCategory(category);
+    const active = rows<{ reward_key: string; rarity: SpiritRarity }>(
+      db.prepare('SELECT reward_key, rarity FROM gacha_reward_pool WHERE category = ? AND active = 1')
+        .all(category),
+    );
+    return {
+      category,
+      pity: pityFor(db, userId, category),
+      collected: catalogue.filter((item) => held.has(itemKey(item))).length,
+      total: catalogue.length,
+      active: active.length,
+      byRarity: Object.fromEntries(RARITIES.map((rarity) => [rarity, {
+        held: catalogue.filter((item) => item.rarity === rarity && held.has(itemKey(item))).length,
+        total: active.filter((item) => item.rarity === rarity).length,
+      }])),
+    };
+  };
+  const banners = { mascot: banner('mascot'), fashion: banner('fashion') };
+  const today = pullsToday(db, userId, now);
   return {
     charms: charmsFor(db, userId),
+    /** What a pull is paid with, and what one and ten cost. Printed on the buttons. */
+    tripPoints: getBalances(db, userId)[PULL_CURRENCY],
+    price: { one: PULL_COST, ten: TEN_PULL_COST, tenSize: TEN_PULL_SIZE, currency: PULL_CURRENCY },
+    /** Today's pulls against the published ceiling, and when it lifts. */
+    today: {
+      used: today.used,
+      limit: DAILY_PULL_LIMIT,
+      left: Math.max(0, DAILY_PULL_LIMIT - today.used),
+      resetsAt: today.resetsAt,
+    },
     dust: dustFor(db, userId),
-    pity: pityFor(db, userId),
+    pity: banners.mascot.pity,
+    banners,
     collected: held.size,
-    total: SPIRITS.length,
+    /** The whole box now: the spirits and the fashion that went in with them. */
+    total: POOL.length,
+    poolByRarity: POOL_COUNT,
     byRarity: Object.fromEntries(
       RARITIES.map((r) => [r, {
         held: SPIRITS.filter((s) => s.rarity === r && held.has(s.key)).length,
@@ -518,21 +892,56 @@ export function collectionFor(db: DB, userId: string) {
   }));
 }
 
+/**
+ * The fashion in the box, with how many of each this traveller holds.
+ *
+ * NAMED EVEN BEFORE IT IS DRAWN, which is the opposite of what a spirit
+ * does, and the difference is the one `collectionFor` already explains. A
+ * spirit is invented and has nothing public about it, so the first meeting
+ * is worth keeping. A costume is a described piece of decoration whose line
+ * in `costumes.ts` opens by saying so — there is nothing to withhold, and
+ * hiding it would only make the box look like it held more mystery than it
+ * does.
+ *
+ * `held` counts BOTH routes: the deed-earned awards from `costumesFor` are
+ * not in this table, so a costume shown here as 0 may still be in the
+ * wardrobe. The screen says "from the box" rather than "owned" for that
+ * reason.
+ */
+export function fashionFor(db: DB, userId: string) {
+  const held = heldBy(db, userId);
+  return ROLL_POOL.map((costume) => ({
+    key: costume.key,
+    rarity: COSTUME_RARITY[costume.key]!,
+    held: held.get(costume.key) ?? 0,
+    name: costume.name,
+    why: costume.why,
+  }));
+}
+
 /** The traveller's own roll history, newest first - the receipts. */
 export function historyFor(db: DB, userId: string, limit = 50) {
   return rows<SummonRow>(
     db.prepare('SELECT * FROM summons WHERE user_id = ? ORDER BY created_at DESC, nonce DESC LIMIT ?').all(userId, limit),
-  ).map((r) => ({
-    id: r.id,
-    at: r.created_at,
-    source: r.source,
-    spiritKey: r.spirit_key,
-    rarity: r.rarity,
-    byPity: r.by_pity,
-    duplicate: r.duplicate === 1,
-    dust: r.dust,
-    receipt: { epochId: r.epoch_id, nonce: r.nonce, roll: r.roll, pick: r.pick },
-  }));
+  ).map((r) => {
+    const item = itemFor(r.spirit_key, r.pool_version);
+    return {
+      id: r.id,
+      transactionId: r.transaction_id,
+      at: r.created_at,
+      source: r.source,
+      category: r.category,
+      spiritKey: r.spirit_key,
+      item: item ?? null,
+      rarity: r.rarity,
+      byPity: r.by_pity,
+      duplicate: r.duplicate === 1,
+      isNew: r.duplicate !== 1,
+      dust: r.dust,
+      pointsSpent: r.cost_points,
+      receipt: { epochId: r.epoch_id, nonce: r.nonce, roll: r.roll, pick: r.pick },
+    };
+  });
 }
 
 export interface Verification {
@@ -566,8 +975,13 @@ export function verifySummon(db: DB, summonId: string): Verification {
   if (commitmentOf(e.seed) !== e.commitment) {
     return { found: true, checkable: true, matches: false, detail: 'The revealed seed does not match the commitment that was published.' };
   }
-  const { roll, pick } = rollFor(e.seed, r.user_id, r.nonce!);
-  const redrawn = drawSpirit(roll, pick, { sinceMythic: 0, sinceRare: 0 });
+  const { roll, pick } = r.pool_version >= 3
+    ? rollForCategory(e.seed, r.user_id, r.category, r.nonce!)
+    : rollFor(e.seed, r.user_id, r.nonce!);
+  // Against the pool THIS row was drawn from. The box was widened when the
+  // fashion went in, and a receipt recomputed against today's box when it
+  // was drawn from yesterday's would fail for a reason that is not a fault.
+  const redrawn = drawItem(roll, pick, { sinceMythic: 0, sinceRare: 0 }, r.pool_version);
   const numbersMatch = roll === r.roll && pick === r.pick;
   /*
     The spirit is only re-derivable when no floor was involved: a floor
@@ -576,7 +990,11 @@ export function verifySummon(db: DB, summonId: string): Verification {
     the seed alone determines, and the spirit is compared only where the
     receipt says the roll decided it.
   */
-  const spiritMatches = r.by_pity !== null || redrawn.spirit.key === r.spirit_key;
+  const expectedV3 = r.pool_version >= 3 && r.by_pity === null
+    ? rewardFromPool(db, r.category, redrawn.rarity, pick)
+    : null;
+  const spiritMatches = r.by_pity !== null
+    || (expectedV3 ? itemKey(expectedV3) === r.spirit_key : itemKey(redrawn.item) === r.spirit_key);
   return {
     found: true,
     checkable: true,

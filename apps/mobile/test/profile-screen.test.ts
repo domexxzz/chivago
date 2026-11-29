@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { test, describe, afterEach, beforeEach } from 'node:test';
 import { createElement as h } from 'react';
 
-import { ProfileScreen, leadCompanion } from '../src/screens/ProfileScreen.tsx';
+import { GuestProfileScreen, ProfileScreen, leadCompanion } from '../src/screens/ProfileScreen.tsx';
 import { mountScreen, server } from './interact.ts';
 import { __setLocaleForTests } from '../src/i18n/locale.ts';
 import { RANKED_BY, companionsFor, collectionSummary, progressionFor, type Companion } from '@chivago/core';
@@ -18,7 +18,7 @@ import { RANKED_BY, companionsFor, collectionSummary, progressionFor, type Compa
 
 const noop = () => {};
 const props = {
-  onBack: noop, onOpenAccount: noop, onOpenWallet: noop, onOpenPassport: noop, onOpenCompanion: noop,
+  onBack: noop, onOpenAccount: noop, onOpenWallet: noop, onOpenPassport: noop, onOpenMedals: noop, onOpenCompanion: noop,
 };
 
 const wallet = (exp = 2640) => ({
@@ -53,6 +53,26 @@ const routes = (over: Record<string, unknown> = {}) => {
 
 let restore: (() => void) | null = null;
 afterEach(() => { restore?.(); restore = null; });
+
+describe('visitor profile access', () => {
+  test('a guest can open the public profile without account API data', async () => {
+    let action = '';
+    const ui = await mountScreen(h(GuestProfileScreen, {
+      onBack: noop,
+      onSignIn: () => { action = 'login'; },
+      onRegister: () => { action = 'register'; },
+    }));
+
+    assert.match(ui.text(), /Profile/);
+    assert.match(ui.text(), /Browsing as a guest/);
+    assert.match(ui.text(), /Language/);
+    await ui.press('Sign in');
+    assert.equal(action, 'login');
+    await ui.press('Create an account');
+    assert.equal(action, 'register');
+    ui.unmount();
+  });
+});
 
 describe('who the profile says you are', () => {
   test('the name is the account’s, the rank and level are the wallet’s, the face is a companion', async () => {
@@ -172,6 +192,17 @@ describe('what follows you everywhere', () => {
     assert.equal(opened, 1);
     ui.unmount();
   });
+
+  test('Safety lives in the profile and opens the safety screen', async () => {
+    let opened = 0;
+    const s = server(routes()); restore = s.restore;
+    const ui = await mountScreen(h(ProfileScreen, { ...props, onOpenSafety: () => { opened += 1; } }));
+
+    assert.match(ui.text(), /Help and safety/);
+    await ui.press('Safety');
+    assert.equal(opened, 1);
+    ui.unmount();
+  });
 });
 
 describe('distinction between operator and traveller roles', () => {
@@ -233,6 +264,23 @@ describe('distinction between operator and traveller roles', () => {
     assert.match(text, /โปรไฟล์นักท่องเที่ยว/);
     assert.match(text, /เมนูของฉัน/);
     assert.match(text, /0812345678/);
+    ui.unmount();
+  });
+
+  test('opens Digital passport and Medals from the traveller profile menu', async () => {
+    let passport = 0;
+    let medals = 0;
+    const s = server(routes());
+    restore = s.restore;
+    const ui = await mountScreen(h(ProfileScreen, {
+      ...props,
+      onOpenPassport: () => { passport += 1; },
+      onOpenMedals: () => { medals += 1; },
+    }));
+
+    await ui.press(/^พาสปอร์ตดิจิทัล$/);
+    await ui.press(/^เหรียญรางวัล$/);
+    assert.deepEqual([passport, medals], [1, 1]);
     ui.unmount();
   });
 
@@ -337,6 +385,59 @@ describe('logout functionality and confirmation popup', () => {
     await ui.press(/confirm log out|ยืนยันออกจากระบบ/i);
 
     assert.equal(loggedOut, true);
+    ui.unmount();
+  });
+});
+
+describe('deleting the account', () => {
+  const ask = /ลบบัญชีของคุณ\?|Delete your account\?/;
+
+  test('is not offered at all without a handler - a demo session has nothing to erase', async () => {
+    const s = server(routes());
+    restore = s.restore;
+    const ui = await mountScreen(h(ProfileScreen, { ...props, onLogout: () => {} }));
+    assert.doesNotMatch(ui.text(), /ลบบัญชี|Delete account/);
+    ui.unmount();
+  });
+
+  test('asks first, cancelling deletes nothing, and only the explicit confirm deletes', async () => {
+    let calls = 0;
+    const s = server(routes());
+    restore = s.restore;
+    const ui = await mountScreen(h(ProfileScreen, {
+      ...props,
+      onLogout: () => {},
+      onDeleteAccount: async () => { calls += 1; },
+    }));
+
+    assert.doesNotMatch(ui.text(), ask);
+    await ui.press(/^(ลบบัญชี|Delete account)$/);
+    assert.match(ui.text(), ask);
+    assert.match(ui.text(), /กู้คืนไม่ได้|cannot be undone/, 'it says plainly that this is permanent');
+
+    await ui.press(/^(ยกเลิก|Cancel)$/);
+    assert.doesNotMatch(ui.text(), ask);
+    assert.equal(calls, 0);
+
+    await ui.press(/^(ลบบัญชี|Delete account)$/);
+    await ui.press(/^(ลบถาวร|Delete permanently)$/);
+    assert.equal(calls, 1);
+    assert.doesNotMatch(ui.text(), ask, 'closed once the server has deleted it');
+    ui.unmount();
+  });
+
+  test('a failure keeps the dialog open and says nothing was removed', async () => {
+    const s = server(routes());
+    restore = s.restore;
+    const ui = await mountScreen(h(ProfileScreen, {
+      ...props,
+      onLogout: () => {},
+      onDeleteAccount: async () => { throw new Error('offline'); },
+    }));
+    await ui.press(/^(ลบบัญชี|Delete account)$/);
+    await ui.press(/^(ลบถาวร|Delete permanently)$/);
+    assert.match(ui.text(), ask, 'still open');
+    assert.match(ui.text(), /ยังไม่มีข้อมูลใดถูกลบ|Nothing was removed/);
     ui.unmount();
   });
 });

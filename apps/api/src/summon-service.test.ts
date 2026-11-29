@@ -1,15 +1,17 @@
 import { strict as assert } from 'node:assert';
 import { test, describe, beforeEach } from 'node:test';
 
-import { openTestDb, type DB } from './db.ts';
+import { applyMovement, getBalances } from './wallet-service.ts';
+import { openTestDb, type DB } from './db-node.ts';
 import {
-  AlreadyHave, EPOCH_HOURS, NoCharms, NotEnoughDust, UnknownSpirit, charmsFor, closeEpoch,
+  AlreadyHave, EPOCH_HOURS, NoCharms, NoEligibleRewards, NotEnoughDust, UnknownSpirit, charmsFor, closeEpoch,
   collectionFor, commitmentOf, currentEpoch, dustFor, forge, heldBy, historyFor, pityFor,
-  publicEpoch, publishedRules, rollFor, rotateEpochs, summon, summonState, verifySummon,
+  DailyPullLimit, NotEnoughPoints, publicEpoch, publishedRules, pull, rollFor, rotateEpochs, summon, summonState, verifySummon,
 } from './summon-service.ts';
 import {
   DUST_FROM_DUPLICATE, DUST_TO_FORGE, MYTHIC_PITY, RARITIES, RARITY_EFFECTIVE_PERCENT,
-  RARITY_PERCENT, SPIRITS, spiritFor,
+  POOL, RARITY_PERCENT, SPIRITS, itemKey, spiritFor,
+  PULL_COST, TEN_PULL_COST, TEN_PULL_SIZE, PULL_CURRENCY, DAILY_PULL_LIMIT,
 } from '@chivago/core';
 
 let db: DB;
@@ -36,6 +38,24 @@ function giveCharms(userId: string, n: number): void {
   for (let i = 0; i < n; i += 1) checkinOn(userId, 'chaweng', `2026-09-${String(i + 1).padStart(2, '0')}`);
 }
 
+/**
+ * Trip Points enough for n pulls, credited the way the walk credits them.
+ *
+ * Through `applyMovement` rather than a raw INSERT, so the wallet row exists
+ * and `getBalances` sees the same number the pull will check.
+ */
+function fund(userId: string, pulls: number): void {
+  applyMovement(db, {
+    userId,
+    label: 'Seeded for a test',
+    host: 'x',
+    amount: PULL_COST * pulls,
+    currency: 'trip',
+    kind: 'walk',
+    sourceRef: `seed:${userId}:${pulls}:${Math.random()}`,
+  });
+}
+
 /*
   A FIXED EPOCH, so a roll is the same roll on every run.
 
@@ -49,6 +69,13 @@ function giveCharms(userId: string, n: number): void {
 */
 const SEED = '7f3c91a2b4d6e805'.repeat(4);
 
+/*
+  The floor tests walk thirty pulls in one sitting, which the daily ceiling
+  would stop at ten. They lift it explicitly rather than fake three days,
+  because faking days would rotate the pinned epoch above.
+*/
+const PAST_THE_CEILING = { dailyLimit: Number.POSITIVE_INFINITY };
+
 beforeEach(() => {
   db = openTestDb();
   for (const u of ['ana', 'bo']) {
@@ -59,9 +86,22 @@ beforeEach(() => {
 });
 
 describe('a charm is earned, never bought', () => {
-  test('a new traveller has none, and a summon is refused rather than sold', () => {
+  test('a new traveller has none, and cannot pull with nothing', () => {
+    /*
+      THE PRICE MOVED, ON THE OWNER'S WORD. A pull cost a charm until
+      13 November 2026 and now costs Trip Points, which is a currency rather
+      than a receipt for a deed. `draw-pool.ts` records who asked and what
+      was said back. Charms are still counted and still shown; they no
+      longer gate the box.
+
+      What did NOT move is the floor under it: with nothing in the wallet
+      there is no pull, and the refusal names the currency and the shortfall
+      instead of saying "not enough points" to somebody whose other balance
+      is full.
+    */
     assert.equal(charmsFor(db, 'ana').available, 0);
-    assert.throws(() => summon(db, 'ana', T), NoCharms);
+    assert.equal(getBalances(db, 'ana').trip, 0);
+    assert.throws(() => summon(db, 'ana', T), NotEnoughPoints);
   });
 
   test('a host-verified quest is one charm; a day with check-ins is one charm', () => {
@@ -95,20 +135,107 @@ describe('a charm is earned, never bought', () => {
     assert.equal(charmsFor(db, 'ana').earned, 0, 'a clawed-back quest still bought a summon');
   });
 
-  test('a summon spends exactly one charm', () => {
-    giveCharms('ana', 3);
+  test('a pull spends exactly its published price, and stops when the wallet is empty', () => {
+    fund('ana', 3);
+    assert.equal(getBalances(db, 'ana').trip, PULL_COST * 3);
     summon(db, 'ana', T);
-    assert.equal(charmsFor(db, 'ana').available, 2);
+    assert.equal(getBalances(db, 'ana').trip, PULL_COST * 2);
     summon(db, 'ana', later(1));
     summon(db, 'ana', later(2));
-    assert.equal(charmsFor(db, 'ana').available, 0);
-    assert.throws(() => summon(db, 'ana', later(3)), NoCharms);
+    assert.equal(getBalances(db, 'ana').trip, 0);
+    assert.throws(() => summon(db, 'ana', later(3)), NotEnoughPoints);
   });
 
-  test('one traveller\'s charms are not another\'s', () => {
-    giveCharms('ana', 2);
-    assert.equal(charmsFor(db, 'bo').available, 0);
-    assert.throws(() => summon(db, 'bo', T), NoCharms);
+  test('ten pulls cost the published ten-price, not ten times the one-price', () => {
+    fund('ana', 10);
+    const res = pull(db, 'ana', TEN_PULL_SIZE, T);
+    assert.equal(res.results.length, TEN_PULL_SIZE);
+    assert.equal(res.cost, TEN_PULL_COST);
+    assert.equal(res.tripPoints, PULL_COST * 10 - TEN_PULL_COST);
+    assert.ok(TEN_PULL_COST < PULL_COST * TEN_PULL_SIZE, 'the ten is not cheaper');
+  });
+
+  test('ten pulls take ten consecutive nonces, so every one of them is checkable', () => {
+    fund('ana', 10);
+    const nonces = pull(db, 'ana', TEN_PULL_SIZE, T).results.map((r) => r.receipt.nonce);
+    assert.deepEqual(nonces, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+
+  test('a duplicate inside one ten-pull is seen as a duplicate, not as ten firsts', () => {
+    fund('ana', 10);
+    const res = pull(db, 'ana', TEN_PULL_SIZE, T);
+    const keys = res.results.map((r) => itemKey(r.item));
+    keys.forEach((key, at) => {
+      const seenBefore = keys.slice(0, at).includes(key);
+      assert.equal(res.results[at]!.duplicate, seenBefore, `${key} at ${at} read its duplicate flag wrong`);
+    });
+  });
+
+  test('one traveller\'s points are not another\'s', () => {
+    fund('ana', 2);
+    assert.equal(getBalances(db, 'bo').trip, 0);
+    assert.throws(() => summon(db, 'bo', T), NotEnoughPoints);
+  });
+
+  test('Green Points can never pay for a pull, however full that balance is', () => {
+    // The ESG currency. A figure an auditor is asked to trust must not be
+    // spendable on a game, and this is the test that says so at the service.
+    applyMovement(db, {
+      userId: 'ana', label: 'Verified', host: 'x', amount: 5_000,
+      currency: 'green', kind: 'quest_reward', sourceRef: 'quest:green:user:ana',
+    });
+    assert.equal(getBalances(db, 'ana').green, 5_000);
+    assert.equal(PULL_CURRENCY, 'trip');
+    assert.throws(() => summon(db, 'ana', T), NotEnoughPoints);
+    assert.equal(getBalances(db, 'ana').green, 5_000, 'a pull reached into Green');
+  });
+});
+
+describe('production gacha transaction safety', () => {
+  test('an idempotency key replays the exact transaction without a second debit', () => {
+    fund('ana', 3);
+    const request = { category: 'mascot' as const, quantity: 1 as const, idempotencyKey: 'same-request-0001' };
+    const first = pull(db, 'ana', request, T);
+    const second = pull(db, 'ana', request, later(1));
+    assert.equal(second.transactionId, first.transactionId);
+    assert.deepEqual(second.results, first.results);
+    assert.equal(getBalances(db, 'ana').trip, PULL_COST * 2);
+    assert.equal(count('gacha_transactions'), 1);
+  });
+
+  test('mascot and fashion pity counters are independent', () => {
+    const epoch = currentEpoch(db, T);
+    for (let i = 1; i <= 4; i += 1) {
+      db.prepare(
+        `INSERT INTO summons
+           (id,user_id,epoch_id,source,nonce,roll,pick,spirit_key,rarity,duplicate,dust,created_at,item_kind,pool_version,cost_points,category)
+         VALUES (?,?,?,'summon',?,?,?,'tide-minnow','common',0,0,?,'spirit',3,0,'mascot')`,
+      ).run(`pity-${i}`, 'ana', epoch.id, i, 0, i, later(i).toISOString());
+    }
+    assert.deepEqual(pityFor(db, 'ana', 'mascot'), { sinceMythic: 4, sinceRare: 4 });
+    assert.deepEqual(pityFor(db, 'ana', 'fashion'), { sinceMythic: 0, sinceRare: 0 });
+  });
+
+  test('an empty guaranteed rarity rolls back both acquisition and points', () => {
+    fund('ana', 1);
+    const epoch = currentEpoch(db, T);
+    for (let i = 1; i < MYTHIC_PITY; i += 1) {
+      db.prepare(
+        `INSERT INTO summons
+           (id,user_id,epoch_id,source,nonce,roll,pick,spirit_key,rarity,duplicate,dust,created_at,item_kind,pool_version,cost_points,category)
+         VALUES (?,?,?,'summon',?,?,?,'refill-flask','common',0,0,?,'costume',3,0,'fashion')`,
+      ).run(`fashion-pity-${i}`, 'ana', epoch.id, i, 0, i, later(i).toISOString());
+    }
+    // Seed the DB catalogue, then deliberately disable the only Fashion Mythic.
+    summonState(db, 'ana', T);
+    db.prepare("UPDATE gacha_reward_pool SET active = 0 WHERE category = 'fashion' AND rarity = 'mythic'").run();
+    const before = getBalances(db, 'ana').trip;
+    assert.throws(
+      () => pull(db, 'ana', { category: 'fashion', quantity: 1, idempotencyKey: 'empty-pool-0001' }, later(40), PAST_THE_CEILING),
+      NoEligibleRewards,
+    );
+    assert.equal(getBalances(db, 'ana').trip, before);
+    assert.equal(count('gacha_transactions'), 0);
   });
 });
 
@@ -122,22 +249,52 @@ describe('a charm is earned, never bought', () => {
   unlock anything, these are the tests that have to be deleted to do it -
   which is the point of writing them.
 */
-describe('a summon yields a spirit and NOTHING else', () => {
-  test('no wallet, no ledger row, no voucher, no EXP', () => {
-    giveCharms('ana', 1);
+describe('a summon yields decoration and NOTHING else', () => {
+  test('a pull debits once, grants no EXP, and issues no voucher', () => {
+    /*
+      THE DIRECTION IS THE WHOLE POINT. This suite used to assert that a
+      summon did not touch the ledger at all, because a summon cost a charm.
+      It costs Trip Points now, so one debit row is expected and is the only
+      change allowed: points go IN, decoration comes OUT, and nothing on the
+      way out can be redeemed for anything.
+
+      EXP is the one that would be easy to miss. A pull that granted EXP
+      would be a roll moving the progression ladder, which is the thing
+      `progression.ts` says may only move on activity.
+    */
+    fund('ana', 1);
     const before = {
-      wallets: count('wallets'), ledger: count('ledger'), vouchers: count('vouchers'),
+      ledger: count('ledger'), vouchers: count('vouchers'), exp: getExpOf('ana'),
     };
     summon(db, 'ana', T);
-    assert.equal(count('wallets'), before.wallets, 'a summon touched the wallets table');
-    assert.equal(count('ledger'), before.ledger, 'a summon wrote to the ledger');
-    assert.equal(count('vouchers'), before.vouchers, 'a summon issued a voucher');
+    assert.equal(count('ledger'), before.ledger + 1, 'a pull wrote more than its one debit');
+    assert.equal(count('vouchers'), before.vouchers, 'a pull issued a voucher');
+    assert.equal(getExpOf('ana'), before.exp, 'a pull granted EXP');
+
+    const debit = db.prepare('SELECT amount, currency, kind, exp FROM ledger ORDER BY rowid DESC LIMIT 1')
+      .get() as { amount: number; currency: string; kind: string; exp: number };
+    assert.equal(debit.amount, -PULL_COST);
+    assert.equal(debit.currency, 'trip');
+    assert.equal(debit.kind, 'redemption');
+    assert.equal(debit.exp, 0);
   });
 
-  test('the result carries no currency, points, value or prize of any kind', () => {
-    giveCharms('ana', 1);
+  test('a pull never credits anything back, so there is nothing here to cash', () => {
+    fund('ana', 10);
+    const before = getBalances(db, 'ana');
+    pull(db, 'ana', TEN_PULL_SIZE, T);
+    const after = getBalances(db, 'ana');
+    assert.ok(after.trip < before.trip, 'the pull did not cost anything');
+    assert.equal(after.green, before.green, 'a pull moved Green');
+    const credits = db.prepare("SELECT COUNT(*) AS n FROM ledger WHERE amount > 0 AND kind = 'redemption'")
+      .get() as { n: number };
+    assert.equal(credits.n, 0, 'a pull paid something back');
+  });
+
+  test('the result carries no voucher, no cash and no discount', () => {
+    fund('ana', 1);
     const result = summon(db, 'ana', T) as unknown as Record<string, unknown>;
-    for (const forbidden of ['balances', 'points', 'green', 'trip', 'exp', 'voucher', 'offer', 'thb', 'valueTHB', 'prize', 'reward']) {
+    for (const forbidden of ['balances', 'voucher', 'offer', 'thb', 'valueTHB', 'reward']) {
       assert.ok(!(forbidden in result), `a summon result carries '${forbidden}'`);
     }
     const flat = JSON.stringify(result).toLowerCase();
@@ -159,12 +316,10 @@ describe('a summon yields a spirit and NOTHING else', () => {
     mythic a long way above it. This test is the one that has to be deleted to
     put the old number back on the screen.
   */
-  test('the rates served are the ones a player meets, not the roll band', () => {
+  test('the exact configured rates are served and total one hundred percent', () => {
     const rules = publishedRules();
-    assert.deepEqual(rules.rates, RARITY_EFFECTIVE_PERCENT);
-    assert.notDeepEqual(rules.rates, RARITY_PERCENT, 'the published rate is the pre-floor band again');
-    assert.ok(rules.rates.mythic > RARITY_PERCENT.mythic);
-    assert.ok(rules.rates.rare > RARITY_PERCENT.rare);
+    assert.deepEqual(rules.rates, RARITY_PERCENT);
+    assert.equal(RARITIES.reduce((sum, rarity) => sum + rules.rates[rarity], 0), 100);
   });
 
   test('the roll band is still published, because a verifier needs it', () => {
@@ -235,6 +390,7 @@ describe('the commit-reveal', () => {
 
   test('a summon rotates before it reads the epoch, so no roll uses a published seed', () => {
     giveCharms('ana', 2);
+    fund('ana', 2);
     const first = summon(db, 'ana', T);
     // A day later: the epoch the first summon used is now past the window.
     const second = summon(db, 'ana', hours(EPOCH_HOURS + 1));
@@ -250,6 +406,7 @@ describe('the commit-reveal', () => {
 
   test('a day of rolls all become checkable together, by anybody holding a receipt', () => {
     giveCharms('ana', 3);
+    fund('ana', 3);
     const made = [summon(db, 'ana', T), summon(db, 'ana', hours(1)), summon(db, 'ana', hours(2))];
     for (const s of made) assert.equal(verifySummon(db, s.id).checkable, false);
     rotateEpochs(db, hours(EPOCH_HOURS));
@@ -272,6 +429,7 @@ describe('the commit-reveal', () => {
 
   test('a summon can be rechecked once the seed is out, and not before', () => {
     giveCharms('ana', 1);
+    fund('ana', 1);
     const s = summon(db, 'ana', T);
     const live = verifySummon(db, s.id);
     assert.equal(live.found, true);
@@ -285,6 +443,7 @@ describe('the commit-reveal', () => {
 
   test('a row edited after the fact fails the recheck', () => {
     giveCharms('ana', 1);
+    fund('ana', 1);
     const s = summon(db, 'ana', T);
     closeEpoch(db, s.receipt.epochId, later(60));
     // Somebody upgrades their own pull in the database.
@@ -297,6 +456,7 @@ describe('the commit-reveal', () => {
 
   test('a seed that does not match its commitment is caught, not trusted', () => {
     giveCharms('ana', 1);
+    fund('ana', 1);
     const s = summon(db, 'ana', T);
     closeEpoch(db, s.receipt.epochId, later(60));
     db.prepare('UPDATE summon_epochs SET seed = ? WHERE id = ?').run('f'.repeat(64), s.receipt.epochId);
@@ -315,6 +475,7 @@ describe('the commit-reveal', () => {
 describe('what a traveller ends up with', () => {
   test('the first of a spirit is kept; a second becomes stardust', () => {
     giveCharms('ana', 40);
+    fund('ana', 40);
     let firstDuplicate: ReturnType<typeof summon> | null = null;
     for (let i = 0; i < 40 && firstDuplicate === null; i += 1) {
       const s = summon(db, 'ana', later(i));
@@ -327,9 +488,10 @@ describe('what a traveller ends up with', () => {
 
   test('the floor fires by the thirtieth summon, and the receipt says it was the floor', () => {
     giveCharms('ana', MYTHIC_PITY);
+    fund('ana', MYTHIC_PITY);
     let sawMythic = false;
     for (let i = 0; i < MYTHIC_PITY; i += 1) {
-      const s = summon(db, 'ana', later(i));
+      const s = summon(db, 'ana', later(i), PAST_THE_CEILING);
       if (s.rarity === 'mythic') sawMythic = true;
     }
     assert.ok(sawMythic, `no mythic in ${MYTHIC_PITY} summons - the floor did not fire`);
@@ -338,10 +500,11 @@ describe('what a traveller ends up with', () => {
 
   test('the collection hides what has not been met, and shows what has', () => {
     giveCharms('ana', 1);
+    fund('ana', 1);
     const got = summon(db, 'ana', T);
     const list = collectionFor(db, 'ana');
     assert.equal(list.length, SPIRITS.length);
-    const met = list.find((s) => s.key === got.spirit.key)!;
+    const met = list.find((s) => s.key === itemKey(got.item))!;
     assert.equal(met.held, 1);
     assert.ok('name' in met && 'lore' in met, 'a met spirit still has no name');
     const unmet = list.find((s) => s.held === 0)!;
@@ -351,16 +514,26 @@ describe('what a traveller ends up with', () => {
 
   test('the state counts the collection honestly', () => {
     giveCharms('ana', 2);
+    fund('ana', 2);
     summon(db, 'ana', T);
     const state = summonState(db, 'ana', later(1));
-    assert.equal(state.total, SPIRITS.length);
+    // The denominator is the WHOLE box, spirits and fashion together. Showing
+    // "1 of 24" while the box holds thirty would be a collection lying about
+    // its own size, which is the thing `provinceCollection` refuses too.
+    assert.equal(state.total, POOL.length);
+    assert.ok(state.total > SPIRITS.length, 'the fashion is not counted in the box');
     assert.equal(state.collected, heldBy(db, 'ana').size);
     assert.equal(state.charms.available, 1);
     assert.equal(state.rules.weightTotal, 10_000);
+    assert.equal(state.price.one, PULL_COST);
+    assert.equal(state.price.ten, TEN_PULL_COST);
+    assert.equal(state.price.currency, 'trip');
+    assert.equal(state.tripPoints, getBalances(db, 'ana').trip);
   });
 
   test('history returns the receipts, newest first', () => {
     giveCharms('ana', 2);
+    fund('ana', 2);
     const one = summon(db, 'ana', T);
     const two = summon(db, 'ana', later(5));
     const h = historyFor(db, 'ana');
@@ -385,7 +558,7 @@ describe('the door with no luck in it', () => {
     const target = SPIRITS.find((s) => s.rarity === 'rare')!;
     dust('ana', DUST_TO_FORGE.rare);
     const got = forge(db, 'ana', target.key, T);
-    assert.equal(got.spirit.key, target.key);
+    assert.equal(itemKey(got.item), target.key);
     assert.equal(got.receipt.nonce, 0, 'a forge consumed a roll nonce');
     assert.equal(dustFor(db, 'ana'), 0);
     assert.ok(heldBy(db, 'ana').has(target.key));
@@ -395,6 +568,7 @@ describe('the door with no luck in it', () => {
   test('a forge does not spend a charm, and a summon never takes stardust away', () => {
     const target = SPIRITS.find((s) => s.rarity === 'common')!;
     giveCharms('ana', 1);
+    fund('ana', 1);
     dust('ana', DUST_TO_FORGE.common);
     forge(db, 'ana', target.key, T);
     assert.equal(charmsFor(db, 'ana').available, 1, 'a forge spent a charm');
@@ -440,6 +614,11 @@ function count(table: string): number {
   return (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as unknown as { n: number }).n;
 }
 
+/** Lifetime EXP, off the ledger — the figure a pull must never move. */
+function getExpOf(userId: string): number {
+  return (db.prepare('SELECT COALESCE(SUM(exp), 0) AS n FROM ledger WHERE user_id = ?').get(userId) as unknown as { n: number }).n;
+}
+
 /**
  * Put stardust on an account without rolling for it.
  *
@@ -455,3 +634,132 @@ function dust(userId: string, amount: number): void {
      VALUES (?,?,?,'forge',NULL,NULL,NULL,?,?,NULL,0,?,?)`,
   ).run(`dust-${userId}-${amount}`, userId, epoch.id, '__test_dust__', 'common', amount, T.toISOString());
 }
+
+/*
+  WHAT A JUDGE ASKS FIRST: "isn't this gambling?"
+
+  The three things that make a draw a gamble are a stake, a chance and a
+  prize. The chance is here on purpose and published to the last digit. The
+  stake is Trip Points, which nobody can buy. So the line this suite holds is
+  the third one: whatever an operator puts in a table, a roll never hands out
+  anything that can be spent at a shop. Coupons still exist - a host-verified
+  quest can carry one (`issueQuestCoupon`) - because a deed is not a roll.
+*/
+describe('judge-proof: a roll is never a prize', () => {
+  function offerEveryRewardACoupon(): void {
+    db.prepare(`INSERT INTO offers(id,category,name,merchant,merchant_short,cost_points,currency,available,value_thb)
+      VALUES('offer-box','food','Drink discount','Island Cafe','Cafe',100,'trip',1,50)`).run();
+    const insert = db.prepare('INSERT INTO gacha_coupon_rewards(reward_key,offer_id,expires_days,active) VALUES(?,?,30,1)');
+    for (const item of POOL) insert.run(itemKey(item), 'offer-box');
+  }
+
+  test('a coupon configured against every reward still issues no voucher from a pull', () => {
+    offerEveryRewardACoupon();
+    fund('ana', TEN_PULL_SIZE);
+    const res = pull(db, 'ana', TEN_PULL_SIZE, T);
+    assert.equal(count('vouchers'), 0, 'a roll issued a shop voucher');
+    assert.ok(res.results.every((r) => r.coupon === null), 'a pull result carried a coupon');
+  });
+
+  test('the notice never changes to admit a prize, whatever the tables say', () => {
+    offerEveryRewardACoupon();
+    const state = summonState(db, 'ana', T);
+    assert.deepEqual(state.rules.notice, publishedRules().notice);
+    assert.match(state.rules.notice.en, /no vouchers, no prizes/i);
+  });
+
+  test('the notice says where Trip Points come from, and that money cannot buy them', () => {
+    const { notice } = publishedRules();
+    assert.match(notice.en, /cannot be bought/i);
+    assert.match(notice.th, /ซื้อด้วยเงินไม่ได้/);
+    assert.match(notice.zh, /不能用钱购买/);
+  });
+});
+
+describe('judge-proof: a daily ceiling on pulls', () => {
+  const nextIslandDay = new Date('2026-10-23T17:00:00.000Z'); // 00:00 on the 24th, island time
+
+  test('the ceiling is published with the rates and is a positive whole number', () => {
+    assert.equal(publishedRules().dailyPullLimit, DAILY_PULL_LIMIT);
+    assert.ok(Number.isInteger(DAILY_PULL_LIMIT) && DAILY_PULL_LIMIT >= TEN_PULL_SIZE);
+  });
+
+  test('pulls stop at the ceiling, and the refusal spends nothing', () => {
+    fund('ana', DAILY_PULL_LIMIT + 5);
+    for (let i = 0; i < DAILY_PULL_LIMIT; i += 1) summon(db, 'ana', later(i));
+    const before = getBalances(db, 'ana').trip;
+    assert.throws(() => summon(db, 'ana', later(DAILY_PULL_LIMIT)), (err: unknown) => {
+      assert.ok(err instanceof DailyPullLimit);
+      assert.equal(err.used, DAILY_PULL_LIMIT);
+      assert.equal(err.limit, DAILY_PULL_LIMIT);
+      return true;
+    });
+    assert.equal(getBalances(db, 'ana').trip, before, 'a refused pull still cost points');
+  });
+
+  test('a ten that would cross the ceiling is refused whole, not cut short', () => {
+    fund('ana', TEN_PULL_SIZE + 5);
+    for (let i = 0; i < DAILY_PULL_LIMIT - TEN_PULL_SIZE + 1; i += 1) summon(db, 'ana', later(i));
+    const made = count('summons');
+    assert.throws(() => pull(db, 'ana', TEN_PULL_SIZE, later(30)), DailyPullLimit);
+    assert.equal(count('summons'), made);
+  });
+
+  test('both banners share one ceiling', () => {
+    fund('ana', DAILY_PULL_LIMIT + 1);
+    for (let i = 0; i < DAILY_PULL_LIMIT; i += 1) {
+      const category = i % 2 === 0 ? 'mascot' : 'fashion';
+      pull(db, 'ana', { category, quantity: 1, idempotencyKey: `shared-ceiling-${i}` }, later(i));
+    }
+    assert.throws(
+      () => pull(db, 'ana', { category: 'fashion', quantity: 1, idempotencyKey: 'shared-ceiling-x' }, later(20)),
+      DailyPullLimit,
+    );
+  });
+
+  test('the ceiling lifts at island midnight, not UTC midnight', () => {
+    fund('ana', DAILY_PULL_LIMIT + 1);
+    for (let i = 0; i < DAILY_PULL_LIMIT; i += 1) summon(db, 'ana', later(i));
+    assert.throws(() => summon(db, 'ana', new Date(nextIslandDay.getTime() - 60_000)), DailyPullLimit);
+    assert.doesNotThrow(() => summon(db, 'ana', nextIslandDay));
+  });
+
+  test('a retried delivery of a pull already made is answered, not refused', () => {
+    fund('ana', DAILY_PULL_LIMIT);
+    for (let i = 1; i < DAILY_PULL_LIMIT; i += 1) summon(db, 'ana', later(i));
+    const last = { category: 'mascot' as const, quantity: 1 as const, idempotencyKey: 'ceiling-replay-1' };
+    const first = pull(db, 'ana', last, later(20));
+    assert.equal(pull(db, 'ana', last, later(21)).transactionId, first.transactionId);
+  });
+
+  test('the state says how many are left today and when the count resets', () => {
+    fund('ana', 3);
+    summon(db, 'ana', T);
+    summon(db, 'ana', later(1));
+    const today = summonState(db, 'ana', later(2)).today;
+    assert.deepEqual(today, {
+      used: 2,
+      limit: DAILY_PULL_LIMIT,
+      left: DAILY_PULL_LIMIT - 2,
+      resetsAt: nextIslandDay.toISOString(),
+    });
+  });
+
+  test('a forge is not a pull and does not count', () => {
+    fund('ana', DAILY_PULL_LIMIT);
+    dust('ana', DUST_TO_FORGE.mythic);
+    const target = SPIRITS.find((s) => s.rarity === 'mythic')!;
+    forge(db, 'ana', target.key, T);
+    assert.equal(summonState(db, 'ana', T).today.used, 0);
+  });
+});
+
+describe('judge-proof: the odds a player actually meets', () => {
+  test('the effective rates, floors included, are served beside the base rates', () => {
+    const rules = publishedRules();
+    assert.deepEqual(rules.effectiveRates, RARITY_EFFECTIVE_PERCENT);
+    assert.ok(rules.effectiveRates.mythic > rules.rates.mythic, 'the floor should lift mythic above its base');
+    const sum = RARITIES.reduce((n, r) => n + rules.effectiveRates[r], 0);
+    assert.ok(Math.abs(sum - 100) < 0.05, `effective rates sum to ${sum}`);
+  });
+});

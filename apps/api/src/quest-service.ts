@@ -19,12 +19,15 @@ import { randomUUID } from 'node:crypto';
 import { rows, transact, type DB } from './db.ts';
 import { awardStands, notReversed } from './ledger-sql.ts';
 import { isRejectionReasonKey, rejectionMessage, QUEST_MIN_DWELL_MIN, type Fix, type QuestCounts, type ProofPhoto, type Balances, type Currency, type QuestProgress, type QuestStage,
-  type RejectionReasonKey } from '@chivago/core';
+  questEventArrivable, questEventState, type RejectionReasonKey } from '@chivago/core';
 import { assertPresence, recordFix } from './presence-service.ts';
 import { fenceOff } from './fence.ts';
 import { activePartyFor } from './party-service.ts';
 import { awardQuestReward, getBalances } from './wallet-service.ts';
+import { recordQuestTravelCycle } from './travel-event-service.ts';
 import { enqueue } from './notification-service.ts';
+import { issueQuestCoupon } from './reward-voucher-service.ts';
+import { OutsideQuestHours, QuestNotJoinable, questWindow } from './host-quest-service.ts';
 
 export class InvalidTransition extends Error {
   constructor(from: QuestStage | null, to: QuestStage) {
@@ -243,15 +246,37 @@ export function questCountsFor(db: DB, questIds: string[]): QuestCounts[] {
   });
 }
 
-export function joinQuest(db: DB, userId: string, questId: string): QuestProgress {
+export function joinQuest(db: DB, userId: string, questId: string, now = new Date()): QuestProgress {
   const existing = getProgress(db, userId, questId);
   if (existing) return existing;
 
-  const now = new Date().toISOString();
-  db.prepare(
-    `INSERT INTO quest_progress (user_id, quest_id, stage, joined_at) VALUES (?, ?, 'joined', ?)`,
-  ).run(userId, questId, now);
-  return getProgress(db, userId, questId)!;
+  // One transaction, so the last seat is counted and taken in one step.
+  return transact(db, () => {
+    const window = questWindow(db, questId);
+    if (window) {
+      const state = questEventState({ ...window, closed: window.status === 'closed' }, now);
+      if (state !== 'open') throw new QuestNotJoinable(state);
+    }
+    db.prepare(
+      `INSERT INTO quest_progress (user_id, quest_id, stage, joined_at) VALUES (?, ?, 'joined', ?)`,
+    ).run(userId, questId, now.toISOString());
+    return getProgress(db, userId, questId)!;
+  });
+}
+
+/**
+ * Give a place up, so that somebody else may have it.
+ *
+ * Only before arriving: after that there is evidence in the row, and evidence
+ * is not something a tap removes.
+ */
+export function leaveQuest(db: DB, userId: string, questId: string): void {
+  const left = db.prepare(
+    "DELETE FROM quest_progress WHERE user_id = ? AND quest_id = ? AND stage = 'joined'",
+  ).run(userId, questId);
+  if (Number(left.changes) === 0) {
+    throw new InvalidTransition(getProgress(db, userId, questId)?.stage ?? null, 'joined');
+  }
 }
 
 interface QuestGeo {
@@ -263,31 +288,39 @@ interface QuestGeo {
 /**
  * Mark arrival. Verified against the quest geofence rather than trusting the
  * tap, because arrival is what makes the later proof credible.
+ *
+ * `position` is null only while the fence is open: the app stops reading the
+ * GPS then (see fence.ts), so there is nothing to measure and nothing to keep.
  */
 export function arriveAtQuest(
   db: DB,
   userId: string,
   questId: string,
-  position: Fix,
+  position: Fix | null,
   now = new Date(),
 ): QuestProgress {
   const progress = getProgress(db, userId, questId);
   if (!progress || !ALLOWED[progress.stage].includes('arrived')) {
     throw new InvalidTransition(progress?.stage ?? null, 'arrived');
   }
+  const window = questWindow(db, questId);
+  if (window && !questEventArrivable(window, now)) throw new OutsideQuestHours(window.startsAt, window.endsAt);
 
   const quest = db
     .prepare('SELECT lat, lng, geofence_radius_m FROM quests WHERE id = ?')
     .get(questId) as unknown as QuestGeo | undefined;
   if (!quest) throw new Error(`unknown quest: ${questId}`);
 
-  const distance = distanceMetres(position, { lat: quest.lat, lng: quest.lng });
   // Unless this deployment has opened the fence on purpose. See fence.ts.
-  if (!fenceOff() && distance > quest.geofence_radius_m) {
-    throw new OutsideGeofence(distance, quest.geofence_radius_m);
+  if (!fenceOff()) {
+    if (!position) throw new Error('arrival needs a position while the fence is enforced');
+    const distance = distanceMetres(position, { lat: quest.lat, lng: quest.lng });
+    if (distance > quest.geofence_radius_m) {
+      throw new OutsideGeofence(distance, quest.geofence_radius_m);
+    }
+    // The second signal, after the fence. See packages/core/src/presence.ts.
+    assertPresence(db, { userId, fix: position, radiusM: quest.geofence_radius_m, now });
   }
-  // The second signal, after the fence. See packages/core/src/presence.ts.
-  if (!fenceOff()) assertPresence(db, { userId, fix: position, radiusM: quest.geofence_radius_m, now });
 
   /*
     Whether the fence was actually up, recorded with the arrival.
@@ -303,7 +336,7 @@ export function arriveAtQuest(
     `UPDATE quest_progress SET stage = 'arrived', arrived_at = ?, fence_enforced = ?
      WHERE user_id = ? AND quest_id = ?`,
   ).run(now.toISOString(), fenceOff() ? 0 : 1, userId, questId);
-  recordFix(db, userId, position, now);
+  if (position) recordFix(db, userId, position, now);
   return getProgress(db, userId, questId)!;
 }
 
@@ -344,10 +377,32 @@ export interface PartyPresence { userId: string; displayName: string }
  * host still decides, once, for all of them.
  */
 export function partyPresentAt(db: DB, userId: string, questId: string, at = new Date()): PartyPresence[] {
+  const present = partyInFence(db, userId, questId, at);
+  // An activity with seats is ridden only by whoever holds one. Without this a
+  // full or closed activity took in a whole party on one member's proof.
+  return questWindow(db, questId) === null
+    ? present
+    : present.filter((m) => getProgress(db, m.userId, questId) !== null);
+}
+
+function partyInFence(db: DB, userId: string, questId: string, at: Date): PartyPresence[] {
   const party = activePartyFor(db, userId);
   if (!party) return [];
   const quest = db.prepare('SELECT lat, lng, geofence_radius_m FROM quests WHERE id = ?').get(questId) as unknown as QuestGeo | undefined;
   if (!quest) return [];
+  // With the fence open there is no fix to judge - the app reads none - so
+  // presence is the party itself, exactly as anybody may arrive from anywhere.
+  // The host still decides, once, for all of them. See fence.ts.
+  if (fenceOff()) {
+    const everyone = db.prepare(
+      `SELECT m.user_id AS user_id, u.display_name AS display_name
+       FROM party_members m JOIN users u ON u.id = m.user_id
+       WHERE m.party_id = ? AND m.left_at IS NULL AND m.user_id != ?`,
+    ).all(party.id, userId) as unknown as { user_id: string; display_name: string }[];
+    return everyone
+      .filter((m) => getProgress(db, m.user_id, questId)?.stage !== 'complete')
+      .map((m) => ({ userId: m.user_id, displayName: m.display_name }));
+  }
   const since = new Date(at.getTime() - PARTY_PRESENCE_MIN * 60_000).toISOString();
   const members = db.prepare(
     `SELECT m.user_id AS user_id, u.display_name AS display_name, f.lat, f.lng, f.at
@@ -378,24 +433,26 @@ export function submitProof(
   }
 
   // Dwell: needs only the clock, so it is enforced whether or not a position
-  // came with the proof.
-  const arrivedAt = progress.arrivedAt ? Date.parse(progress.arrivedAt) : Number.NaN;
-  const minutesSinceArrival = (at.getTime() - arrivedAt) / 60_000;
-  if (!Number.isFinite(minutesSinceArrival) || minutesSinceArrival < QUEST_MIN_DWELL_MIN) {
-    throw new TooSoonAfterArrival(minutesSinceArrival);
+  // came with the proof - but not while the fence is open for a trial, when
+  // the arrival itself was taken on trust and testers go from site to site
+  // in minutes. The host still reviews every proof. See fence.ts.
+  if (!fenceOff()) {
+    const arrivedAt = progress.arrivedAt ? Date.parse(progress.arrivedAt) : Number.NaN;
+    const minutesSinceArrival = (at.getTime() - arrivedAt) / 60_000;
+    if (!Number.isFinite(minutesSinceArrival) || minutesSinceArrival < QUEST_MIN_DWELL_MIN) {
+      throw new TooSoonAfterArrival(minutesSinceArrival);
+    }
   }
 
-  // A second in-fence sample, when the client sent one.
-  if (input.position) {
+  // A second in-fence sample, when the client sent one and the fence is up.
+  if (input.position && !fenceOff()) {
     const quest = db
       .prepare('SELECT lat, lng, geofence_radius_m FROM quests WHERE id = ?')
       .get(questId) as unknown as QuestGeo | undefined;
     if (!quest) throw new Error(`unknown quest: ${questId}`);
     const distance = distanceMetres(input.position, { lat: quest.lat, lng: quest.lng });
-    if (!fenceOff()) {
-      if (distance > quest.geofence_radius_m) throw new OutsideGeofence(distance, quest.geofence_radius_m);
-      assertPresence(db, { userId, fix: input.position, radiusM: quest.geofence_radius_m, now: at });
-    }
+    if (distance > quest.geofence_radius_m) throw new OutsideGeofence(distance, quest.geofence_radius_m);
+    assertPresence(db, { userId, fix: input.position, radiusM: quest.geofence_radius_m, now: at });
   }
 
   const now = at.toISOString();
@@ -480,11 +537,11 @@ export function resolveVerification(
 
   const quest = db
     .prepare(
-      `SELECT q.name_en, q.reward_points, q.reward_currency, h.name AS host_name
+      `SELECT q.name_en, q.reward_points, q.reward_exp, q.reward_currency, h.name AS host_name
        FROM quests q JOIN hosts h ON h.id = q.host_id WHERE q.id = ?`,
     )
     .get(args.questId) as
-    | { name_en: string; reward_points: number; reward_currency: string; host_name: string }
+    | { name_en: string; reward_points: number; reward_exp: number | null; reward_currency: string; host_name: string }
     | undefined;
   if (!quest) throw new Error(`unknown quest: ${args.questId}`);
 
@@ -545,10 +602,18 @@ export function resolveVerification(
       questName: quest.name_en,
       host: quest.host_name,
       points: quest.reward_points,
+      exp: quest.reward_exp ?? quest.reward_points,
       // From the QUEST, never from the caller. Whether work counts as
       // environmental is a property of what was posted and verified.
       currency: quest.reward_currency as Currency,
     });
+    if (!result.entry) throw new Error('quest reward ledger entry was not recorded');
+    recordQuestTravelCycle(db, {
+      userId: args.userId,
+      questId: args.questId,
+      ledgerSourceRef: result.entry.sourceRef,
+    });
+    issueQuestCoupon(db, args.userId, args.questId, new Date(now));
     // The party that was there: the same approval, the same award each,
     // idempotent by source_ref like the submitter's. Told the same way.
     for (const uid of partyOnProof(db, args.proofId)) {
@@ -556,10 +621,18 @@ export function resolveVerification(
       if (!theirs || theirs.stage !== 'host_verification') continue;
       db.prepare(`UPDATE quest_progress SET stage = 'complete', verified_at = ? WHERE user_id = ? AND quest_id = ?`)
         .run(now, uid, args.questId);
-      awardQuestReward(db, {
+      const theirReward = awardQuestReward(db, {
         userId: uid, questId: args.questId, questName: quest.name_en, host: quest.host_name,
-        points: quest.reward_points, currency: quest.reward_currency as Currency,
+        points: quest.reward_points, exp: quest.reward_exp ?? quest.reward_points,
+        currency: quest.reward_currency as Currency,
       });
+      if (!theirReward.entry) throw new Error('party quest reward ledger entry was not recorded');
+      recordQuestTravelCycle(db, {
+        userId: uid,
+        questId: args.questId,
+        ledgerSourceRef: theirReward.entry.sourceRef,
+      });
+      issueQuestCoupon(db, uid, args.questId, new Date(now));
       enqueue(db, {
         userId: uid,
         kind: 'quest_approved',

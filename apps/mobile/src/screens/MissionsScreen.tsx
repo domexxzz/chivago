@@ -21,10 +21,35 @@
  */
 
 import React from 'react';
-import { Image, Pressable, ScrollView, Text, View } from 'react-native';
-import { ChevronRight, Clock, MapPin } from 'lucide-react-native';
+import { Image, Pressable, ScrollView, Text, View, type ImageSourcePropType } from 'react-native';
+import { ChevronRight, Clock, Compass, MapPin } from 'lucide-react-native';
 import chivagoLogo from '../../assets/chivago-logo.png';
-import { greetingFor, isRankable, strings, type HostStanding, type Offer, type Quest, type QuestProgress } from '@chivago/core';
+import adventureGameHero from '../../assets/adventure-koh-sichang-game-v1.png';
+import sichangBanner from '../../assets/quest-sichang-explorer.png';
+import trashHeroLogo from '../../assets/trash-hero-logo.png';
+import secretRecipeLogo from '../../assets/game-secret-recipe-logo.png';
+import gamesTabIcon from '../../assets/party/05-game-controller.png';
+import questsTabIcon from '../../assets/party/03-quest-scroll.png';
+import partyTabIcon from '../../assets/party/04-party-group.png';
+
+/**
+ * The picture on each mini-game's card.
+ *
+ * Every card used to show `trashHeroLogo`, which is the waste game's own
+ * badge, so เชฟชังชังเปิดร้าน sat on the Games list wearing another game's
+ * logo. It was not a placeholder anybody had meant to leave - the second game
+ * simply arrived after the card was written, and one hardcoded `source` has no
+ * way of noticing.
+ *
+ * Keyed by `MiniGameKey`, so a third game is a missing key the compiler points
+ * at rather than a card quietly wearing the wrong face. The fallback is the
+ * same picture as before, because a card with no image at all is worse.
+ */
+export const GAME_ICON: Partial<Record<MiniGameKey, ImageSourcePropType>> = {
+  'waste-sort': trashHeroLogo,
+  'chef-shop': secretRecipeLogo,
+};
+import { areaByKey, greetingFor, inArea, isRetiredQuestCode, isRankable, strings, type HostStanding, type Offer, type Quest, type QuestProgress } from '@chivago/core';
 import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, currencyTone, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
@@ -33,16 +58,49 @@ import { Body, Heading, Label } from '../components/Type.tsx';
 import { OceanBackdrop, TravelHeroBackdrop } from '../components/Shell.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/States.tsx';
 import { t } from '../i18n/locale.ts';
+import { areaWords } from '../i18n/area-words.ts';
+import { useArea } from '../state/area.ts';
 import { formatInteger } from '../i18n/format.ts';
 import { ProfileButton } from '../components/ProfileButton.tsx';
 import { questArtworkSource } from '../components/QuestArtwork.tsx';
+import { QuestEventLine } from '../components/QuestEvent.tsx';
+import { MINI_GAMES, type MiniGameKey } from '../games/index.ts';
+import { ChivarIcon, questStateIcon } from '../components/ChivarIcon.tsx';
+import { PartyHub } from '../components/party/PartyHub.tsx';
+import { questsWithFallback } from '../offline/adventure-cache.ts';
 
-type Filter = 'today' | 'weekend' | 'all';
+type Filter = 'today' | 'weekend' | 'all' | 'sichang';
+type StandardFilter = Exclude<Filter, 'sichang'>;
+type Section = 'games' | 'quests' | 'party';
 
 export function MissionsScreen({
-  onOpen, onOpenMarket, onOpenProfile,
-}: { onOpen: (id: string) => void; onOpenMarket: () => void; onOpenProfile?: () => void }) {
-  const [filter, setFilter] = React.useState<Filter>('today');
+  onOpen, onOpenMarket, onOpenProfile, onOpenGame, onOpenAdventure, onOpenParty, onFindParty,
+  initialSection = 'quests', onInitialSectionConsumed,
+}: {
+  onOpen: (id: string) => void;
+  onOpenMarket: () => void;
+  onOpenProfile?: () => void;
+  onOpenGame?: (key: MiniGameKey) => void;
+  onOpenAdventure?: () => void;
+  onOpenParty?: () => void;
+  onFindParty?: () => void;
+  initialSection?: Section;
+  onInitialSectionConsumed?: () => void;
+}) {
+  const [section, setSection] = React.useState<Section>(initialSection);
+  const area = useArea();
+  const words = areaWords(area);
+  const place = t(area.name);
+  const campus = area.university === true;
+  const [chosen, setFilter] = React.useState<Filter>('sichang');
+
+  // Home can deep-link into the Party section without turning Party into the
+  // permanent default for Game&Quest. Once this mounted screen has captured
+  // the requested section, reset the composition-root hint for the next visit;
+  // this screen keeps its own local section until the traveller changes tabs.
+  React.useEffect(() => {
+    if (initialSection !== 'quests') onInitialSectionConsumed?.();
+  }, [initialSection, onInitialSectionConsumed]);
 
   // Fetch ALL quests once and filter locally. Two reasons:
   //  - the "All 24" segment must show the TOTAL, not the current filter's
@@ -50,10 +108,52 @@ export function MissionsScreen({
   //    two quests;
   //  - an island has tens of quests, not thousands, so switching filters should
   //    be instant rather than a network round-trip on a weak beach signal.
-  const data = useAsync(() => api.quests(), []);
+  const data = useAsync(() => questsWithFallback(() => api.quests()), []);
 
-  const all = data.data?.quests ?? [];
-  const visible = filter === 'all' ? all : all.filter((q) => q.kind === filter);
+  /*
+    Defence in depth: a deployed API may briefly lag a mobile release and an
+    offline snapshot can outlive its seed, so a retired quest must not reappear
+    merely because one of those stores still holds historical rows.
+
+    EXCLUDE THE RETIRED, DO NOT ALLOW-LIST THE ACTIVE. This read the other way
+    round until 14 November 2026 - `isActiveQuestCode(q.code)` - and an
+    allow-list drops everything it was not told about. The pilot database
+    publishes SC-01..SC-05, this release knew only SG-01..SG-05, and MISSIONS
+    came up empty on the demo island with the API answering correctly. Stated
+    as an exclusion it can only ever hide something deliberately retired, and
+    the screen cannot be blanked by the two stores merely disagreeing.
+
+    The server already decides what is published (`publishedWhere` in
+    `repo.ts`); this is a second opinion about retirement, not a second
+    publishing rule.
+  */
+  const published = (data.data?.quests ?? []).filter((q) => !isRetiredQuestCode(q.code));
+  /*
+    On a campus, only the campus's own. Somebody standing at RMUTT was offered
+    five quests on an island in another province, because the pilot's filter
+    is the default and RMUTT has none of its own to show instead.
+  */
+  const all = campus ? published.filter((q) => inArea(area, q)) : published;
+  /*
+    The island's own quests, by where they are.
+
+    This was `all` - every published quest, counted as Ko Sichang's - and it
+    read correctly only because the publishing filter happened to leave nothing
+    else. That is the sort of accident that holds right up until the day it
+    does not: the card promises "5 quests · up to 800 XP" to a judge, and a
+    quest published for Samui would have been counted into that promise.
+
+    A quest carries its coordinates, so ask the question directly.
+  */
+  const sichangQuests = all.filter((q) => inArea(areaByKey('koh-sichang'), q));
+  // A campus in another province has no pilot to feature: it opens on its own.
+  const pilot = !campus || sichangQuests.length > 0;
+  const filter: Filter = !pilot && chosen === 'sichang' ? 'all' : chosen;
+  const visible = filter === 'sichang'
+    ? sichangQuests
+    : filter === 'all'
+      ? all
+      : all.filter((q) => q.kind === filter);
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: color.bg }} showsVerticalScrollIndicator={false}>
@@ -83,7 +183,7 @@ export function MissionsScreen({
               {t(strings.tabs.quests)}
             </Heading>
             <Label size={11} tracking={0.12} colour="#E2F6FC" style={{ marginTop: 4 }}>
-              {`${t({ en: 'ISLAND MISSIONS', th: 'ภารกิจรักษ์เกาะ', zh: '岛屿任务' })} · ${t(strings.quests.title)}`}
+              {t(words.questsTagline)}
             </Label>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -98,40 +198,347 @@ export function MissionsScreen({
         </View>
       </View>
 
-      <SegmentedFilter value={filter} total={all.length} onChange={setFilter} />
+      <SectionTabs value={section} onChange={setSection} expanded={section === 'party'} />
 
-      {data.loading ? <LoadingState /> : null}
-      {data.error ? <ErrorState message={data.error} onRetry={data.reload} /> : null}
+      {section === 'games' ? <GamesPanel onOpenGame={onOpenGame} onOpenAdventure={onOpenAdventure} /> : null}
 
-      {!data.loading && visible.length === 0 ? (
-        <EmptyState en={t(strings.quests.empty)} th={strings.quests.empty.th} />
+      {section === 'party' && onOpenParty && onFindParty
+        ? <PartyHub onOpenParty={onOpenParty} onFindParty={onFindParty} />
+        : null}
+
+      {section === 'quests' ? (
+        <>
+          {!pilot ? null : (
+            <SichangFeatureButton
+              selected={filter === 'sichang'}
+              count={sichangQuests.length}
+              exp={sichangQuests.reduce((sum, quest) => sum + (quest.rewardExp ?? quest.rewardPoints), 0)}
+              onPress={() => setFilter('sichang')}
+            />
+          )}
+          <SegmentedFilter
+            value={filter === 'sichang' ? null : filter}
+            total={all.length}
+            onChange={setFilter}
+          />
+
+          {data.loading ? <LoadingState /> : null}
+          {data.error ? <ErrorState message={data.error} onRetry={data.reload} /> : null}
+
+          {!data.loading && !data.error && campus && all.length === 0 ? (
+            <EmptyState
+              en={t({
+                en: `${place} has no quests yet. They appear here once a named host posts one.`,
+                th: `${place} ยังไม่มีเควส จะขึ้นที่นี่เมื่อมีเจ้าภาพที่ระบุชื่อได้เปิดเควสแรก`,
+                zh: `${place}尚无任务。有具名主办方发布后会显示在这里。`,
+              })}
+              th={`${area.name.th} ยังไม่มีเควส จะขึ้นที่นี่เมื่อมีเจ้าภาพที่ระบุชื่อได้เปิดเควสแรก`}
+            />
+          ) : !data.loading && visible.length === 0 ? (
+            <EmptyState en={t(strings.quests.empty)} th={strings.quests.empty.th} />
+          ) : null}
+
+          {visible.map((quest) => (
+            <QuestRow
+              key={quest.id}
+              quest={quest}
+              progress={data.data?.progress[quest.id] ?? null}
+              onPress={() => onOpen(quest.id)}
+            />
+          ))}
+
+          <View style={{ paddingHorizontal: gutter, paddingVertical: 20 }}>
+            <Body size={13} colour={color.neutral700}>{t(strings.quests.footer)}</Body>
+          </View>
+
+          <Standing />
+          <PartnerRewards onOpenMarket={onOpenMarket} />
+        </>
       ) : null}
-
-      {visible.map((quest) => (
-        <QuestRow
-          key={quest.id}
-          quest={quest}
-          progress={data.data?.progress[quest.id] ?? null}
-          onPress={() => onOpen(quest.id)}
-        />
-      ))}
-
-      <View style={{ paddingHorizontal: gutter, paddingVertical: 20 }}>
-        <Body size={13} colour={color.neutral700}>{t(strings.quests.footer)}</Body>
-
-      </View>
-
-      <Standing />
-      <PartnerRewards onOpenMarket={onOpenMarket} />
       <View style={{ height: 28 }} />
     </ScrollView>
   );
 }
 
+function SichangFeatureButton({
+  selected, count, exp, onPress,
+}: { selected: boolean; count: number; exp: number; onPress: () => void }) {
+  const title = t({ en: 'Koh Sichang', th: 'เกาะสีชัง', zh: '锡昌岛' });
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityHint={t({
+        en: selected ? 'Show all quests' : 'Show the Koh Sichang pilot quests',
+        th: selected ? 'แสดงเควสทั้งหมด' : 'แสดงเควสทดลองเกาะสีชัง',
+        zh: selected ? '显示全部任务' : '显示锡昌岛试点任务',
+      })}
+      accessibilityState={{ selected }}
+      style={({ pressed }) => [
+        shadow.card,
+        {
+          width: '92%', maxWidth: 760, height: 128, alignSelf: 'center',
+          marginTop: 16, borderRadius: 24, overflow: 'hidden',
+          borderWidth: selected ? 3 : 2, borderColor: selected ? '#FFD166' : '#7BDDE5',
+          opacity: pressed ? 0.88 : 1,
+        },
+      ]}
+    >
+      <Image source={sichangBanner} resizeMode="cover" style={{ position: 'absolute', width: '100%', height: '100%' }} />
+      <View style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,42,68,0.68)' }} />
+      <View style={{ flex: 1, paddingHorizontal: 18, paddingVertical: 15, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <View style={{ alignSelf: 'flex-start', backgroundColor: '#FFD166', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 }}>
+            <Label size={9} tracking={0.13} colour="#493300">{t({ en: 'SPECIAL PILOT', th: 'เควสพิเศษ', zh: '特别试点' })}</Label>
+          </View>
+          <Heading size={25} colour="#FFFFFF" style={{ marginTop: 7 }}>{title}</Heading>
+          <Body size={13} colour="#E7FBFF" style={{ marginTop: 3 }}>
+            {t({
+              en: `${count} quests · up to ${formatInteger(exp)} XP`,
+              th: `${count} เควส · สูงสุด ${formatInteger(exp)} XP`,
+              zh: `${count} 个任务 · 最高 ${formatInteger(exp)} XP`,
+            })}
+          </Body>
+        </View>
+        <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: selected ? '#FFD166' : 'rgba(255,255,255,0.94)', alignItems: 'center', justifyContent: 'center' }}>
+          <ChevronRight size={23} color="#075078" strokeWidth={2.5} />
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+function SectionTabs({
+  value, onChange, expanded = false,
+}: { value: Section; onChange: (section: Section) => void; expanded?: boolean }) {
+  const area = useArea();
+  const options: {
+    key: Section; label: string; hint: string; icon: ImageSourcePropType;
+  }[] = [
+    {
+      key: 'games',
+      label: 'Games',
+      hint: t({ en: 'Mini-games you can play anytime', th: 'มินิเกมที่เล่นได้ทุกเวลา', zh: '随时可玩的小游戏' }),
+      icon: gamesTabIcon,
+    },
+    {
+      key: 'quests',
+      label: 'Quests',
+      hint: t(areaWords(area).questsHint),
+      icon: questsTabIcon,
+    },
+    {
+      key: 'party',
+      label: 'Party',
+      hint: t({ en: 'Travel and complete quests with friends', th: 'เดินทางและทำเควสกับเพื่อน', zh: '与朋友同行并完成任务' }),
+      icon: partyTabIcon,
+    },
+  ];
+
+  return (
+    <View
+      accessibilityRole="tablist"
+      style={{
+        width: '92%',
+        maxWidth: expanded ? 1180 : 760,
+        alignSelf: 'center',
+        flexDirection: 'row',
+        gap: 10,
+        paddingTop: 18,
+        paddingBottom: 4,
+      }}
+    >
+      {options.map((option) => {
+        const active = option.key === value;
+        return (
+          <Pressable
+            key={option.key}
+            onPress={() => onChange(option.key)}
+            accessibilityRole="tab"
+            accessibilityLabel={option.label}
+            accessibilityHint={option.hint}
+            accessibilityState={{ selected: active }}
+            style={({ pressed }) => [
+              shadow.card,
+              {
+                flex: 1,
+                minHeight: 50,
+                paddingHorizontal: 16,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: 18,
+                backgroundColor: active ? color.brand : color.surface,
+                borderWidth: 1,
+                borderColor: active ? color.brand : '#CBE7F0',
+                opacity: pressed ? 0.86 : 1,
+              },
+            ]}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+              <Image source={option.icon} resizeMode="contain" style={{ width: 30, height: 30 }} />
+              <Heading size={15} colour={active ? onFill.brand : color.text}>{option.label}</Heading>
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/**
+ * Games live beside quests, but never inherit quest rewards or progress.
+ * Each document is bundled with the app, so this panel remains playable even
+ * when the island connection is unavailable.
+ */
+function GamesPanel({
+  onOpenGame, onOpenAdventure,
+}: {
+  onOpenGame?: (key: MiniGameKey) => void;
+  onOpenAdventure?: () => void;
+}) {
+  const area = useArea();
+  return (
+    <View style={{ width: '92%', maxWidth: 760, alignSelf: 'center', paddingTop: 14 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+        <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: '#D9F5FB', alignItems: 'center', justifyContent: 'center' }}>
+          <ChivarIcon name="game" size={34} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Heading size={18} colour={color.text}>{t({ en: 'Choose a game', th: 'เลือกเกมที่อยากเล่น', zh: '选择一个游戏' })}</Heading>
+          <Body size={13} colour={color.neutral700} style={{ marginTop: 2 }}>
+            {t({ en: 'Play anytime — no quest rewards or points.', th: 'เล่นได้ทุกเวลา โดยไม่เกี่ยวกับรางวัลหรือคะแนนภารกิจ', zh: '随时畅玩，不计入任务奖励或积分。' })}
+          </Body>
+        </View>
+      </View>
+
+      <View style={{ gap: 12 }}>
+        {/* Koh Sichang's own story, and no university's. */}
+        {area.university ? null : <AdventureGameCard onOpen={onOpenAdventure} />}
+        {MINI_GAMES.map((game) => (
+          <Pressable
+            key={game.key}
+            disabled={!onOpenGame}
+            onPress={() => onOpenGame?.(game.key)}
+            accessibilityRole="button"
+            accessibilityLabel={t(game.name)}
+            accessibilityHint={t(game.blurb)}
+            accessibilityState={{ disabled: !onOpenGame }}
+            style={({ pressed }) => [
+              shadow.card,
+              {
+                minHeight: 94,
+                backgroundColor: color.surface,
+                borderRadius: 22,
+                borderWidth: 1,
+                borderColor: '#CBE7F0',
+                padding: 16,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 14,
+                opacity: pressed ? 0.86 : 1,
+              },
+            ]}
+          >
+            <View style={{ width: 72, height: 72, borderRadius: 18, backgroundColor: '#E9FBF8', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+              <Image
+                source={GAME_ICON[game.key] ?? trashHeroLogo}
+                resizeMode="contain"
+                accessibilityLabel={t(game.name)}
+                style={{ width: 70, height: 70 }}
+              />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Label size={9} tracking={0.1} colour={color.brand}>{t({ en: 'MINI GAME', th: 'มินิเกม', zh: '小游戏' })}</Label>
+              <Heading size={17} colour={color.text} style={{ marginTop: 3 }}>{t(game.name)}</Heading>
+              <Body size={13} colour={color.neutral700} style={{ marginTop: 3 }}>{t(game.blurb)}</Body>
+            </View>
+            <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: color.brandSoft, alignItems: 'center', justifyContent: 'center' }}>
+              <ChevronRight size={18} color={color.brand} strokeWidth={2.2} />
+            </View>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Adventure belongs beside the playable games and quests, not in the
+ * traveller's collection. The route still opens the same server-backed
+ * Adventure screen; only its discoverable door has moved.
+ */
+function AdventureGameCard({ onOpen }: { onOpen?: () => void }) {
+  const title = t({
+    en: 'Adventure on Koh Sichang',
+    th: 'การผจญภัยบนเกาะสีชัง',
+    zh: '阁西昌岛冒险',
+  });
+
+  return (
+    <Pressable
+      disabled={!onOpen}
+      onPress={onOpen}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityHint={t({
+        en: 'Explore real places and unlock the island story',
+        th: 'ออกสำรวจสถานที่จริงและปลดล็อกเรื่องราวของเกาะ',
+        zh: '探索真实地点并解锁岛屿故事',
+      })}
+      accessibilityState={{ disabled: !onOpen }}
+      style={({ pressed }) => [
+        shadow.card,
+        {
+          minHeight: 184,
+          borderRadius: 24,
+          borderWidth: 2,
+          borderColor: '#72D8E5',
+          overflow: 'hidden',
+          justifyContent: 'flex-end',
+          opacity: pressed ? 0.88 : 1,
+        },
+      ]}
+    >
+      <Image
+        source={adventureGameHero}
+        resizeMode="cover"
+        accessibilityIgnoresInvertColors
+        style={{ position: 'absolute', width: '100%', height: '100%' }}
+      />
+      <View style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,45,73,0.34)' }} />
+      <View style={{
+        position: 'absolute', inset: 0,
+        backgroundColor: 'rgba(0,62,88,0.22)',
+      }} />
+      <View style={{ paddingHorizontal: 18, paddingVertical: 16, flexDirection: 'row', alignItems: 'flex-end', gap: 14 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <View style={{ alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: '#FFD166' }}>
+            <Label size={9} tracking={0.12} colour="#493300">
+              {t({ en: 'STORY ADVENTURE', th: 'เกมผจญภัยเนื้อเรื่อง', zh: '剧情冒险' })}
+            </Label>
+          </View>
+          <Heading size={24} colour="#FFFFFF" style={{ marginTop: 8 }}>{title}</Heading>
+          <Body size={13} colour="#E7FBFF" style={{ marginTop: 4 }}>
+            {t({
+              en: 'Follow clues, visit real places and unlock the island story.',
+              th: 'ตามหาเบาะแส เที่ยวสถานที่จริง และปลดล็อกเรื่องราวของเกาะ',
+              zh: '追寻线索、探访真实地点并解锁岛屿故事。',
+            })}
+          </Body>
+        </View>
+        <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
+          <Compass size={25} color="#087DA4" strokeWidth={2.4} />
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
 function SegmentedFilter({
   value, total, onChange,
-}: { value: Filter; total: number; onChange: (f: Filter) => void }) {
-  const options: [Filter, string][] = [
+}: { value: StandardFilter | null; total: number; onChange: (f: StandardFilter) => void }) {
+  const options: [StandardFilter, string][] = [
     ['today', t(strings.quests.filters.today)],
     ['weekend', t(strings.quests.filters.weekend)],
     ['all', `${t(strings.quests.filters.all)} ${total}`],
@@ -178,8 +585,7 @@ export function QuestRow({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={
-        `${t(quest.name)}, ${quest.rewardPoints} `
-        + `${quest.rewardCurrency === 'green' ? 'Green' : 'Trip'} Points, `
+        `${t(quest.name)}, ${quest.rewardExp != null ? `${quest.rewardExp} EXP` : `${quest.rewardPoints} ${quest.rewardCurrency === 'green' ? 'Green' : 'Trip'} Points`}, `
         + `at ${t(quest.where)}, by ${quest.host.name}`
       }
       style={({ pressed }) => [shadow.card, {
@@ -198,11 +604,16 @@ export function QuestRow({
       <View style={{ height: 150, position: 'relative', backgroundColor: color.brandSoft }}>
         <Image source={questArtworkSource(quest)} resizeMode="cover" style={{ width: '100%', height: '100%' }} />
         <View style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,38,60,0.16)' }} />
-        <View style={{ position: 'absolute', top: 12, left: 12, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.94)' }}>
+        <View style={{ position: 'absolute', top: 9, left: 9, width: 42, height: 42, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.96)', alignItems: 'center', justifyContent: 'center' }}>
+          <ChivarIcon name={questStateIcon(progress)} size={36} />
+        </View>
+        <View style={{ position: 'absolute', top: 12, left: 57, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.94)' }}>
           <Label size={9} tracking={0.1} colour={tintFor(quest.code.slice(0, 2)).ink}>{quest.code}</Label>
         </View>
-        <View style={{ position: 'absolute', top: 12, right: 12, backgroundColor: currencyTone(quest.rewardCurrency).fill, paddingVertical: 6, paddingHorizontal: 11, borderRadius: 999 }}>
-          <Heading size={13} colour={currencyTone(quest.rewardCurrency).on}>{`+${quest.rewardPoints} ${quest.rewardCurrency === 'green' ? 'G' : 'T'}`}</Heading>
+        <View style={{ position: 'absolute', top: 12, right: 12, backgroundColor: quest.rewardExp != null ? '#FFD166' : currencyTone(quest.rewardCurrency).fill, paddingVertical: 6, paddingHorizontal: 11, borderRadius: 999 }}>
+          <Heading size={13} colour={quest.rewardExp != null ? '#493300' : currencyTone(quest.rewardCurrency).on}>
+            {quest.rewardExp != null ? `+${quest.rewardExp} XP` : `+${quest.rewardPoints} ${quest.rewardCurrency === 'green' ? 'G' : 'T'}`}
+          </Heading>
         </View>
       </View>
       <View style={{ padding: 16 }}>
@@ -213,14 +624,21 @@ export function QuestRow({
           </View>
           <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: color.brandSoft, alignItems: 'center', justifyContent: 'center' }}><ChevronRight size={18} color={color.brand} /></View>
         </View>
+        {quest.event ? <QuestEventLine event={quest.event} /> : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 14, marginTop: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><MapPin size={15} color={color.brand} /><Body size={13} colour={color.neutral700}>{t(quest.where)}</Body></View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><Clock size={15} color={color.brand} /><Body size={13} colour={color.neutral700}>{t(quest.duration)}</Body></View>
+          {/*
+            The drawn icon sits BESIDE the words, never instead of them: it is
+            a raster that cannot recolour, and on its own it would say nothing
+            to a screen reader or in a locale it was not drawn for. The pill
+            keeps its label; the icon is hidden from accessibility.
+          */}
           {progress && progress.stage !== 'complete' ? (
-            <View style={{ paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, backgroundColor: color.brandSoft }}><Label size={9} tracking={0.08} colour={color.brand}>{t({ en: 'IN PROGRESS', th: 'กำลังทำอยู่', zh: '进行中' })}</Label></View>
+            <View style={{ paddingRight: 9, minHeight: 30, borderRadius: 999, backgroundColor: color.brandSoft, flexDirection: 'row', alignItems: 'center', gap: 2 }}><ChivarIcon name="questInProgress" size={28} /><Label size={9} tracking={0.08} colour={color.brand}>{t({ en: 'IN PROGRESS', th: 'กำลังทำอยู่', zh: '进行中' })}</Label></View>
           ) : null}
           {progress?.stage === 'complete' ? (
-            <View style={{ paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, backgroundColor: color.accent100 }}><Label size={9} tracking={0.08} colour={color.accent700}>{t({ en: 'DONE', th: 'เสร็จแล้ว', zh: '已完成' })}</Label></View>
+            <View style={{ paddingRight: 9, minHeight: 30, borderRadius: 999, backgroundColor: color.accent100, flexDirection: 'row', alignItems: 'center', gap: 2 }}><ChivarIcon name="questCompleted" size={28} /><Label size={9} tracking={0.08} colour={color.accent700}>{t({ en: 'DONE', th: 'เสร็จแล้ว', zh: '已完成' })}</Label></View>
           ) : null}
         </View>
       </View>

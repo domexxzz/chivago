@@ -19,7 +19,7 @@ import { test, describe, before } from 'node:test';
 delete process.env.CHIVAGO_OPEN_IDENTITY;
 process.env.CHIVAGO_DB = ':memory:';
 
-const { app } = await import('./server.ts');
+const { app } = await import('./server-node.ts');
 
 const json = async (res: Response | Promise<Response>) =>
   (await (await res).json()) as { ok: boolean; data?: any; code?: string };
@@ -54,7 +54,7 @@ describe('what the campus can ride', () => {
     assert.ok(res.ok);
     assert.equal(res.data.routes.length, 1);
     assert.equal(res.data.routes[0].schedule, 'unpublished');
-    assert.deepEqual(res.data.campus, [], 'the university has published no shuttle');
+    assert.deepEqual(res.data.campus, [], 'no shuttle route can be drawn yet');
   });
 
   test('the read answers a browser on another origin', async () => {

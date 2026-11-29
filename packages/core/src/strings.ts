@@ -25,6 +25,9 @@
 
 import type { Localised } from './types.ts';
 import { type Lang, localise } from './localise.ts';
+// One rule for where Thai and Chinese need a space, written beside the turn
+// instructions it was first needed for.
+import { gapAfter } from './navigation.ts';
 
 const t = (en: string, th: string, zh: string): Localised => ({ en, th, zh });
 
@@ -33,7 +36,10 @@ export const strings = {
   tabs: {
     home: t('Home', 'หน้าแรก', '首页'),
     map: t('Map', 'แผนที่', '地图'),
-    quests: t('Missions', 'ภารกิจ', '任务'),
+    // This destination now contains the bundled games as well as island quests.
+    // Keep the product label consistent in every locale: it is the name of the
+    // combined section, not a sentence that needs translating independently.
+    quests: t('Game&Quest', 'Game&Quest', 'Game&Quest'),
     wallet: t('Wallet', 'กระเป๋าแต้ม', '钱包'),
     /*
       The game tab took the wallet's place on the bar.
@@ -46,6 +52,13 @@ export const strings = {
       open the app for.
     */
     game: t('Collect', 'สะสม', '收集'),
+    /*
+      My Backpack. A DESKTOP-ONLY cell: the rail has room for a sixth
+      destination and a 375px bar does not, so on a phone the wallet keeps
+      the door on Home it has always had. The label names the wallet screen
+      as the traveller sees it, which is a backpack full of what they own.
+    */
+    backpack: t('My Backpack', 'กระเป๋าของฉัน', '我的背包'),
     impact: t('Impact', 'ผลลัพธ์', '成效'),
     safety: t('Safety', 'ความปลอดภัย', '安全'),
   },
@@ -91,11 +104,18 @@ export const strings = {
     /** A venue's own mark, not a photograph of the place - said as what it is. */
     logoOf: t('logo of', 'โลโก้ของ', '标志：'),
 
-    /** The beach illustration on Home and the collection. One alt text, two sites. */
+    /**
+     * The beach illustration on Home and the collection. One alt text, two sites.
+     *
+     * NO ISLAND. It said "Koh Samui beach" in all three languages, which is
+     * what a screen reader read out on Koh Sichang - and a blind reader has no
+     * second channel to correct it against, so the alt text was the only thing
+     * they were told about the picture, and it was wrong.
+     */
     companionsAlt: t(
-      'ChivarGo companions on Koh Samui beach',
-      'เพื่อนร่วมทาง ChivarGo บนชายหาดเกาะสมุย',
-      'ChivarGo 伙伴在苏梅岛海滩上',
+      'ChivarGo companions on the beach',
+      'เพื่อนร่วมทาง ChivarGo บนชายหาด',
+      'ChivarGo 伙伴在海滩上',
     ),
   },
 
@@ -142,7 +162,6 @@ export const strings = {
 
   // -- Map ----------------------------------------------------------------
   map: {
-    island: t('Koh Samui', 'เกาะสมุย', '苏梅岛'),
     legend: (avg: number) => t(`Healthy Score · ${avg} area average`, `คะแนนสุขภาวะ · เฉลี่ยพื้นที่ ${avg}`, `健康评分 · 区域平均 ${avg}`),
     placesInArea: (n: number) => t(`${n} places in this area`, `${n} สถานที่ในพื้นที่นี้`, `此区域有 ${n} 个地点`),
     questsNearYou: t('Quests near you', 'ภารกิจใกล้คุณ', '你附近的任务'),
@@ -173,6 +192,27 @@ export const strings = {
       '暂时找不到道路路线 — 虚线表示方向，不是道路。',
     ),
     wayClear: t('Clear the route', 'ล้างเส้นทาง', '清除路线'),
+    /**
+     * Too far for this mode, and the traveller can do something about it.
+     *
+     * The router plans a walk up to a hundred kilometres and refuses past
+     * it (`ROUTE_MAX_M`). Saying only "no route" would hide the one fact
+     * that helps: the OTHER mode may well answer.
+     */
+    wayTooFar: t(
+      'Too far for this mode. Try by road.',
+      'ไกลเกินไปสำหรับโหมดนี้ ลองเลือกทางถนน',
+      '此方式距离过远，请改用驾车。',
+    ),
+    /**
+     * The graph has no way through at all - which on an island is the
+     * ordinary answer for a car, because the road stops at the water.
+     */
+    wayNoPath: t(
+      'No road goes all the way there. The last part is by boat.',
+      'ไม่มีถนนไปถึงที่นั่นตลอดทาง ช่วงสุดท้ายต้องไปทางเรือ',
+      '没有道路可以直达，最后一段需要搭船。',
+    ),
     /** A quest's mark on the map: what it is, where, and what it pays. */
     questPin: (points: number) => t(`Quest · +${points} points`, `ภารกิจ · +${points} แต้ม`, `任务 · +${points} 积分`),
     /** The legend's second line: how much of the chart this traveller has lifted the mist from. */
@@ -186,6 +226,134 @@ export const strings = {
       Safe: t('Safe', 'ปลอดภัย', '安全'),
       Quest: t('Quest', 'ภารกิจ', '任务'),
     },
+  },
+
+  /*
+    -- Turn-by-turn ---------------------------------------------------------
+
+    Everything the navigator says, except the TURNS themselves: those are
+    written in `navigation.ts`, beside the maneuver types they belong to, so
+    that adding a maneuver and forgetting its sentence is impossible.
+
+    What is here is the frame around them - the banner's distances, the trip
+    panel, and the handful of states a navigator can be in that are not
+    "drive on". Those states carry most of the honesty in this feature: a
+    router that cannot answer, a phone that cannot see the sky, and a cache
+    that has a route but no way to compute a new one are three different
+    things, and a traveller who is told the right one can act on it.
+  */
+  navigate: {
+    start: t('Start', 'เริ่มนำทาง', '开始导航'),
+    stop: t('Stop', 'หยุด', '结束'),
+    stopA11y: t('Stop navigation', 'หยุดนำทาง', '结束导航'),
+    overview: t('Overview', 'ภาพรวม', '全览'),
+    recentre: t('Re-centre', 'จัดกึ่งกลาง', '回到当前位置'),
+    /**
+     * The banner's distance to the next turn, e.g. "Turn left in 120 m".
+     *
+     * `gapAfter` is there because the instruction may END in a Latin road
+     * name - a great many of this island's roads are in OpenStreetMap under
+     * one - and Thai runs its own words together but puts a space around
+     * Latin script. Without it a live route reads "Soi Nalatในอีก 2.5 กม.".
+     */
+    inDistance: (instruction: string, distance: string) =>
+      t(
+        `${instruction} in ${distance}`,
+        `${instruction}${gapAfter(instruction)}ในอีก ${distance}`,
+        `${distance}后${instruction}`,
+      ),
+    /** Close enough that a distance would be read after the junction. */
+    now: (instruction: string) =>
+      t(`${instruction} now`, `${instruction}${gapAfter(instruction)}ตอนนี้`, `现在${instruction}`),
+    remaining: t('Left', 'เหลือ', '剩余'),
+    timeLeft: t('Time', 'เวลา', '时间'),
+    arrival: t('Arrival', 'ถึงเวลา', '到达'),
+    /** The three lines of the trip panel, read by a screen reader as one. */
+    tripSummary: (distance: string, duration: string, at: string) =>
+      t(`${distance} left, about ${duration}, arriving around ${at}`,
+        `เหลือ ${distance} ประมาณ ${duration} ถึงราว ${at}`,
+        `剩余 ${distance}，约 ${duration}，预计 ${at} 到达`),
+
+    waitingForGps: t('Waiting for GPS…', 'กำลังรอสัญญาณ GPS…', '正在等待 GPS…'),
+    weakGps: t('GPS signal is weak', 'สัญญาณ GPS อ่อน', 'GPS 信号较弱'),
+    gpsLost: t('Lost the GPS signal — the route is still here', 'สัญญาณ GPS หาย เส้นทางยังอยู่', 'GPS 信号中断 — 路线仍在'),
+    /**
+     * The permission refusal. It names the thing to change rather than
+     * scolding: a traveller who said no to a dialog three screens ago does
+     * not remember doing it, and "enable location" with no verb is not an
+     * instruction anybody can follow.
+     */
+    noPermission: t(
+      'Navigation needs your location. Turn it on for ChivarGo in your phone settings.',
+      'การนำทางต้องใช้ตำแหน่งของคุณ เปิดการเข้าถึงตำแหน่งให้ ChivarGo ในการตั้งค่าเครื่อง',
+      '导航需要你的位置。请在手机设置中为 ChivarGo 开启定位权限。',
+    ),
+    /**
+     * The same failure when nobody refused anything: the server has opened
+     * the fence for a trial and the app keeps out of the GPS. Pointing at the
+     * phone's settings then would send somebody to change a switch that is
+     * not the reason.
+     */
+    locationPaused: t(
+      'Location is switched off for this trial, so the app cannot follow you. Choose a starting place on Ko Sichang to see the route instead.',
+      'ช่วงทดลองนี้ปิดการใช้ตำแหน่งไว้ แอปจึงนำทางตามตำแหน่งจริงไม่ได้ เลือกจุดเริ่มต้นบนเกาะสีชังเพื่อดูเส้นทางแทนได้',
+      '试用期间已关闭定位，应用无法跟随你的位置。请选择锡昌岛上的起点来查看路线。',
+    ),
+    finding: t('Finding the route…', 'กำลังหาเส้นทาง…', '正在规划路线…'),
+    rerouting: t('Finding a new route…', 'กำลังหาเส้นทางใหม่…', '正在重新规划…'),
+    offRoute: t('Off the route', 'ออกนอกเส้นทาง', '已偏离路线'),
+    /**
+     * The reroute failed and the OLD route is still on screen. Said plainly,
+     * because a stale route drawn silently is the one failure in this
+     * feature that can walk somebody into the sea.
+     */
+    rerouteFailed: t(
+      'Could not find a new route. The one shown is the old one.',
+      'หาเส้นทางใหม่ไม่ได้ เส้นทางที่เห็นคือเส้นทางเดิม',
+      '无法重新规划。当前显示的是原路线。',
+    ),
+    /** Offline with a saved route: progress still works, a new route does not. */
+    offlineRoute: t(
+      'Offline — following the saved route. A new route needs a connection.',
+      'ออฟไลน์ — กำลังใช้เส้นทางที่บันทึกไว้ การหาเส้นทางใหม่ต้องมีสัญญาณ',
+      '离线 — 正在沿已保存的路线。重新规划需要网络。',
+    ),
+    noRoute: t(
+      'No route to this place right now.',
+      'ตอนนี้หาเส้นทางไปที่นี่ไม่ได้',
+      '暂时找不到前往该地点的路线。',
+    ),
+    /**
+     * The heading when the problem is the permission rather than the road.
+     *
+     * Its own line because "no route to this place" over an explanation
+     * about settings is two different failures in one card, and the
+     * traveller has to read the small print to find out which one they met.
+     */
+    locationOff: t('Location is off', 'ตำแหน่งปิดอยู่', '定位未开启'),
+    /**
+     * The phone has permission and still cannot say where it is.
+     *
+     * Its own state because the ACTION is different from every other
+     * failure here: nothing in the app or its settings will fix it, and the
+     * traveller has to move. Before this existed the screen simply sat on a
+     * disabled "Waiting for GPS…" button for as long as it was left there,
+     * which is the worst of the three - it looks like the app is working.
+     */
+    tooFarTitle: t('Too far to walk', 'ไกลเกินกว่าจะเดิน', '步行距离过远'),
+    noPathTitle: t('No road all the way', 'ไม่มีถนนตลอดเส้นทาง', '无法全程驾车'),
+    noFixTitle: t('No position yet', 'ยังหาตำแหน่งไม่ได้', '尚未定位'),
+    noFixBody: t(
+      'Your phone has not found a position. Somewhere with a clearer view of the sky usually fixes it.',
+      'โทรศัพท์ยังหาตำแหน่งไม่พบ ลองย้ายไปที่ที่เห็นท้องฟ้าโล่งขึ้น แล้วลองใหม่',
+      '手机尚未取得定位。换到能看见更开阔天空的位置通常就能解决。',
+    ),
+    arrived: t('You have arrived', 'ถึงจุดหมายแล้ว', '你已到达'),
+    arrivedAt: (place: string) => t(`You have arrived at ${place}`, `ถึง${place}แล้ว`, `你已到达${place}`),
+    seePlace: t('Open this place', 'ดูรายละเอียดสถานที่', '查看该地点'),
+    done: t('Done', 'เสร็จสิ้น', '完成'),
+    /** The dot, for a screen reader. A graphic, not a control. */
+    you: t('You, and the way you are facing', 'คุณ และทิศที่คุณหันไป', '你与你的朝向'),
   },
 
   // -- Mascots ------------------------------------------------------------
@@ -240,12 +408,24 @@ export const strings = {
   // -- Place --------------------------------------------------------------
   place: {
     context: t('Place', 'สถานที่', '地点'),
-    // Stories (docs/44-45). The door's line is the honest one: no button that
-    // fails, a sentence that says when.
-    stories: t('Stories', 'สตอรี่', '故事'),
-    storiesEmpty: t('No stories here yet.', 'ยังไม่มีสตอรี่ที่นี่', '这里还没有故事。'),
-    storiesClosed: t('Stories open at the event, at the place.', 'สตอรี่เปิดรับที่งาน ณ สถานที่จริง', '故事仅在活动现场开放发布。'),
-    tellStory: t('Tell a story here', 'เล่าสตอรี่ที่นี่', '在这里讲个故事'),
+    // A social check-in is a moment ABOUT a place, not proof that the author
+    // is standing there. Reviews keep the verified-visit rule below.
+    stories: t('Check-in stories', 'เช็กอินสตอรี่', '打卡动态'),
+    storiesIntro: t(
+      'Little moments about this place — not ratings. Post from anywhere.',
+      'โมเมนต์สั้น ๆ เกี่ยวกับสถานที่นี้ ไม่ใช่รีวิว และโพสต์จากที่ไหนก็ได้',
+      '分享与这里有关的小瞬间，不是评价；在任何地方都能发布。',
+    ),
+    storiesEmpty: t('No check-in stories yet. Start the first one.', 'ยังไม่มีเช็กอินสตอรี่ มาโพสต์เป็นคนแรกกัน', '还没有打卡动态，来发布第一条吧。'),
+    storiesClosed: t('Posting is temporarily unavailable.', 'ปิดรับโพสต์ชั่วคราว', '暂时无法发布。'),
+    tellStory: t('Post a check-in story', 'โพสต์เช็กอินสตอรี่', '发布打卡动态'),
+    storyComposeTitle: t('A moment from this place', 'โมเมนต์จากสถานที่นี้', '这里的一个瞬间'),
+    storyCaption: t('Write a short caption…', 'เขียนรายละเอียดสั้น ๆ…', '写一句简短说明…'),
+    storyFromAnywhere: t(
+      'No live location needed. Your post will be attached to this place.',
+      'ไม่ต้องเปิดพิกัด โพสต์นี้จะผูกกับสถานที่นี้',
+      '无需实时定位，动态会关联到这个地点。',
+    ),
     /*
       One entry for everything a person leaves at a place.
 
@@ -308,17 +488,22 @@ export const strings = {
     ),
     /** The notice at the door (docs/46). Going on to record is the consent. */
     storyNotice: t(
-      'Your clip shows on the screen at the event and stays in the app for 7 days. Film only people who are happy to be filmed.',
-      'คลิปของคุณจะขึ้นจอในงานและอยู่ในแอป 7 วัน ถ่ายเฉพาะคนที่ยินดีให้ถ่าย',
-      '你的短片会显示在活动现场的屏幕上，并在应用内保留 7 天。请只拍摄愿意出镜的人。',
+      'This stays in the app for 7 days. Share only media you have permission to post.',
+      'โพสต์จะอยู่ในแอป 7 วัน ใช้เฉพาะรูปหรือคลิปที่คุณมีสิทธิ์โพสต์',
+      '动态会在应用内保留 7 天。请只分享你有权发布的照片或短片。',
     ),
     storyNoFix: t('Your position is needed to tell a story here.', 'ต้องมีตำแหน่งเพื่อเล่าสตอรี่ที่นี่', '需要你的位置才能在这里讲故事。'),
-    storyPickerUnavailable: t('The camera could not open.', 'เปิดกล้องไม่ได้', '无法打开相机。'),
+    storyPickerUnavailable: t('The photo picker could not open.', 'เปิดตัวเลือกรูปไม่ได้', '无法打开照片选择器。'),
     storyTooLarge: t('That file is over 25 MB. Ten seconds is plenty.', 'ไฟล์เกิน 25 MB ถ่ายสั้นๆ 10 วินาทีก็พอ', '该文件超过 25 MB。拍十秒就够了。'),
     storyHeic: t(
       'iPhone HEIC photos cannot be converted here yet. Set Settings › Camera › Formats to Most Compatible, or send a JPEG.',
       'รูป HEIC จาก iPhone ยังแปลงที่นี่ไม่ได้ ไปที่ การตั้งค่า › กล้อง › รูปแบบ แล้วเลือก เข้ากันได้มากที่สุด หรือส่งเป็น JPEG แทน',
       'iPhone 的 HEIC 照片暂时无法在此转换。请在 设置 › 相机 › 格式 中选择 兼容性最佳，或改发 JPEG。',
+    ),
+    storyHevc: t(
+      'iPhone HEVC clips cannot be converted here yet. Set Settings › Camera › Formats to Most Compatible, then film it again.',
+      'คลิป HEVC จาก iPhone ยังแปลงที่นี่ไม่ได้ ไปที่ การตั้งค่า › กล้อง › รูปแบบ แล้วเลือก เข้ากันได้มากที่สุด แล้วถ่ายใหม่',
+      'iPhone 的 HEVC 视频暂时无法在此转换。请在 设置 › 相机 › 格式 中选择 兼容性最佳，然后重新拍摄。',
     ),
     storyWebOnly: t('Video plays on the web for now.', 'วิดีโอเล่นบนเว็บก่อน', '视频目前只在网页端播放。'),
     storyViewerHint: t('tap to continue', 'แตะเพื่อดูต่อ', '点按继续'),
@@ -432,6 +617,11 @@ export const strings = {
     stallsNone: t('No stall here is taking orders ahead right now.', 'ตอนนี้ยังไม่มีร้านที่นี่รับสั่งล่วงหน้า', '目前这里没有摊位接受提前点单。'),
     /** The static demo: the stalls are named, their status is not read. */
     stallsNoStatus: t('Live status is not read here. Each stall\'s own page has it.', 'ที่นี่ไม่ได้อ่านสถานะสดของร้าน ดูได้ในหน้าของแต่ละร้าน', '此处不读取摊位的实时状态。详见各摊位自己的页面。'),
+    // -- The queue, which is not the wait (canteen-queue.ts) --------------
+    /* The report control, for any kind of crowding. What a level IS CALLED
+       belongs to its kind, in CROWDING_WORDS; these two wrap it. */
+    queueReport: (level: string) => t(`Report: ${level}`, `แจ้งว่า${level}`, `上报：${level}`),
+    queueFailed: t('That report did not go through. Try again.', 'แจ้งไม่สำเร็จ ลองอีกครั้ง', '上报未成功，请再试一次。'),
     stallsVia: t('Orders and payment go through สั่งก่อน, straight to the stall.', 'สั่งและจ่ายผ่านสั่งก่อน เงินเข้าร้านโดยตรง', '点单与付款通过 สั่งก่อน 完成，款项直接进摊位。'),
     /** Courts free now at a place you book before you go (courts.ts). */
     courtsTitle: t('Courts right now', 'สนามตอนนี้', '场地实况'),
@@ -488,6 +678,12 @@ export const strings = {
       `Could not reach the forecast just now · read at ${clock}`,
       `ติดต่อพยากรณ์ไม่ได้ตอนนี้ · ข้อมูลเมื่อ ${clock}`,
       `暂时联系不上预报服务 · 读取于 ${clock}`,
+    ),
+    /** The forecast answered, but TMD's own forecast for the hour disagrees with it. */
+    weatherUnsure: t(
+      'The Thai Meteorological Department forecasts differently for this hour · treat as approximate',
+      'กรมอุตุนิยมวิทยาพยากรณ์ชั่วโมงนี้ต่างออกไป · ใช้เป็นค่าโดยประมาณ',
+      '泰国气象局对这一小时的预报不同 · 仅供参考',
     ),
     weatherAgain: t('Check again', 'เช็กอีกครั้ง', '重新查看'),
     weatherDown: t(
@@ -651,14 +847,14 @@ export const strings = {
     verifiedDetail: (kg: number | null) =>
       kg === null
         ? t(
-          'Green Points added · logged to the Samui impact ledger',
-          'เพิ่มแต้มสีเขียวแล้ว · บันทึกลงบัญชีผลลัพธ์เกาะสมุย',
-          '绿色积分已添加 · 已记入苏梅岛成效台账',
+          'Green Points added · logged to the ChivarGo impact ledger',
+          'เพิ่มแต้มสีเขียวแล้ว · บันทึกลงบัญชีผลลัพธ์ ChivarGo',
+          '绿色积分已添加 · 已记入 ChivarGo 成效台账',
         )
         : t(
-          `Green Points added · ${kg} kg waste logged to Samui impact ledger`,
-          `เพิ่มแต้มสีเขียวแล้ว · บันทึกขยะ ${kg} กก. ลงบัญชีผลลัพธ์เกาะสมุย`,
-          `绿色积分已添加 · ${kg} kg 垃圾已记入苏梅岛成效台账`,
+          `Green Points added · ${kg} kg waste logged to the ChivarGo impact ledger`,
+          `เพิ่มแต้มสีเขียวแล้ว · บันทึกขยะ ${kg} กก. ลงบัญชีผลลัพธ์ ChivarGo`,
+          `绿色积分已添加 · ${kg} kg 垃圾已记入 ChivarGo 成效台账`,
         ),
     /**
      * The host filed this verification in a statement anyone can check - the
@@ -829,6 +1025,71 @@ export const strings = {
     noFair: t('No fair is on in this area.', 'พื้นที่นี้ยังไม่มีงานแฟร์', '该区域目前没有集市。'),
   },
 
+  // -- Campus buildings ---------------------------------------------------
+  buildings: {
+    kicker: t('On this campus', 'ในมหาวิทยาลัย', '在校园内'),
+    title: t('Buildings and places', 'อาคารและสถานที่', '建筑与地点'),
+    find: t(
+      'Find the library, a faculty, an office, a hall of residence, a car park or a toilet.',
+      'หาหอสมุด คณะ สำนักงาน หอพัก ลานจอดรถ หรือห้องน้ำ',
+      '查找图书馆、学院、办公室、宿舍、停车场或卫生间。',
+    ),
+    search: t('Search buildings', 'ค้นหาอาคาร', '搜索建筑'),
+    searchHint: t('e.g. library, nursing, dorm', 'เช่น หอสมุด พยาบาล หอพัก', '例如：图书馆、护理、宿舍'),
+    clear: t('Clear', 'ล้าง', '清除'),
+    all: t('All', 'ทั้งหมด', '全部'),
+    // Read from OpenStreetMap, and the date says how old that reading is.
+    readOn: (day: string) => t(
+      `Read from OpenStreetMap on ${day}`,
+      `อ่านจาก OpenStreetMap วันที่ ${day}`,
+      `于 ${day} 自 OpenStreetMap 读取`,
+    ),
+    directory: (n: number) => t(`${n} mapped`, `มีในแผนที่ ${n} แห่ง`, `地图上有 ${n} 处`),
+    found: (n: number) => t(`${n} found`, `เจอ ${n} แห่ง`, `找到 ${n} 处`),
+    none: (query: string) => t(
+      `Nothing for "${query}". Try a faculty's name, or what the place is.`,
+      `ไม่เจอ "${query}" ลองพิมพ์ชื่อคณะ หรือสิ่งที่มันเป็น`,
+      `找不到“${query}”。试试学院名称，或这个地方是什么。`,
+    ),
+    showOnMap: t('Show on the map', 'ดูบนแผนที่', '在地图上显示'),
+    showOneOnMap: (name: string) => t(`Show ${name} on the map`, `ดู ${name} บนแผนที่`, `在地图上显示 ${name}`),
+    /*
+      The campus's own places, listed above its buildings.
+
+      They are places and not buildings - each already has a page of its own,
+      with a score, a blurb and a check-in - so a row here opens that page
+      instead of dropping a pin. The two headings say which half of one list
+      somebody is looking at.
+    */
+    placesHere: t('Places with a page of their own', 'สถานที่ที่มีหน้าของตัวเอง', '设有独立页面的地点'),
+    mappedBuildings: t('Mapped buildings', 'อาคารในแผนที่', '地图上的建筑'),
+    openPlace: t('Open the place', 'เปิดหน้าสถานที่', '打开地点页面'),
+    openOnePlace: (name: string) => t(`Open ${name}`, `เปิด ${name}`, `打开 ${name}`),
+    onMap: (name: string) => t(name, name, name),
+    backToList: t('Back to the list', 'กลับไปที่รายการ', '返回列表'),
+    close: t('Close', 'ปิด', '关闭'),
+    open: t('Find a building', 'ค้นหาอาคาร', '查找建筑'),
+    none_mapped: t(
+      'No building on this campus is mapped yet.',
+      'ยังไม่มีอาคารของพื้นที่นี้ในแผนที่',
+      '该校园尚无建筑被收录。',
+    ),
+    // Said once, under the list: the honest limit of what this can answer.
+    noFloors: t(
+      'A floor and a room number are not in OpenStreetMap, so they are not shown here.',
+      'ชั้นและเลขห้องไม่มีใน OpenStreetMap จึงยังไม่แสดงที่นี่',
+      'OpenStreetMap 没有楼层和房间号，因此这里不显示。',
+    ),
+    kind: {
+      faculty: t('Faculty', 'คณะ', '学院'),
+      office: t('Office', 'สำนักงาน', '办公室'),
+      hall: t('Hall', 'หอประชุม', '礼堂'),
+      residence: t('Residence', 'หอพัก', '宿舍'),
+      parking: t('Car park', 'ลานจอดรถ', '停车场'),
+      toilets: t('Toilets', 'ห้องน้ำ', '卫生间'),
+    },
+  },
+
   // -- Marketplace --------------------------------------------------------
   market: {
     context: t('Marketplace', 'ใช้แต้ม', '积分商城'),
@@ -908,13 +1169,12 @@ export const strings = {
   // -- Impact -------------------------------------------------------------
   impact: {
     title: t('Your impact', 'ผลลัพธ์ของคุณ', '你的成效'),
-    subtitle: t('What you have created on Koh Samui', 'ผลลัพธ์ที่คุณสร้างบนเกาะสมุย', '你在苏梅岛创造的成果'),
-    community: (year: number) => t(`Samui community total · ${year}`, `ผลรวมชุมชนเกาะสมุย · ${year}`, `苏梅岛社区总计 · ${year}`),
+    community: (year: number) => t(`ChivarGo community total · ${year}`, `ผลรวมชุมชน ChivarGo · ${year}`, `ChivarGo 社区总计 · ${year}`),
     verifiedData: t('Verified activity data', 'ข้อมูลกิจกรรมที่ตรวจสอบแล้ว', '已验证的活动数据'),
     verifiedBlurb: t(
-      'Your logged hours feed the Samui ESG Impact Report used by partner hotels and sponsors.',
-      'ชั่วโมงที่คุณบันทึกถูกรวมในรายงาน ESG เกาะสมุย ที่โรงแรมพันธมิตรและผู้สนับสนุนใช้',
-      '你记录的时长会汇入苏梅岛 ESG 成效报告，供合作酒店和赞助方使用。',
+      'Hours a host has verified go into the ESG impact report a sponsor can file.',
+      'ชั่วโมงที่เจ้าภาพรับรองแล้วจะถูกรวมในรายงานผลกระทบ ESG ที่ผู้สนับสนุนนำไปใช้ได้',
+      '经主办方核实的时长会计入赞助方可提交的 ESG 成效报告。',
     ),
     exportCard: t('Export my impact card', 'ส่งออกการ์ดผลลัพธ์', '导出我的成效卡'),
     exported: t('Impact card exported', 'ส่งออกการ์ดแล้ว', '成效卡已导出'),
@@ -945,7 +1205,7 @@ export const strings = {
       antiScam: t('Anti-Scam', 'ป้องกันการหลอกลวง', '防诈骗'),
       antiScamNote: t('11 QR merchants verified this trip', 'ตรวจสอบร้านค้า QR แล้ว 11 ร้านในทริปนี้', '本次行程已验证 11 家 QR 商户'),
       emergency: t('Emergency Assistance', 'ความช่วยเหลือฉุกเฉิน', '紧急援助'),
-      emergencyNote: t('Bangkok Hospital Samui · 4.1 km', 'โรงพยาบาลกรุงเทพสมุย · 4.1 กม.', '苏梅岛曼谷医院 · 4.1 km'),
+      emergencyNote: t('Koh Sichang Hospital emergency room', 'ห้องฉุกเฉิน โรงพยาบาลเกาะสีชัง', '锡昌岛医院急诊室'),
       language: t('Language Help', 'ช่วยเหลือด้านภาษา', '语言协助'),
       languageNote: t('Thai↔English interpreter on call', 'ล่ามไทย-อังกฤษพร้อมให้บริการ', '泰英口译随时待命'),
     },
@@ -955,9 +1215,9 @@ export const strings = {
     sosArmed: t('Alert sent', 'ส่งการแจ้งเตือนแล้ว', '警报已发送'),
     dispatching: (where: string) => t(`Dispatching · ${where}`, `กำลังส่งความช่วยเหลือ · ${where}`, `正在调度 · ${where}`),
     dispatchDetail: t(
-      'Bangkok Hospital Samui notified · Live location shared with 2 contacts · Thai↔English interpreter joining',
-      'แจ้งโรงพยาบาลกรุงเทพสมุยแล้ว · แชร์ตำแหน่งกับผู้ติดต่อ 2 คน · ล่ามไทย-อังกฤษกำลังเข้าร่วม',
-      '已通知苏梅岛曼谷医院 · 已与 2 位联系人共享位置 · 泰英口译正在加入',
+      'Koh Sichang Hospital notified · Live location shared with 2 contacts · Thai↔English interpreter joining',
+      'แจ้งโรงพยาบาลเกาะสีชังแล้ว · แชร์ตำแหน่งกับผู้ติดต่อ 2 คน · ล่ามไทย-อังกฤษกำลังเข้าร่วม',
+      '已通知锡昌岛医院 · 已与 2 位联系人共享位置 · 泰英口译正在加入',
     ),
     cancelAlert: t('Cancel alert', 'ยกเลิกการแจ้งเตือน', '取消警报'),
     /**
@@ -1784,7 +2044,7 @@ export const isUrgentKind = (kind: NotificationKind): boolean =>
  * Quiet hours, in ISLAND time.
  *
  * The device's clock is the wrong one: a traveller still set to Europe would
- * be woken at 03:00 Samui time by a rule meant to protect them.
+ * be woken at 03:00 island time by a rule meant to protect them.
  */
 export const QUIET_FROM_HOUR = 22;
 export const QUIET_UNTIL_HOUR = 7;

@@ -1,0 +1,172 @@
+[
+ {
+  "id": "sc-pier",
+  "name": "Tha Lang pier",
+  "short": "Pier",
+  "x": 47.8,
+  "y": 16.3,
+  "z": -989.4,
+  "groundM": 6.3,
+  "kind": "pier"
+ },
+ {
+  "id": "sc-hospital",
+  "name": "Ko Sichang Hospital",
+  "short": "Hospital",
+  "x": -248.9,
+  "y": 43.4,
+  "z": -1196,
+  "groundM": 16.7,
+  "kind": "ordinary"
+ },
+ {
+  "id": "sc-thamphang",
+  "name": "Tham Phang Beach",
+  "short": "Tham Phang",
+  "x": -343.1,
+  "y": 18.8,
+  "z": 785.5,
+  "groundM": 7.2,
+  "kind": "ordinary"
+ },
+ {
+  "id": "sc-palace",
+  "name": "Phra Chudadhuj Palace",
+  "short": "Palace",
+  "x": 914.6,
+  "y": 15.8,
+  "z": 377.3,
+  "groundM": 6.1,
+  "kind": "hero"
+ },
+ {
+  "id": "sc-marinestation",
+  "name": "Cholatassathan Museum",
+  "short": "Cholatassathan",
+  "x": 510.2,
+  "y": 24.5,
+  "z": 33.6,
+  "groundM": 9.4,
+  "kind": "hero"
+ },
+ {
+  "id": "sc-shops",
+  "name": "Shop row by Tha Lang pier",
+  "short": "Shop row",
+  "x": -19.8,
+  "y": 28,
+  "z": -836.3,
+  "groundM": 10.8,
+  "kind": "ordinary"
+ },
+ {
+  "id": "sc-koniix-garden-cottage",
+  "name": "Koniix Garden Cottage",
+  "short": "Koniix",
+  "x": -132.2,
+  "y": 96.4,
+  "z": -470.5,
+  "groundM": 37.1,
+  "kind": "ordinary"
+ },
+ {
+  "id": "sc-atsadang-bridge",
+  "name": "Atsadang Bridge",
+  "short": "Atsadang Bridge",
+  "x": 873.5,
+  "y": 8.4,
+  "z": 226.2,
+  "groundM": 3.2,
+  "kind": "pier"
+ },
+ {
+  "id": "sc-wat-atsadang",
+  "name": "Wat Atsadang Nimit",
+  "short": "Atsadang Nimit",
+  "x": 720.2,
+  "y": 105.2,
+  "z": 654.3,
+  "groundM": 40.5,
+  "kind": "hero"
+ },
+ {
+  "id": "sc-chao-pho-khao-yai",
+  "name": "Chao Pho Khao Yai Shrine",
+  "short": "Khao Yai Shrine",
+  "x": -362.2,
+  "y": 120.5,
+  "z": -1735.1,
+  "groundM": 46.3,
+  "kind": "hero"
+ },
+ {
+  "id": "sc-buddha-footprint",
+  "name": "Buddha Footprint Mondop",
+  "short": "Buddha Footprint",
+  "x": -489.5,
+  "y": 293.5,
+  "z": -1838.4,
+  "groundM": 112.9,
+  "kind": "hero"
+ },
+ {
+  "id": "sc-wat-tham-yai-prik",
+  "name": "Wat Tham Yai Prik",
+  "short": "Tham Yai Prik",
+  "x": -269.6,
+  "y": 174.8,
+  "z": -436.6,
+  "groundM": 67.2,
+  "kind": "hero"
+ },
+ {
+  "id": "sc-ko-kham-yai",
+  "name": "Ko Kham Yai",
+  "short": "Ko Kham Yai",
+  "x": 1574.8,
+  "y": 105.4,
+  "z": -1708.6,
+  "groundM": 40.5,
+  "kind": "ordinary"
+ },
+ {
+  "id": "sc-laem-chakraphong",
+  "name": "Laem Chakraphong",
+  "short": "Laem Chakraphong",
+  "x": -1055.9,
+  "y": 52.2,
+  "z": 480.6,
+  "groundM": 20.1,
+  "kind": "ordinary"
+ },
+ {
+  "id": "sc-chong-khao-khat",
+  "name": "Chong Khao Khat",
+  "short": "Khao Khat",
+  "x": -938.7,
+  "y": 61.1,
+  "z": -1117.4,
+  "groundM": 23.5,
+  "kind": "ordinary"
+ },
+ {
+  "id": "sc-kuan-yin-shrine",
+  "name": "Kuan Yin Shrine",
+  "short": "Kuan Yin Shrine",
+  "x": -408.1,
+  "y": 92.6,
+  "z": -1667.6,
+  "groundM": 35.6,
+  "kind": "ordinary"
+ },
+ {
+  "id": "sc-wat-chuthathit",
+  "name": "Wat Chuthathit Thammasapharam",
+  "short": "Wat Chuthathit",
+  "x": -306.1,
+  "y": 33.5,
+  "z": -1646.2,
+  "groundM": 12.9,
+  "kind": "hero"
+ }
+]

@@ -149,6 +149,21 @@ describe('proof is submitted as multipart', () => {
       assert.equal(formOf(without.sent).get('weightKg'), null);
     } finally { without.restore(); }
   });
+
+  test('a null position is left off the form, not sent as the word "null"', async () => {
+    // `position` is null only while the fence is open. The route reads it with
+    // `parsePosition` and refuses the proof when it is missing AND the fence is
+    // shut - so the field has to be absent, not a string the parser might take
+    // for a fix. The photographs still go up either way.
+    const n = net();
+    try {
+      const res = await api.submitProof('q_sc01', { photos: PHOTOS, weightKg: null, position: null });
+      assert.equal(res.ok, true);
+      const form = formOf(n.sent);
+      assert.equal(form.get('position'), null);
+      assert.equal(form.getAll('photo').length, 2);
+    } finally { n.restore(); }
+  });
 });
 
 describe('a photograph the system will not hand over', () => {

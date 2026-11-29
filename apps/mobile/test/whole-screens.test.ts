@@ -10,13 +10,14 @@
  * path a screen asks for is asserted rather than assumed.
  */
 
-import { describe, test } from 'node:test';
+import { beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement as h } from 'react';
 
 import { mountScreen, offline, refuses, server, settle } from './interact.ts';
 import { offer, quest, wallet } from './fixtures.ts';
 import * as fx from './fixtures.ts';
+import { __setAreaForTests } from '../src/state/area.ts';
 
 import { WalletScreen } from '../src/screens/WalletScreen.tsx';
 import { MissionsScreen } from '../src/screens/MissionsScreen.tsx';
@@ -36,13 +37,18 @@ describe('the wallet screen, fetching its own wallet', () => {
     const net = server({
       'GET /wallet': wallet(),
       'GET /companions': { companions: [], summary: { found: 0, total: 5, grown: 0 }, speciesAsOf: '2026-09-01' },
+      'GET /passport': { visited: [], selfReported: [], evidence: [] },
+      'GET /medals': { medals: [], earned: 0, total: 0, basis: { en: '', th: '', zh: '' } },
+      'GET /vouchers': [],
     });
     try {
       const ui = await mountScreen(h(WalletScreen, walletProps));
-      // Two fetches: the purse and the companion collection.
+      // Five fetches: the purse, the companion collection, the passport (only
+      // to know which province emblem the backpack carries), and the medals
+      // that fill the reward inventory beside the five ranks, plus coupons.
       assert.deepEqual(
         net.calls.map((c) => `${c.method} ${c.path}`).sort(),
-        ['GET /companions', 'GET /wallet'],
+        ['GET /companions', 'GET /medals', 'GET /passport', 'GET /vouchers', 'GET /wallet'],
       );
       assert.deepEqual(net.missing, [], 'the screen fetched something untabled');
 
@@ -120,8 +126,9 @@ describe('the quests screen, fetching its list', () => {
   test('every quest that arrives is on screen', async () => {
     const net = server({
       'GET /quests': listed([
-        quest({ id: 'q1', name: { en: 'Beach Cleanup', th: 'เก็บขยะชายหาด' } }),
-        quest({ id: 'q2', name: { en: 'Coral Nursery', th: 'อนุบาลปะการัง' } }),
+        // On Ko Sichang, because that is where the screen's island card counts.
+        quest({ id: 'q1', code: 'SG-01', lat: 13.15, lng: 100.81, name: { en: 'Beach Cleanup', th: 'เก็บขยะชายหาด' } }),
+        quest({ id: 'q2', code: 'SG-02', lat: 13.15, lng: 100.81, name: { en: 'Coral Nursery', th: 'อนุบาลปะการัง' } }),
       ]),
     });
     try {
@@ -149,12 +156,13 @@ describe('the quests screen, fetching its list', () => {
     // count stays honest. A refetch here would be the regression.
     const net = server({
       'GET /quests': listed([
-        quest({ id: 'q1', kind: 'today', name: { en: 'Beach Cleanup', th: 'ก' } }),
-        quest({ id: 'q2', kind: 'weekend', name: { en: 'Coral Nursery', th: 'ข' } }),
+        quest({ id: 'q1', code: 'SG-01', kind: 'today', name: { en: 'Beach Cleanup', th: 'ก' } }),
+        quest({ id: 'q2', code: 'SG-03', kind: 'weekend', name: { en: 'Coral Nursery', th: 'ข' } }),
       ]),
     });
     try {
       const ui = await mountScreen(h(MissionsScreen, { onOpen: noop, onOpenMarket: noop }));
+      await ui.pressText(/^today$/i);
       assert.match(ui.text(), /Beach Cleanup/);
       assert.doesNotMatch(ui.text(), /Coral Nursery/, 'a weekend quest is not today');
 
@@ -414,8 +422,16 @@ describe('the impact screen, whose personal, tree and community records load ind
 });
 
 describe('the map, whose two fetches fail independently', () => {
+  // The map draws the current area's places, and these are Samui's. Said out
+  // loud rather than inherited from DEFAULT_AREA, which is now Koh Sichang.
+  beforeEach(() => { __setAreaForTests('samui'); });
+
   const place = {
     id: 'chaweng', name: { en: 'Chaweng Beach', th: 'หาดเฉวง' }, short: 'Chaweng',
+    // Its own province, for the reason given on the fixture in fixtures.ts:
+    // a place without one falls through to DEFAULT_AREA and belongs to
+    // whichever area that happens to be.
+    province: 'TH-84',
     layer: 'beach', lat: 9.5357, lng: 100.0617, healthyScore: 82,
     crowd: 'moderate', signals: [], address: 'Chaweng', openNow: true,
   };
@@ -428,7 +444,7 @@ describe('the map, whose two fetches fail independently', () => {
   test('places and today\'s quests both arrive', async () => {
     const net = server({
       'GET /places': [place],
-      '/quests': { quests: [quest({ name: { en: 'Beach Cleanup', th: 'ก' } })], progress: {} },
+      '/quests': { quests: [quest({ code: 'SG-01', name: { en: 'Beach Cleanup', th: 'ก' } })], progress: {} },
     });
     try {
       const ui = await mountScreen(h(MapScreen, mapProps));
@@ -466,7 +482,7 @@ describe('the map, whose two fetches fail independently', () => {
   test('places failing still leaves the quest strip usable', async () => {
     const net = server({
       'GET /places': refuses('PLACES_DOWN', 'The map is unavailable.'),
-      '/quests': { quests: [quest({ name: { en: 'Beach Cleanup', th: 'ก' } })], progress: {} },
+      '/quests': { quests: [quest({ code: 'SG-01', name: { en: 'Beach Cleanup', th: 'ก' } })], progress: {} },
     });
     try {
       const ui = await mountScreen(h(MapScreen, mapProps));

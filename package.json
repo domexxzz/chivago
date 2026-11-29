@@ -4,6 +4,8 @@
   "private": true,
   "description": "ChivarGo — Smart Wellness & Sustainable Tourism. Pilot: Koh Samui, Thailand.",
   "scripts": {
+    "promo:build": "node scripts/build-promo.mjs",
+    "promo": "node scripts/start-promo.mjs",
     "api": "pnpm --filter @chivago/api dev",
     "mobile": "pnpm --filter @chivago/mobile start",
     "test": "pnpm -r --workspace-concurrency=1 --no-bail test",
@@ -16,6 +18,7 @@
     "localization:report": "node scripts/localization-audit.mjs --json",
     "thai:review": "node scripts/thai-review.mjs --html thai-review.html",
     "thai:apply": "node scripts/thai-apply.mjs",
+    "navigator:demo": "python3 hardware/navigator/led_temperature.py",
     "announce": "node scripts/announce.mjs --from-git"
   },
   "packageManager": "pnpm@10.33.0",
@@ -24,5 +27,18 @@
   },
   "devDependencies": {
     "typescript": "^5.9.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "workerd"
+    ],
+    "packageExtensions": {
+      "@expo/cli": {
+        "dependencies": {
+          "metro-runtime": "^0.83.3"
+        }
+      }
+    }
   }
 }

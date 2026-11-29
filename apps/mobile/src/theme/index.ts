@@ -5,15 +5,33 @@
  * it does not belong in a component - add it to the token sheet first.
  */
 
-import { StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 import {
-  color, font, gutter, headerGutter, layout, microLabel, motion, onFill, radius, shadow, space,
+  color, font, gutter, headerGutter, layout, microLabel, motion, onFill, radius, shadow as nativeShadow, space,
   THAI_LINE_HEIGHT_RATIO, type,
 } from '@chivago/tokens';
 
 export {
-  color, font, gutter, headerGutter, layout, microLabel, motion, onFill, radius, shadow, space, type,
+  color, font, gutter, headerGutter, layout, microLabel, motion, onFill, radius, space, type,
 };
+
+/**
+ * React Native Web no longer accepts the native `shadow*` style family.
+ * Keep the established native tokens on iOS/Android and expose equivalent
+ * CSS shadows to every web call site through the same theme contract.
+ */
+export const shadow = Platform.OS === 'web' ? {
+  sm: { boxShadow: '0 2px 6px rgba(0, 78, 100, 0.14)' } as ViewStyle,
+  card: { boxShadow: '0 4px 12px rgba(0, 119, 182, 0.08)' } as ViewStyle,
+  md: { boxShadow: '0 6px 16px rgba(8, 32, 42, 0.50)' } as ViewStyle,
+  lg: { boxShadow: '0 18px 40px rgba(8, 32, 42, 0.60)' } as ViewStyle,
+  glow: { boxShadow: '0 0 18px rgba(37, 135, 76, 0.55)' } as ViewStyle,
+} : nativeShadow;
+
+/** A one-off shadow that preserves a component's tuned native elevation. */
+export const platformShadow = (boxShadow: string, native: ViewStyle): ViewStyle => (
+  Platform.OS === 'web' ? ({ boxShadow } as ViewStyle) : native
+);
 
 /**
  * The two currencies, coloured by the one thing that separates them.
@@ -66,8 +84,8 @@ export const ruleHair: ViewStyle = {
 };
 
 /**
- * Thai text needs a looser line-height than Latin and its own family, because
- * Archivo carries no Thai glyphs. Never share a line-height across scripts.
+ * Thai text needs looser line-height so stacked vowels and tone marks remain
+ * clear. The same Noto family now carries both Latin and Thai interface copy.
  */
 export const thaiText = (size = 11, colour: string = color.neutral700): TextStyle => ({
   fontFamily: font.thai,
@@ -76,7 +94,7 @@ export const thaiText = (size = 11, colour: string = color.neutral700): TextStyl
   color: colour,
 });
 
-/** An uppercase micro-label. size 9-11, tracking 0.10-0.16em. */
+/** A compact label. `Label` removes caps/tracking for Thai and Chinese. */
 export const label = (
   size: 9 | 10 | 11,
   trackingEm: number,
@@ -100,6 +118,16 @@ export const flushLeftButton: ViewStyle = {
   borderRadius: radius.md,
 };
 
+/*
+ * React Native Web deprecated the four legacy shadow props in favour of a
+ * CSS box shadow. Keep the native token on iOS/Android, but do not feed those
+ * deprecated props into StyleSheet.create when this shared module loads in a
+ * browser (which was the first warning printed on every development start).
+ */
+const boxedShadow: ViewStyle = Platform.OS === 'web'
+  ? ({ boxShadow: '0 4px 12px rgba(0, 119, 182, 0.08)' } as ViewStyle)
+  : shadow.card;
+
 export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.bg },
   gutter: { paddingHorizontal: gutter },
@@ -116,7 +144,7 @@ export const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#DCEFF5',
     borderRadius: radius.md,
-    ...shadow.card,
+    ...boxedShadow,
   },
 
   /** Photo placeholder, until real Koh Samui photography is licensed. */

@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { openTestDb, type DB } from './db.ts';
+import { openTestDb, type DB } from './db-node.ts';
 import { seedArea } from './seed-area.ts';
 import { KEPT_TABLES, TRAVELLER_TABLES, checkSchema, reset } from './reset-demo.ts';
 
@@ -37,16 +37,16 @@ describe('every table is decided', () => {
 
 /** Content, one traveller, and a row in every table the classification decided. */
 function populated(): void {
-  seedArea(db, 'ku-bangkhen');
-  const host = 'h-ku-bangkhen-chivago';
-  const quest = 'q-ku-bk-walk';
+  seedArea(db, 'koh-sichang');
+  const host = 'h-sichang-chivago';
+  const quest = 'q-sg-explorer';
   db.exec(`
     INSERT INTO offers (id, category, name, merchant, merchant_short, cost_points) VALUES ('o1','food','Tea','Shop','Shop',10);
     INSERT INTO users (id, display_name, created_at) VALUES ('u1','Traveller','${AT}');
     INSERT INTO parties (id, name, code_hash, created_by, created_at) VALUES ('p1','Party','hash','u1','${AT}');
     INSERT INTO party_members (party_id, user_id, joined_at) VALUES ('p1','u1','${AT}');
     INSERT INTO party_invites (id, party_id, place_id, from_at, until_at, spaces, created_by, created_at)
-      VALUES ('pi1','p1','ku-bk-library','${AT}','${AT}',2,'u1','${AT}');
+      VALUES ('pi1','p1','sc-pier','${AT}','${AT}',2,'u1','${AT}');
     INSERT INTO invite_requests (invite_id, user_id, asked_at) VALUES ('pi1','u1','${AT}');
     INSERT INTO listings (id, operator_id, kind, title_en, title_th, where_label, created_at)
       VALUES ('l1','${host}','stay','Room','ห้องพัก','Bangkhen','${AT}');
@@ -80,6 +80,22 @@ describe('what a reset clears and what it keeps', () => {
       'quest_plan_locks', 'places', 'quests', 'offers', 'hosts', 'operator_applications']) {
       assert.ok(count(t) > 0, `${t} was cleared`);
     }
+  });
+
+  test('a reward a shop put on itself goes with the shop; a partner offer stays', () => {
+    populated();
+    db.exec(`
+      INSERT INTO local_shops (id, owner_id, name, category, area_key, description, address, phone, email,
+        opening_hours, amenities, active, created_at, updated_at)
+        VALUES ('sh1','u1','Pier Cafe','ร้านอาหาร','koh-sichang','','','','','','',1,'${AT}','${AT}');
+      INSERT INTO offers (id, category, name, merchant, merchant_short, cost_points, currency, shop_id)
+        VALUES ('shop-reward-1','local','Iced coffee','Pier Cafe','Pier Cafe',120,'trip','sh1');
+    `);
+    reset(db);
+    assert.equal(count('local_shops'), 0);
+    const left = (db.prepare('SELECT id FROM offers ORDER BY id').all() as { id: string }[]).map((r) => r.id);
+    assert.ok(left.includes('o1'), 'the partner offer was cleared');
+    assert.ok(!left.includes('shop-reward-1'), 'the shop reward outlived its shop');
   });
 
   test('IT REFUSES TO DELETE A STATEMENT AN AUDITOR HAS COUNTERSIGNED, AND DELETES NOTHING', () => {

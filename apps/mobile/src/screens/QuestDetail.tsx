@@ -21,22 +21,24 @@ import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
 import { ArrowLeft, ArrowRight, Camera, Check, Send } from 'lucide-react-native';
 import {
-  QUEST_STAGES, stageIndex, strings,
-  type Bilingual, type ProofPhoto, type Quest, type QuestProgress, type QuestStage,
+  QUEST_STAGES, questEventState, stageIndex, strings,
+  type Bilingual, type Fix, type ProofPhoto, type Quest, type QuestProgress, type QuestStage,
 } from '@chivago/core';
 import { API_BASE, api, type FiledStatement, type Result } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { enqueueProof, pendingFor } from '../state/outbox.ts';
 import { deviceOutbox } from '../state/outbox-device.ts';
-import { useServerConfig } from '../state/server-config.ts';
+import { locationOff, useServerConfig } from '../state/server-config.ts';
 import { color, gutter, layout, motion, onFill, radius, shadow } from '../theme/index.ts';
 import { AccentNumeral, Body, Heading, Label } from '../components/Type.tsx';
 import { Button } from '../components/Button.tsx';
 import { OceanBackdrop } from '../components/Shell.tsx';
+import { QuestEventPanel } from '../components/QuestEvent.tsx';
 import { ErrorState, LoadingState } from '../components/States.tsx';
 import { t } from '../i18n/locale.ts';
 import { useRequireAccount } from '../components/GuestActionGate.tsx';
 import { questArtworkSource } from '../components/QuestArtwork.tsx';
+import { sichangPilotBrief } from '../data/sichang-quests.ts';
 
 export function QuestDetailScreen({
   questId, onBack, onOpenWallet, onToast, onPointsChanged,
@@ -59,8 +61,11 @@ export function QuestDetailScreen({
   const requireAccount = useRequireAccount();
 
   const quest = data.data?.quest ?? null;
+  const pilotBrief = quest ? sichangPilotBrief(quest.code) : null;
   const progress = data.data?.progress ?? null;
   const stage: QuestStage | null = progress?.stage ?? null;
+  // A quest with no dates is always open; one with them says when it is not.
+  const canJoin = !quest?.event || questEventState(quest.event, new Date()) === 'open';
 
   const shareQuest = async () => {
     if (!quest) return;
@@ -94,37 +99,52 @@ export function QuestDetailScreen({
     else onToast(res.error);
   };
 
-  /** Real GPS, checked server-side against the quest geofence. */
+  const leave = async () => {
+    setBusy(true);
+    const res = await api.leaveQuest(questId);
+    setBusy(false);
+    if (res.ok) data.reload();
+    else onToast(res.error);
+  };
+
+  /**
+   * Real GPS, checked server-side against the quest geofence - unless the
+   * server has opened the fence, when the app asks for no position at all.
+   */
   const arrive = async () => {
     if (requireAccount({ en: 'Please sign in or create an account to check in to this quest.', th: 'กรุณาสมัครสมาชิกหรือเข้าสู่ระบบเพื่อเช็กอินเควสต์', zh: '请登录或注册账号，以为这个任务签到。' })) return;
     setBusy(true);
-    const perm = await Location.requestForegroundPermissionsAsync();
-    if (!perm.granted) {
-      setBusy(false);
-      onToast(t({
-        en: 'Location permission is needed to check in at the site.',
-        th: 'ต้องอนุญาตให้เข้าถึงตำแหน่งเพื่อเช็กอินที่จุดนั้น',
-        zh: '需要位置权限才能在该地点签到。',
-      }));
-      return;
+    let fix: Fix | null = null;
+    if (!(await locationOff())) {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (!perm.granted) {
+        setBusy(false);
+        onToast(t({
+          en: 'Location permission is needed to check in at the site.',
+          th: 'ต้องอนุญาตให้เข้าถึงตำแหน่งเพื่อเช็กอินที่จุดนั้น',
+          zh: '需要位置权限才能在该地点签到。',
+        }));
+        return;
+      }
+      // A fix can time out or fail under tree cover. Without the catch that
+      // rejection left `busy` true and the button dead until the screen was
+      // reopened - at the site, with the volunteer standing there.
+      let pos: Location.LocationObject;
+      try {
+        pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      } catch {
+        setBusy(false);
+        onToast(t(strings.checkin.noFix));
+        return;
+      }
+      fix = {
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        accuracyM: pos.coords.accuracy ?? null,
+        mocked: pos.mocked ?? false,
+      };
     }
-    // A fix can time out or fail under tree cover. Without the catch that
-    // rejection left `busy` true and the button dead until the screen was
-    // reopened - at the site, with the volunteer standing there.
-    let pos: Location.LocationObject;
-    try {
-      pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-    } catch {
-      setBusy(false);
-      onToast(t(strings.checkin.noFix));
-      return;
-    }
-    const res = await api.arriveAtQuest(questId, {
-      lat: pos.coords.latitude,
-      lng: pos.coords.longitude,
-      accuracyM: pos.coords.accuracy ?? null,
-      mocked: pos.mocked ?? false,
-    });
+    const res = await api.arriveAtQuest(questId, fix);
     setBusy(false);
     if (res.ok) data.reload();
     else onToast(res.error);
@@ -165,23 +185,28 @@ export function QuestDetailScreen({
     setBusy(true);
     // A second position, taken now. Arrival proved they got here; this
     // proves they were still here when the work was done. See docs/30.
-    let pos: Location.LocationObject;
-    try {
-      pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-    } catch {
-      setBusy(false);
-      onToast(t(strings.checkin.noFix));
-      return;
-    }
-    const payload = {
-      photos,
-      weightKg: weight ? Number(weight) : null,
-      position: {
+    // None while the fence is open: nothing would check it.
+    let position: Fix | null = null;
+    if (!(await locationOff())) {
+      let pos: Location.LocationObject;
+      try {
+        pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      } catch {
+        setBusy(false);
+        onToast(t(strings.checkin.noFix));
+        return;
+      }
+      position = {
         lat: pos.coords.latitude,
         lng: pos.coords.longitude,
         accuracyM: pos.coords.accuracy ?? null,
         mocked: pos.mocked ?? false,
-      },
+      };
+    }
+    const payload = {
+      photos,
+      weightKg: weight ? Number(weight) : null,
+      position,
     };
     const res = await api.submitProof(questId, payload);
     setBusy(false);
@@ -264,9 +289,13 @@ export function QuestDetailScreen({
             </View>
           </View>
 
+          {pilotBrief ? <PilotBriefPanel brief={pilotBrief} /> : null}
+          {quest.event ? (
+            <QuestEventPanel event={quest.event} stage={stage} busy={busy} onLeave={() => { void leave(); }} />
+          ) : null}
           <Timeline
             stage={stage}
-            action={stage === null || stage === 'joined' ? {
+            action={(stage === null && canJoin) || stage === 'joined' ? {
               label: stage === null ? t(strings.quest.ctaJoin) : t(strings.quest.ctaArrive),
               onPress: stage === null ? join : arrive,
               busy,
@@ -315,12 +344,58 @@ function StatBand({ quest }: { quest: Quest }) {
       <View style={{ flex: 1 }}>
         <Label size={10} tracking={0.12}>{t(strings.quest.reward)}</Label>
         <AccentNumeral size={22} style={{ marginTop: 4 }}>
-          {`+${quest.rewardPoints} ${quest.rewardCurrency === 'green' ? 'G' : 'T'}`}
+          {quest.rewardExp != null
+            ? `+${quest.rewardExp} XP`
+            : `+${quest.rewardPoints} ${quest.rewardCurrency === 'green' ? 'G' : 'T'}`}
         </AccentNumeral>
       </View>
       <View style={{ flex: 1, borderLeftWidth: 1, borderLeftColor: '#DCEFF5', paddingLeft: 14 }}>
         <Label size={10} tracking={0.12}>{t(strings.quest.duration)}</Label>
         <Heading size={22} style={{ marginTop: 4 }}>{t(quest.duration)}</Heading>
+      </View>
+    </View>
+  );
+}
+
+function PilotBriefPanel({
+  brief,
+}: { brief: NonNullable<ReturnType<typeof sichangPilotBrief>> }) {
+  return (
+    <View style={[shadow.card, { marginHorizontal: gutter, marginTop: 14, padding: 18, borderRadius: 24, backgroundColor: '#F4FCFE', borderWidth: 1.5, borderColor: '#71D6E2' }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <View style={{ flex: 1 }}>
+          <Label size={10} tracking={0.14} colour={color.brand}>{t({ en: 'KOH SICHANG PILOT', th: 'เควสทดลองเกาะสีชัง', zh: '锡昌岛试点任务' })}</Label>
+          <Heading size={19} colour={color.brandDeep} style={{ marginTop: 4 }}>{t({ en: 'Completion criteria', th: 'เงื่อนไขการสำเร็จ', zh: '完成条件' })}</Heading>
+        </View>
+        <View style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: '#FFF0C2' }}>
+          <Label size={9} tracking={0.1} colour="#705000">PILOT</Label>
+        </View>
+      </View>
+      <Body size={14} colour={color.neutral700} style={{ marginTop: 10 }}>{t(brief.summary)}</Body>
+      <View style={{ marginTop: 14, gap: 10 }}>
+        {brief.requirements.map((requirement, index) => (
+          <View key={`${brief.code}-${index}`} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+            <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: color.brand, alignItems: 'center', justifyContent: 'center' }}>
+              <Label size={10} tracking={0} colour={onFill.brand}>{index + 1}</Label>
+            </View>
+            <Body size={14} colour={color.text} style={{ flex: 1, paddingTop: 2 }}>{t(requirement)}</Body>
+          </View>
+        ))}
+      </View>
+      {brief.note ? (
+        <View style={{ marginTop: 14, padding: 12, borderRadius: 14, backgroundColor: '#FFF7DC', borderWidth: 1, borderColor: '#F1D886' }}>
+          <Body size={13} colour="#604B17">{t(brief.note)}</Body>
+        </View>
+      ) : null}
+      <View style={{ marginTop: 16, padding: 13, borderRadius: 16, backgroundColor: '#E4F8EE', borderWidth: 1, borderColor: '#8DD8B1' }}>
+        <Heading size={14} colour="#17633E">{t({ en: 'Open for participation', th: 'เปิดให้เข้าร่วมแล้ว', zh: '现已开放参与' })}</Heading>
+        <Body size={13} colour={color.neutral600} style={{ marginTop: 4 }}>
+          {t({
+            en: 'Join, check in with a real GPS fix, complete every condition above, then upload clear evidence. The Koh Sichang host reviews it before EXP is released.',
+            th: 'กดเข้าร่วม เช็กอินด้วย GPS จริง ทำเงื่อนไขด้านบนให้ครบ แล้วอัปโหลดหลักฐานที่ชัดเจน ทีมผู้ดูแลเกาะสีชังจะตรวจก่อนปล่อย EXP',
+            zh: '加入任务后使用真实 GPS 签到，完成以上全部条件并上传清晰证据。锡昌岛审核团队通过后才会发放 EXP。',
+          })}
+        </Body>
       </View>
     </View>
   );

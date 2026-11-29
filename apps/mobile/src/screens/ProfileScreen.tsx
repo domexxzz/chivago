@@ -38,6 +38,7 @@ import { useAsync, type Async } from '../state/store.tsx';
 import { bar, color, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
 import { tint } from '@chivago/tokens';
 import { Body, Heading, Label } from '../components/Type.tsx';
+import { DeleteAccountAction } from '../components/DeleteAccount.tsx';
 import { Button, IconButton } from '../components/Button.tsx';
 import { Creature } from '../components/Creature.tsx';
 import { MedalMark } from '../components/MedalMark.tsx';
@@ -139,7 +140,7 @@ export function GuestProfileScreen({
 }
 
 export function ProfileScreen({
-  onBack, onOpenAccount, onOpenEditProfile, onOpenShops, onOpenWallet, onOpenPassport, onOpenMedals, onOpenCompanion, onLogout, accountTypeOverride, refreshKey = 0,
+  onBack, onOpenAccount, onOpenEditProfile, onOpenShops, onOpenWallet, onOpenPassport, onOpenMedals, onOpenCompanion, onOpenSafety, onLogout, onDeleteAccount, accountTypeOverride, refreshKey = 0,
 }: {
   onBack: () => void;
   onOpenAccount: () => void;
@@ -149,7 +150,10 @@ export function ProfileScreen({
   onOpenPassport: () => void;
   onOpenMedals: () => void;
   onOpenCompanion: (c: Companion) => void;
+  onOpenSafety?: () => void;
   onLogout?: () => void;
+  /** Signed-in accounts only: there is nothing to erase for a demo session. Resolves once the server has deleted it. */
+  onDeleteAccount?: () => Promise<void>;
   accountTypeOverride?: 'traveller' | 'operator';
   refreshKey?: number;
 }) {
@@ -219,6 +223,22 @@ export function ProfileScreen({
 
       {!isOperator ? <Figures wallet={wallet} passport={passport} onOpenWallet={onOpenWallet} onOpenPassport={onOpenPassport} /> : null}
 
+      {onOpenSafety ? (
+        <Card>
+          <Label size={10} tracking={0.12} colour="#C2413A" style={{ marginBottom: 12 }}>
+            {t({ en: 'Help and safety', th: 'ความช่วยเหลือและความปลอดภัย', zh: '帮助与安全' })}
+          </Label>
+          <ProfileAction
+            Mark={ShieldCheck}
+            title={t({ en: 'Safety', th: 'ความปลอดภัย', zh: '安全' })}
+            note={t({ en: 'Emergency contacts, SOS and safety guidance', th: 'เบอร์ติดต่อฉุกเฉิน SOS และคำแนะนำความปลอดภัย', zh: '紧急联系方式、SOS 与安全指南' })}
+            onPress={onOpenSafety}
+            tone="#C2413A"
+            soft="#FFF0EE"
+          />
+        </Card>
+      ) : null}
+
       {onLogout ? (
         <View style={{ marginHorizontal: gutter, marginTop: 20 }}>
           <Pressable
@@ -260,6 +280,8 @@ export function ProfileScreen({
           </Pressable>
         </View>
       ) : null}
+
+      {onDeleteAccount ? <DeleteAccountAction onDelete={onDeleteAccount} /> : null}
 
       <View style={{ height: 32 }} />
 
@@ -656,9 +678,9 @@ function TravellerTools({ onOpenEditProfile, onOpenPassport, onOpenWallet, onOpe
       <Label size={10} tracking={0.12} colour={color.brand} style={{ marginBottom: 12 }}>{t({ en: 'My profile', th: 'เมนูของฉัน', zh: '我的资料' })}</Label>
       <View style={{ gap: 9 }}>
         <ProfileAction Mark={UserRound} title={t({ en: 'Edit personal details', th: 'แก้ไขข้อมูลส่วนตัว', zh: '编辑个人资料' })} onPress={onOpenEditProfile} />
-        <ProfileAction Mark={MapPinned} title={t({ en: 'Travel passport', th: 'พาสปอร์ตการเดินทาง', zh: '旅行护照' })} onPress={onOpenPassport} />
+        <ProfileAction Mark={MapPinned} title={t({ en: 'Digital passport', th: 'พาสปอร์ตดิจิทัล', zh: '数字护照' })} onPress={onOpenPassport} />
         <ProfileAction Mark={Leaf} title={t({ en: 'Points and wallet', th: 'คะแนนและกระเป๋าของฉัน', zh: '积分与钱包' })} onPress={onOpenWallet} />
-        <ProfileAction Mark={Crown} title={t({ en: 'My medals', th: 'เหรียญของฉัน', zh: '我的奖章' })} onPress={onOpenMedals} />
+        <ProfileAction Mark={Crown} title={t({ en: 'Medals', th: 'เหรียญรางวัล', zh: '奖章' })} onPress={onOpenMedals} />
         <ProfileAction Mark={Settings} title={t({ en: 'Account and devices', th: 'บัญชีและอุปกรณ์', zh: '账号与设备' })} onPress={onOpenAccount} />
       </View>
     </Card>

@@ -9,19 +9,19 @@ import { test, describe, before, after } from 'node:test';
  * working the moment there is an account to protect, and that it stops working
  * through the real middleware rather than in a unit test's imagination.
  *
- * The app is imported, not spawned — `server.ts` only listens when it is the
+ * The app is imported, not spawned — `server-node.ts` only listens when it is the
  * entry point, so `app.request()` drives the same middleware chain a phone hits.
  */
 
 // The pilot escape hatch must be OFF here, or the auto-close cannot be observed.
 delete process.env.CHIVAGO_OPEN_IDENTITY;
-// Its OWN database, set before server.ts is imported and opens one. Registering
+// Its OWN database, set before server-node.ts is imported and opens one. Registering
 // a device closes the header path for whatever database it happens to be in,
 // so running this against the working copy would silently break the demo
 // capture scripts for anybody who ran the tests afterwards.
 process.env.CHIVAGO_DB = ':memory:';
 
-const { app, db } = await import('./server.ts');
+const { app, db } = await import('./server-node.ts');
 
 const json = async (res: Response) => (await res.json()) as { ok: boolean; data?: any; code?: string; error?: string };
 
@@ -269,5 +269,22 @@ describe('what stays public once a real account exists', () => {
   test('and the wallet still is', async () => {
     const res = await app.request('/wallet');
     assert.equal(res.status, 401);
+  });
+});
+
+describe('deleting the account', () => {
+  test('DELETE /profile erases the account, and its key stops working', async () => {
+    // A traveller of its own, so the shared one above is untouched.
+    const reg = await json(await post('/devices', { displayName: 'Ben', label: 'Ben phone' }));
+    const own = { 'x-chivago-device-key': reg.data.deviceKey as string };
+    assert.equal((await get('/wallet', own)).status, 200);
+
+    const res = await app.request('/profile', { method: 'DELETE', headers: own });
+    assert.equal(res.status, 200);
+    assert.equal((await json(res)).data.deleted, true);
+
+    const gone = db.prepare('SELECT count(*) n FROM users WHERE id = ?').get(reg.data.userId) as { n: number };
+    assert.equal(gone.n, 0);
+    assert.equal((await get('/wallet', own)).status, 401, 'a deleted account cannot be signed into with its old key');
   });
 });

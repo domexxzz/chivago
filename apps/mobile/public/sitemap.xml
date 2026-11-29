@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://chivargo.com/th/</loc>
+    <xhtml:link rel="alternate" hreflang="th" href="https://chivargo.com/th/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://chivargo.com/th/en"/>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://chivargo.com/th/zh"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://chivargo.com/th/"/>
+  </url>
+  <url>
+    <loc>https://chivargo.com/th/en</loc>
+    <xhtml:link rel="alternate" hreflang="th" href="https://chivargo.com/th/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://chivargo.com/th/en"/>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://chivargo.com/th/zh"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://chivargo.com/th/"/>
+  </url>
+  <url>
+    <loc>https://chivargo.com/th/zh</loc>
+    <xhtml:link rel="alternate" hreflang="th" href="https://chivargo.com/th/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://chivargo.com/th/en"/>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://chivargo.com/th/zh"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://chivargo.com/th/"/>
+  </url>
+  <url>
+    <loc>https://chivargo.com/</loc>
+  </url>
+  <url>
+    <loc>https://chivargo.com/about</loc>
+  </url>
+  <url>
+    <loc>https://chivargo.com/privacy</loc>
+  </url>
+</urlset>

@@ -1,13 +1,14 @@
 import { strict as assert } from 'node:assert';
 import { test, describe, beforeEach } from 'node:test';
 
-import { openTestDb, type DB } from './db.ts';
+import { openTestDb, type DB } from './db-node.ts';
 import {
-  applyMovement, awardQuestReward, ensureWallet, getBalances, getLedger, reverseMovement,
+  applyMovement, awardQuestReward, ensureWallet, getBalances, getExp, getLedger, reverseMovement,
 } from './wallet-service.ts';
 import { inbox } from './notification-service.ts';
 import { arriveAtQuest, distanceMetres, getProgress, InvalidTransition, joinQuest, OutsideGeofence, questCountsFor, resolveVerification, submitProof, TooSoonAfterArrival } from './quest-service.ts';
 import { FixTooCoarse, MockedLocation } from './presence-service.ts';
+import { travelEventsFor, travelJournalFor } from './travel-event-service.ts';
 
 let db: DB;
 const USER = 'u1';
@@ -93,6 +94,35 @@ describe('the happy path', () => {
     assert.equal(result.pointsAwarded, 150);
     assert.equal(getBalances(db, USER).green, 1390);
     assert.equal(getLedger(db, USER)[0]!.host, 'Samui Municipality');
+    assert.equal(travelEventsFor(db, USER).filter((event) => event.type === 'QUEST_COMPLETED').length, 1);
+    assert.equal(travelJournalFor(db, USER).filter((entry) => entry.kind === 'verified_quest').length, 1);
+  });
+
+  test('a Koh Sichang quest completes through real GPS, proof and host approval, then grants EXP only', () => {
+    const questId = 'q-sg-explorer';
+    db.prepare(
+      `INSERT INTO quests (id, code, name_en, name_th, where_label, duration,
+         reward_points, reward_exp, reward_currency, host_id, kind, lat, lng, geofence_radius_m)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ).run(questId, 'SG-01', 'Sichang Explorer', 'นักสำรวจเกาะสีชัง', 'Koh Sichang',
+      'Pilot schedule', 0, 150, 'trip', 'h1', 'today', SITE.lat, SITE.lng, 250);
+
+    assert.equal(joinQuest(db, USER, questId).stage, 'joined');
+    assert.equal(arriveAtQuest(db, USER, questId, SITE).stage, 'arrived');
+    const { proofId, progress } = submitProof(
+      db, USER, questId, { photos: PHOTO, weightKg: null }, afterDwell(),
+    );
+    assert.equal(progress.stage, 'host_verification');
+    assert.equal(getExp(db, USER), 1240, 'no EXP before host approval');
+
+    const result = resolveVerification(db, {
+      userId: USER, questId, proofId, approved: true,
+    });
+    assert.equal(result.progress.stage, 'complete');
+    assert.equal(getBalances(db, USER).trip, 0, 'the EXP quest must not invent Trip Points');
+    assert.equal(getBalances(db, USER).green, 1240, 'the EXP quest must not invent Green Points');
+    assert.equal(getExp(db, USER), 1390);
+    assert.equal(movements()[0]?.exp, 150);
   });
 });
 
@@ -111,6 +141,21 @@ describe('the client cannot award itself points', () => {
     // A second callback is now an invalid transition out of `complete`.
     assert.throws(() => resolveVerification(db, args), InvalidTransition);
     assert.equal(getBalances(db, USER).green, 1390, 'paid exactly once');
+  });
+
+  test('withdrawing a verified reward also withdraws its journal projection, but keeps the audit event', () => {
+    const { proofId } = runToVerification();
+    resolveVerification(db, { userId: USER, questId: QUEST, proofId, approved: true });
+    assert.equal(travelJournalFor(db, USER).filter((entry) => entry.kind === 'verified_quest').length, 1);
+
+    reverseMovement(db, {
+      userId: USER,
+      originalSourceRef: `quest:${QUEST}:user:${USER}`,
+      reason: 'verification withdrawn',
+    });
+    assert.equal(travelJournalFor(db, USER).length, 0);
+    const event = travelEventsFor(db, USER).find((entry) => entry.type === 'QUEST_COMPLETED');
+    assert.ok(event?.invalidatedAt, 'the immutable audit event should be marked invalidated');
   });
 });
 
@@ -179,6 +224,55 @@ describe('geofence', () => {
       assert.equal(err.radiusM, 250);
       assert.ok(err.distanceM > 250);
     }
+  });
+});
+
+/**
+ * The trial switch at arrival and proof. With the fence open the app sends no
+ * position at all, so a null one must be taken - and that must be the only
+ * way a null one is taken.
+ */
+describe('arrival and proof with the fence open', () => {
+  const withFenceOff = <T>(run: () => T): T => {
+    const before = process.env.CHIVAGO_FENCE_OFF;
+    process.env.CHIVAGO_FENCE_OFF = '1';
+    try { return run(); } finally {
+      if (before === undefined) delete process.env.CHIVAGO_FENCE_OFF;
+      else process.env.CHIVAGO_FENCE_OFF = before;
+    }
+  };
+  const keptFixes = () =>
+    (db.prepare('SELECT COUNT(*) AS n FROM last_fix WHERE user_id = ?').get(USER) as { n: number }).n;
+
+  test('arrival with no position is taken, marked unfenced, and keeps no fix', () => {
+    joinQuest(db, USER, QUEST);
+    assert.equal(withFenceOff(() => arriveAtQuest(db, USER, QUEST, null)).stage, 'arrived');
+    const row = db.prepare('SELECT fence_enforced FROM quest_progress WHERE user_id = ? AND quest_id = ?')
+      .get(USER, QUEST) as { fence_enforced: number };
+    assert.equal(row.fence_enforced, 0);
+    assert.equal(keptFixes(), 0);
+  });
+
+  test('arrival from the other side of the island is taken too', () => {
+    joinQuest(db, USER, QUEST);
+    const namuang = { lat: 9.4611, lng: 99.9908 };
+    assert.equal(withFenceOff(() => arriveAtQuest(db, USER, QUEST, namuang)).stage, 'arrived');
+  });
+
+  test('proof with no position reaches the host straight after arriving: no dwell', () => {
+    // The ten minutes stand in for presence, and with the fence open the
+    // arrival was taken on trust. The host still decides.
+    joinQuest(db, USER, QUEST);
+    withFenceOff(() => arriveAtQuest(db, USER, QUEST, null));
+    const proof = { photos: PHOTO, weightKg: null, position: null };
+    const { progress } = withFenceOff(() => submitProof(db, USER, QUEST, proof, new Date(Date.now() + 60_000)));
+    assert.equal(progress.stage, 'host_verification');
+  });
+
+  test('shut: arrival with no position is refused and the stage stays', () => {
+    joinQuest(db, USER, QUEST);
+    assert.throws(() => arriveAtQuest(db, USER, QUEST, null), /needs a position/);
+    assert.equal(getProgress(db, USER, QUEST)!.stage, 'joined');
   });
 });
 
@@ -405,6 +499,26 @@ describe('a party on one proof', () => {
     assert.equal(ann.stage, 'arrived');
     assert.ok(ann.rejectedAt, 'the refusal is on her record too');
     assert.equal(getBalances(db, ANN).green, 0);
+  });
+
+  test('with the fence open the party rides with no fix at all, still not twice', () => {
+    // The trial switch: the app reads no GPS, so nobody has a fix to be "in
+    // the fence" with. The party itself is the presence; finishers stay off.
+    addUser(ANN, 'Ann'); addUser(BOB, 'Bob');
+    party(USER, ANN, BOB);
+    db.prepare(`INSERT INTO quest_progress (user_id, quest_id, stage, joined_at, verified_at) VALUES (?, ?, 'complete', ?, ?)`)
+      .run(BOB, QUEST, new Date().toISOString(), new Date().toISOString());
+    const before = process.env.CHIVAGO_FENCE_OFF;
+    process.env.CHIVAGO_FENCE_OFF = '1';
+    try {
+      joinQuest(db, USER, QUEST);
+      arriveAtQuest(db, USER, QUEST, null);
+      const { partyPresent } = submitProof(db, USER, QUEST, { photos: PHOTO, weightKg: null, position: null }, afterDwell());
+      assert.deepEqual(partyPresent.map((m) => m.displayName), ['Ann']);
+    } finally {
+      if (before === undefined) delete process.env.CHIVAGO_FENCE_OFF;
+      else process.env.CHIVAGO_FENCE_OFF = before;
+    }
   });
 
   test('a member who already finished this quest does not ride it again', () => {

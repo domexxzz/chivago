@@ -3,7 +3,9 @@ import React from 'react';
 import { ActivityIndicator, Image, Linking, Modal, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { AlertTriangle, ArrowLeft, Camera, Clock, Flag, Mail, MapPin, MessageCircle, Navigation, Phone, Star, Store, Trash2, UserRound, X } from 'lucide-react-native';
+import { mapsDirectionsUrl } from '@chivago/core';
 import { api } from '../api/client.ts';
+import { ShopRewardsForTravellers } from '../components/ShopRewardsPanel.tsx';
 import { shopImageUri, shopOpenNow, type ShopReview } from '../api/shops.ts';
 import { useAsync } from '../state/store.tsx';
 import { cachedShop, shopWithFallback } from '../offline/public-cache.ts';
@@ -49,7 +51,19 @@ function ShopPhoto({ url, height, hero = false, guide = false }: { url: string |
     : <View style={{ width: '100%', height, backgroundColor: guide ? '#D8F1F4' : '#DDF4FA', borderRadius: hero ? 0 : 16, marginBottom: hero ? 0 : 12, alignItems: 'center', justifyContent: 'center' }}>{guide ? <UserRound size={64} color={blue} /> : <Store size={54} color={blue} />}</View>;
 }
 
-export function ShopProfileScreen({ shopId, guest = false, onSignIn, onBack, onEdit, scrollState }: { scrollState?: DetailScrollState; shopId: string; guest?: boolean; onSignIn?: () => void; onBack: () => void; onEdit: () => void }) {
+export function ShopProfileScreen({ shopId, guest = false, onSignIn, onBack, onEdit, onNavigate, scrollState }: {
+  scrollState?: DetailScrollState; shopId: string; guest?: boolean; onSignIn?: () => void;
+  onBack: () => void; onEdit: () => void;
+  /**
+   * Take the traveller to this business on the app's own map.
+   *
+   * Optional, and the button is complete without it: a build with no
+   * navigator - or a shop screen rendered somewhere that cannot push a
+   * route - still offers the Google Maps handoff it always did, which is
+   * the line below the button rather than the button itself.
+   */
+  onNavigate?: (destination: { id: string; name: string; lat: number; lng: number }) => void;
+}) {
   const [offlineStamp, setOfflineStamp] = React.useState<string | null>(null);
   const shop = useAsync(() => shopWithFallback(shopId, async () => {
     const result = await api.shop(shopId);
@@ -75,6 +89,19 @@ export function ShopProfileScreen({ shopId, guest = false, onSignIn, onBack, onE
   const [messageTone, setMessageTone] = React.useState<'success' | 'error' | 'warning'>('error');
   const { width } = useWindowDimensions();
   const canManage = !guest && shop.data?.owner === true;
+  /*
+    A tap on Call or Get directions leaves the app, so the server never learns
+    it happened unless we say so. Failures are swallowed on purpose: a counter
+    that cannot be written must never stand between a customer and a phone call.
+  */
+  const tap = (kind: 'phone' | 'route') => { if (!canManage) void api.recordShopTap(shopId, kind).catch(() => {}); };
+  /* Only the owner may read these, so a visitor never spends a request to be told so. */
+  const stats = useAsync(
+    () => canManage
+      ? api.shopStats(shopId)
+      : Promise.resolve({ ok: false as const, code: 'NOT_OWNER', error: '' }),
+    [shopId, canManage],
+  );
   const loadReviews = React.useCallback(async (next?: string) => {
     setLoadingReviews(true); setReviewsError(null);
     try {
@@ -160,12 +187,28 @@ export function ShopProfileScreen({ shopId, guest = false, onSignIn, onBack, onE
           {shop.data.serviceType !== 'guide' ? <View style={{ marginTop: 14, borderTopWidth: 1, borderTopColor: '#E1ECF0' }}>
             <View style={{ minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: 1, borderBottomColor: '#E1ECF0' }}><Clock size={19} color="#123B64" /><Text style={{ flex: 1, color: '#123B64', fontWeight: '700' }}>{t({ en: 'Open status', th: 'สถานะเปิดบริการ', zh: '营业状态' })}</Text><View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: !offlineStamp && shopOpenNow(shop.data.openingHours) ? '#16A34A' : '#94A3B8' }} /><Text style={{ color: !offlineStamp && shopOpenNow(shop.data.openingHours) ? '#15803D' : '#64748B', fontWeight: '700' }}>{offlineStamp ? t({ en: 'Unavailable offline', th: 'ไม่ทราบขณะออฟไลน์', zh: '离线不可用' }) : shopOpenNow(shop.data.openingHours) ? t({ en: 'Open now', th: 'เปิดอยู่', zh: '营业中' }) : t({ en: 'Closed / unknown', th: 'ปิดอยู่/ไม่ระบุ', zh: '已打烊/不确定' })}</Text></View>
             <View style={{ minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: 1, borderBottomColor: '#E1ECF0' }}><Clock size={19} color="#123B64" /><Text style={{ flex: 1, color: '#123B64', fontWeight: '700' }}>{t({ en: 'Opening hours', th: 'เวลาให้บริการ', zh: '营业时间' })}</Text><Text style={{ color: '#52748A' }}>{shop.data.openingHours || t({ en: 'Not provided', th: 'ยังไม่ระบุ', zh: '未填写' })}</Text></View>
-            {shop.data.phone ? <Pressable onPress={() => void Linking.openURL(`tel:${shop.data!.phone}`)} style={{ minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: shop.data.email ? 1 : 0, borderBottomColor: '#E1ECF0' }}><Phone size={19} color="#123B64" /><Text style={{ flex: 1, color: '#123B64', fontWeight: '700' }}>{t({ en: 'Call', th: 'โทรติดต่อ', zh: '电话联系' })}</Text><Text style={{ color: blue }}>{shop.data.phone}</Text></Pressable> : null}
+            {shop.data.phone ? <Pressable onPress={() => { tap('phone'); void Linking.openURL(`tel:${shop.data!.phone}`); }} style={{ minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: shop.data.email ? 1 : 0, borderBottomColor: '#E1ECF0' }}><Phone size={19} color="#123B64" /><Text style={{ flex: 1, color: '#123B64', fontWeight: '700' }}>{t({ en: 'Call', th: 'โทรติดต่อ', zh: '电话联系' })}</Text><Text style={{ color: blue }}>{shop.data.phone}</Text></Pressable> : null}
             {shop.data.email ? <Pressable onPress={() => void Linking.openURL(`mailto:${shop.data!.email}`)} style={{ minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 12 }}><Mail size={19} color="#123B64" /><Text style={{ flex: 1, color: '#123B64', fontWeight: '700' }}>{t({ en: 'Email', th: 'อีเมล', zh: '邮箱' })}</Text><Text numberOfLines={1} style={{ maxWidth: '58%', color: blue }}>{shop.data.email}</Text></Pressable> : null}
+          </View> : null}
+          {canManage && stats.data ? <View style={{ marginTop: 14, borderTopWidth: 1, borderTopColor: '#E1ECF0', paddingTop: 14 }}>
+            <Text style={{ color: '#123B64', fontWeight: '800', fontSize: 15 }}>{t({ en: 'Last 30 days', th: 'สถิติ 30 วันล่าสุด', zh: '最近 30 天' })}</Text>
+            <Text style={{ color: '#64748B', fontSize: 12, marginTop: 2, marginBottom: 11 }}>{t({ en: 'Visitors only. Your own visits are not counted, and we never record who they were.', th: 'นับเฉพาะผู้มาเยี่ยมชม ไม่นับการเปิดดูของคุณเอง และไม่เก็บว่าเป็นใคร', zh: '仅统计访客，不含您自己的访问，也不记录是谁。' })}</Text>
+            <View style={{ flexDirection: 'row', gap: 9 }}>
+              {([
+                { value: stats.data.totals.view, label: { en: 'Profile views', th: 'เปิดดูร้าน', zh: '浏览' } },
+                { value: stats.data.totals.phone, label: { en: 'Call taps', th: 'กดโทร', zh: '点击电话' } },
+                { value: stats.data.totals.route, label: { en: 'Directions', th: 'กดนำทาง', zh: '点击导航' } },
+              ] as const).map((tile) => <View key={tile.label.en} style={{ flex: 1, minWidth: 0, backgroundColor: '#F0F9FD', borderRadius: 14, paddingVertical: 12, paddingHorizontal: 10 }}>
+                <Text style={{ color: blue, fontWeight: '800', fontSize: 23 }}>{tile.value}</Text>
+                <Text style={{ color: '#52748A', fontSize: 12, marginTop: 2 }} numberOfLines={2}>{t(tile.label)}</Text>
+              </View>)}
+            </View>
+            {stats.data.totals.view === 0 ? <Text style={{ color: '#64748B', fontSize: 12, marginTop: 10 }}>{t({ en: 'Nobody has opened this profile yet. Numbers appear the day they do.', th: 'ยังไม่มีใครเปิดดูร้านนี้ ตัวเลขจะขึ้นในวันที่มีคนเข้ามา', zh: '还没有人打开过此资料。有人访问当天即会显示数字。' })}</Text> : null}
           </View> : null}
           {canManage ? <Pressable onPress={() => { if (canManage) onEdit(); }} style={[button, { marginTop: 14 }]}><Text style={{ color: '#fff' }}>{t(shop.data.serviceType === 'guide' ? { en: 'Edit guide profile', th: 'แก้ไขโปรไฟล์ไกด์', zh: '编辑导游资料' } : { en: 'Edit business', th: 'แก้ไขร้านค้า', zh: '编辑店铺' })}</Text></Pressable> : null}
         </View>
       </View>
+      {canManage ? null : <ShopRewardsForTravellers shopId={shopId} guest={guest} />}
       <View style={card}>
         <Text style={{ color: '#123B64', fontWeight: '700', fontSize: 16 }}>{t(shop.data.serviceType === 'guide' ? { en: 'Guide details', th: 'ข้อมูลไกด์', zh: '导游详情' } : { en: 'Business details', th: 'ข้อมูลร้านค้า', zh: '店铺详情' })}</Text>
         <Text style={{ marginTop: 10, color: '#344F61' }}>{shop.data.description || t({ en: 'No description yet.', th: 'ยังไม่มีคำอธิบาย', zh: '暂无简介。' })}</Text>
@@ -187,7 +230,42 @@ export function ShopProfileScreen({ shopId, guest = false, onSignIn, onBack, onE
         {shop.data.serviceType === 'guide' && shop.data.guideLineId ? <Text style={{ marginTop: 8 }}>LINE ID: {shop.data.guideLineId}</Text> : null}
         {shop.data.serviceType === 'guide' && shop.data.email ? <Text style={{ marginTop: 8 }}>{t({ en: 'Email', th: 'อีเมล', zh: '邮箱' })}: {shop.data.email}</Text> : null}
         {shop.data.serviceType !== 'guide' && shop.data.amenities.length ? <Text style={{ marginTop: 8 }}>{t({ en: 'Amenities', th: 'สิ่งอำนวยความสะดวก', zh: '设施' })}: {shop.data.amenities.join(', ')}</Text> : null}
-        {shop.data.lat !== null && shop.data.lng !== null ? <Pressable onPress={() => void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${shop.data!.lat},${shop.data!.lng}`)} style={[button, { marginTop: 14, flexDirection: 'row', justifyContent: 'center', gap: 6 }]}><Navigation size={16} color="#fff" /><Text style={{ color: '#fff' }}>{t({ en: 'Get directions', th: 'นำทาง', zh: '导航' })}</Text></Pressable> : null}
+        {/*
+          NAVIGATION GOES TO THE APP'S OWN MAP.
+
+          This button used to leave for Google Maps, which meant the one
+          moment a traveller most needs this app - standing outside, trying
+          to find a shop that is three sois away - was the moment it handed
+          them to somebody else's. It now opens ChivarGo's own turn-by-turn,
+          on the island's own map, with the roads and the Healthy Score pins
+          already on it.
+
+          THE HANDOFF IS KEPT, as a quiet link underneath. The island's
+          router is a free community server and is allowed to say nothing
+          (see packages/core/src/routing.ts); somebody who needs the road
+          NOW should not have to go back three screens to find the map that
+          has it. And where no navigator was passed in, the handoff IS the
+          button, exactly as it was before.
+        */}
+        {shop.data.lat !== null && shop.data.lng !== null ? <View style={{ marginTop: 14 }}>
+          <Pressable
+            onPress={() => {
+              const place = shop.data!;
+              tap('route');
+              if (onNavigate) { onNavigate({ id: place.id, name: place.name, lat: place.lat!, lng: place.lng! }); return; }
+              void Linking.openURL(mapsDirectionsUrl({ lat: place.lat!, lng: place.lng! }));
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={t({ en: 'Get directions', th: 'นำทาง', zh: '导航' })}
+            style={[button, { flexDirection: 'row', justifyContent: 'center', gap: 6 }]}
+          ><Navigation size={16} color="#fff" /><Text style={{ color: '#fff' }}>{t({ en: 'Get directions', th: 'นำทาง', zh: '导航' })}</Text></Pressable>
+          {onNavigate ? <Pressable
+            onPress={() => { void Linking.openURL(mapsDirectionsUrl({ lat: shop.data!.lat!, lng: shop.data!.lng! })); }}
+            accessibilityRole="link"
+            accessibilityLabel={t({ en: 'Open in Google Maps', th: 'เปิดใน Google Maps', zh: '在 Google 地图中打开' })}
+            style={{ minHeight: 40, alignItems: 'center', justifyContent: 'center', marginTop: 6 }}
+          ><Text style={{ color: blue, fontWeight: '700', fontSize: 12 }}>{t({ en: 'Open in Google Maps', th: 'เปิดใน Google Maps', zh: '在 Google 地图中打开' })}</Text></Pressable> : null}
+        </View> : null}
       </View>
       {shop.data.images.length > 0 ? <View style={{ marginBottom: 14 }}><Text style={{ color: '#123B64', fontWeight: '800', fontSize: 17, marginBottom: 10 }}>{t({ en: 'Photos from this service', th: 'รูปภาพจากสถานบริการ', zh: '服务照片' })}</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {shop.data.images.map((img) => <Image key={img.id} source={{ uri: shopImageUri(img.url) }} style={{ width: Math.min(width * 0.5, 210), height: 138, borderRadius: 16 }} />)}

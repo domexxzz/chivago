@@ -288,6 +288,9 @@ export function migrate(db: DB): string[] {
   if (addColumn(db, 'quests', 'reward_currency', "TEXT NOT NULL DEFAULT 'green'")) {
     applied.push('quests.reward_currency');
   }
+  if (addColumn(db, 'quests', 'reward_exp', 'INTEGER')) {
+    applied.push('quests.reward_exp');
+  }
   if (addColumn(db, 'offers', 'currency', "TEXT NOT NULL DEFAULT 'green'")) {
     applied.push('offers.currency');
   }
@@ -682,7 +685,7 @@ export function migrate(db: DB): string[] {
       name         TEXT NOT NULL,
       -- The join code, hashed like every other credential in this schema. It
       -- is long-lived rather than single-use, which is the trade for letting a
-      -- group of eight join over a weekend without re-reading it each time.
+      -- group of ten join over a weekend without re-reading it each time.
       code_hash    TEXT NOT NULL UNIQUE,
       created_by   TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       created_at   TEXT NOT NULL,
@@ -704,6 +707,564 @@ export function migrate(db: DB): string[] {
   `);
   applied.push('parties');
   applied.push('party_members');
+
+  // Party live collaboration. Location is deliberately isolated from the
+  // public member/invitation views: only authenticated members can query it.
+  if (addColumn(db, 'parties', 'photo_mime', 'TEXT')) applied.push('parties.photo_mime');
+  if (addColumn(db, 'parties', 'photo_bytes', 'BLOB')) applied.push('parties.photo_bytes');
+  if (addColumn(db, 'party_members', 'sharing_enabled', 'INTEGER NOT NULL DEFAULT 0')) applied.push('party_members.sharing_enabled');
+  if (addColumn(db, 'party_members', 'last_seen_at', 'TEXT')) applied.push('party_members.last_seen_at');
+  if (addColumn(db, 'party_members', 'distance_travelled_m', 'REAL NOT NULL DEFAULT 0')) applied.push('party_members.distance_travelled_m');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS party_locations (
+      party_id   TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,
+      user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      latitude   REAL NOT NULL CHECK(latitude BETWEEN -90 AND 90),
+      longitude  REAL NOT NULL CHECK(longitude BETWEEN -180 AND 180),
+      accuracy   REAL,
+      heading    REAL,
+      speed      REAL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (party_id, user_id),
+      FOREIGN KEY (party_id, user_id) REFERENCES party_members(party_id, user_id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_party_locations_updated ON party_locations(party_id, updated_at);
+
+    CREATE TABLE IF NOT EXISTS party_meeting_points (
+      party_id   TEXT PRIMARY KEY REFERENCES parties(id) ON DELETE CASCADE,
+      set_by     TEXT NOT NULL REFERENCES users(id),
+      latitude   REAL NOT NULL CHECK(latitude BETWEEN -90 AND 90),
+      longitude  REAL NOT NULL CHECK(longitude BETWEEN -180 AND 180),
+      label      TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS party_messages (
+      id         TEXT PRIMARY KEY,
+      party_id   TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,
+      user_id    TEXT NOT NULL REFERENCES users(id),
+      kind       TEXT NOT NULL CHECK(kind IN ('chat','ping')),
+      body       TEXT NOT NULL,
+      ping_kind  TEXT,
+      place_id   TEXT REFERENCES places(id),
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_party_messages_feed ON party_messages(party_id, created_at, id);
+
+    CREATE TABLE IF NOT EXISTS party_itinerary (
+      id         TEXT PRIMARY KEY,
+      party_id   TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,
+      place_id   TEXT NOT NULL REFERENCES places(id),
+      position   INTEGER NOT NULL CHECK(position >= 0),
+      added_by   TEXT NOT NULL REFERENCES users(id),
+      created_at TEXT NOT NULL,
+      UNIQUE(party_id, place_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_party_itinerary_order ON party_itinerary(party_id, position);
+
+    CREATE TABLE IF NOT EXISTS party_trip_summaries (
+      party_id             TEXT PRIMARY KEY REFERENCES parties(id) ON DELETE CASCADE,
+      party_name           TEXT NOT NULL,
+      started_at           TEXT NOT NULL,
+      ended_at             TEXT NOT NULL,
+      member_count         INTEGER NOT NULL,
+      message_count        INTEGER NOT NULL,
+      itinerary_json       TEXT NOT NULL,
+      distance_travelled_m REAL NOT NULL DEFAULT 0
+    );
+  `);
+  applied.push('party_live_collaboration');
+
+  // Party Quest foundation. Legacy quest_progress remains untouched: a
+  // Party Quest has its own lifecycle and an immutable start-time roster.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS party_quest_instances (
+      id               TEXT PRIMARY KEY,
+      party_id         TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,
+      quest_id         TEXT NOT NULL REFERENCES quests(id),
+      quest_type       TEXT NOT NULL CHECK(quest_type IN ('exploration','eco','local','boss')),
+      quest_mode       TEXT NOT NULL CHECK(quest_mode IN ('individual','collective','all_members','cooperative')),
+      state            TEXT NOT NULL CHECK(state IN ('selected','in_progress','verifying','completed','rewarded','failed','expired','cancelled')),
+      rules_version    TEXT NOT NULL,
+      quest_snapshot   TEXT NOT NULL,
+      selected_by      TEXT NOT NULL REFERENCES users(id),
+      selected_at      TEXT NOT NULL,
+      started_at       TEXT,
+      roster_locked_at TEXT,
+      cancelled_at     TEXT,
+      completed_at     TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_party_quest_party_state
+      ON party_quest_instances(party_id, state, selected_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_party_quest_quest
+      ON party_quest_instances(quest_id, selected_at DESC);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_party_quest_one_active
+      ON party_quest_instances(party_id)
+      WHERE state IN ('selected','in_progress','verifying');
+
+    CREATE TABLE IF NOT EXISTS party_quest_participants (
+      party_quest_id          TEXT NOT NULL REFERENCES party_quest_instances(id) ON DELETE CASCADE,
+      user_id                 TEXT NOT NULL REFERENCES users(id),
+      display_name_snapshot   TEXT NOT NULL,
+      owner_at_start          INTEGER NOT NULL DEFAULT 0 CHECK(owner_at_start IN (0,1)),
+      membership_status      TEXT NOT NULL DEFAULT 'active' CHECK(membership_status IN ('active','left')),
+      rostered_at             TEXT NOT NULL,
+      left_party_at           TEXT,
+      rejoined_at             TEXT,
+      completed_at            TEXT,
+      PRIMARY KEY (party_quest_id, user_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_party_quest_participant_user
+      ON party_quest_participants(user_id, party_quest_id);
+    CREATE INDEX IF NOT EXISTS idx_party_quest_participant_status
+      ON party_quest_participants(party_quest_id, membership_status);
+  `);
+  applied.push('party_quest_foundation');
+  if (addColumn(db, 'party_quest_instances', 'deadline_at', 'TEXT')) applied.push('party_quest_instances.deadline_at');
+  if (addColumn(db, 'party_quest_instances', 'rewarded_at', 'TEXT')) applied.push('party_quest_instances.rewarded_at');
+  if (addColumn(db, 'party_quest_instances', 'reward_policy_json', "TEXT NOT NULL DEFAULT '{}'")) applied.push('party_quest_instances.reward_policy_json');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS party_quest_assignments (
+      party_quest_id TEXT NOT NULL REFERENCES party_quest_instances(id) ON DELETE CASCADE,
+      user_id        TEXT NOT NULL REFERENCES users(id),
+      assignment     TEXT NOT NULL,
+      assigned_by    TEXT NOT NULL REFERENCES users(id),
+      assigned_at    TEXT NOT NULL,
+      PRIMARY KEY(party_quest_id,user_id),
+      FOREIGN KEY(party_quest_id,user_id) REFERENCES party_quest_participants(party_quest_id,user_id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_party_quest_assignments_instance ON party_quest_assignments(party_quest_id);
+  `);
+  applied.push('party_quest_cooperation');
+
+  /*
+    Adventure narrative content.
+
+    These tables deliberately point at the existing Places and Quest engines.
+    A node is content and ordering; it is not another location record and it
+    is not another Quest progress table. Verified check-ins continue to live
+    in the ledger, while non-check-in unlock methods can write one auditable,
+    idempotent row to adventure_unlocks.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS adventure_arcs (
+      id             TEXT PRIMARY KEY,
+      area_key       TEXT NOT NULL,
+      status         TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','published','archived')),
+      title_en       TEXT NOT NULL,
+      title_th       TEXT NOT NULL,
+      title_zh       TEXT NOT NULL,
+      summary_en     TEXT NOT NULL,
+      summary_th     TEXT NOT NULL,
+      summary_zh     TEXT NOT NULL,
+      cover_place_id TEXT REFERENCES places(id),
+      created_at     TEXT NOT NULL,
+      published_at   TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_adventure_arcs_area_status
+      ON adventure_arcs(area_key, status, published_at DESC);
+
+    CREATE TABLE IF NOT EXISTS adventure_chapters (
+      id          TEXT PRIMARY KEY,
+      arc_id      TEXT NOT NULL REFERENCES adventure_arcs(id) ON DELETE CASCADE,
+      position    INTEGER NOT NULL CHECK(position >= 0),
+      title_en    TEXT NOT NULL,
+      title_th    TEXT NOT NULL,
+      title_zh    TEXT NOT NULL,
+      summary_en  TEXT NOT NULL,
+      summary_th  TEXT NOT NULL,
+      summary_zh  TEXT NOT NULL,
+      created_at  TEXT NOT NULL,
+      UNIQUE(arc_id, position)
+    );
+    CREATE INDEX IF NOT EXISTS idx_adventure_chapters_arc
+      ON adventure_chapters(arc_id, position);
+
+    CREATE TABLE IF NOT EXISTS adventure_nodes (
+      id                TEXT PRIMARY KEY,
+      chapter_id        TEXT NOT NULL REFERENCES adventure_chapters(id) ON DELETE CASCADE,
+      position          INTEGER NOT NULL CHECK(position >= 0),
+      place_id           TEXT NOT NULL REFERENCES places(id),
+      title_en           TEXT NOT NULL,
+      title_th           TEXT NOT NULL,
+      title_zh           TEXT NOT NULL,
+      story_en           TEXT NOT NULL,
+      story_th           TEXT NOT NULL,
+      story_zh           TEXT NOT NULL,
+      instruction_en     TEXT NOT NULL,
+      instruction_th     TEXT NOT NULL,
+      instruction_zh     TEXT NOT NULL,
+      verification_kind  TEXT NOT NULL CHECK(verification_kind IN ('checkin','quest','qr','host')),
+      quest_id            TEXT REFERENCES quests(id),
+      optional            INTEGER NOT NULL DEFAULT 0 CHECK(optional IN (0,1)),
+      created_at          TEXT NOT NULL,
+      UNIQUE(chapter_id, position)
+    );
+    CREATE INDEX IF NOT EXISTS idx_adventure_nodes_chapter
+      ON adventure_nodes(chapter_id, position);
+    CREATE INDEX IF NOT EXISTS idx_adventure_nodes_place
+      ON adventure_nodes(place_id);
+
+    CREATE TABLE IF NOT EXISTS adventure_unlocks (
+      user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      node_id      TEXT NOT NULL REFERENCES adventure_nodes(id) ON DELETE CASCADE,
+      source_kind  TEXT NOT NULL,
+      source_ref   TEXT NOT NULL,
+      unlocked_at TEXT NOT NULL,
+      PRIMARY KEY(user_id, node_id),
+      UNIQUE(user_id, source_kind, source_ref)
+    );
+    CREATE INDEX IF NOT EXISTS idx_adventure_unlocks_user_at
+      ON adventure_unlocks(user_id, unlocked_at DESC);
+  `);
+  applied.push('adventure_narrative_foundation');
+  if (addColumn(db, 'adventure_unlocks', 'invalidated_at', 'TEXT')) {
+    applied.push('adventure_unlocks.invalidated_at');
+  }
+  if (addColumn(db, 'adventure_arcs', 'content_version', 'INTEGER NOT NULL DEFAULT 1')) applied.push('adventure_arcs.content_version');
+  if (addColumn(db, 'adventure_arcs', 'updated_at', 'TEXT')) applied.push('adventure_arcs.updated_at');
+  db.exec(`
+    UPDATE adventure_arcs SET updated_at=COALESCE(updated_at,created_at);
+    CREATE TABLE IF NOT EXISTS adventure_content_versions (
+      id              TEXT PRIMARY KEY,
+      arc_id          TEXT NOT NULL REFERENCES adventure_arcs(id) ON DELETE CASCADE,
+      content_version INTEGER NOT NULL,
+      status          TEXT NOT NULL CHECK(status IN ('draft','published','archived')),
+      snapshot_json   TEXT NOT NULL,
+      changed_by      TEXT NOT NULL REFERENCES hosts(id),
+      change_reason   TEXT NOT NULL,
+      created_at      TEXT NOT NULL,
+      UNIQUE(arc_id,content_version)
+    );
+    CREATE INDEX IF NOT EXISTS idx_adventure_versions_arc ON adventure_content_versions(arc_id,content_version DESC);
+  `);
+  applied.push('adventure_content_versioning');
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS seasonal_events (
+      id TEXT PRIMARY KEY,
+      status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','scheduled','active','ended','archived')),
+      theme TEXT NOT NULL,
+      name_en TEXT NOT NULL, name_th TEXT NOT NULL, name_zh TEXT NOT NULL,
+      description_en TEXT NOT NULL, description_th TEXT NOT NULL, description_zh TEXT NOT NULL,
+      starts_at TEXT NOT NULL, ends_at TEXT NOT NULL,
+      created_by TEXT NOT NULL REFERENCES hosts(id), created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+      CHECK(ends_at > starts_at)
+    );
+    CREATE INDEX IF NOT EXISTS idx_seasons_status_dates ON seasonal_events(status,starts_at,ends_at);
+    CREATE TABLE IF NOT EXISTS seasonal_quest_bindings (
+      season_id TEXT NOT NULL REFERENCES seasonal_events(id) ON DELETE CASCADE,
+      quest_id TEXT NOT NULL REFERENCES quests(id),
+      memory_coin_reward INTEGER NOT NULL DEFAULT 0 CHECK(memory_coin_reward BETWEEN 0 AND 100000),
+      PRIMARY KEY(season_id,quest_id)
+    );
+    CREATE TABLE IF NOT EXISTS seasonal_items (
+      id TEXT PRIMARY KEY,
+      season_id TEXT NOT NULL REFERENCES seasonal_events(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK(kind IN ('stamp','pet_costume','mascot_costume','memory','achievement','limited_item')),
+      name_en TEXT NOT NULL, name_th TEXT NOT NULL, name_zh TEXT NOT NULL,
+      description_en TEXT NOT NULL, description_th TEXT NOT NULL, description_zh TEXT NOT NULL,
+      coin_cost INTEGER NOT NULL DEFAULT 0 CHECK(coin_cost BETWEEN 0 AND 100000),
+      required_progress INTEGER NOT NULL DEFAULT 1 CHECK(required_progress >= 1),
+      catch_up_allowed INTEGER NOT NULL DEFAULT 0 CHECK(catch_up_allowed IN (0,1)),
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_season_items_season ON seasonal_items(season_id,coin_cost,id);
+    CREATE TABLE IF NOT EXISTS seasonal_progress_events (
+      season_id TEXT NOT NULL REFERENCES seasonal_events(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      travel_event_id TEXT NOT NULL REFERENCES travel_events(id) ON DELETE CASCADE,
+      quest_id TEXT REFERENCES quests(id),
+      memory_coins INTEGER NOT NULL CHECK(memory_coins >= 0),
+      earned_at TEXT NOT NULL,
+      invalidated_at TEXT,
+      PRIMARY KEY(season_id,user_id,travel_event_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_season_progress_user ON seasonal_progress_events(user_id,season_id,earned_at DESC);
+    CREATE TABLE IF NOT EXISTS seasonal_item_ownership (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      item_id TEXT NOT NULL REFERENCES seasonal_items(id),
+      source_kind TEXT NOT NULL CHECK(source_kind IN ('season_reward','catch_up_exchange')),
+      source_ref TEXT NOT NULL,
+      earned_at TEXT NOT NULL,
+      PRIMARY KEY(user_id,item_id), UNIQUE(user_id,source_kind,source_ref)
+    );
+    CREATE TABLE IF NOT EXISTS seasonal_exchanges (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      item_id TEXT NOT NULL REFERENCES seasonal_items(id),
+      coin_cost INTEGER NOT NULL CHECK(coin_cost >= 0),
+      client_request_id TEXT NOT NULL,
+      exchanged_at TEXT NOT NULL,
+      UNIQUE(user_id,client_request_id), UNIQUE(user_id,item_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_season_exchange_user ON seasonal_exchanges(user_id,exchanged_at DESC);
+  `);
+  applied.push('seasonal_adventure_collection');
+
+  /*
+    Verified travel event spine.
+
+    This does not replace ledger, quest_progress, Places or companions. It
+    records the consequence of a verified action and points back to the
+    existing idempotency key. Pet memories and journal entries cannot exist
+    without such an event, so neither can be minted from client prose.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS travel_events (
+      id           TEXT PRIMARY KEY,
+      user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      type         TEXT NOT NULL CHECK(type IN (
+        'LOCATION_VISITED','CHECK_IN_VERIFIED','QUEST_STARTED','QUEST_COMPLETED',
+        'CLUE_DISCOVERED','STORY_UNLOCKED','PARTY_QUEST_COMPLETED',
+        'SHOP_ACTIVITY_VERIFIED','STAMP_EARNED','PET_MEMORY_CREATED',
+        'SEASON_MILESTONE_REACHED'
+      )),
+      source_kind  TEXT NOT NULL,
+      source_ref   TEXT NOT NULL,
+      place_id     TEXT REFERENCES places(id),
+      quest_id     TEXT REFERENCES quests(id),
+      party_id     TEXT REFERENCES parties(id) ON DELETE SET NULL,
+      occurred_at  TEXT NOT NULL,
+      payload_json TEXT NOT NULL DEFAULT '{}',
+      created_at   TEXT NOT NULL,
+      invalidated_at TEXT,
+      UNIQUE(user_id, type, source_kind, source_ref)
+    );
+    CREATE INDEX IF NOT EXISTS idx_travel_events_user_at
+      ON travel_events(user_id, occurred_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_travel_events_place_at
+      ON travel_events(place_id, occurred_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_travel_events_quest_at
+      ON travel_events(quest_id, occurred_at DESC);
+
+    CREATE TABLE IF NOT EXISTS pet_memories (
+      id              TEXT PRIMARY KEY,
+      user_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      travel_event_id TEXT NOT NULL REFERENCES travel_events(id) ON DELETE CASCADE,
+      companion_key   TEXT NOT NULL,
+      memory_type     TEXT NOT NULL CHECK(memory_type IN ('verified_visit','story_unlock','verified_quest')),
+      place_id        TEXT REFERENCES places(id),
+      occurred_at     TEXT NOT NULL,
+      created_at      TEXT NOT NULL,
+      UNIQUE(user_id, travel_event_id, companion_key, memory_type)
+    );
+    CREATE INDEX IF NOT EXISTS idx_pet_memories_user_at
+      ON pet_memories(user_id, occurred_at DESC);
+
+    CREATE TABLE IF NOT EXISTS travel_journal_entries (
+      id              TEXT PRIMARY KEY,
+      user_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      travel_event_id TEXT NOT NULL REFERENCES travel_events(id) ON DELETE CASCADE,
+      place_id        TEXT REFERENCES places(id),
+      kind            TEXT NOT NULL CHECK(kind IN ('verified_visit','story_unlock','verified_quest')),
+      note            TEXT,
+      visibility      TEXT NOT NULL DEFAULT 'private' CHECK(visibility IN ('private','shared')),
+      created_at      TEXT NOT NULL,
+      updated_at      TEXT NOT NULL,
+      UNIQUE(user_id, travel_event_id, kind)
+    );
+    CREATE INDEX IF NOT EXISTS idx_travel_journal_user_at
+      ON travel_journal_entries(user_id, created_at DESC);
+  `);
+  applied.push('verified_travel_event_spine');
+  if (addColumn(db, 'travel_events', 'invalidated_at', 'TEXT')) {
+    applied.push('travel_events.invalidated_at');
+  }
+
+  /*
+    Real-world Adventure activity verification.
+
+    Policies attach to existing narrative nodes, QR codes attach to their
+    existing Place/Host, and evidence files reuse the same blob-store key
+    contract as Quest proof. Nothing here is a second Quest or wallet.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS adventure_verification_policies (
+      node_id              TEXT PRIMARY KEY REFERENCES adventure_nodes(id) ON DELETE CASCADE,
+      host_id              TEXT REFERENCES hosts(id),
+      requires_gps         INTEGER NOT NULL DEFAULT 1 CHECK(requires_gps IN (0,1)),
+      requires_qr          INTEGER NOT NULL DEFAULT 0 CHECK(requires_qr IN (0,1)),
+      requires_evidence    INTEGER NOT NULL DEFAULT 0 CHECK(requires_evidence IN (0,1)),
+      requires_host        INTEGER NOT NULL DEFAULT 0 CHECK(requires_host IN (0,1)),
+      geofence_radius_m    INTEGER NOT NULL DEFAULT 150 CHECK(geofence_radius_m BETWEEN 20 AND 2000),
+      reward_points        INTEGER NOT NULL DEFAULT 0 CHECK(reward_points >= 0),
+      reward_exp           INTEGER NOT NULL DEFAULT 0 CHECK(reward_exp >= 0),
+      reward_currency      TEXT NOT NULL DEFAULT 'trip' CHECK(reward_currency IN ('trip','green')),
+      updated_at           TEXT NOT NULL,
+      CHECK(requires_host = 0 OR host_id IS NOT NULL)
+    );
+    CREATE INDEX IF NOT EXISTS idx_adventure_policy_host
+      ON adventure_verification_policies(host_id, node_id);
+
+    CREATE TABLE IF NOT EXISTS activity_qr_codes (
+      id                 TEXT PRIMARY KEY,
+      token_id           TEXT NOT NULL UNIQUE,
+      qr_type            TEXT NOT NULL CHECK(qr_type IN ('static','dynamic')),
+      signature_version  INTEGER NOT NULL DEFAULT 1,
+      host_id            TEXT NOT NULL REFERENCES hosts(id),
+      node_id            TEXT NOT NULL REFERENCES adventure_nodes(id) ON DELETE CASCADE,
+      place_id           TEXT NOT NULL REFERENCES places(id),
+      issued_at          TEXT NOT NULL,
+      expires_at         TEXT,
+      revoked_at         TEXT,
+      consumed_at        TEXT,
+      consumed_by        TEXT REFERENCES users(id) ON DELETE SET NULL,
+      superseded_by      TEXT REFERENCES activity_qr_codes(id),
+      created_by         TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_activity_qr_host ON activity_qr_codes(host_id, issued_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_activity_qr_node ON activity_qr_codes(node_id, revoked_at);
+
+    CREATE TABLE IF NOT EXISTS activity_qr_scans (
+      id                 TEXT PRIMARY KEY,
+      qr_id              TEXT REFERENCES activity_qr_codes(id),
+      user_id            TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      node_id            TEXT REFERENCES adventure_nodes(id) ON DELETE SET NULL,
+      place_id           TEXT REFERENCES places(id) ON DELETE SET NULL,
+      client_request_id  TEXT NOT NULL,
+      status             TEXT NOT NULL CHECK(status IN ('verified','rejected')),
+      error_code         TEXT,
+      scanned_at         TEXT NOT NULL,
+      UNIQUE(user_id, client_request_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_activity_qr_scans_qr ON activity_qr_scans(qr_id, scanned_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_activity_qr_scans_user ON activity_qr_scans(user_id, scanned_at DESC);
+
+    CREATE TABLE IF NOT EXISTS adventure_evidence (
+      id                 TEXT PRIMARY KEY,
+      user_id            TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      node_id            TEXT NOT NULL REFERENCES adventure_nodes(id) ON DELETE CASCADE,
+      place_id           TEXT NOT NULL REFERENCES places(id),
+      host_id            TEXT REFERENCES hosts(id),
+      qr_scan_id         TEXT REFERENCES activity_qr_scans(id) ON DELETE SET NULL,
+      client_request_id  TEXT NOT NULL,
+      status             TEXT NOT NULL CHECK(status IN ('draft','submitted','pending_review','approved','rejected','cancelled')),
+      lat                REAL,
+      lng                REAL,
+      accuracy_m         REAL,
+      mocked             INTEGER NOT NULL DEFAULT 0 CHECK(mocked IN (0,1)),
+      submitted_at       TEXT,
+      reviewed_at        TEXT,
+      reviewed_by        TEXT,
+      rejection_reason   TEXT,
+      created_at         TEXT NOT NULL,
+      updated_at         TEXT NOT NULL,
+      UNIQUE(user_id, client_request_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_adventure_evidence_owner ON adventure_evidence(user_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_adventure_evidence_host
+      ON adventure_evidence(host_id, status, submitted_at);
+
+    CREATE TABLE IF NOT EXISTS adventure_evidence_files (
+      id            TEXT PRIMARY KEY,
+      evidence_id   TEXT NOT NULL REFERENCES adventure_evidence(id) ON DELETE CASCADE,
+      storage_path  TEXT NOT NULL,
+      mime_type     TEXT NOT NULL,
+      byte_size     INTEGER NOT NULL CHECK(byte_size > 0),
+      uploaded_at   TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_adventure_evidence_files_evidence
+      ON adventure_evidence_files(evidence_id);
+
+    CREATE TABLE IF NOT EXISTS activity_verifications (
+      id                 TEXT PRIMARY KEY,
+      user_id            TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      node_id            TEXT NOT NULL REFERENCES adventure_nodes(id) ON DELETE CASCADE,
+      place_id           TEXT NOT NULL REFERENCES places(id),
+      qr_scan_id         TEXT REFERENCES activity_qr_scans(id) ON DELETE SET NULL,
+      evidence_id        TEXT REFERENCES adventure_evidence(id) ON DELETE SET NULL,
+      ledger_source_ref  TEXT NOT NULL UNIQUE,
+      verified_at        TEXT NOT NULL,
+      invalidated_at     TEXT,
+      UNIQUE(user_id, node_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_activity_verifications_user
+      ON activity_verifications(user_id, verified_at DESC);
+
+    CREATE TABLE IF NOT EXISTS activity_verification_audit (
+      id           TEXT PRIMARY KEY,
+      actor_type   TEXT NOT NULL CHECK(actor_type IN ('traveller','host','system')),
+      actor_id     TEXT NOT NULL,
+      event_type   TEXT NOT NULL CHECK(event_type IN (
+        'QR_SCANNED','QR_VERIFIED','QR_REJECTED','EVIDENCE_SUBMITTED',
+        'EVIDENCE_APPROVED','EVIDENCE_REJECTED','EVIDENCE_CANCELLED',
+        'HOST_VERIFIED','ACTIVITY_VERIFIED','QR_CREATED','QR_REVOKED'
+      )),
+      source_kind  TEXT NOT NULL,
+      source_ref   TEXT NOT NULL,
+      user_id      TEXT REFERENCES users(id) ON DELETE SET NULL,
+      node_id      TEXT REFERENCES adventure_nodes(id) ON DELETE SET NULL,
+      occurred_at  TEXT NOT NULL,
+      detail_json  TEXT NOT NULL DEFAULT '{}',
+      UNIQUE(event_type, source_kind, source_ref)
+    );
+    CREATE INDEX IF NOT EXISTS idx_activity_audit_node ON activity_verification_audit(node_id, occurred_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_activity_audit_user ON activity_verification_audit(user_id, occurred_at DESC);
+  `);
+  applied.push('adventure_activity_verification');
+
+  // Pet progression is derived from verified pet_memories. Only the user's
+  // harmless presentation preference is stored; EXP and Bond never live in a
+  // client-writable balance that could drift from Travel Events.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS pet_preferences (
+      user_id           TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      companion_key     TEXT NOT NULL,
+      selected_gesture  TEXT NOT NULL,
+      updated_at        TEXT NOT NULL,
+      PRIMARY KEY(user_id, companion_key)
+    );
+    CREATE INDEX IF NOT EXISTS idx_pet_preferences_user
+      ON pet_preferences(user_id, updated_at DESC);
+  `);
+  applied.push('pet_progression_preferences');
+
+  /*
+    A Trip is a user-owned organisation layer over verified journal entries.
+    It never manufactures visits or rewards. Photos use the existing blob
+    adapter and remain private unless the trip owner explicitly shares it.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS travel_trips (
+      id              TEXT PRIMARY KEY,
+      user_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name            TEXT NOT NULL,
+      visibility      TEXT NOT NULL DEFAULT 'private' CHECK(visibility IN ('private','shared')),
+      start_at        TEXT,
+      end_at          TEXT,
+      cover_photo_id  TEXT,
+      created_at      TEXT NOT NULL,
+      updated_at      TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_travel_trips_user_at
+      ON travel_trips(user_id, start_at DESC, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS travel_trip_entries (
+      trip_id          TEXT NOT NULL REFERENCES travel_trips(id) ON DELETE CASCADE,
+      journal_entry_id TEXT NOT NULL REFERENCES travel_journal_entries(id) ON DELETE CASCADE,
+      added_at         TEXT NOT NULL,
+      PRIMARY KEY(trip_id, journal_entry_id),
+      UNIQUE(journal_entry_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_travel_trip_entries_trip
+      ON travel_trip_entries(trip_id, added_at);
+
+    CREATE TABLE IF NOT EXISTS travel_trip_photos (
+      id           TEXT PRIMARY KEY,
+      trip_id      TEXT NOT NULL REFERENCES travel_trips(id) ON DELETE CASCADE,
+      user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      storage_path TEXT NOT NULL UNIQUE,
+      mime_type    TEXT NOT NULL,
+      byte_size    INTEGER NOT NULL CHECK(byte_size > 0),
+      caption      TEXT,
+      sort_order   INTEGER NOT NULL DEFAULT 0,
+      created_at   TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_travel_trip_photos_trip
+      ON travel_trip_photos(trip_id, sort_order, created_at);
+  `);
+  applied.push('travel_trip_organization');
 
   // Which ESG pillar a quest reports under.
   //
@@ -1131,6 +1692,31 @@ export function migrate(db: DB): string[] {
   }
   if (hasTable(db, 'vouchers') && addColumn(db, 'vouchers', 'value_thb', 'INTEGER')) {
     applied.push('vouchers.value_thb');
+  }
+  if (hasTable(db, 'vouchers') && addColumn(db, 'vouchers', 'source_kind', "TEXT NOT NULL DEFAULT 'marketplace'")) {
+    applied.push('vouchers.source_kind');
+  }
+  if (hasTable(db, 'vouchers') && addColumn(db, 'vouchers', 'source_ref', 'TEXT')) {
+    applied.push('vouchers.source_ref');
+  }
+  if (hasTable(db, 'vouchers')) {
+    db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_vouchers_reward_source
+        ON vouchers(user_id, source_kind, source_ref) WHERE source_ref IS NOT NULL;
+      CREATE TABLE IF NOT EXISTS quest_coupon_rewards (
+        quest_id TEXT PRIMARY KEY REFERENCES quests(id) ON DELETE CASCADE,
+        offer_id TEXT NOT NULL REFERENCES offers(id),
+        expires_days INTEGER NOT NULL DEFAULT 30 CHECK(expires_days BETWEEN 1 AND 365),
+        active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1))
+      );
+      CREATE TABLE IF NOT EXISTS gacha_coupon_rewards (
+        reward_key TEXT PRIMARY KEY,
+        offer_id TEXT NOT NULL REFERENCES offers(id),
+        expires_days INTEGER NOT NULL DEFAULT 30 CHECK(expires_days BETWEEN 1 AND 365),
+        active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1))
+      );
+    `);
+    applied.push('configured_reward_coupons');
   }
 
   /*
@@ -1704,6 +2290,70 @@ export function migrate(db: DB): string[] {
     CREATE INDEX IF NOT EXISTS idx_summons_user ON summons(user_id, created_at);
   `);
   applied.push('summon_epochs', 'summons');
+  /*
+    The box widened, so a row has to say WHICH box it was drawn from.
+
+    `item_kind` names what came out, because the fashion went into the same
+    draw as the spirits and `spirit_key` now holds either kind of key.
+    `pool_version` is the one that matters: `GET /summon/verify/:id` recomputes
+    an old roll and compares it to what was stored, and the pool a `pick` is
+    taken modulo decides the answer. Every row written before this migration
+    was drawn against the spirits alone, which is pool version 1 - so that is
+    the default, and those receipts keep checking out.
+  */
+  if (addColumn(db, 'summons', 'item_kind', "TEXT NOT NULL DEFAULT 'spirit'")) {
+    applied.push('summons.item_kind');
+  }
+  if (addColumn(db, 'summons', 'pool_version', 'INTEGER NOT NULL DEFAULT 1')) {
+    applied.push('summons.pool_version');
+  }
+  /* What a pull cost, in Trip Points. 0 on every row that predates the price. */
+  if (addColumn(db, 'summons', 'cost_points', 'INTEGER NOT NULL DEFAULT 0')) {
+    applied.push('summons.cost_points');
+  }
+  /*
+    Version 3 separates the box into two real banners. Old rows are classified
+    from item_kind after the column arrives, so their history remains useful
+    and each new banner can derive its own pity counter without a second
+    mutable source of truth.
+  */
+  if (addColumn(db, 'summons', 'category', "TEXT NOT NULL DEFAULT 'mascot' CHECK(category IN ('mascot','fashion'))")) {
+    applied.push('summons.category');
+  }
+  if (addColumn(db, 'summons', 'transaction_id', 'TEXT')) {
+    applied.push('summons.transaction_id');
+  }
+  db.exec(`
+    UPDATE summons SET category = 'fashion' WHERE item_kind = 'costume';
+    CREATE INDEX IF NOT EXISTS idx_summons_user_category
+      ON summons(user_id, category, created_at, nonce);
+
+    CREATE TABLE IF NOT EXISTS gacha_reward_pool (
+      reward_key TEXT PRIMARY KEY,
+      category   TEXT NOT NULL CHECK(category IN ('mascot','fashion')),
+      rarity     TEXT NOT NULL CHECK(rarity IN ('common','uncommon','rare','mythic')),
+      weight     INTEGER NOT NULL DEFAULT 100 CHECK(weight > 0),
+      active     INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_gacha_reward_pool_banner
+      ON gacha_reward_pool(category, rarity, active);
+
+    CREATE TABLE IF NOT EXISTS gacha_transactions (
+      id              TEXT PRIMARY KEY,
+      user_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      category        TEXT NOT NULL CHECK(category IN ('mascot','fashion')),
+      quantity        INTEGER NOT NULL CHECK(quantity IN (1,10)),
+      idempotency_key TEXT NOT NULL,
+      cost_points     INTEGER NOT NULL CHECK(cost_points IN (100,900)),
+      response_json   TEXT,
+      created_at      TEXT NOT NULL,
+      UNIQUE(user_id, idempotency_key)
+    );
+    CREATE INDEX IF NOT EXISTS idx_gacha_transactions_user
+      ON gacha_transactions(user_id, created_at DESC);
+  `);
+  applied.push('gacha_reward_pool', 'gacha_transactions');
 
   // Real database accounts for user registration and authentication
   db.exec(`
@@ -1926,6 +2576,91 @@ export function migrate(db: DB): string[] {
   }
 
   /*
+    -- Community feed -------------------------------------------------------
+
+    A shared feed for travellers and operators. Posts, reactions, comments
+    and share acknowledgements are server records rather than client-side
+    counters, so every device sees the same conversation. Media bytes live
+    with the post for the same deployment reason as story blobs: a rolling
+    deploy must not keep a row whose file disappeared with the old machine.
+  */
+  if (!hasTable(db, 'community_posts')) {
+    db.exec(`
+      CREATE TABLE community_posts (
+        id          TEXT PRIMARY KEY,
+        author_id   TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        body        TEXT NOT NULL DEFAULT '',
+        media_mime  TEXT,
+        media_bytes BLOB,
+        share_count INTEGER NOT NULL DEFAULT 0 CHECK(share_count >= 0),
+        created_at  TEXT NOT NULL,
+        updated_at  TEXT NOT NULL,
+        hidden_at   TEXT,
+        CHECK(length(trim(body)) > 0 OR media_bytes IS NOT NULL),
+        CHECK((media_mime IS NULL) = (media_bytes IS NULL))
+      );
+      CREATE INDEX idx_community_posts_page ON community_posts(created_at DESC, id DESC)
+        WHERE hidden_at IS NULL;
+
+      CREATE TABLE community_likes (
+        post_id    TEXT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+        user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY(post_id, user_id)
+      );
+      CREATE INDEX idx_community_likes_user ON community_likes(user_id, created_at DESC);
+
+      CREATE TABLE community_comments (
+        id         TEXT PRIMARY KEY,
+        post_id    TEXT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+        author_id  TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        body       TEXT NOT NULL CHECK(length(trim(body)) > 0),
+        created_at TEXT NOT NULL,
+        hidden_at  TEXT
+      );
+      CREATE INDEX idx_community_comments_post ON community_comments(post_id, created_at, id)
+        WHERE hidden_at IS NULL;
+    `);
+    applied.push('community_posts', 'community_likes', 'community_comments');
+  }
+
+  /*
+    Where the data came from.
+
+    An import replays a whole database into this one through `/admin/import`
+    (see `import-service.ts`). That has to be allowed to take MANY requests -
+    63 tables, chunked - while still refusing to run against a live database,
+    and "is `users` empty" cannot answer both: it is true before the first
+    batch and false before the second.
+
+    So an import says it has started, and the guard asks whether one is in
+    progress rather than whether the database is untouched. `PRAGMA
+    user_version` would have been the cheap place to keep that, and Durable
+    Object SQLite refuses it - `not authorized: SQLITE_AUTH`, measured - so it
+    is a row.
+
+    It is worth having for its own sake either way: this database will one day
+    be somewhere else, and a row saying when its contents arrived and from
+    where is the kind of provenance this product asks of everything else.
+  */
+  if (!hasTable(db, 'import_runs')) {
+    db.exec(`
+      CREATE TABLE import_runs (
+        id            TEXT PRIMARY KEY,
+        started_at    TEXT NOT NULL,
+        finished_at   TEXT,
+        -- When a batch last landed, and how many have. An import that was
+        -- abandoned halfway must not leave the door open for ever, so the
+        -- guard refuses a run that has gone quiet; see importBlockers.
+        last_batch_at TEXT,
+        batches       INTEGER NOT NULL DEFAULT 0,
+        note          TEXT
+      );
+    `);
+    applied.push('import_runs');
+  }
+
+  /*
     -- Take back the prototype-only account scores --------------------------
 
     Older builds defaulted `grantOpeningBalance` to 1,240 Green and 320 Trip,
@@ -2041,5 +2776,438 @@ export function migrate(db: DB): string[] {
     if (reversals > 0) applied.push('reverse prototype opening balances');
   }
 
+  /* Global administration: credentials, reversible moderation and a complete audit trail. */
+  if (addColumn(db, 'hosts', 'console_username', 'TEXT')) applied.push('hosts.console_username');
+  if (addColumn(db, 'places', 'admin_hidden_at', 'TEXT')) applied.push('places.admin_hidden_at');
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_hosts_console_username
+      ON hosts(lower(console_username)) WHERE console_username IS NOT NULL;
+    CREATE TABLE IF NOT EXISTS admin_user_status (
+      user_id       TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      disabled_at   TEXT,
+      updated_by    TEXT NOT NULL REFERENCES hosts(id),
+      updated_at    TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS admin_inventory_grants (
+      id            TEXT PRIMARY KEY,
+      user_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      item_key      TEXT NOT NULL,
+      item_kind     TEXT NOT NULL CHECK(item_kind IN ('spirit','costume')),
+      rarity        TEXT NOT NULL CHECK(rarity IN ('common','uncommon','rare','mythic')),
+      note          TEXT NOT NULL,
+      granted_by    TEXT NOT NULL REFERENCES hosts(id),
+      created_at    TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_admin_inventory_user ON admin_inventory_grants(user_id,created_at DESC);
+    CREATE TABLE IF NOT EXISTS admin_audit_log (
+      id            TEXT PRIMARY KEY,
+      admin_host_id TEXT NOT NULL REFERENCES hosts(id),
+      action        TEXT NOT NULL,
+      target_type   TEXT NOT NULL,
+      target_id     TEXT NOT NULL,
+      details_json  TEXT NOT NULL,
+      created_at    TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_admin_audit_at ON admin_audit_log(created_at DESC);
+  `);
+
+  /* Chivar Bot context: isolated by user and durable across devices. */
+  if (!hasTable(db, 'concierge_conversations')) {
+    db.exec(`
+      CREATE TABLE concierge_conversations (
+        id           TEXT PRIMARY KEY,
+        user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        area_key     TEXT NOT NULL,
+        context_json TEXT NOT NULL,
+        created_at   TEXT NOT NULL,
+        updated_at   TEXT NOT NULL
+      );
+      CREATE INDEX idx_concierge_user_recent
+        ON concierge_conversations(user_id,area_key,updated_at DESC);
+      CREATE TABLE concierge_messages (
+        id              TEXT PRIMARY KEY,
+        conversation_id TEXT NOT NULL REFERENCES concierge_conversations(id) ON DELETE CASCADE,
+        role            TEXT NOT NULL CHECK(role IN ('user','assistant')),
+        content         TEXT NOT NULL,
+        created_at      TEXT NOT NULL
+      );
+      CREATE INDEX idx_concierge_messages
+        ON concierge_messages(conversation_id,created_at,id);
+    `);
+    applied.push('concierge_conversations', 'concierge_messages');
+  }
+
+  /*
+    What a shop is told about itself, stored as a daily rollup.
+
+    Every paid tier sells "สถิติร้าน", and until now the platform produced a
+    profile view every time a tourist opened a shop and discarded it.
+
+    A ROW PER EVENT is the obvious shape and the wrong one here. Every table in
+    this pilot lives inside ONE Durable Object, and a SQLite-backed object stops
+    accepting writes - all writes, for the whole platform - at 10 GB. An event
+    log grows without a ceiling inside a database that has one. This keeps at
+    most three rows per shop per day however busy the day gets: 100 shops for a
+    year is on the order of a hundred thousand rows, which is nothing.
+
+    It also records no viewer. A shop needs to know how many, never who, and
+    the column that would answer "who" is the one we would have to justify
+    holding. There isn't one.
+  */
+  if (!hasTable(db, 'local_shop_daily_stats')) {
+    db.exec(`
+      CREATE TABLE local_shop_daily_stats (
+        shop_id TEXT NOT NULL REFERENCES local_shops(id) ON DELETE CASCADE,
+        day     TEXT NOT NULL,
+        kind    TEXT NOT NULL CHECK(kind IN ('view','phone','route')),
+        count   INTEGER NOT NULL DEFAULT 0 CHECK(count >= 0),
+        PRIMARY KEY (shop_id, day, kind)
+      );
+    `);
+    applied.push('local_shop_daily_stats');
+  }
+
+  /* One fixed-size bucket protects the shared Groq credential across users. */
+  if (!hasTable(db, 'concierge_provider_quota')) {
+    db.exec(`
+      CREATE TABLE concierge_provider_quota (
+        provider          TEXT PRIMARY KEY,
+        window_started_at INTEGER NOT NULL,
+        used              INTEGER NOT NULL CHECK(used >= 0)
+      );
+    `);
+    applied.push('concierge_provider_quota');
+  }
+
+  /*
+    PHOTOGRAPHS LEAVE THE DATABASE.
+
+    The whole platform is one Durable Object with a 10 GB ceiling, and when it
+    fills, SQLITE_FULL stops every write on the island - check-ins, quests,
+    SOS - not just the table that grew. A photograph is the one row that can
+    be five megabytes, so these three tables were the fastest road there.
+
+    `storage_key` names the object in R2 that holds the bytes. A row that has
+    one keeps an EMPTY blob in `bytes`: the column is NOT NULL, and lifting
+    that would mean rebuilding the table, which copies every photograph once
+    more inside the very object this exists to relieve. ADD COLUMN copies
+    nothing.
+
+    A row with no key is from before the move and is still served from
+    `bytes`. `media-store.ts` moves those a few megabytes at a time from the
+    alarm, and the partial index below is how it finds them without reading
+    every row on every pass - rows read are what Durable Objects bill.
+  */
+  for (const table of ['local_shop_media', 'local_guide_profile_photos', 'local_guide_documents']) {
+    if (!hasColumn(db, table, 'storage_key')) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN storage_key TEXT`);
+      applied.push(`${table}.storage_key`);
+    }
+  }
+
+  /*
+    WHAT HAS LEFT THE DATABASE MUST LEAVE THE OBJECT STORE.
+
+    A review picture somebody deleted, a guide's licence that was replaced:
+    under PDPA those have to go, and there are more ways to remove a row than
+    there are routes - replacing a cover, deleting a shop, deleting an account,
+    and every ON DELETE CASCADE behind them. Route code sees only its own
+    deletes. A trigger sees all of them, and writes the key here in the same
+    transaction as the delete, so a key cannot be lost between the two. The
+    alarm then removes the object and the row.
+  */
+  if (!hasTable(db, 'media_deletions')) {
+    db.exec(`
+      CREATE TABLE media_deletions (
+        key       TEXT PRIMARY KEY,
+        queued_at TEXT NOT NULL
+      );
+    `);
+    applied.push('media_deletions');
+  }
+  for (const table of ['local_shop_media', 'local_guide_profile_photos', 'local_guide_documents']) {
+    db.exec(`
+      CREATE TRIGGER IF NOT EXISTS ${table}_queues_deleted_media
+        AFTER DELETE ON ${table} WHEN old.storage_key IS NOT NULL
+        BEGIN INSERT OR IGNORE INTO media_deletions(key, queued_at) VALUES (old.storage_key, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
+      CREATE TRIGGER IF NOT EXISTS ${table}_queues_replaced_media
+        AFTER UPDATE OF storage_key ON ${table} WHEN old.storage_key IS NOT NULL AND old.storage_key IS NOT new.storage_key
+        BEGIN INSERT OR IGNORE INTO media_deletions(key, queued_at) VALUES (old.storage_key, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
+      CREATE INDEX IF NOT EXISTS idx_${table}_unmoved ON ${table}(id) WHERE storage_key IS NULL;
+    `);
+  }
+
+  /*
+    Proof photographs, which the loop above missed. Their key is
+    `proof_files.storage_path`, and a proof row goes by CASCADE when its
+    traveller deletes their account - so without this the account went and
+    the photographs stayed in R2, which is the opposite of what the privacy
+    policy says. Found 19 November 2026 (account-deletion.test.ts). Rows from
+    before the blob store hold a filesystem path instead of a key; deleting a
+    key that does not exist is a no-op, so those drain harmlessly.
+  */
+  db.exec(`
+    CREATE TRIGGER IF NOT EXISTS proof_files_queues_deleted_media
+      AFTER DELETE ON proof_files
+      BEGIN INSERT OR IGNORE INTO media_deletions(key, queued_at) VALUES (old.storage_path, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
+  `);
+
+  /*
+    Signing in with Google: google-auth.ts and google-identity.ts. The same
+    shape as line_identities - Google's subject id and the traveller it names,
+    nothing else. No email and no name, because the sign-in asks Google for
+    `openid` only and a column for something we never receive is a column
+    somebody would one day fill.
+  */
+  if (!hasTable(db, 'google_identities')) {
+    db.exec(`
+      CREATE TABLE google_identities (
+        google_sub TEXT PRIMARY KEY,
+        user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_google_identities_user ON google_identities(user_id);
+    `);
+    applied.push('google_identities');
+  }
+
+  /*
+    One-time invitations for verifiers (host-invite-service.ts). Only the
+    token's hash is kept; used_at and used_by say who accepted it and when.
+  */
+  if (!hasTable(db, 'host_invites')) {
+    db.exec(`
+      CREATE TABLE host_invites (
+        token_hash  TEXT PRIMARY KEY,
+        host_id     TEXT NOT NULL,
+        host_name   TEXT NOT NULL,
+        host_type   TEXT NOT NULL,
+        quest_ids   TEXT NOT NULL,
+        created_at  TEXT NOT NULL,
+        expires_at  TEXT NOT NULL,
+        used_at     TEXT,
+        used_by     TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_host_invites_host ON host_invites(host_id);
+    `);
+    applied.push('host_invites');
+  }
+
+  /*
+    The 2026 community targets, sized to the pilot instead of the design.
+
+    The design's 3,000 kg, 1,620 hours, 1,000 people, 50 activities and 1,500
+    trees were drawn for a full Samui season. The pilot reached 21 active
+    people in its first ten weeks and has six weeks of 2026 left, so those
+    bars would sit at 0% all year. COMMUNITY_TARGETS_2026 is what six weeks
+    of Ko Sichang and the campuses can do; trees go, because no planting
+    partner exists yet and a target nobody can work toward is not a plan.
+
+    A data correction in a migration, like the opening-balance reversal above,
+    and guarded the same way: a row is changed only while it still holds the
+    design's own number. A target an operator has since set is theirs and is
+    never overwritten, and a second run finds nothing to change.
+  */
+  if (hasTable(db, 'community_metrics')) {
+    let changed = 0;
+    for (const [key, placeholder, target] of COMMUNITY_TARGETS_2026) {
+      changed += Number(db.prepare(
+        'UPDATE community_metrics SET target = ? WHERE key = ? AND year = 2026 AND target = ?',
+      ).run(target, key, placeholder).changes);
+    }
+    changed += Number(db.prepare(
+      "DELETE FROM community_metrics WHERE key = 'treesPlanted' AND year = 2026 AND target = 1500",
+    ).run().changes);
+    if (changed > 0) applied.push('community targets sized to the pilot');
+  }
+
+  /*
+    A reward belongs to a shop on the island (shop-reward-service.ts).
+
+    Nullable, because every offer seeded before this - the partner offers and
+    the examples - belongs to no shop in the app and is settled the old way.
+    ON DELETE CASCADE is deliberately absent: a shop deleted after a traveller
+    spent points on its reward must not take the voucher's offer row with it.
+    The listing hides a reward whose shop is gone or offline instead.
+  */
+  if (hasTable(db, 'offers') && addColumn(db, 'offers', 'shop_id', 'TEXT')) {
+    db.exec('CREATE INDEX IF NOT EXISTS idx_offers_shop ON offers(shop_id) WHERE shop_id IS NOT NULL');
+    applied.push('offers.shop_id');
+  }
+
+  /*
+    WHAT THE PHOTOGRAPH SAYS ABOUT ITSELF (photo-forensics.ts).
+
+    `proof_files.lat`, `.lng` and `.taken_at` are what the CLIENT sent in the
+    `meta` field beside the upload. That is the only way to get EXIF off a
+    phone that re-encodes, and it is also a plain JSON field a tampered client
+    fills in freely - and every check in `review-service.ts` was reading it.
+
+    These columns hold what the server read out of the stored bytes instead.
+    They are nullable because most honest photographs arrive stripped, and
+    because nothing backfills the proofs already reviewed: a NULL means "not
+    read", which the checks report as unknown rather than as a finding.
+  */
+  if (hasTable(db, 'proof_files') && addColumn(db, 'proof_files', 'sha256', 'TEXT')) {
+    addColumn(db, 'proof_files', 'exif_moment', 'TEXT');
+    addColumn(db, 'proof_files', 'exif_taken_at', 'TEXT');
+    addColumn(db, 'proof_files', 'exif_lat', 'REAL');
+    addColumn(db, 'proof_files', 'exif_lng', 'REAL');
+    addColumn(db, 'proof_files', 'camera', 'TEXT');
+    // The two ways one photograph is recognised again: the same bytes, or the
+    // same camera recording the same moment after a re-save.
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_proof_files_sha ON proof_files(sha256) WHERE sha256 IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS idx_proof_files_moment ON proof_files(camera, exif_moment) WHERE camera IS NOT NULL;
+    `);
+    applied.push('proof_files.fingerprint');
+  }
+
+  /*
+    Activities a campus host writes (host-quest-service.ts). A draft lives here
+    and nowhere else; the row in `quests` is made when a reviewer from another
+    host approves it, with the same id.
+  */
+  if (!hasTable(db, 'host_quests')) {
+    db.exec(`
+      CREATE TABLE host_quests (
+        id               TEXT PRIMARY KEY,
+        host_id          TEXT NOT NULL REFERENCES hosts(id),
+        area             TEXT NOT NULL,
+        status           TEXT NOT NULL CHECK (status IN ('draft','submitted','returned','published','closed')),
+        name_en          TEXT NOT NULL,
+        name_th          TEXT NOT NULL,
+        where_en         TEXT NOT NULL,
+        where_th         TEXT NOT NULL,
+        minutes          INTEGER NOT NULL,
+        reward_points    INTEGER NOT NULL CHECK (reward_points >= 0),
+        reward_currency  TEXT NOT NULL CHECK (reward_currency IN ('trip','green')),
+        lat              REAL NOT NULL,
+        lng              REAL NOT NULL,
+        radius_m         INTEGER NOT NULL,
+        seats            INTEGER NOT NULL CHECK (seats > 0),
+        starts_at        TEXT NOT NULL,
+        ends_at          TEXT NOT NULL,
+        written_by       TEXT,
+        submitted_at     TEXT,
+        reviewed_by_host TEXT REFERENCES hosts(id),
+        reviewed_by      TEXT,
+        reviewed_at      TEXT,
+        return_reason    TEXT,
+        closed_at        TEXT,
+        created_at       TEXT NOT NULL,
+        updated_at       TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_host_quests_host ON host_quests(host_id);
+      CREATE INDEX IF NOT EXISTS idx_host_quests_waiting ON host_quests(submitted_at) WHERE status = 'submitted';
+    `);
+    applied.push('host_quests');
+  }
+
+  /*
+    Which campus a host may write activities for. NULL, which is every host
+    until the operator says otherwise (POST /internal/host-campus): a hotel on
+    an island is a host too, and it does not run a university's programme.
+  */
+  if (hasTable(db, 'hosts') && addColumn(db, 'hosts', 'campus', 'TEXT')) applied.push('hosts.campus');
+
+  /*
+    A self-declared faculty and year (student-service.ts). One row a person,
+    gone with the account, and no student number: nothing here could check one.
+  */
+  if (!hasTable(db, 'student_profiles')) {
+    db.exec(`
+      CREATE TABLE student_profiles (
+        user_id         TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        university      TEXT NOT NULL,
+        faculty         TEXT NOT NULL,
+        year            TEXT NOT NULL,
+        consent_version TEXT NOT NULL,
+        consented_at    TEXT NOT NULL
+      );
+    `);
+    applied.push('student_profiles');
+  }
+
+  /*
+    Food court queue reports.
+    -------------------------
+    The same answer as the bus sightings above, to the same shape of problem.
+    docs/65 gets a wait in minutes from each stall's own kitchen queue in
+    สั่งก่อน - but on 26 November 2026 สั่งก่อน lists one shop, its own example,
+    so no stall in this court reports anything. The question "is it worth
+    walking over yet" does not need a kitchen; it needs somebody already
+    standing there.
+
+    `level` is one of three words, never a number of minutes: a person cannot
+    measure the minutes of a queue, and a number here would compete with the
+    one the kitchen measures. See packages/core/src/canteen-queue.ts, where
+    every sentence says who reported it and how long ago.
+
+    ON DELETE CASCADE for the reason the sightings have it: a report is
+    something a PERSON did, and `DELETE /profile` leans on these keys.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS canteen_queue_reports (
+      id       TEXT PRIMARY KEY,
+      user_id  TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      place_id TEXT NOT NULL,
+      level    TEXT NOT NULL CHECK (level IN ('none','short','long')),
+      at       TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_canteen_place_at ON canteen_queue_reports(place_id, at DESC);
+    CREATE INDEX IF NOT EXISTS idx_canteen_user_at ON canteen_queue_reports(user_id, place_id, at DESC);
+  `);
+  applied.push('canteen_queue_reports');
+
+  /*
+    Every drift run we have ever seen.
+    -----------------------------------
+    WITHOUT THIS, `calibrated: false` CAN NEVER CHANGE, and not for want of
+    cleanups. A run is published as one file,
+    `apps/mobile/public/islands/koh-sichang.drift.json`, and the next run
+    overwrites it: one file, one commit, no archive anywhere. So a cleanup on
+    the 5th of December can never be compared with the prediction that was
+    standing on the 5th of December, because by the 6th that prediction does
+    not exist. Calibration is not blocked on evidence alone - it is blocked on
+    having kept the thing the evidence was supposed to test.
+
+    `issued` is the natural key with `model`, because that pair IS the run.
+    Seeing the same file twice is the normal case - the console reads it on
+    every page load - so the insert is OR IGNORE and costs nothing.
+
+    `segments` is the whole per-segment answer as published JSON rather than a
+    table of its own. It is forty-three numbers that are only ever read
+    together, with the run, and a run is immutable once issued: there is
+    nothing to query across and nothing to update.
+
+    NO USER DATA IS IN HERE AT ALL. It is a weather statement about the sea.
+    That matters for what may leave the building later: a run plus a
+    per-segment weight is a calibration set, and it carries no photograph and
+    nobody's identity.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS drift_runs (
+      model      TEXT NOT NULL,
+      issued     TEXT NOT NULL,
+      window_h   REAL NOT NULL,
+      seeding    TEXT,
+      source     TEXT NOT NULL,
+      segments   TEXT NOT NULL,
+      first_seen TEXT NOT NULL,
+      PRIMARY KEY (model, issued)
+    );
+    CREATE INDEX IF NOT EXISTS idx_drift_runs_issued ON drift_runs(issued DESC);
+  `);
+  applied.push('drift_runs');
+
   return applied;
 }
+
+/** [key, the design's placeholder target, the pilot's target] for 2026. */
+export const COMMUNITY_TARGETS_2026: readonly (readonly [string, number, number])[] = [
+  ['wasteCollected', 3000, 30],
+  ['volunteerHours', 1620, 15],
+  ['participants', 1000, 15],
+  ['activities', 50, 20],
+];

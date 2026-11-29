@@ -31,13 +31,15 @@ import React from 'react';
 import { View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import type { Area, ExploredPlace, ScoredPlace } from '@chivago/core';
-import { isHighScore } from '@chivago/core';
 import { MapLegend } from './map-parts.tsx';
 import { chivagoStyle } from './terrain-style.ts';
+import type { CoastalDriftPoint } from './coastal-drift.ts';
 import { color } from '../theme/index.ts';
 import { t } from '../i18n/locale.ts';
 import type { Shop } from '../api/shops.ts';
 import { shopMarkerSvg, shopMarkerVisual } from './shop-map-marker.tsx';
+import { placeMarkerHtml, placeMarkerVisual } from './place-map-marker.tsx';
+import { UNPINNED_NOTE, mappable, servicePoints } from './map-geometry.ts';
 
 /**
  * Where the page thinks it lives.
@@ -80,6 +82,7 @@ export interface MapHandle {
 export interface WebTerrainMapProps {
   area: Area;
   places: ScoredPlace[];
+  highlightedPlaceIds?: ReadonlySet<string>;
   onSelect: (place: ScoredPlace) => void;
   shops?: Shop[];
   onSelectShop?: (shop: Shop) => void;
@@ -106,6 +109,10 @@ export interface WebTerrainMapProps {
    * fight the pinch and the pan, which change it too.
    */
   handleRef?: React.Ref<MapHandle>;
+  partyMembers?: { userId: string; displayName: string; profilePhotoUrl: string | null; lat: number; lng: number; you: boolean }[];
+  meetingPoint?: { lat: number; lng: number; label: string } | null;
+  driftPoints?: CoastalDriftPoint[];
+  onSelectDriftPoint?: (point: CoastalDriftPoint) => void;
 }
 
 /**
@@ -114,12 +121,14 @@ export interface WebTerrainMapProps {
  * Built as a string rather than a file so there is nothing to bundle, nothing
  * to serve, and no second place for the style to drift out of sync.
  */
-function page(style: unknown, pins: { id: string; lat: number; lng: number; label: string; high: boolean }[],
-  shopPins: { id: string; lat: number; lng: number; name: string; category: string; colour: string; svg: string }[],
+function page(style: unknown, pins: { id: string; lat: number; lng: number; label: string; colour: string; html: string; highlighted: boolean }[],
+  shopPins: { id: string; lat: number; lng: number; name: string; category: string; colour: string; svg: string; approximate: boolean; note: string }[],
   centre: [number, number], here: { lat: number; lng: number } | null,
   box: { minLat: number; maxLat: number; minLng: number; maxLng: number },
-  inlineSatellite: boolean): string {
-  const data = JSON.stringify({ style, pins, shopPins, centre, here, box, inlineSatellite }).replace(/</g, '\\u003c');
+  inlineSatellite: boolean,
+  partyMembers: WebTerrainMapProps['partyMembers'] = [], meetingPoint: WebTerrainMapProps['meetingPoint'] = null,
+  driftPoints: WebTerrainMapProps['driftPoints'] = []): string {
+  const data = JSON.stringify({ style, pins, shopPins, centre, here, box, inlineSatellite, partyMembers, meetingPoint, driftPoints }).replace(/</g, '\\u003c');
   return `<!doctype html>
 <html><head>
 <meta charset="utf-8">
@@ -127,19 +136,35 @@ function page(style: unknown, pins: { id: string; lat: number; lng: number; labe
 <link href="${MAPLIBRE_CSS}" rel="stylesheet">
 <style>
   html,body,#map{margin:0;padding:0;height:100%;width:100%;background:${color.brandSoft}}
-  .pin{display:flex;align-items:center;gap:4px;padding:3px 7px;border-radius:14px;border:2px solid #fff;
-       background:#0077B6;color:#fff;font:700 11px/1 system-ui,sans-serif;white-space:nowrap;
-       box-shadow:0 2px 6px rgba(0,0,0,.3)}
-  .pin.high{background:#1B7F5A}
+  .pin{position:relative;display:flex;align-items:center;justify-content:center;width:42px;height:48px;padding:0;border:0;background:transparent;color:#fff}
+  .pin-core{position:absolute;top:0;z-index:1;display:flex;align-items:center;justify-content:center;width:38px;height:38px;
+    border:3px solid #fff;border-radius:50%;background:var(--marker-colour);box-shadow:0 4px 7px rgba(8,26,48,.4)}
+  .pin-core img{width:84px;height:84px;max-width:none;display:block;object-fit:contain}
+  .pin.recommended .pin-core{box-shadow:0 0 0 4px #F2B84B,0 0 0 7px rgba(255,255,255,.9),0 7px 14px rgba(8,26,48,.5)}
+  .pin-tail{position:absolute;top:31px;width:13px;height:13px;transform:rotate(45deg);background:var(--marker-colour);
+    border-right:2.5px solid #fff;border-bottom:2.5px solid #fff;border-radius:2px;box-shadow:3px 3px 5px rgba(8,26,48,.32)}
   .shop-pin{position:relative;display:flex;align-items:center;justify-content:center;width:42px;height:48px;
-    padding:0;border:0;background:transparent;color:#fff;filter:drop-shadow(0 4px 5px rgba(8,26,48,.42))}
+    padding:0;border:0;background:transparent;color:#fff}
   .shop-pin-core{position:absolute;top:0;z-index:1;display:flex;align-items:center;justify-content:center;width:38px;height:38px;
-    border:3px solid #fff;border-radius:50%;background:var(--marker-colour)}
+    border:3px solid #fff;border-radius:50%;background:var(--marker-colour);box-shadow:0 4px 7px rgba(8,26,48,.4)}
   .shop-pin-core svg{width:19px;height:19px}
+  .shop-pin-core img{width:84px;height:84px;max-width:none;display:block;object-fit:contain}
   .shop-pin-tail{position:absolute;top:31px;width:13px;height:13px;transform:rotate(45deg);background:var(--marker-colour);
-    border-right:2.5px solid #fff;border-bottom:2.5px solid #fff;border-radius:2px}
+    border-right:2.5px solid #fff;border-bottom:2.5px solid #fff;border-radius:2px;box-shadow:3px 3px 5px rgba(8,26,48,.32)}
+  .shop-pin.approx .shop-pin-core{border-style:dashed;opacity:.9}
+  .shop-pin.approx .shop-pin-tail{opacity:.55}
+  .approx-badge{position:absolute;z-index:2;top:-5px;right:-3px;width:17px;height:17px;border-radius:50%;
+    background:#F2B531;color:#3B2A10;border:2px solid #fff;font:800 10px/13px system-ui,sans-serif;text-align:center}
   .me{width:16px;height:16px;border-radius:8px;background:#0077B6;border:3px solid #fff;
       box-shadow:0 0 0 6px rgba(0,119,182,.25)}
+  .party-person{position:relative;width:46px;height:56px;text-align:center;font:700 10px/1.1 system-ui,sans-serif;color:#123B64}
+  .party-avatar{width:38px;height:38px;border-radius:50%;border:3px solid #fff;background:#10A7B5;box-shadow:0 3px 10px rgba(0,0,0,.35);object-fit:cover}
+  .party-name{position:absolute;top:40px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#fff;padding:3px 6px;border-radius:8px;box-shadow:0 2px 5px rgba(0,0,0,.2)}
+  .meeting{width:28px;height:28px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#F2B84B;border:3px solid #fff;box-shadow:0 3px 9px rgba(0,0,0,.3)}
+  .drift-point{width:34px;height:34px;border:3px solid #fff;border-radius:10px;padding:0;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;background:var(--drift-colour);color:#102a3a;
+    font:800 12px/1 system-ui,sans-serif;box-shadow:0 4px 11px rgba(4,25,39,.42)}
+  .drift-point:focus-visible{outline:3px solid #8fe7ff;outline-offset:2px}
   /* Bigger than MapLibre's default: these are pressed with a thumb, not a mouse. */
   .maplibregl-ctrl-group button{width:40px;height:40px}
   /*
@@ -318,24 +343,61 @@ function start(){
     window.__sat=function(){ btn.click(); };
     D.pins.forEach(function(p){
       var el=document.createElement('div');
-      el.className='pin'+(p.high?' high':'');
-      el.textContent=p.label;
+      el.className='pin'+(p.highlighted?' recommended':'');
+      el.setAttribute('aria-label',p.label);
+      el.style.setProperty('--marker-colour',p.colour);
+      el.innerHTML='<span class="pin-tail"></span><span class="pin-core">'+p.html+'</span>';
       el.addEventListener('click',function(){ post({type:'select',id:p.id}); });
       new maplibregl.Marker({element:el}).setLngLat([p.lng,p.lat]).addTo(map);
     });
+    var recommended=D.pins.filter(function(p){return p.highlighted;});
+    if(recommended.length>1){
+      var bounds=new maplibregl.LngLatBounds();
+      recommended.forEach(function(p){bounds.extend([p.lng,p.lat]);});
+      map.fitBounds(bounds,{padding:54,maxZoom:14,duration:0});
+    }else if(recommended.length===1){
+      map.easeTo({center:[recommended[0].lng,recommended[0].lat],zoom:14,duration:0});
+    }
     D.shopPins.forEach(function(p){
       var el=document.createElement('button');
-      el.type='button'; el.className='shop-pin';
-      el.setAttribute('aria-label',p.category+': '+p.name);
+      el.type='button'; el.className=p.approximate?'shop-pin approx':'shop-pin';
+      el.setAttribute('aria-label',p.category+': '+p.name+(p.approximate?'. '+p.note:''));
       el.style.setProperty('--marker-colour',p.colour);
-      el.innerHTML='<span class="shop-pin-tail"></span><span class="shop-pin-core">'+p.svg+'</span>';
+      el.innerHTML='<span class="shop-pin-tail"></span><span class="shop-pin-core">'+p.svg+'</span>'+(p.approximate?'<span class="approx-badge" aria-hidden="true">?</span>':'');
       el.addEventListener('click',function(){ post({type:'selectShop',id:p.id}); });
       new maplibregl.Marker({element:el,anchor:'bottom'}).setLngLat([p.lng,p.lat]).addTo(map);
+    });
+    (D.driftPoints||[]).forEach(function(p){
+      var el=document.createElement('button');
+      el.type='button'; el.className='drift-point'; el.textContent=String(p.rank);
+      el.style.setProperty('--drift-colour',p.attention==='higher'?'#F47B20':p.attention==='watch'?'#F2B84B':'#8CA3A9');
+      el.setAttribute('aria-label',String(p.rank)+' '+String((p.sideLabel&&p.sideLabel.th)||''));
+      el.addEventListener('pointerdown',function(event){
+        event.preventDefault(); event.stopImmediatePropagation();
+        post({type:'selectDrift',id:String(p.id)});
+      });
+      el.addEventListener('click',function(event){
+        event.preventDefault(); event.stopPropagation();
+        post({type:'selectDrift',id:String(p.id)});
+      });
+      new maplibregl.Marker({element:el,anchor:'center'}).setLngLat([p.lng,p.lat]).addTo(map);
     });
     if(D.here){
       var me=document.createElement('div'); me.className='me';
       new maplibregl.Marker({element:me}).setLngLat([D.here.lng,D.here.lat]).addTo(map);
     }
+    var partyMarks=[];
+    window.__party=function(data){
+      partyMarks.forEach(function(mark){mark.remove()}); partyMarks=[];
+      (data.members||[]).forEach(function(p){
+        var el=document.createElement('div'); el.className='party-person';
+        var avatar=p.profilePhotoUrl?'<img class="party-avatar" src="'+String(p.profilePhotoUrl).replace(/"/g,'&quot;')+'">':'<div class="party-avatar" style="display:flex;align-items:center;justify-content:center;color:white">'+String(p.displayName||'?').slice(0,1)+'</div>';
+        el.innerHTML=avatar+'<span class="party-name">'+String(p.displayName||'').replace(/</g,'&lt;')+'</span>';
+        partyMarks.push(new maplibregl.Marker({element:el,anchor:'bottom'}).setLngLat([p.lng,p.lat]).addTo(map));
+      });
+      if(data.meeting){ var meet=document.createElement('div'); meet.className='meeting'; meet.setAttribute('aria-label',data.meeting.label||'Meeting point'); partyMarks.push(new maplibregl.Marker({element:meet,anchor:'bottom'}).setLngLat([data.meeting.lng,data.meeting.lat]).addTo(map)); }
+    };
+    window.__party(window.__partyData||{members:D.partyMembers||[],meeting:D.meetingPoint});
   });
 }
 var s=document.createElement('script');
@@ -356,7 +418,7 @@ document.head.appendChild(s);
  * which is why that drawing is kept rather than deleted.
  */
 export function WebTerrainMap({
-  area, places, onSelect, shops = [], onSelectShop, here, height, hour = 12, explored = [], inlineSatellite = true, handleRef, onFallback,
+  area, places, highlightedPlaceIds, onSelect, shops = [], onSelectShop, here, height, hour = 12, explored = [], inlineSatellite = true, handleRef, onFallback, partyMembers = [], meetingPoint = null, driftPoints = [], onSelectDriftPoint,
 }: WebTerrainMapProps & { onFallback?: () => void }) {
   const web = React.useRef<WebView>(null);
   // `true;` on the end: injectJavaScript warns about a non-boolean result.
@@ -371,36 +433,52 @@ export function WebTerrainMap({
   }), [zoom]);
   const byId = React.useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
   const shopsById = React.useMemo(() => new Map(shops.map((shop) => [shop.id, shop])), [shops]);
+  const driftById = React.useMemo(() => new Map(driftPoints.map((point) => [String(point.id), point])), [driftPoints]);
 
   const html = React.useMemo(() => {
     const centre: [number, number] = here
       ? [here.lng, here.lat]
       : [area.center.lng, area.center.lat];
     return page(
-      chivagoStyle(hour),
+      chivagoStyle(hour, { flat: area.flatGround }),
       places.map((p) => ({
         id: p.id, lat: p.lat, lng: p.lng,
-        label: `${p.healthyScore} ${t(p.name)}`,
-        high: isHighScore(p.healthyScore),
+        label: `${t(p.name)}, ${t({ en: 'category pin', th: 'หมุดแยกตามประเภท', zh: '分类图钉' })}`,
+        colour: placeMarkerVisual(p).colour,
+        html: placeMarkerHtml(p),
+        highlighted: highlightedPlaceIds?.has(p.id) ?? false,
       })),
-      shops.flatMap((shop) => {
-        if (shop.lat === null || shop.lng === null) return [];
+      // Every service, one pin: `servicePoints` stands the unpinned ones on
+      // the area's ring and flags them, and the page draws them dashed.
+      // Guides are people, not places, and have no pin; see `isGuide`.
+      servicePoints(mappable(shops), area.center, area.bbox).map((spot) => {
+        const shop = spot.source;
         const visual = shopMarkerVisual(shop.category);
-        return [{
-          id: shop.id, lat: shop.lat, lng: shop.lng, name: shop.name, category: shop.category,
+        return {
+          id: shop.id, lat: spot.lat, lng: spot.lng, name: shop.name, category: shop.category,
           colour: visual.colour, svg: shopMarkerSvg(shop.category),
-        }];
+          approximate: spot.approximate,
+          note: spot.approximate ? t(UNPINNED_NOTE) : '',
+        };
       }),
       centre,
       here,
       area.bbox,
       inlineSatellite,
+      partyMembers,
+      meetingPoint,
+      driftPoints,
     );
     // `here` moves constantly while watched; re-rendering the whole document
     // for every fix would tear the map down mid-pan. The dot is placed from
     // the position the map STARTED with, and the map is not rebuilt for it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [area.key, places, shops, hour]);
+  }, [area.key, places, highlightedPlaceIds, shops, hour, driftPoints]);
+
+  React.useEffect(() => {
+    const data = JSON.stringify({ members: partyMembers, meeting: meetingPoint }).replace(/</g, '\\u003c');
+    web.current?.injectJavaScript(`window.__partyData=${data};window.__party&&window.__party(window.__partyData);true;`);
+  }, [partyMembers, meetingPoint]);
 
   const onMessage = React.useCallback((event: WebViewMessageEvent) => {
     let message: { type?: string; id?: string; error?: string };
@@ -411,11 +489,14 @@ export function WebTerrainMap({
     } else if (message.type === 'selectShop' && message.id) {
       const shop = shopsById.get(message.id);
       if (shop) onSelectShop?.(shop);
+    } else if (message.type === 'selectDrift' && message.id) {
+      const point = driftById.get(message.id);
+      if (point) onSelectDriftPoint?.(point);
     } else if (message.type === 'error') {
       // One honest exit: the drawing below still carries the pins.
       onFallback?.();
     }
-  }, [byId, shopsById, onSelect, onSelectShop, onFallback]);
+  }, [byId, shopsById, driftById, onSelect, onSelectShop, onSelectDriftPoint, onFallback]);
 
   return (
     <View style={{ height, backgroundColor: color.brandSoft }}>
@@ -443,7 +524,7 @@ export function WebTerrainMap({
         it in the HTML would have made a second copy to keep in step, and
         would have hidden it from every test that reads this screen.
       */}
-      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }} pointerEvents="box-none">
+      <View style={{ pointerEvents: 'box-none', position: 'absolute', left: 0, right: 0, bottom: 0 }}>
         <MapLegend places={places} explored={explored} />
       </View>
     </View>

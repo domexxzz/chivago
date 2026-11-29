@@ -16,10 +16,12 @@ import type {
   ShieldService,
   WellnessProfile,
 } from '@chivago/core';
-import { computeHealthyScore, EMPTY_PROFILE, isBookingLink } from '@chivago/core';
+import { ACTIVE_QUEST_CODES, computeHealthyScore, EMPTY_PROFILE, isBookingLink, RETIRED_CODE_PREFIX } from '@chivago/core';
 import type { AirStation } from '@chivago/core';
 import { row, rows, type DB } from './db.ts';
-import { getAir } from './air.ts';
+import { awardStands } from './ledger-sql.ts';
+import { getAir, type AirReading } from './air.ts';
+import { cachedPlaceList } from './place-list-cache.ts';
 import { checkinsLastHour } from './crowd-service.ts';
 import { summariesFor } from './place-review-service.ts';
 import { communityTreesPlanted, treeImpactForUser } from './tree-impact-service.ts';
@@ -140,85 +142,110 @@ export interface Bbox {
  * same place - that is the point of a personalised wellness score - and the
  * breakdown returned alongside says exactly why.
  */
+/** Test seams for the place list. Production passes nothing. */
+export interface PlaceListOptions {
+  now?: number;
+  /** The air reader. Tests count its calls and keep it off the network. */
+  air?: typeof getAir;
+}
+
+interface PlaceBase {
+  place: ReturnType<typeof toPlace>;
+  air: AirReading;
+}
+
+/**
+ * Every visible place with the air over it: the half of the list that is the
+ * same for every traveller, so it is built once a minute (place-list-cache.ts).
+ */
+function placeListBase(db: DB, now: number, air: typeof getAir): Promise<PlaceBase[]> {
+  return cachedPlaceList(db, now, async () => {
+    const placeRows = rows<PlaceRow>(db.prepare('SELECT * FROM places WHERE admin_hidden_at IS NULL').all());
+    // Air lookups run concurrently; the air cache keeps this to one upstream
+    // call per ~1.1 km grid cell, so a full island read is a couple of requests.
+    return Promise.all(placeRows.map(async (r) => {
+      const place = toPlace(r);
+      return { place, air: await air(db, place.lat, place.lng, place.metrics.aqi, undefined, place.airStation) };
+    }));
+  });
+}
+
+/** BETWEEN, as the query had it: both bounds inclusive. */
+const inBbox = (b: Bbox) => (p: { lat: number; lng: number }): boolean =>
+  p.lat >= b.minLat && p.lat <= b.maxLat && p.lng >= b.minLng && p.lng <= b.maxLng;
+
 export async function listScoredPlaces(
   db: DB,
   userId: string,
   bbox?: Bbox,
+  opts: PlaceListOptions = {},
 ): Promise<ScoredPlace[]> {
-  const placeRows = bbox
-    ? rows<PlaceRow>(
-        db
-          .prepare('SELECT * FROM places WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?')
-          .all(bbox.minLat, bbox.maxLat, bbox.minLng, bbox.maxLng),
-      )
-    : rows<PlaceRow>(db.prepare('SELECT * FROM places').all());
+  const all = await placeListBase(db, opts.now ?? Date.now(), opts.air ?? getAir);
+  const base = bbox ? all.filter((b) => inBbox(bbox)(b.place)) : all;
 
+  // Read on every request: these are personal or live.
   const profile = getProfile(db, userId);
   // One grouped query for every place on screen. A per-place lookup would
   // turn a map pan into one round trip per pin.
-  const reviews = summariesFor(db, placeRows.map((r) => r.id));
+  const reviews = summariesFor(db, base.map((b) => b.place.id));
   // And one for who is there now, from the ledger.
-  const crowds = checkinsLastHour(db, placeRows.map((r) => r.id));
+  const crowds = checkinsLastHour(db, base.map((b) => b.place.id));
 
-  // Air lookups run concurrently; the cache keeps this to one upstream call per
-  // ~1.1 km grid cell, so a full island read is a couple of requests at most.
-  return Promise.all(
-    placeRows.map(async (r) => {
-      const place = toPlace(r);
-      const air = await getAir(db, place.lat, place.lng, place.metrics.aqi, undefined, place.airStation);
-      const metrics = { ...place.metrics, aqi: air.aqi };
-      const breakdown = computeHealthyScore(metrics, {
-        profile,
-        // The crowd figure is the seed's survey estimate. It was scored as
-        // 'live' - the default - for the whole life of this file, which was
-        // a lie the score told about itself. Labelled, the score discounts
-        // it, and the live count sits beside it as its own fact.
-        provenance: { aqi: air.provenance, crowdDensity: 'estimated' },
-        safetyPhrase: place.safetyLabel.en,
-      });
-      return {
-        ...place,
-        metrics,
-        readings: {
-          aqi: {
-            value: air.aqi,
-            provenance: air.provenance,
-            observedAt: air.observedAt,
-            source: air.source,
-          },
-          crowdDensity: {
-            value: metrics.crowdDensity,
-            provenance: 'estimated',
-            observedAt: new Date().toISOString(),
-            source: 'Seeded survey estimate - no live density feed',
-          },
+  return base.map(({ place, air }) => {
+    const metrics = { ...place.metrics, aqi: air.aqi };
+    const breakdown = computeHealthyScore(metrics, {
+      profile,
+      // The crowd figure is the seed's survey estimate. It was scored as
+      // 'live' - the default - for the whole life of this file, which was
+      // a lie the score told about itself. Labelled, the score discounts
+      // it, and the live count sits beside it as its own fact.
+      provenance: { aqi: air.provenance, crowdDensity: 'estimated' },
+      safetyPhrase: place.safetyLabel.en,
+    });
+    return {
+      ...place,
+      metrics,
+      readings: {
+        aqi: {
+          value: air.aqi,
+          provenance: air.provenance,
+          observedAt: air.observedAt,
+          source: air.source,
         },
-        crowd: crowds.get(place.id)!,
-        healthyScore: breakdown.total,
-        breakdown,
-        reviews: reviews.get(place.id)!,
-      } as ScoredPlace;
-    }),
-  );
+        crowdDensity: {
+          value: metrics.crowdDensity,
+          provenance: 'estimated',
+          observedAt: new Date().toISOString(),
+          source: 'Seeded survey estimate - no live density feed',
+        },
+      },
+      crowd: crowds.get(place.id)!,
+      healthyScore: breakdown.total,
+      breakdown,
+      reviews: reviews.get(place.id)!,
+    } as ScoredPlace;
+  });
 }
 
 export async function getScoredPlace(
   db: DB,
   userId: string,
   placeId: string,
+  opts: PlaceListOptions = {},
 ): Promise<ScoredPlace | null> {
-  const found = row<PlaceRow>(db.prepare('SELECT * FROM places WHERE id = ?').get(placeId));
+  const found = row<PlaceRow>(db.prepare('SELECT * FROM places WHERE id = ? AND admin_hidden_at IS NULL').get(placeId));
   if (!found) return null;
-  const all = await listScoredPlaces(db, userId);
+  const all = await listScoredPlaces(db, userId, undefined, opts);
   return all.find((p) => p.id === placeId) ?? null;
 }
 
 interface QuestRow {
   id: string; code: string; name_en: string; name_th: string;
   where_label: string; where_label_th: string | null;
-  duration: string; duration_th: string | null; reward_points: number; reward_currency: string; kind: string;
+  duration: string; duration_th: string | null; reward_points: number; reward_exp: number | null; reward_currency: string; kind: string;
   lat: number; lng: number;
   geofence_radius_m: number; host_id: string; host_name: string; host_type: string;
+  hq_status: string | null; starts_at: string | null; ends_at: string | null; seats: number | null; taken: number | null;
 }
 
 const toQuest = (r: QuestRow): Quest => ({
@@ -228,32 +255,103 @@ const toQuest = (r: QuestRow): Quest => ({
   where: { en: r.where_label, th: r.where_label_th ?? r.where_label },
   duration: { en: r.duration, th: r.duration_th ?? r.duration },
   rewardPoints: r.reward_points,
+  rewardExp: r.reward_exp ?? undefined,
   rewardCurrency: r.reward_currency as Quest['rewardCurrency'],
   host: { id: r.host_id, name: r.host_name, type: r.host_type as Quest['host']['type'] },
   kind: r.kind as Quest['kind'],
   lat: r.lat,
   lng: r.lng,
   geofenceRadiusM: r.geofence_radius_m,
+  ...(r.hq_status !== null ? {
+    event: {
+      startsAt: r.starts_at!, endsAt: r.ends_at!, seats: r.seats!, taken: r.taken!, closed: r.hq_status === 'closed',
+    },
+  } : {}),
 });
 
 const QUEST_SELECT = `
   SELECT q.id, q.code, q.name_en, q.name_th, q.where_label, q.where_label_th, q.duration, q.duration_th, q.reward_points,
-         q.reward_currency,
+         q.reward_exp, q.reward_currency,
          q.kind, q.lat, q.lng, q.geofence_radius_m,
-         h.id AS host_id, h.name AS host_name, h.type AS host_type
-  FROM quests q JOIN hosts h ON h.id = q.host_id`;
+         h.id AS host_id, h.name AS host_name, h.type AS host_type,
+         hq.status AS hq_status, hq.starts_at, hq.ends_at, hq.seats,
+         (SELECT COUNT(*) FROM quest_progress qp WHERE hq.id IS NOT NULL AND qp.quest_id = hq.id) AS taken
+  FROM quests q JOIN hosts h ON h.id = q.host_id LEFT JOIN host_quests hq ON hq.id = q.id`;
 
-export function listQuests(db: DB, filter?: 'today' | 'weekend'): Quest[] {
+/**
+ * Which quests the app publishes.
+ *
+ * THE RULE the pilot wants: only the five verified Ko Sichang field-trial
+ * quests, so a stale database cannot put a retired quest back on a traveller's
+ * screen. `ACTIVE_QUEST_CODES` in the seed is where that list lives.
+ *
+ * THE HOLE THAT RULE HAD, found on 14 November 2026. Written as a bare
+ * allow-list, it hides everything it was not told about - and the live
+ * database holds quests this repository's seed has never listed, Samui and the
+ * campuses among them. Worse, the five SG rows are not in the live database
+ * yet: content reaches a Durable Object only when an operator runs
+ * `POST /internal/open-area`. Asked against production, the allow-list alone
+ * published **0 of 16 quests**, a week before the finals.
+ *
+ * So the rule stands and gains one clause: IT MAY NOT PUBLISH NOTHING. When
+ * this database has none of the active set in it, the replacements have not
+ * arrived, and what is on the island is still the island's. Those are
+ * published instead - minus anything explicitly retired, which
+ * `retireSupersededQuests` marks in the code itself when it hands a code over.
+ *
+ * The fallback heals by itself: the moment the active set lands, the first
+ * clause takes over again, in the same transaction that retired what it
+ * replaced. Nobody has to remember to turn anything off.
+ */
+const ACTIVE_QUEST_WHERE = `q.code IN (${ACTIVE_QUEST_CODES.map((c) => `'${c}'`).join(',')})`;
+const NOT_RETIRED_WHERE = `q.code NOT LIKE '${RETIRED_CODE_PREFIX}%'`;
+
+/**
+ * The clause to publish by, decided per call against this database.
+ *
+ * One `LIMIT 1` on a UNIQUE column, which is the cheapest question SQLite can
+ * be asked, and the alternative is an app that shows an empty list and gives
+ * nobody a reason why.
+ */
+function publishedWhere(db: DB): string {
+  const hasActive = db.prepare(`SELECT 1 FROM quests q WHERE ${ACTIVE_QUEST_WHERE} LIMIT 1`).get();
+  return hasActive ? ACTIVE_QUEST_WHERE : NOT_RETIRED_WHERE;
+}
+
+/**
+ * Every published quest, seeded and written alike.
+ *
+ * A campus host's activity is published by its own approval, not by the seed's
+ * list, so it is asked a different question: is it on, and is it not over. It
+ * stays on the list of whoever is in it, because that is how they get back to
+ * it to send their proof. `everyHostQuest` is the console's: a report names an
+ * activity that is over.
+ */
+export function listQuests(
+  db: DB, filter?: 'today' | 'weekend', opts: { userId?: string; now?: Date; everyHostQuest?: boolean } = {},
+): Quest[] {
+  const where = `(
+    (hq.id IS NULL AND ${publishedWhere(db)})
+    OR (hq.status = 'published' AND hq.ends_at > ?)
+    ${opts.everyHostQuest ? 'OR hq.id IS NOT NULL' : ''}
+    OR (hq.status IN ('published', 'closed')
+        AND EXISTS (SELECT 1 FROM quest_progress mine WHERE mine.quest_id = q.id AND mine.user_id = ?))
+  )`;
+  const args = [(opts.now ?? new Date()).toISOString(), opts.userId ?? ''];
   const questRows = filter
     ? rows<QuestRow>(
-        db.prepare(`${QUEST_SELECT} WHERE q.kind = ? ORDER BY q.reward_points DESC`).all(filter),
+        db.prepare(`${QUEST_SELECT} WHERE ${where} AND q.kind = ? ORDER BY q.reward_points DESC`).all(...args, filter),
       )
-    : rows<QuestRow>(db.prepare(`${QUEST_SELECT} ORDER BY q.reward_points DESC`).all());
+    : rows<QuestRow>(db.prepare(`${QUEST_SELECT} WHERE ${where} ORDER BY q.reward_points DESC`).all(...args));
   return questRows.map(toQuest);
 }
 
 export function getQuest(db: DB, questId: string): Quest | null {
-  const found = row<QuestRow>(db.prepare(`${QUEST_SELECT} WHERE q.id = ?`).get(questId));
+  const found = row<QuestRow>(
+    db.prepare(
+      `${QUEST_SELECT} WHERE q.id = ? AND (hq.id IS NOT NULL OR ${publishedWhere(db)})`,
+    ).get(questId),
+  );
   return found ? toQuest(found) : null;
 }
 
@@ -261,11 +359,21 @@ interface OfferRow {
   id: string; category: string; name: string; merchant: string; merchant_short: string;
   cost_points: number; value_thb: number | null; currency: string;
   image_url: string | null; available: number; example?: number;
+  shop_id?: string | null; shop_active?: number | null;
 }
 
-export function listOffers(db: DB): Offer[] {
+/**
+ * Every offer, with a shop's reward counted as available only while its shop
+ * is online - a reward is the shop's promise, and an offline shop is not at
+ * the counter to keep it.
+ */
+function allOffers(db: DB): Offer[] {
   const offerRows = rows<OfferRow>(
-    db.prepare('SELECT * FROM offers ORDER BY cost_points ASC').all(),
+    db.prepare(
+      `SELECT o.*, s.active AS shop_active FROM offers o
+         LEFT JOIN local_shops s ON s.id = o.shop_id
+        ORDER BY o.cost_points ASC`,
+    ).all(),
   );
   return offerRows.map((r) => ({
     id: r.id,
@@ -277,13 +385,25 @@ export function listOffers(db: DB): Offer[] {
     valueTHB: r.value_thb ?? null,
     currency: r.currency as Offer['currency'],
     imageUrl: r.image_url,
-    available: r.available === 1,
+    available: r.available === 1 && (!r.shop_id || r.shop_active === 1),
     ...(r.example === 1 ? { example: true } : {}),
+    ...(r.shop_id ? { shopId: r.shop_id } : {}),
   }));
 }
 
+/**
+ * The market. A partner offer that is switched off stays listed, greyed, as
+ * it always has; a SHOP's reward that is switched off or whose shop is offline
+ * is left out, because the shop took it down and the owner's own panel is
+ * where it still lives.
+ */
+export function listOffers(db: DB): Offer[] {
+  return allOffers(db).filter((o) => !o.shopId || o.available);
+}
+
 export function getOffer(db: DB, offerId: string): Offer | null {
-  return listOffers(db).find((o) => o.id === offerId) ?? null;
+  // From every offer, so a reward taken down answers UNAVAILABLE, not 404.
+  return allOffers(db).find((o) => o.id === offerId) ?? null;
 }
 
 /**
@@ -349,18 +469,66 @@ function parseDurationHours(duration: string): number {
   return 0;
 }
 
-/** Community totals with their targets. The UI computes actual/target itself. */
+/**
+ * A person the app itself signed up. Every real account is created as `u_…`
+ * (account-service.ts, user-account-service.ts); the demo scripts insert fixed
+ * ids such as `demo-user` and `showcase-demo`, whose seeded approvals are not
+ * work anybody did and must not reach a community total.
+ */
+const signedUp = (alias: string): string => `${alias}.user_id LIKE 'u\\_%' ESCAPE '\\'`;
+
+/**
+ * The year's community actuals, counted from approvals that stand.
+ *
+ * The same rows the ESG report reads: a host approved the submission
+ * (`verified_at`, which also dates it), and its award was not taken back
+ * (`awardStands`). Kilograms are the approved proofs' own weights, hours the
+ * quest's stated duration - the rule `getPersonalImpact` uses - and an
+ * activity is one approved completion.
+ */
+function communityActuals(db: DB, year: number): Record<string, number> {
+  const done = rows<{ user_id: string; duration: string; kg: number }>(
+    db.prepare(
+      `SELECT qp.user_id AS user_id, q.duration AS duration,
+              (SELECT COALESCE(SUM(p.weight_kg), 0) FROM proofs p
+                WHERE p.quest_id = qp.quest_id AND p.user_id = qp.user_id AND p.approved = 1) AS kg
+         FROM quest_progress qp
+         JOIN quests q ON q.id = qp.quest_id
+        WHERE qp.verified_at IS NOT NULL
+          AND qp.verified_at >= ? AND qp.verified_at < ?
+          AND ${awardStands('qp')}
+          AND ${signedUp('qp')}`,
+    ).all(`${year}-01-01T00:00:00.000Z`, `${year + 1}-01-01T00:00:00.000Z`),
+  );
+  return {
+    wasteCollected: round1(done.reduce((n, d) => n + d.kg, 0)),
+    volunteerHours: round1(done.reduce((n, d) => n + parseDurationHours(d.duration), 0)),
+    participants: new Set(done.map((d) => d.user_id)).size,
+    activities: done.length,
+    // Trees need partner evidence; a quest code cannot plant one.
+    treesPlanted: communityTreesPlanted(db, year),
+  };
+}
+
+/**
+ * Community totals with their targets. The UI computes actual/target itself.
+ *
+ * ONLY THE TARGET AND THE LABEL COME FROM `community_metrics`. Its `actual`
+ * column held the design's placeholders (2,500 kg, 1,200 hours, 500 people,
+ * 20 activities) and the app showed them as achievements. Every actual is now
+ * counted, and a metric nothing counts reads zero rather than a stored guess.
+ */
 export function getCommunityImpact(db: DB, year: number): CommunityMetric[] {
-  const rows = db
-    .prepare('SELECT key, label_en, label_th, actual, target, unit FROM community_metrics WHERE year = ?')
+  const metrics = db
+    .prepare('SELECT key, label_en, label_th, target, unit FROM community_metrics WHERE year = ?')
     .all(year) as
-    { key: string; label_en: string; label_th: string; actual: number; target: number; unit: string }[];
-  return rows.map((r) => ({
+    { key: string; label_en: string; label_th: string; target: number; unit: string }[];
+  if (metrics.length === 0) return [];
+  const actual = communityActuals(db, year);
+  return metrics.map((r) => ({
     key: r.key,
     label: { en: r.label_en, th: r.label_th },
-    // The pilot seed's 1,000 trees was a design placeholder, not a planting
-    // record. Only partner evidence may supply this particular actual.
-    actual: r.key === 'treesPlanted' ? communityTreesPlanted(db, year) : r.actual,
+    actual: actual[r.key] ?? 0,
     target: r.target,
     unit: r.unit,
   }));
@@ -395,7 +563,7 @@ export function getShield(db: DB, userId: string): ShieldService[] {
     { key: 'antiScam', label: { en: 'Anti-Scam', th: 'ป้องกันการหลอกลวง', zh: '防诈骗' }, note: { en: `${verifiedMerchants.n} QR merchants verified this trip`, th: `ตรวจสอบร้านค้า QR แล้ว ${verifiedMerchants.n} ร้านในทริปนี้`, zh: `本次行程已验证 ${verifiedMerchants.n} 家 QR 商家` }, state: 'on' },
     // No invented distance. The hospital is named; how far it is depends on
     // where the traveller is, which this read model does not know.
-    { key: 'emergency', label: { en: 'Emergency Assistance', th: 'ความช่วยเหลือฉุกเฉิน', zh: '紧急援助' }, note: { en: '1669 · Bangkok Hospital Samui', th: '1669 · โรงพยาบาลกรุงเทพสมุย', zh: '1669 · 苏梅岛曼谷医院' }, state: 'ready' },
+    { key: 'emergency', label: { en: 'Emergency Assistance', th: 'ความช่วยเหลือฉุกเฉิน', zh: '紧急援助' }, note: { en: '1669 · Koh Sichang Hospital', th: '1669 · โรงพยาบาลเกาะสีชัง', zh: '1669 · 锡昌岛医院' }, state: 'ready' },
     { key: 'language', label: { en: 'Language Help', th: 'ช่วยเหลือด้านภาษา', zh: '语言帮助' }, note: { en: 'Thai↔English interpreter on call', th: 'ล่ามไทย-อังกฤษพร้อมให้บริการ', zh: '泰语↔英语口译随时待命' }, state: 'ready' },
   ];
 }

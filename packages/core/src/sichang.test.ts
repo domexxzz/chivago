@@ -1,12 +1,24 @@
 import { strict as assert } from 'node:assert';
 import { describe, test } from 'node:test';
 import { KOH_SICHANG_BBOX, KU_SRIRACHA_BBOX, areaByKey, areaOfPlace, inArea } from './areas.ts';
-import { SAFETY_PHRASES, SEED_HOSTS, SEED_PLACES, SEED_QUESTS } from './seed.ts';
+import { ACTIVE_QUESTS, SAFETY_PHRASES, SEED_HOSTS, SEED_OFFERS, SEED_PLACES, SEED_QUESTS } from './seed.ts';
 
 const area = areaByKey('koh-sichang');
 const places = SEED_PLACES.filter((p) => areaOfPlace(p) === 'koh-sichang');
 
-/** Centres and IDs checked against OSM features through Overpass. */
+/**
+ * Centres and IDs, and WHERE EACH POSITION CAME FROM.
+ *
+ * This was "checked against OSM features through Overpass" and for six places
+ * it still is. The seventh is a private property whose owner gave the point
+ * for it, which OpenStreetMap does not hold - checked, 250 m around it, where
+ * the nearest named feature is Tiew Pai Park Resort at 199 m.
+ *
+ * The rule the list protects is not "OSM says so". It is that a pin on this
+ * map can be traced to somebody who knew - so the source is written down per
+ * place instead of being assumed from the file, and a place with neither is
+ * still refused.
+ */
 const mapped = [
   ['sc-pier', 'Quest', 13.161443, 100.810441, 'way 40354093'],
   ['sc-hospital', 'Safe', 13.163311, 100.807704, 'way 412192327'],
@@ -17,7 +29,19 @@ const mapped = [
   // read on 2026-10-24. The signboard 33 m away names it ชลทัศนสถาน, which
   // is where the place's own name comes from - see SEED_PLACES.
   ['sc-marinestation', 'Green', 13.1521963, 100.8147057, 'way 412143703'],
+  // Not in OpenStreetMap. The property gave this point on 2026-11-15.
+  ['sc-koniix-garden-cottage', 'Wellness', 13.156753, 100.808781, 'the property, 2026-11-15'],
 ] as const;
+
+/**
+ * Places with no photograph anybody here has the right to publish.
+ *
+ * Empty since 15 November, when the property gave one for Koniix - the last
+ * place on the island that had none. The list stays, because the state it
+ * describes is legitimate and the next place to arrive may well arrive
+ * without a picture: what it must never be is a silent `null` nobody listed.
+ */
+const WITHOUT_A_PHOTOGRAPH: string[] = [];
 
 /** Every layer the island map can filter by. */
 const LAYERS = ['Food', 'Green', 'Quest', 'Safe', 'Wellness'];
@@ -79,6 +103,18 @@ describe('Koh Sichang', () => {
   test('every photograph on the island carries its credit, its licence and a source', () => {
     assert.ok(places.length > 0);
     for (const p of places) {
+      /*
+        A PLACE MAY HAVE NO PICTURE. That is where this island started - five
+        places, `photo: null`, asserted - and it is still the honest state
+        when no photograph exists that anybody here may publish. What is
+        refused is a picture WITHOUT its terms, which is the claim the app
+        cannot make. So the absence is listed by name above, and everything
+        else must still carry the whole shape.
+      */
+      if (WITHOUT_A_PHOTOGRAPH.includes(p.id)) {
+        assert.equal(p.photo, null, `${p.id} has a photograph now - take it off the list above`);
+        continue;
+      }
       assert.ok(p.photo, `${p.id} lost its photograph`);
       assert.match(p.photo.url, /^\/media\/places\/sc-[a-z0-9-]+\.jpg$/, `${p.id}: not an own-origin island photo`);
       assert.ok(p.photo.credit.trim(), `${p.id}: a photograph with no credit cannot be published`);
@@ -87,15 +123,34 @@ describe('Koh Sichang', () => {
     }
   });
 
-  test('the sample waste quests are the team\'s, environmental, and say they are samples', () => {
-    const quests = SEED_QUESTS.filter((q) => inArea(area, q));
-    assert.deepEqual(quests.map((q) => q.id).sort(), ['q-sc-beach', 'q-sc-dropoff']);
-    for (const q of quests) {
-      assert.equal(q.host.id, SEED_HOSTS.sichangTeam!.id, 'the municipality has not agreed to host');
-      assert.equal(q.esgPillar, 'environmental');
-      assert.equal(q.rewardCurrency, 'green');
-      assert.match(q.name.th, /ตัวอย่าง/);
-      assert.match(q.name.en, /sample/i);
+  test('only the five field-trial quests are active', () => {
+    assert.deepEqual(
+      ACTIVE_QUESTS.map((q) => q.code).sort(),
+      ['SG-01', 'SG-02', 'SG-03', 'SG-04', 'SG-05'],
+    );
+    assert.ok(ACTIVE_QUESTS.every((q) => inArea(area, q) && q.host.id === SEED_HOSTS.sichangTeam!.id));
+  });
+
+  test('the island has a reward its own verified work can reach, and it is not claimed as a partner', () => {
+    const total = SEED_QUESTS.filter((q) => inArea(area, q))
+      .reduce((sum, q) => sum + q.rewardPoints, 0);
+    const island = SEED_OFFERS.filter((o) => /เกาะสีชัง|Koh Sichang/.test(o.merchant));
+    assert.ok(island.length > 0, 'every reward is somebody else\'s island');
+    const green = island.filter((o) => o.currency === 'green' && o.available);
+    assert.ok(
+      green.some((o) => o.costPoints <= total),
+      `nothing on the island costs ${total} Green or less, so the Green half of the redeem flow cannot be shown here`,
+    );
+    for (const o of island) {
+      // Nobody has walked in and asked yet. Until they have, the app has to
+      // keep saying so, and the price stays the merchant's to name.
+      assert.equal(o.example, true, `${o.id} claims a partner nobody has signed`);
+      assert.equal(o.valueTHB, null, `${o.id} puts a price in the merchant's mouth`);
     }
+  });
+
+  test('the field-trial quests award the published EXP and no spendable points', () => {
+    assert.equal(ACTIVE_QUESTS.reduce((sum, q) => sum + (q.rewardExp ?? 0), 0), 800);
+    assert.ok(ACTIVE_QUESTS.every((q) => q.rewardPoints === 0));
   });
 });

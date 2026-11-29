@@ -1,18 +1,11 @@
 /**
- * Stories: a short clip or a photograph, pinned on a place by someone who
- * was standing there.
+ * Check-in stories: a short clip or photograph about a place.
  *
  * Built for one day - the pitch at the Si Racha campus (docs/42) - and kept
  * honest the way everything else here is:
  *
- *   CLOSED UNLESS OPENED. Uploads are refused unless the deployment says
- *   `CHIVAGO_STORIES_OPEN=1`. The switch is thrown at the door on the day
- *   and back after the talk; a QR code photographed and shared a week later
- *   finds the door shut.
- *
- *   FROM THE PLACE. The same 250 m fence a check-in uses, and the second
- *   signal under it (docs/30): a mocked or coarse fix is refused, and the
- *   fix is remembered like any other.
+ *   ABOUT THE PLACE, NOT PROOF OF PRESENCE. It deliberately accepts posts
+ *   without GPS. Verified visits and ratings remain a separate system.
  *
  *   NOTHING SHOWS UNTIL A HOST SAYS SO. A story is `pending` until a host
  *   who hosts in that area approves it, on the console, on stage. The big
@@ -21,23 +14,25 @@
  *
  *   NOBODY IS NAMED, AND NOTHING LASTS. No display name exists to show.
  *   The media is re-encoded, which strips the phone's EXIF, position
- *   included. Every story expires seven days after it was made and the
- *   file goes with the row.
+ *   included - see `-map_metadata -1` in transcode.ts, on BOTH the photo and
+ *   the video path. It was on the photo path only until 2 November, so clips
+ *   posted before then were published carrying the recording location; this
+ *   sentence described an intention rather than the code. Every story expires
+ *   seven days after it was made and the file goes with the row.
  */
 
 import { randomUUID, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  CHECKIN_RADIUS_M, areaByKey, areaOfPlace, inArea, isAreaKey, metresBetween,
-  type AreaKey, type Bilingual, type Fix,
+  areaByKey, areaOfPlace, inArea, isAreaKey,
+  type AreaKey, type Bilingual,
 } from '@chivago/core';
-import { row, rows, type DB } from './db.ts';
-import { OutsideGeofence } from './quest-service.ts';
-import { assertPresence, recordFix } from './presence-service.ts';
-import { fenceOff, storiesAutoApprove } from './fence.ts';
+import { blobStore, isLegacyPath, type BlobStore } from './blob-store.ts';
+import { row, rows, transact, type DB } from './db.ts';
+import { storiesAutoApprove } from './fence.ts';
 import { UnsupportedUpload, sniff, uploadRoot } from './uploads.ts';
-import { ffmpegTranscoder, TranscoderUnavailable, type Transcoder } from './transcode.ts';
+import { TranscoderUnavailable, UnplayableCodec, onWorkers, transcoderFromEnv, type Encoded, type Transcoder } from './transcode.ts';
 
 export const STORY_MAX_BYTES = 25 * 1024 * 1024;
 /**
@@ -51,7 +46,6 @@ export const STORY_CAPTION_MAX = 80;
 /** Three a day. Enough to tell a story, not enough to paper a pin. */
 export const STORIES_PER_DAY = 3;
 export const STORY_TTL_DAYS = 7;
-export const STORY_RADIUS_M = CHECKIN_RADIUS_M;
 
 export type StoryKind = 'video' | 'photo';
 export type StoryStatus = 'pending' | 'approved' | 'hidden';
@@ -82,12 +76,16 @@ export class StoryTooLarge extends Error {
 }
 export class UnsupportedStory extends Error {
   /**
-   * `UNSUPPORTED_STORY` for most refusals; `STORY_HEIC` when the file was an
-   * iPhone HEIC photograph this server's ffmpeg could not read, which the
-   * app answers with its own words (Settings › Camera › Most Compatible).
+   * `UNSUPPORTED_STORY` for most refusals. Two files get a code of their
+   * own, because both are an iPhone on the setting it ships with and both
+   * have the same one-line fix the app can state: `STORY_HEIC` for a HEIC
+   * photograph, `STORY_HEVC` for an HEVC clip.
    */
-  readonly code: 'UNSUPPORTED_STORY' | 'STORY_HEIC';
-  constructor(detail: string, code: 'UNSUPPORTED_STORY' | 'STORY_HEIC' = 'UNSUPPORTED_STORY') {
+  readonly code: 'UNSUPPORTED_STORY' | 'STORY_HEIC' | 'STORY_HEVC';
+  constructor(
+    detail: string,
+    code: 'UNSUPPORTED_STORY' | 'STORY_HEIC' | 'STORY_HEVC' = 'UNSUPPORTED_STORY',
+  ) {
     super(`That file could not be used as a story: ${detail}.`);
     this.name = 'UnsupportedStory';
     this.code = code;
@@ -113,8 +111,12 @@ export class UnknownPlace extends Error {
  * each upload.
  */
 export function storiesOpen(db: DB): boolean {
+  if (process.env.CHIVAGO_STORIES_OPEN === '0') return false;
   if (process.env.CHIVAGO_STORIES_OPEN === '1') return true;
   const r = row<{ value: string }>(db.prepare("SELECT value FROM settings WHERE key = 'stories_open'").get());
+  // Closed unless a moderator opens it (docs/46). Posts no longer need GPS,
+  // so the door is the one thing standing between an upload and any place
+  // at any hour - it stays shut by default.
   return r?.value === '1';
 }
 
@@ -255,7 +257,25 @@ const JOINED = `s.id, s.place_id, s.user_id, s.kind, s.caption, s.media_path, s.
  * tens, so this is cheaper than the request that fetches them.
  */
 const hasBytes = (r: StoryRow): boolean =>
-  r.has_blob === 1 || existsSync(r.poster_path ?? r.media_path);
+  r.has_blob === 1 || inStore(r.poster_path ?? r.media_path) || existsSync(r.poster_path ?? r.media_path);
+
+/*
+  STORIES IN THE OBJECT STORE.
+
+  On Cloudflare the database is a Durable Object: one row may hold two
+  megabytes, and the whole island shares ten gigabytes. A clip is up to
+  twenty-five. So on Workers a story's bytes go to the blob store (R2) and the
+  row keeps the key - in `media_path` and `poster_path`, which have held
+  nothing but a name since the bytes moved into the row, and which are
+  NOT NULL anyway. A key is told from an old filesystem path the same way
+  blob-store.ts tells them apart, plus the prefix, so a row from before this
+  can never be mistaken for one.
+*/
+const STORE_PREFIX = 'stories/';
+const inStore = (path: string): boolean => path.startsWith(STORE_PREFIX) && !isLegacyPath(path);
+const STORE_EXT: Record<string, string> = {
+  'video/mp4': 'mp4', 'image/jpeg': 'jpg', 'image/png': 'png',
+};
 
 const toStory = (r: StoryRow): Story => ({
   id: r.id,
@@ -270,11 +290,13 @@ const toStory = (r: StoryRow): Story => ({
   poster: `/stories/${r.id}/poster`,
 });
 
-const storiesDir = (): string => {
-  const dir = join(uploadRoot(), 'stories');
-  mkdirSync(dir, { recursive: true });
-  return dir;
-};
+/*
+  Only a NAME now. Nothing has been written here since the bytes moved into
+  the row, and this used to `mkdirSync` it anyway - which a Cloudflare Worker
+  is not permitted to do (EPERM), so on the live site every story died here,
+  after its file had already been accepted.
+*/
+const storiesDir = (): string => join(uploadRoot(), 'stories');
 
 interface PlaceRef { id: string; lat: number; lng: number; province: string | null; name_en: string; name_th: string }
 
@@ -288,8 +310,8 @@ const areaOf = (p: PlaceRef): AreaKey => areaOfPlace({ ...p, province: p.provinc
 
 /**
  * Take a story. The order is the cheapest refusal first: the door, the size,
- * the bytes, the place, the fence, the second signal, the quota - and only
- * then ffmpeg, which is the expensive step and the one that writes to disk.
+ * the bytes, the place and the quota - and only then ffmpeg, which is the
+ * expensive step.
  */
 export async function submitStory(
   db: DB,
@@ -298,30 +320,26 @@ export async function submitStory(
     placeId: string;
     bytes: Buffer;
     caption: string;
-    fix: Fix;
     now?: Date;
     /** Tests hand in a transcoder that writes bytes; production runs ffmpeg. */
     transcoder?: Transcoder;
     /** Tests open the door without an env var. */
     open?: boolean;
-    /** The event token from the QR code, when the deployment set one. */
-    event?: string | null;
+    /**
+     * Where the bytes go instead of the row. Left out, it is the blob store
+     * on Workers and the row everywhere else; tests hand in a store or null.
+     */
+    store?: BlobStore | null;
   },
 ): Promise<Story> {
   const now = args.now ?? new Date();
   if (!(args.open ?? storiesOpen(db))) throw new StoriesClosed();
-  if (!eventTokenOk(args.event ?? null)) throw new WrongEventToken();
   if (args.bytes.length > STORY_MAX_BYTES) throw new StoryTooLarge();
   if (args.bytes.length === 0) throw new UnsupportedStory('the file is empty');
   const caption = args.caption.trim().slice(0, STORY_CAPTION_MAX);
   const { kind, ext } = sniffStory(args.bytes);
 
   const place = placeRef(db, args.placeId);
-  const distance = metresBetween(args.fix, place);
-  if (!fenceOff()) {
-    if (distance > STORY_RADIUS_M) throw new OutsideGeofence(distance, STORY_RADIUS_M);
-    assertPresence(db, { userId: args.userId, fix: args.fix, radiusM: STORY_RADIUS_M, now });
-  }
 
   const since = new Date(now.getTime() - 24 * 3_600_000).toISOString();
   const today = row<{ n: number }>(
@@ -330,25 +348,35 @@ export async function submitStory(
   if (today >= STORIES_PER_DAY) throw new StoryQuotaReached();
 
   const id = randomUUID();
-  const dir = storiesDir();
-  const input = join(dir, `${id}.in.${ext}`);
-  const media = join(dir, kind === 'video' ? `${id}.mp4` : `${id}.jpg`);
-  const poster = kind === 'video' ? join(dir, `${id}.poster.jpg`) : media;
-  writeFileSync(input, args.bytes);
 
-  const transcoder = args.transcoder ?? ffmpegTranscoder;
-  let durationS: number | null = null;
+  /*
+    The transcoder takes bytes and gives bytes back. It used to take
+    filenames, and this function wrote three of them into the uploads
+    directory and deleted them again - scratch, because the bytes have lived
+    in the ROW since the blob columns landed. Whoever encodes now owns its own
+    scratch space, which is the only shape that also works when the encoder is
+    a container on the other end of an HTTP call.
+  */
+  const transcoder = args.transcoder ?? transcoderFromEnv();
+  let encoded: Encoded;
   try {
-    if (kind === 'video') durationS = (await transcoder.video(input, media, poster)).durationS;
-    else await transcoder.photo(input, media);
+    encoded = kind === 'video'
+      ? await transcoder.video(args.bytes, ext)
+      : await transcoder.photo(args.bytes, ext);
   } catch (e) {
-    for (const f of [input, media, poster]) rmSync(f, { force: true });
     // The encoder is not there at all. That is ours, not theirs, and saying
     // "that file could not be used" would send a room full of people off to
     // re-shoot perfectly good clips while the actual fault went unreported.
     if (e instanceof TranscoderUnavailable) throw e;
     // An iPhone photograph on a server whose ffmpeg predates HEIF is the one
     // refusal a person can do something about from where they stand.
+    // A codec nobody downstream could play. Not a bad file - a bad setting.
+    if (e instanceof UnplayableCodec) {
+      throw new UnsupportedStory(
+        'an iPhone HEVC clip cannot be converted here - set Settings › Camera › Formats to Most Compatible and film it again',
+        'STORY_HEVC',
+      );
+    }
     if (ext === 'heic') {
       throw new UnsupportedStory(
         'an iPhone HEIC photograph could not be converted here - set Settings › Camera › Formats to Most Compatible, or send it as a JPEG',
@@ -356,8 +384,6 @@ export async function submitStory(
       );
     }
     throw new UnsupportedStory(`it could not be read (${(e as Error).message})`);
-  } finally {
-    rmSync(input, { force: true });
   }
 
   const createdAt = now.toISOString();
@@ -373,31 +399,82 @@ export async function submitStory(
   */
   const auto = storiesAutoApprove();
   /*
-    ffmpeg needs real files, so the transcode still writes them — but they are
-    scratch from here on. The bytes go into the row and the files go away, so
-    a replica that has the row has the clip.
+    The bytes go into the row, so a replica that has the row has the clip.
 
-    `media_path` is kept and still written: it is NOT NULL, it is what rows
-    from before this migration read from, and it names what the file WAS if
-    anybody ever has to go looking in a backup.
+    `media_path` is NOT NULL and still written, but it no longer names a file
+    that ever existed: nothing is written to the uploads directory now. It is
+    kept because rows from before the blob columns READ from it, and because
+    it records what the file WOULD have been called if anybody goes looking in
+    an old backup. A story written today is served from `media_blob`.
   */
-  const mediaBytes = readFileSync(media);
-  const posterBytes = kind === 'video' ? readFileSync(poster) : mediaBytes;
+  const mediaBytes = encoded.media;
+  const posterBytes = encoded.poster;
+  const durationS = encoded.durationS;
+  const mime = encoded.mime ?? (kind === 'video' ? 'video/mp4' : 'image/jpeg');
+  const storedExt = STORE_EXT[mime] ?? (kind === 'video' ? 'mp4' : 'jpg');
+  // On Workers the bytes go to the object store and the row keeps the key.
+  // The objects are written BEFORE the row, so a row never names bytes that
+  // are not there; a failed insert leaves an orphan, which costs a few cents.
+  const store = args.store !== undefined ? args.store : (onWorkers() ? blobStore() : null);
+  const media = store ? `${STORE_PREFIX}${id}.${storedExt}` : join(storiesDir(), `${id}.${storedExt}`);
+  const poster = kind !== 'video' ? media
+    : store ? `${STORE_PREFIX}${id}.poster.jpg` : join(storiesDir(), `${id}.poster.jpg`);
+  if (store) {
+    await store.put(media, mediaBytes);
+    if (poster !== media) await store.put(poster, posterBytes);
+  }
 
-  db.prepare(
-    `INSERT INTO stories (id, place_id, user_id, kind, caption, media_path, media_mime, poster_path,
-       duration_s, status, created_at, expires_at, reviewed_at, reviewed_by, reviewer_host,
-       media_blob, poster_blob)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-  ).run(
-    id, place.id, args.userId, kind, caption, media, kind === 'video' ? 'video/mp4' : 'image/jpeg',
-    poster, durationS, auto ? 'approved' : 'pending', createdAt, expiresAt,
-    auto ? createdAt : null, auto ? 'auto' : null, null,
-    mediaBytes, posterBytes,
-  );
-  for (const f of new Set([media, poster])) rmSync(f, { force: true });
-  recordFix(db, args.userId, args.fix, now);
+  /*
+    THE COUNT THAT REFUSES IS THIS ONE, NOT THE ONE AT THE TOP.
 
+    Two awaits sit between them - cleaning the file, and writing it to the
+    object store - and a Durable Object serves other requests while one of
+    its handlers is awaiting. So two uploads sent at the same moment both
+    read the same number, both find room, and both land. The ceiling was
+    whatever a burst made it, and with stories posting straight to a public
+    screen that is the difference between a limit and a suggestion.
+
+    Read again here, with NO await between reading the number and acting on
+    it. `transact` hands the nesting to the runtime that owns the storage,
+    and inside it nothing else gets a turn.
+
+    The count at the top stays. It refuses the fourth upload of the day
+    before the file is cleaned and stored, which is work nobody should pay
+    for twice; it is a courtesy, and this is the rule.
+  */
+  try {
+    transact(db, () => {
+      const taken = row<{ n: number }>(
+        db.prepare('SELECT COUNT(*) AS n FROM stories WHERE user_id = ? AND created_at >= ?')
+          .get(args.userId, since),
+      )?.n ?? 0;
+      if (taken >= STORIES_PER_DAY) throw new StoryQuotaReached();
+      db.prepare(
+        `INSERT INTO stories (id, place_id, user_id, kind, caption, media_path, media_mime, poster_path,
+           duration_s, status, created_at, expires_at, reviewed_at, reviewed_by, reviewer_host,
+           media_blob, poster_blob)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      ).run(
+        id, place.id, args.userId, kind, caption, media, mime,
+        poster, durationS, auto ? 'approved' : 'pending', createdAt, expiresAt,
+        auto ? createdAt : null, auto ? 'auto' : null, null,
+        store ? null : mediaBytes, store ? null : posterBytes,
+      );
+    });
+  } catch (e) {
+    /*
+      The bytes reached the store before the row, so a refusal here leaves
+      them with nothing naming them. They go on the same queue the delete
+      triggers use, and the alarm that drains it removes them.
+    */
+    if (store && e instanceof StoryQuotaReached) {
+      const queued = now.toISOString();
+      for (const key of poster === media ? [media] : [media, poster]) {
+        db.prepare('INSERT OR IGNORE INTO media_deletions(key, queued_at) VALUES (?, ?)').run(key, queued);
+      }
+    }
+    throw e;
+  }
   return toStory(row<StoryRow>(db.prepare(`${SELECT} WHERE id = ?`).get(id))!);
 }
 
@@ -460,6 +537,53 @@ export function pendingStories(db: DB, hostId: string, now = new Date()): Pendin
     .map((r) => ({ ...toStory(r), placeName: { en: r.name_en, th: r.name_th } }));
 }
 
+export interface DecidedStory extends PendingStory {
+  /** Nobody looked: the deployment's auto-approve put it up (fence.ts). */
+  autoApproved: boolean;
+}
+
+/**
+ * What is up, and what was taken down: approved or hidden, unexpired, in the
+ * areas this host reviews, newest first.
+ *
+ * THE OTHER HALF OF `pendingStories`, and with auto-approve on the only half
+ * with anything in it. A story that never waits is never on the waiting list,
+ * so a page built from that list alone gave nobody a way to take one down.
+ *
+ * Hidden ones are here because `reviewStory` can undo either decision by the
+ * other, and an undo nobody can find is not one. `hasBytes` is the board's
+ * own rule, so "live" here means what the board means by it.
+ *
+ * `autoApproved` reads `reviewer_host` too: a reviewer types their own name
+ * at sign-in, and one who typed "auto" still looked.
+ */
+export function decidedStories(db: DB, hostId: string, now = new Date()): DecidedStory[] {
+  // Asked once per PLACE, not per story: the answer depends on nothing else,
+  // it costs three queries, and the page asks again every ten seconds. A cap
+  // on the list would be cheaper still and would hide a story from the one
+  // page that can take it down.
+  const reviewable = new Map<string, boolean>();
+  const canReview = (placeId: string): boolean => {
+    const known = reviewable.get(placeId);
+    if (known !== undefined) return known;
+    const answer = canReviewStories(db, hostId, placeId);
+    reviewable.set(placeId, answer);
+    return answer;
+  };
+  return rows<StoryRow & { name_en: string; name_th: string }>(
+    db.prepare(
+      `SELECT ${JOINED}, p.name_en, p.name_th FROM stories s JOIN places p ON p.id = s.place_id
+       WHERE s.status IN ('approved', 'hidden') AND s.expires_at > ? ORDER BY s.created_at DESC`,
+    ).all(now.toISOString()),
+  )
+    .filter((r) => canReview(r.place_id) && hasBytes(r))
+    .map((r) => ({
+      ...toStory(r),
+      placeName: { en: r.name_en, th: r.name_th },
+      autoApproved: r.reviewed_by === 'auto' && r.reviewer_host === null,
+    }));
+}
+
 /** The host's decision, recorded with the reviewer's name. Approve, or hide - and either can be undone by the other. */
 export function reviewStory(
   db: DB,
@@ -482,26 +606,64 @@ export interface StoryBlob { bytes: Buffer; mime: string }
 export function readStoryMedia(
   db: DB, storyId: string, which: 'media' | 'poster', opts: { forHost?: string; now?: Date } = {},
 ): StoryBlob | null {
+  const found = locateStoryMedia(db, storyId, which, opts);
+  return found?.bytes ? { bytes: Buffer.from(found.bytes), mime: found.mime } : null;
+}
+
+/** One side of a story's media: its type, and the bytes or the key they are stored under. */
+export interface StoryMediaSource {
+  mime: string;
+  /** The bytes, when they are in the row or on this machine's disk. */
+  bytes: Uint8Array | null;
+  /** The blob-store key, when they are in the object store instead. */
+  key: string | null;
+}
+
+/**
+ * Where one side of a story's media is, for somebody allowed to have it.
+ *
+ * Null for a story that is not live and not being reviewed by this host, and
+ * for one whose bytes are nowhere. Exactly one of `bytes` and `key` is set
+ * otherwise. The permission check is here, once, so the synchronous read
+ * above and the two async ones (the public route, by range; the console,
+ * whole) cannot disagree about who may see a pending clip.
+ */
+export function locateStoryMedia(
+  db: DB, storyId: string, which: 'media' | 'poster', opts: { forHost?: string; now?: Date } = {},
+): StoryMediaSource | null {
   const r = row<StoryRow>(db.prepare(`${SELECT} WHERE id = ?`).get(storyId));
   if (!r) return null;
   const now = opts.now ?? new Date();
   const live = r.status === 'approved' && r.expires_at > now.toISOString();
   const reviewing = opts.forHost !== undefined && r.status !== 'hidden' && canReviewStories(db, opts.forHost, r.place_id);
   if (!live && !reviewing) return null;
-  const mime = which === 'poster' ? 'image/jpeg' : r.media_mime;
+  // A photograph is its own poster, so they share a type; a clip's is a JPEG.
+  const mime = which === 'poster' && r.kind === 'video' ? 'image/jpeg' : r.media_mime;
 
   // The bytes are fetched HERE, for one row, and only when somebody asked for
-  // them — never in a listing (see SELECT).
+  // them - never in a listing (see SELECT).
   const blob = row<{ b: Uint8Array | null }>(
     db.prepare(`SELECT ${which === 'poster' ? 'poster_blob' : 'media_blob'} AS b FROM stories WHERE id = ?`)
       .get(storyId),
   )?.b ?? null;
-  if (blob) return { bytes: Buffer.from(blob), mime };
+  if (blob) return { mime, bytes: blob, key: null };
 
-  // Written before the bytes moved into the row: still on this machine's disk.
   const path = which === 'poster' ? (r.poster_path ?? r.media_path) : r.media_path;
+  if (inStore(path)) return { mime, bytes: null, key: path };
+  // Written before the bytes moved into the row: still on this machine's disk.
   if (!existsSync(path)) return null;
-  return { bytes: readFileSync(path), mime };
+  return { mime, bytes: readFileSync(path), key: null };
+}
+
+/** The whole of one side, wherever it lives. For the console, which shows a reviewer one clip at a time. */
+export async function fetchStoryMedia(
+  db: DB, storyId: string, which: 'media' | 'poster',
+  opts: { forHost?: string; now?: Date } = {}, store: BlobStore = blobStore(),
+): Promise<StoryBlob | null> {
+  const found = locateStoryMedia(db, storyId, which, opts);
+  if (!found) return null;
+  const bytes = found.bytes ?? (found.key ? await store.get(found.key) : null);
+  return bytes ? { bytes: Buffer.from(bytes), mime: found.mime } : null;
 }
 
 /**
@@ -523,8 +685,14 @@ export function storyEtag(db: DB, storyId: string, which: 'media' | 'poster', no
 export function expireStories(db: DB, now = new Date()): number {
   const gone = rows<StoryRow>(db.prepare(`${SELECT} WHERE expires_at <= ?`).all(now.toISOString()));
   for (const r of gone) {
-    rmSync(r.media_path, { force: true });
-    if (r.poster_path) rmSync(r.poster_path, { force: true });
+    for (const path of new Set([r.media_path, r.poster_path ?? r.media_path])) {
+      // An object in the store is removed by the same queue shop photographs
+      // use (media-store.ts `drainMediaDeletions`): this sweep is synchronous
+      // and the store is not.
+      if (inStore(path)) {
+        db.prepare('INSERT OR IGNORE INTO media_deletions (key, queued_at) VALUES (?, ?)').run(path, now.toISOString());
+      } else rmSync(path, { force: true });
+    }
     db.prepare('DELETE FROM stories WHERE id = ?').run(r.id);
   }
   return gone.length;

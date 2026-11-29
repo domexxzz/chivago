@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test, describe } from 'node:test';
 import { readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { URL, fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
 /**
@@ -42,8 +42,10 @@ const GAME_LAYER = [
   'CompanionHome.tsx',
   'MascotRoom.tsx',
   'MascotsScreen.tsx',
+  'FashionScreen.tsx',
   'MedalsScreen.tsx',
   'PassportScreen.tsx',
+  'SeasonScreen.tsx',
   'PartyScreen.tsx',
   'FindPartyScreen.tsx',
   /*
@@ -55,6 +57,16 @@ const GAME_LAYER = [
     be the interface quietly suggesting otherwise.
   */
   'SummonScreen.tsx',
+  /*
+    A mini-game is the game layer by definition, and it is the one screen here
+    that could not be anything else: what it shows is a document that keeps
+    its own score, in its own storage, and hands nothing to the app. The frame
+    around it may wear the surface because there is no claim anywhere inside
+    it - and `src/games/index.ts` is where the rule is written that keeps it
+    that way, since the danger with a game is never the surface, it is
+    somebody deciding later that winning should be worth Green.
+  */
+  'MiniGameScreen.tsx',
 ];
 
 /**
@@ -75,11 +87,21 @@ const EVIDENCE_LAYER: Record<string, string> = {
   'ProfileScreen.tsx': 'standing, which is public and ranked',
   'PlaceScreen.tsx': 'the healthy score is a measured claim',
   'MapScreen.tsx': 'crowd counts and air are measured',
+  /*
+    The navigator is the sharpest case on this list.
+
+    Every number on it is a claim about the real world that somebody is
+    about to act on at speed: which way to turn, in how many metres, and how
+    long until they are there. A bevelled, springy surface under "turn left
+    in 120 m" would be the interface suggesting the distance is a score.
+  */
+  'NavigateScreen.tsx': 'a turn instruction is acted on at speed, not played',
   'MarketScreen.tsx': 'a voucher is money',
   'AskScreen.tsx': 'a question to a real business, and its quote is theirs',
   'TripScreen.tsx': 'a plan with prices in it',
   'ConciergeScreen.tsx': 'answers about the real island',
   'FairScreen.tsx': 'where a stall is, on the organiser’s plan',
+  'CampusServicesScreen.tsx': 'a university’s own services, and a health line is not play',
   /*
     Home is the hard case and it lands here on purpose.
 
@@ -104,8 +126,15 @@ const EVIDENCE_LAYER: Record<string, string> = {
   'LoginScreen.tsx': 'authentication and credentials are not play',
   'RegisterScreen.tsx': 'registration and consent are not play',
   'EditProfileScreen.tsx': 'account details and profile credentials are not play',
+  'ConnectAppScreen.tsx': 'account connections and credentials are not play',
+  'CommunityFeedScreen.tsx': 'a conversation between real people is not play',
   'ShopManageScreen.tsx': 'business management and shop operations are not play',
   'ShopProfileScreen.tsx': 'real shop discovery and customer reviews are not play',
+  'LocalPicksScreen.tsx': 'a directory of real businesses is not play',
+  'BuildingsScreen.tsx': 'a directory of real buildings, read from a public map, is not play',
+  'AdventureScreen.tsx': 'story presentation is playful, but its check-in and server-confirmed reward are evidence',
+  'AdventureVerificationScreen.tsx': 'camera, GPS, evidence and host approval are security decisions, not play',
+  'TravelJournalScreen.tsx': 'personal notes sit on immutable verified travel events and privacy controls',
 };
 
 const imports = (file: string): string => {

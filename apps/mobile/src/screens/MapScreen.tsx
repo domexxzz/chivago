@@ -9,16 +9,16 @@
 
 import React from 'react';
 import { Image, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import { ArrowLeft, BedDouble, ChevronRight, Expand, Layers3, LayoutGrid, List, Map as MapIcon, MessageCircle, Minus, Plus, Satellite, Store } from 'lucide-react-native';
+import { ArrowLeft, BedDouble, ChevronRight, Expand, Layers3, LayoutGrid, List, Map as MapIcon, MessageCircle, Minus, Navigation, Plus, Satellite, Store, Waves } from 'lucide-react-native';
 import chivagoLogo from '../../assets/chivago-logo.png';
 import {
   greetingFor, strings,
   type Balances, type ExploredPlace, type Quest, type QuestProgress, type RouteMode, type ScoredPlace,
 } from '@chivago/core';
-import { api } from '../api/client.ts';
+import { API_BASE, api } from '../api/client.ts';
 import { photoUri } from '../api/photos.ts';
 import { SHOP_CATEGORIES, shopImageUri, shopOpenNow, type Shop } from '../api/shops.ts';
-import { areaOfPlace, fairById, fairLots, fairsIn, inArea, nearestFirst } from '@chivago/core';
+import { areaOfPlace, buildingById, buildingsIn, fairById, fairLots, fairsIn, inArea, nearestFirst, type DropOffPoint } from '@chivago/core';
 import { setArea, useArea } from '../state/area.ts';
 import { useHere } from '../state/here.ts';
 import { useOnline } from '../state/online.ts';
@@ -26,6 +26,8 @@ import { useRoute } from '../state/route.ts';
 import { WayBanner } from '../components/WayBanner.tsx';
 import { FairBanner } from '../components/FairBanner.tsx';
 import { AreaSwitch } from '../components/AreaSwitch.tsx';
+import { DropOffLayer } from '../components/DropOffLayer.tsx';
+import { dropOffForPin, dropOffPins, dropOffPointsIn } from '../components/drop-off-pins.ts';
 import { useAsync, type LayerKey } from '../state/store.tsx';
 import { color, currencyTone, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
 import { Body, Heading, Label } from '../components/Type.tsx';
@@ -43,6 +45,11 @@ import { t } from '../i18n/locale.ts';
 import { formatDate, formatDateTime, formatInteger } from '../i18n/format.ts';
 import { useRequireAccount } from '../components/GuestActionGate.tsx';
 import { ProfileButton } from '../components/ProfileButton.tsx';
+import { IslandDiorama, pageBase } from '../components/IslandDiorama.tsx';
+import {
+  coastalDriftExpired, coastalDriftPoints, coastalDriftStaleHours, loadCoastalDrift,
+  type CoastalDriftFile, type CoastalDriftPoint, type CoastalSide,
+} from '../components/coastal-drift.ts';
 import { cachedPlaces, cachedShops, clearPublicCache, deleteAreaCache, inspectAreaCache, placesWithFallback, shopsWithFallback, storageInfo } from '../offline/public-cache.ts';
 import { clearCachedImages } from '../offline/image-cache.ts';
 
@@ -62,14 +69,19 @@ const mapShopCategory = (category: string) => {
 
 export function MapScreen({
   layers, onToggleLayer, onPlanDay, onOpenPlace, onOpenQuest, onSeeAllQuests, balances,
-  onAskConcierge, onOpenStays, onOpenShop, onToast,
-  onOpenWallet, onOpenProfile, wayTo = null, onClearWay, fairFocus = null, onClearFair, onOpenFair, onBackToFair,
+  onAskConcierge, onOpenStays, onOpenShop, onNavigateShop, onNavigateDropOff, onToast,
+  onOpenWallet, onOpenProfile, wayTo = null, onClearWay, onNavigate, recommendedPlaces = [], onClearRecommendations, fairFocus = null, onClearFair, onOpenFair, onBackToFair,
+  buildingFocus = null, onOpenBuildings, onClearBuilding,
 }: {
   layers: Record<LayerKey, boolean>;
   onToggleLayer: (key: LayerKey) => void;
   onPlanDay: () => void;
   onOpenPlace: (id: string) => void;
   onOpenShop?: (id: string) => void;
+  /** Opens turn-by-turn for a business pin that carries a verified coordinate. */
+  onNavigateShop?: (shop: Shop) => void;
+  /** Turn-by-turn to a drop-off point. Absent where the app cannot route. */
+  onNavigateDropOff?: (point: DropOffPoint) => void;
   onOpenQuest: (id: string) => void;
   onSeeAllQuests: () => void;
   onAskConcierge: () => void;
@@ -86,6 +98,11 @@ export function MapScreen({
    */
   wayTo?: ScoredPlace | null;
   onClearWay?: () => void;
+  /** Opens turn-by-turn for the place the way banner is about. */
+  onNavigate?: (place: ScoredPlace) => void;
+  /** All real ChivaGo records returned by the concierge for this result set. */
+  recommendedPlaces?: ScoredPlace[];
+  onClearRecommendations?: () => void;
   /** A fair lot chosen on the fair screen (docs/66): the map flies to it and marks it among the others. */
   fairFocus?: { fairId: string; code: string } | null;
   onClearFair?: () => void;
@@ -93,6 +110,12 @@ export function MapScreen({
   onOpenFair?: () => void;
   /** Back from the lot to the list it was found in, as it was left. */
   onBackToFair?: () => void;
+  /** A building chosen on the directory screen: the map flies to it and names it. */
+  buildingFocus?: { id: string } | null;
+  /** The campus directory, offered on the map of a campus that has buildings mapped. */
+  onOpenBuildings?: () => void;
+  /** Let go of that building: the big map has been closed, and the ask is spent. */
+  onClearBuilding?: () => void;
 }) {
   const area = useArea();
   const [offlineStamp, setOfflineStamp] = React.useState<string | null>(null);
@@ -146,6 +169,88 @@ export function MapScreen({
   const explored = useAsync(() => api.explored(), []);
   const [mode, setMode] = React.useState<MapMode>('map');
   const [expandedMap, setExpandedMap] = React.useState(false);
+  /*
+    CLOSING THE BIG MAP IS ONE FUNCTION, not eight calls.
+
+    Closing it also lets go of the building the directory asked for, and the
+    two have to happen together: a focus left behind opens this map full
+    screen again the next time somebody walks back onto the Map tab, for a
+    building they asked about once, minutes ago.
+
+    Eight places close this map. Written as a pair at each of them, one of
+    the eight gets forgotten - which is exactly how the buildings reached the
+    expanded map and not the inline one.
+  */
+  const closeExpandedMap = React.useCallback(() => {
+    setExpandedMap(false);
+    onClearBuilding?.();
+  }, [onClearBuilding]);
+  /*
+    The island, drawn rather than tiled. Only Ko Sichang has an asset built
+    for it (docs/76).
+
+    IT IS THE DEFAULT THERE NOW. It was opt-in at first, behind a chip, on
+    the reasoning that the vector map is the one that navigates. What came
+    back was "the Ko Sichang map is still the old one" - which is what a
+    chip nobody presses amounts to. The island now carries what it owed a
+    person on the ground (position, north, scale, the route), so it can be
+    what opens; the vector map is one tap away and keeps everything it had.
+
+    The state is three-valued on purpose: not-chosen, map, island. That is
+    what lets the default differ by area while an explicit choice still
+    wins, and it resets with the area - a choice about Ko Sichang says
+    nothing about Samui.
+  */
+  const [mapChoice, setMapChoice] = React.useState<'map' | 'island' | 'drift' | null>(null);
+  const hasDiorama = area.key === 'koh-sichang';
+  const activeMapChoice = hasDiorama ? (mapChoice ?? 'island') : 'map';
+  const diorama = hasDiorama && activeMapChoice === 'island';
+  const driftMode = hasDiorama && activeMapChoice === 'drift';
+  React.useEffect(() => { setMapChoice(null); }, [area.key]);
+  const driftSnapshot = useAsync<CoastalDriftFile | null>(
+    async () => ({
+      ok: true,
+      data: area.key === 'koh-sichang'
+        ? await loadCoastalDrift(`${pageBase(Platform.OS, API_BASE)}/islands/koh-sichang.drift.json`)
+        : null,
+    }),
+    [area.key],
+  );
+  /*
+    AN EXPIRED RUN DRAWS NOTHING.
+
+    The published run has `window: 6` and was issued on 17 November; on 28
+    November it was still on the map, 279 hours behind a tab that says
+    "forecast". A drift run is a statement about one tide and one wind, so
+    past its window it is not a weaker forecast, it is a different sea. The
+    points go, the notice below says why, and the screen keeps working.
+
+    Recomputed per render on purpose: this is one comparison, and a value
+    memoised against `Date.now()` is a value that never expires while the
+    screen is open - which is exactly the bug being fixed.
+  */
+  const driftExpired = coastalDriftExpired(driftSnapshot.data ?? null);
+  /*
+    Drift mode hides the places, the shops and the quests so the shoreline
+    points stand on their own. With an expired run the points are gone, and
+    hiding everything else as well leaves a blank sea - an empty answer to a
+    question nobody asked. So the MODE stays on, keeping the heading and the
+    notice that explains itself, while the LAYER goes off and the ordinary
+    map comes back underneath it.
+  */
+  const driftLayer = driftMode && !driftExpired;
+  const driftStaleHours = coastalDriftStaleHours(driftSnapshot.data ?? null);
+  const allDriftPoints = React.useMemo(
+    () => (driftExpired ? [] : coastalDriftPoints(driftSnapshot.data ?? null)),
+    [driftSnapshot.data, driftExpired],
+  );
+  const [driftSide, setDriftSide] = React.useState<'all' | CoastalSide>('all');
+  const [selectedDriftPoint, setSelectedDriftPoint] = React.useState<CoastalDriftPoint | null>(null);
+  const visibleDriftPoints = React.useMemo(
+    () => allDriftPoints.filter((point) => driftSide === 'all' || point.side === driftSide),
+    [allDriftPoints, driftSide],
+  );
+  React.useEffect(() => { setDriftSide('all'); setSelectedDriftPoint(null); }, [area.key]);
   /*
     The expanded map's zoom, driven from the screen rather than from inside
     the map.
@@ -216,6 +321,7 @@ export function MapScreen({
   }, [area.key]);
   const [selectedShop, setSelectedShop] = React.useState<Shop | null>(null);
   const [selectedPlace, setSelectedPlace] = React.useState<ScoredPlace | null>(null);
+  const recommendedPlaceIds = React.useMemo(() => new Set(recommendedPlaces.map((place) => place.id)), [recommendedPlaces]);
   React.useEffect(() => {
     if (shops.data) setSelectedShop((current) => current ? shops.data!.find((s) => s.id === current.id) ?? null : null);
   }, [shops.data]);
@@ -230,6 +336,11 @@ export function MapScreen({
     (!shopCategory || s.category === shopCategory) && (!shopSearch || `${s.name} ${s.category}`.toLowerCase().includes(shopSearch.toLowerCase()))
     && (s.rating ?? 0) >= shopMinRating && (!shopsOpenOnly || (!shopOfflineStamp && shopOpenNow(s.openingHours)))),
   [shops.data, shopCategory, shopSearch, shopMinRating, shopsOpenOnly, shopOfflineStamp]);
+  // The shops on the map, plus this area's drop-off points as bin pins.
+  const mapShops = React.useMemo(
+    () => [...visibleShops, ...dropOffPins(area.bbox, t)],
+    [visibleShops, area.bbox],
+  );
   const shopCategories = React.useMemo(() => SHOP_CATEGORIES.filter((category) => (shops.data ?? []).some((shop) => shop.category === category)), [shops.data]);
   React.useEffect(() => { setSelectedPlace(null); setSelectedShop(null); setShopCategory(''); setShopSearch(''); setShopMinRating(0); setShopsOpenOnly(false); }, [area.key]);
   React.useEffect(() => { setExpandedMap(false); setExpandedLayers(false); }, [area.key, mode]);
@@ -311,6 +422,33 @@ export function MapScreen({
     const lot = lots?.find((l) => l.code === fairFocus?.code);
     return lot ? { ...lot } : null;
   }, [lots, fairFocus]);
+  /*
+    The campus's buildings, and the one asked for. Static data, so this never
+    waits on /places - and only for the campus the building is on.
+  */
+  const buildingsHere = React.useMemo(() => {
+    const all = buildingsIn(area.key);
+    return all.length > 0 ? all : null;
+  }, [area.key]);
+  // A fresh object per ask, so asking for the same building again, after
+  // panning away, flies back to it.
+  const buildingShown = React.useMemo(() => {
+    const b = buildingFocus ? buildingById(buildingFocus.id) : null;
+    return b && b.area === area.key ? { ...b } : null;
+  }, [buildingFocus, area.key]);
+  /*
+    A BUILDING ASKED FOR OPENS THE MAP FULL SCREEN.
+
+    Because that is the map that flies. The inline one cannot be panned
+    (interactive={false}) and does not fly for a focus - the same terms the
+    fair's lots are on - so landing there leaves the building as one dot
+    among twenty-six, named but no closer than before.
+
+    `buildingFocus` is a fresh object per ask, so asking for the same
+    building twice opens it twice, and closing lets go of it (see
+    closeExpandedMap) so nothing re-opens on a later visit.
+  */
+  React.useEffect(() => { if (buildingFocus) setExpandedMap(true); }, [buildingFocus]);
   const fairHere = fairsIn(area.key)[0] ?? null;
   const questsHere = React.useMemo(
     () => (quests.data?.quests ?? NO_QUESTS).filter((q) => inArea(area, q)),
@@ -318,11 +456,25 @@ export function MapScreen({
   );
   const onSelect = React.useCallback((place: ScoredPlace) => {
     setSelectedShop(null);
+    setSelectedDriftPoint(null);
     setSelectedPlace(place);
   }, []);
   const onSelectShop = React.useCallback((shop: Shop) => {
+    // A bin rides the shop pin channel (`drop-off-pins.ts`); it goes straight
+    // to directions and never opens a shop card.
+    const dropOff = dropOffForPin(shop.id);
+    if (dropOff) {
+      if (onNavigateDropOff) { closeExpandedMap(); onNavigateDropOff(dropOff); }
+      return;
+    }
     setSelectedPlace(null);
+    setSelectedDriftPoint(null);
     setSelectedShop(shop);
+  }, [onNavigateDropOff]);
+  const onSelectDriftPoint = React.useCallback((point: CoastalDriftPoint) => {
+    setSelectedPlace(null);
+    setSelectedShop(null);
+    setSelectedDriftPoint(point);
   }, []);
 
   /*
@@ -365,28 +517,64 @@ export function MapScreen({
   // Named for the way, not just 'mode': this screen already has one, and it
   // means map-or-feed.
   const [wayMode, setWayMode] = React.useState<RouteMode>('walk');
-  const { route, loading: routing, failed: routeFailed } = useRoute(here, wayTo, wayMode);
+  const { route, loading: routing, failed: routeFailed, refusal: routeRefused } = useRoute(here, wayTo, wayMode);
   const way = React.useMemo<[number, number][] | null>(() => {
     if (route) return route.line;
     if (!here || !wayTo) return null;
     return [[here.lng, here.lat], [wayTo.lng, wayTo.lat]];
   }, [route, here, wayTo]);
 
-  const expandedMapContent = (height: number) => <SamuiMap
+  /*
+    THE FULL-SCREEN MAP GETS THE SAME CHOICE.
+
+    The chips were only on the inline map at first, and the one screenshot
+    that came back was of the expanded view - where the island simply was not
+    on offer. A view somebody opens to look at the island is the last place to
+    hide the drawing of it.
+  */
+  /*
+    WHICH NAMES ON THE ISLAND MAY BE TAPPED.
+
+    The island is labelled from a sidecar of anchors built at render time;
+    the app lists places from the API. They do not have to agree - the
+    shrine, the mondop and the bridge are bootstrapped into the database at
+    run time, while the pier and the beach come from the seed - and a name
+    with no place behind it used to take a tap and do nothing at all.
+    Measured on production: the tap reached the app ({"type":"place",
+    "id":"sc-thamphang"}) and then fell off the end, because the inline
+    branch drew no card and an unmatched id matched nothing.
+
+    So the page is told what can be opened, and wears a chevron only there.
+  */
+  const dioramaOpenable = React.useMemo(
+    () => (places.data ?? []).map((place) => place.id),
+    [places.data],
+  );
+
+  const expandedMapContent = (height: number) => (hasDiorama && diorama
+    ? <IslandDiorama
+        height={height}
+        here={here}
+        route={way}
+        openable={dioramaOpenable}
+        onSelectPlace={onOpenPlace}
+      />
+    : <SamuiMap
     key={`${area.key}-expanded-${height}`}
     mapRef={expandedZoom}
     inlineSatellite={false}
         area={area}
     storied={storied}
     tales={tales}
-    onOpenStory={(placeId) => { setExpandedMap(false); openStory(placeId); }}
-    places={visible}
-    shops={visibleShops}
+    onOpenStory={(placeId) => { closeExpandedMap(); openStory(placeId); }}
+    places={driftLayer ? [] : visible}
+    highlightedPlaceIds={recommendedPlaceIds}
+    shops={driftLayer ? [] : mapShops}
     onSelectShop={onSelectShop}
     onSelect={onSelect}
-    quests={questsHere}
+    quests={driftLayer ? [] : questsHere}
     progress={quests.data?.progress ?? NO_PROGRESS}
-    onOpenQuest={(id) => { setExpandedMap(false); onOpenQuest(id); }}
+    onOpenQuest={(id) => { closeExpandedMap(); onOpenQuest(id); }}
     explored={explored.data?.places ?? NO_EXPLORED}
     stops={busStops}
     here={here}
@@ -394,11 +582,15 @@ export function MapScreen({
     wayIsRoute={route !== null}
     fairLots={lots}
     fairFocus={lotShown}
+    buildings={buildingsHere}
+    buildingFocus={buildingShown}
+    driftPoints={driftLayer ? visibleDriftPoints : []}
+    onSelectDriftPoint={onSelectDriftPoint}
     interactive
     fullScreenControls
     height={height}
     compact={false}
-  />;
+  />);
   const fullMapControlTop = Platform.OS === 'web' ? 14 : 52;
 
   /*
@@ -515,20 +707,129 @@ export function MapScreen({
             ) : null}
           </View>
           {fairPanel}
+          {recommendedPlaces.length ? (
+            <View style={{ marginHorizontal: gutter, marginBottom: 10, padding: 12, borderRadius: 16, backgroundColor: '#EAF9F7', borderWidth: 1, borderColor: '#8FD8D3' }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                <View style={{ flex: 1 }}>
+                  <Heading size={14}>{t({ en: 'AI-recommended places', th: 'สถานที่ที่ AI แนะนำ', zh: 'AI 推荐地点' })}</Heading>
+                  <Body size={13} colour={color.neutral600} style={{ marginTop: 3 }}>{recommendedPlaces.map((place) => t(place.name)).join(' · ')}</Body>
+                </View>
+                <Pressable onPress={onClearRecommendations} accessibilityRole="button" accessibilityLabel={t({ en: 'Clear recommended markers', th: 'ล้างหมุดแนะนำ', zh: '清除推荐标记' })} style={{ minHeight: 36, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' }}>
+                  <Body size={13} colour={color.brand}>{t({ en: 'Clear', th: 'ล้าง', zh: '清除' })}</Body>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
           {wayTo ? (
             <WayBanner
               place={wayTo}
               route={route}
               loading={routing}
               failed={routeFailed}
+              refusal={routeRefused}
               haveHere={here !== null}
               mode={wayMode}
               onMode={setWayMode}
               onClear={() => onClearWay?.()}
+              onNavigate={onNavigate ? () => onNavigate(wayTo) : undefined}
             />
           ) : null}
           {mode === 'map' ? (
             <>
+            {hasDiorama ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginHorizontal: gutter, marginBottom: 8 }}>
+                {([
+                  ['map', t({ en: 'Map', th: 'แผนที่', zh: '地图' })],
+                  ['island', t({ en: 'The island', th: 'มุมเกาะ', zh: '岛屿视角' })],
+                  /*
+                    IT WAS CALLED "พยากรณ์ขยะลอย" - a forecast of floating
+                    rubbish - and that is not what the run computes. Its own
+                    `seeding` field says so: "uniform offshore grid; no
+                    observed debris mass". The particles start on an even grid
+                    offshore, not from rubbish anybody saw, so the answer is
+                    about where the current puts floating things ashore. That
+                    is a question about the sea, and it is one this model can
+                    honestly answer.
+                  */
+                  ['drift', t({ en: 'Wind & current', th: 'ลมและกระแสน้ำ', zh: '风与洋流' })],
+                ] as const).map(([value, label]) => (
+                  <Pressable
+                    key={String(value)}
+                    onPress={() => { setMapChoice(value); setSelectedDriftPoint(null); }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: activeMapChoice === value }}
+                    accessibilityLabel={label}
+                    style={{
+                      minHeight: 38, paddingVertical: 7, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1,
+                      flexDirection: 'row', alignItems: 'center', gap: 6,
+                      borderColor: activeMapChoice === value ? '#0077B6' : '#D1E8EE',
+                      backgroundColor: activeMapChoice === value ? '#0077B6' : '#FFFFFF',
+                    }}
+                  >
+                    {value === 'drift' ? <Waves size={15} color={activeMapChoice === value ? '#FFFFFF' : '#0077B6'} /> : null}
+                    <Body size={13} colour={activeMapChoice === value ? '#FFFFFF' : '#31485A'}>{label}</Body>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+            {driftMode ? (
+              <View style={{ marginHorizontal: gutter, marginBottom: 10, padding: 14, borderRadius: 18, backgroundColor: '#073E59', borderWidth: 1, borderColor: '#1B7089' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={{ width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0F6177' }}><Waves size={22} color="#8DE8EA" /></View>
+                  <View style={{ flex: 1 }}>
+                    <Heading size={18} colour="#FFFFFF">{t({ en: 'Where the current lands · Ko Sichang', th: 'ลมและกระแสน้ำพัดเข้าฝั่งไหน · เกาะสีชัง', zh: '风与洋流推向哪片海岸 · 锡昌岛' })}</Heading>
+                    <Body size={13} colour="#C9EEF2" style={{ marginTop: 3 }}>{driftExpired
+                      ? t({ en: 'No run is current for this island right now.', th: 'ยังไม่มีผลจำลองที่ยังไม่หมดอายุสำหรับเกาะนี้', zh: '目前该岛没有有效的模拟结果。' })
+                      : t({ en: 'Modelled from this window’s wind and current: the shorelines floating things drift toward. Tap a numbered point.', th: 'คำนวณจากลมและกระแสน้ำช่วงเวลานี้ ว่าของที่ลอยน้ำจะถูกพัดเข้าฝั่งไหน แตะจุดตัวเลขเพื่อดู', zh: '依据此时段的风与洋流推算漂浮物会被推向哪片海岸。点击编号查看。' })}</Body>
+                  </View>
+                </View>
+                {driftExpired ? null : (
+                  <Body size={13} colour="#D8F3F6" style={{ marginTop: 9 }}>{t({ en: 'Joining a cleanup? These shorelines are the ones worth walking first.', th: 'ถ้าจะไปเก็บขยะ ชายฝั่งพวกนี้คุ้มแรงเดินก่อน', zh: '要参加净滩？这些海岸最值得先走一趟。' })}</Body>
+                )}
+                <Body size={13} colour="#F9E5A9" style={{ marginTop: 10 }}>{t({ en: 'A model of wind and current only · not a report of rubbish seen, and not a count of it.', th: 'เป็นแบบจำลองลมและกระแสน้ำเท่านั้น · ไม่ใช่รายงานว่าพบขยะ และไม่ใช่จำนวนชิ้นขยะ', zh: '仅为风与洋流的模型 · 不是垃圾发现报告，也不是垃圾数量。' })}</Body>
+                {driftExpired ? null : (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingTop: 10 }}>
+                  {([
+                    ['all', { en: 'Whole island', th: 'ทั้งเกาะ', zh: '全岛' }],
+                    ['north', { en: 'North', th: 'เหนือ', zh: '北' }],
+                    ['east', { en: 'East', th: 'ตะวันออก', zh: '东' }],
+                    ['south', { en: 'South', th: 'ใต้', zh: '南' }],
+                    ['west', { en: 'West', th: 'ตะวันตก', zh: '西' }],
+                  ] as const).map(([side, label]) => <Pressable key={side} onPress={() => { setDriftSide(side); setSelectedDriftPoint(null); }} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: driftSide === side ? '#FFFFFF' : '#155D72', borderWidth: 1, borderColor: driftSide === side ? '#FFFFFF' : '#4A8798' }}><Body size={13} colour={driftSide === side ? '#073E59' : '#E5F8FA'}>{t(label)}</Body></Pressable>)}
+                </ScrollView>
+                )}
+              </View>
+            ) : null}
+            {driftMode && driftSnapshot.loading ? <View style={{ marginHorizontal: gutter, marginBottom: 10 }}><Body size={13}>{t({ en: 'Loading shoreline forecast…', th: 'กำลังโหลดพยากรณ์ชายฝั่ง...', zh: '正在加载海岸预报…' })}</Body></View> : null}
+            {/*
+              Two different silences, and they are not the same thing to say.
+              An expired run means the sea has moved on since it was computed;
+              no data for this view means there is nothing to show here. Both
+              end in the same promise - no position gets guessed.
+            */}
+            {driftMode && !driftSnapshot.loading && driftExpired && driftSnapshot.data ? (
+              <View style={{ marginHorizontal: gutter, marginBottom: 10, padding: 12, borderRadius: 14, backgroundColor: '#FFF3D6' }}>
+                <Body size={13} colour="#684B12">{t({ en: 'This run has expired. It described a 6-hour window of wind and current, and both have since changed, so no shoreline is shown rather than an out-of-date one.', th: 'ผลจำลองชุดนี้หมดอายุแล้ว มันอธิบายลมและกระแสน้ำช่วง 6 ชั่วโมง ซึ่งเปลี่ยนไปแล้วทั้งคู่ ระบบจึงไม่แสดงชายฝั่งจุดใดเลย ดีกว่าแสดงของเก่า', zh: '此次模拟已过期。它描述的是 6 小时窗口的风与洋流，两者皆已改变，因此不显示任何海岸，而非显示过期结果。' })}</Body>
+                {driftSnapshot.data.issued ? (
+                  <Body size={13} colour="#7A5B18" style={{ marginTop: 6 }}>
+                    {t({ en: 'Issued', th: 'ออกผล', zh: '发布' })}: {formatDateTime(driftSnapshot.data.issued)}
+                    {driftStaleHours === null ? '' : ` · ${formatInteger(driftStaleHours)} ${t({ en: 'hours past its window', th: 'ชั่วโมงหลังหมดอายุ', zh: '小时前已过期' })}`}
+                  </Body>
+                ) : null}
+              </View>
+            ) : null}
+            {driftMode && !driftSnapshot.loading && !driftExpired && visibleDriftPoints.length === 0 ? <View style={{ marginHorizontal: gutter, marginBottom: 10, padding: 12, borderRadius: 14, backgroundColor: '#FFF3D6' }}><Body size={13} colour="#684B12">{t({ en: 'No modelled shoreline for this view. No debris location will be guessed.', th: 'ไม่มีชายฝั่งที่แบบจำลองคำนวณไว้สำหรับมุมมองนี้ ระบบจะไม่คาดเดาตำแหน่งขยะ', zh: '当前视图没有模型计算的海岸。系统不会猜测垃圾位置。' })}</Body></View> : null}
+            {hasDiorama && diorama ? (
+              <View style={{ marginHorizontal: gutter }}>
+                <IslandDiorama
+                  height={320}
+                  here={here}
+                  route={way}
+                  openable={dioramaOpenable}
+                  onSelectPlace={onOpenPlace}
+                />
+              </View>
+            ) : (
             <View style={{ position: 'relative', marginHorizontal: gutter, overflow: 'hidden', borderRadius: 18 }}>
             <SamuiMap
               /*
@@ -552,11 +853,12 @@ export function MapScreen({
               storied={storied}
               tales={tales}
               onOpenStory={openStory}
-              places={visible}
-              shops={visibleShops}
+              places={driftLayer ? [] : visible}
+              highlightedPlaceIds={recommendedPlaceIds}
+              shops={driftLayer ? [] : mapShops}
               onSelectShop={onSelectShop}
               onSelect={onSelect}
-              quests={questsHere}
+              quests={driftLayer ? [] : questsHere}
               progress={quests.data?.progress ?? NO_PROGRESS}
               onOpenQuest={onOpenQuest}
               explored={explored.data?.places ?? NO_EXPLORED}
@@ -566,6 +868,15 @@ export function MapScreen({
               wayIsRoute={route !== null}
               fairLots={lots}
               fairFocus={lotShown}
+              /*
+                The buildings go to THIS map too, not only to the expanded
+                one. The Map tab opens here, so the directory's "See on the
+                map" landed on a map that had never been told what to draw.
+              */
+              buildings={buildingsHere}
+              buildingFocus={buildingShown}
+              driftPoints={driftLayer ? visibleDriftPoints : []}
+              onSelectDriftPoint={onSelectDriftPoint}
               interactive={false}
             />
             <Pressable
@@ -574,16 +885,26 @@ export function MapScreen({
               accessibilityLabel={t({ en: 'Expand map', th: 'ขยายแผนที่', zh: '展开地图' })}
               style={{ position: 'absolute', top: 12, right: 12, width: 42, height: 42, borderRadius: 14, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#D1E8EE', elevation: 4, shadowColor: '#123B64', shadowOpacity: 0.16, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } }}
             ><Expand size={20} color="#0077B6" /></Pressable>
-            {selectedPlace || selectedShop ? (
+            {selectedDriftPoint && driftLayer ? (
+              <View style={{ position: 'absolute', left: 12, right: 12, bottom: 12 }}>
+                <CoastalDriftSelectionCard point={selectedDriftPoint} file={driftSnapshot.data ?? null} />
+              </View>
+            ) : selectedPlace || selectedShop ? (
               <View style={{ position: 'absolute', left: 12, right: 12, bottom: 12 }}>
                 <MapSelectionCard
                   place={selectedPlace}
                   shop={selectedShop}
                   onOpen={() => selectedPlace ? onOpenPlace(selectedPlace.id) : selectedShop ? onOpenShop?.(selectedShop.id) : undefined}
+                  onNavigate={selectedPlace && onNavigate
+                    ? () => onNavigate(selectedPlace)
+                    : selectedShop && selectedShop.lat !== null && selectedShop.lng !== null && onNavigateShop
+                      ? () => onNavigateShop(selectedShop)
+                      : undefined}
                 />
               </View>
             ) : null}
             </View>
+            )}
             {/*
               Under the map, not inside it: the drawn island has no roads and
               no scale, so the one thing it cannot say is which way to walk.
@@ -591,7 +912,7 @@ export function MapScreen({
               MAP, where somebody is looking at a shape and asking where they
               are.
             */}
-            <NearYou places={visible} here={here} onSelect={(place) => onOpenPlace(place.id)} />
+            {!driftLayer ? <NearYou places={visible} here={here} onSelect={(place) => onOpenPlace(place.id)} /> : null}
             </>
           ) : (
             <View>
@@ -624,7 +945,7 @@ export function MapScreen({
             clip to land - with no pins the honest message is the empty one
             below, not an offer to post into nothing.
           */}
-          {visible.length > 0 ? (
+          {!driftMode && visible.length > 0 ? (
             <View style={{ paddingHorizontal: gutter, marginTop: 12 }}>
               <Button
                 label={
@@ -642,13 +963,32 @@ export function MapScreen({
             </View>
           ) : null}
 
-          {visible.length === 0 && visibleShops.length === 0 ? (
+          {!driftMode && visible.length === 0 && visibleShops.length === 0 ? (
             <View style={{ padding: gutter }}>
               <Body colour={color.neutral700}>
                 {areaPlaces.length === 0
                   ? t({ en: 'No places in this area yet.', th: 'ยังไม่มีสถานที่ในพื้นที่นี้', zh: '这一带还没有地点。' })
                   : t({ en: 'No places match the active layers.', th: 'ไม่มีสถานที่ตรงกับตัวกรองที่เลือก', zh: '没有地点符合当前选中的图层。' })}
               </Body>
+            </View>
+          ) : null}
+
+          {/*
+            Where to hand in waste you have already sorted.
+
+            It sits under the places rather than beside them because a
+            drop-off point is not a place: it cannot be checked in at, it
+            earns nothing for arriving, and it has no business in the
+            passport. It is here on the map because the one fact somebody
+            needs - which one is nearest, and how far - is a map fact.
+
+            It renders its own empty state, which is the state today, and
+            says why in words rather than hiding and leaving somebody to
+            guess whether the island has none or the feature broke.
+          */}
+          {!driftLayer ? (
+            <View style={{ padding: gutter, paddingTop: 0 }}>
+              <DropOffLayer here={here} points={dropOffPointsIn(area.bbox)} onRoute={onNavigateDropOff} />
             </View>
           ) : null}
         </>
@@ -712,24 +1052,33 @@ export function MapScreen({
           {
             marginTop: 10,
             marginHorizontal: gutter,
-            minHeight: 48,
-            paddingVertical: 14,
-            paddingHorizontal: 16,
-            backgroundColor: color.surface,
+            padding: 16,
+            backgroundColor: '#F4FEFD',
             borderWidth: 1,
-            borderColor: '#D7E9EC',
-            borderRadius: 18,
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 12,
+            borderColor: '#A9E5DF',
+            borderRadius: 22,
           },
         ]}
       >
-        <MessageCircle size={18} color={color.brand} strokeWidth={2} />
-        <View style={{ flex: 1 }}>
-          <Heading size={14}>{t({ en: 'Ask where to go', th: 'ถามว่าไปไหนดี', zh: '问问去哪儿好' })}</Heading>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11 }}>
+          <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#D9F8F4', alignItems: 'center', justifyContent: 'center' }}>
+            <MessageCircle size={20} color={color.brand} strokeWidth={2.2} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Heading size={16}>{t({ en: 'Let AI help plan?', th: 'ให้ AI ช่วยวางแผนไหม?', zh: '让 AI 帮你规划？' })}</Heading>
+            <Body size={13} colour={color.neutral600} style={{ marginTop: 3 }}>
+              {t({ en: 'Suggestions based on your area and time', th: 'แนะนำจากพื้นที่และเวลาของคุณ', zh: '根据你所在区域和时间推荐' })}
+            </Body>
+          </View>
+          <ChevronRight size={18} color={color.brand} strokeWidth={2} />
         </View>
-        <ChevronRight size={18} color={color.brand} strokeWidth={2} />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+          {[t({ en: 'Half-day trip', th: 'ทริปครึ่งวัน', zh: '半日游' }), t({ en: 'Near me', th: 'ที่เที่ยวใกล้ฉัน', zh: '附近景点' })].map((label) => (
+            <View key={label} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CDECE8' }}>
+              <Label size={10} tracking={0} colour={color.brand} style={{ textTransform: 'none' }}>{label}</Label>
+            </View>
+          ))}
+        </View>
       </Pressable>
 
       {/*
@@ -792,7 +1141,7 @@ export function MapScreen({
           onClose={() => setTelling(null)}
         />
       ) : null}
-      <Modal visible={expandedMap} animationType="fade" presentationStyle="overFullScreen" statusBarTranslucent onRequestClose={() => setExpandedMap(false)}>
+      <Modal visible={expandedMap} animationType="fade" presentationStyle="overFullScreen" statusBarTranslucent onRequestClose={closeExpandedMap}>
       <View style={{ flex: 1, backgroundColor: '#EAF7FB' }}>
         {/*
           THE MAP FILLS THE SCREEN AND MOVES ITSELF.
@@ -818,15 +1167,20 @@ export function MapScreen({
               place={selectedPlace}
               shop={selectedShop}
               onOpen={() => {
-                setExpandedMap(false);
+                closeExpandedMap();
                 if (selectedPlace) onOpenPlace(selectedPlace.id);
                 else if (selectedShop) onOpenShop?.(selectedShop.id);
               }}
+              onNavigate={selectedPlace && onNavigate
+                ? () => { closeExpandedMap(); onNavigate(selectedPlace); }
+                : selectedShop && selectedShop.lat !== null && selectedShop.lng !== null && onNavigateShop
+                  ? () => { closeExpandedMap(); onNavigateShop(selectedShop); }
+                  : undefined}
             />
           </View>
         ) : null}
         <Pressable
-          onPress={() => setExpandedMap(false)}
+          onPress={closeExpandedMap}
           accessibilityRole="button"
           accessibilityLabel={t({ en: 'Back to map', th: 'กลับไปหน้าแผนที่', zh: '返回地图' })}
           style={{ position: 'absolute', top: fullMapControlTop, left: 14, width: 56, height: 56, borderRadius: 28, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#E2EEF4', elevation: 5, shadowColor: '#123B64', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }}
@@ -840,7 +1194,7 @@ export function MapScreen({
           MapLibre's own controls and would end up with two sets.
         */}
         {Platform.OS !== 'web' ? (
-          <View style={{ position: 'absolute', right: 16, bottom: selectedPlace || selectedShop ? 156 : 42, gap: 12 }}>
+          <View style={{ position: 'absolute', right: 16, bottom: selectedPlace || selectedShop ? 218 : 42, gap: 12 }}>
             <Pressable
               onPress={() => expandedZoom.current?.zoomIn()}
               accessibilityRole="button"
@@ -888,20 +1242,53 @@ export function MapScreen({
   );
 }
 
-function MapSelectionCard({
+/**
+ * The words a place may wear on the map card, in every language it needs.
+ *
+ * Keyed by the TAG in the seed. One entry today: the island gained a stay on
+ * 15 November, and a guest house labelled "Place" beside a shop labelled
+ * "ที่พัก" reads as the app knowing less about the thing it knows more about.
+ *
+ * The next kind joins it the day somebody writes its three words, which is
+ * the whole admission price — a tag with no translation is not shown, because
+ * a raw English tag would be a worse card for a Thai reader, not a better one.
+ */
+const PLACE_KIND: Record<string, { en: string; th: string; zh: string } | undefined> = {
+  Accommodation: { en: 'Accommodation', th: 'ที่พัก', zh: '住宿' },
+};
+
+export function MapSelectionCard({
   place,
   shop,
   onOpen,
+  onNavigate,
 }: {
   place: ScoredPlace | null;
   shop: Shop | null;
   onOpen: () => void | undefined;
+  onNavigate?: () => void;
 }) {
   if (!place && !shop) return null;
   const title = place ? t(place.name) : shop!.name;
   const image = place?.photo ? photoUri(place.photo.url) : shop?.coverUrl ? shopImageUri(shop.coverUrl) : null;
+  /*
+    A PLACE SAYS WHAT KIND OF THING IT IS, when the app has the word.
+
+    The line beside a shop has always been its category - ที่พัก, ร้านอาหาร -
+    and a place said only "Place", because it had nothing better to say. It
+    does now: Koniix Garden Cottage is tagged Accommodation, and a card that
+    calls a guest house "Place" while the shop beside it says "ที่พัก" is the
+    map being vaguer about the thing it knows more about.
+
+    ONLY TAGS WITH A TRANSLATION. Tags are English content written in the
+    seed; printing one raw would hand a Thai reader "Accommodation" where
+    they used to read สถานที่, which is a worse card, not a better one. So a
+    tag appears here only once somebody has written it in all three
+    languages, and everything else keeps the old word.
+  */
+  const kind = place?.tags.map((tag) => PLACE_KIND[tag]).find(Boolean);
   const eyebrow = place
-    ? t({ en: 'Place', th: 'สถานที่', zh: '地点' })
+    ? t(kind ?? { en: 'Place', th: 'สถานที่', zh: '地点' })
     : mapShopCategory(shop!.category);
   const detail = place
     ? `${t({ en: 'Healthy score', th: 'คะแนนสุขภาวะ', zh: '健康评分' })} ${place.healthyScore}`
@@ -909,6 +1296,33 @@ function MapSelectionCard({
       ? t({ en: 'No reviews yet', th: 'ยังไม่มีรีวิว', zh: '暂无评价' })
       : `★ ${shop!.rating.toFixed(1)} (${shop!.reviewCount})`;
   return (
+    <View>
+      {onNavigate ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t({ en: `Navigate to ${title}`, th: `นำทางไป ${title}`, zh: `导航至 ${title}` })}
+          onPress={onNavigate}
+          style={({ pressed }) => [shadow.md, {
+            alignSelf: 'flex-end',
+            marginBottom: 10,
+            minHeight: 46,
+            paddingHorizontal: 18,
+            borderRadius: 23,
+            backgroundColor: pressed ? '#006A94' : '#008FB5',
+            borderWidth: 2,
+            borderColor: '#FFFFFF',
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+          }]}
+        >
+          <Navigation size={20} color="#FFFFFF" fill="rgba(255,255,255,0.18)" strokeWidth={2.6} />
+          <Text style={{ color: '#FFFFFF', fontSize: 15, lineHeight: 20, fontWeight: '800' }}>
+            {t({ en: 'Navigate', th: 'นำทาง', zh: '导航' })}
+          </Text>
+        </Pressable>
+      ) : null}
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={t({ en: `Open details for ${title}`, th: `เปิดรายละเอียด ${title}`, zh: `查看 ${title} 详情` })}
@@ -941,6 +1355,35 @@ function MapSelectionCard({
         <ChevronRight size={22} color={color.brand} strokeWidth={2.5} />
       </View>
     </Pressable>
+    </View>
+  );
+}
+
+export function CoastalDriftSelectionCard({ point, file }: { point: CoastalDriftPoint; file: CoastalDriftFile | null }) {
+  const fill = point.attention === 'higher' ? '#F47B20' : point.attention === 'watch' ? '#F2B84B' : '#8CA3A9';
+  const arrival = point.firstHours === null
+    ? t({ en: 'No first-contact time in this model run', th: 'ไม่มีเวลาแตะฝั่งครั้งแรกในผลจำลองชุดนี้', zh: '本次模型运行无首次触岸时间' })
+    : t({ en: `First modelled contact around ${point.firstHours} hours`, th: `แบบจำลองเริ่มแตะฝั่งราว ${point.firstHours} ชม.`, zh: `模型约在 ${point.firstHours} 小时后首次触岸` });
+  return (
+    <View style={[shadow.md, { padding: 14, borderRadius: 20, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CFE4EA' }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <View style={{ width: 38, height: 38, borderRadius: 11, backgroundColor: fill, borderWidth: 3, borderColor: '#FFF', alignItems: 'center', justifyContent: 'center' }}><Heading size={13} colour="#102A3A">{point.rank}</Heading></View>
+        <View style={{ flex: 1 }}>
+          <Label size={9} tracking={0.1} colour="#0B6D83">{t(point.attentionLabel).toUpperCase()}</Label>
+          <Heading size={16}>{t(point.sideLabel)} · {t(point.locationLabel)}</Heading>
+        </View>
+      </View>
+      <Body size={13} colour="#31485A" style={{ marginTop: 9 }}>{arrival}</Body>
+      <Body size={13} colour="#5A6E79" style={{ marginTop: 5 }}>{t({
+        en: `The ${file?.window ?? 6}-hour research run recorded ${formatInteger(point.count)} simulated shoreline contacts here. This number is not pieces of rubbish.`,
+        th: `ผลจำลอง ${file?.window ?? 6} ชั่วโมงมีอนุภาคสมมติแตะชายฝั่งตรงนี้ ${formatInteger(point.count)} ครั้ง ตัวเลขนี้ไม่ใช่จำนวนชิ้นขยะ`,
+        zh: `${file?.window ?? 6} 小时研究模型在此记录 ${formatInteger(point.count)} 次模拟触岸；该数字不是垃圾件数。`,
+      })}</Body>
+      <View style={{ marginTop: 9, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#E2EEF2' }}>
+        <Body size={13} colour="#6B7F89">{t({ en: 'Source', th: 'แหล่งข้อมูล', zh: '数据源' })}: {file?.source ?? '—'}</Body>
+        <Body size={13} colour="#6B7F89" style={{ marginTop: 2 }}>{t({ en: 'Model issued', th: 'ออกผลจำลอง', zh: '模型发布' })}: {file?.issued ? formatDateTime(file.issued) : '—'} · {t({ en: 'Uncalibrated', th: 'ยังไม่ผ่านการสอบเทียบ', zh: '未校准' })}</Body>
+      </View>
+    </View>
   );
 }
 
@@ -1038,7 +1481,7 @@ export function MapHeader({
           <WaveSymbolBadge size={40} />
           <View>
             <Text style={{ fontSize: 13, fontWeight: '700', color: '#004B7E' }}>
-              {t({ en: "Today's Waves & Wind", th: 'คลื่นลมวันนี้', zh: '今日浪与风' })}
+              {t({ en: 'Your points', th: 'แต้มของคุณ', zh: '你的积分' })}
             </Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 2 }}>
               <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 3 }}>
@@ -1048,9 +1491,6 @@ export function MapHeader({
                 <Label size={10} tracking={0.1} colour="#006EA8" style={{ fontWeight: '700' }}>
                   {t(strings.wallet.green)}
                 </Label>
-                <Text style={{ fontSize: 10, fontWeight: '500', color: '#52749D' }}>
-                  {t({ en: '(1,240 m)', th: '(1,240 ม.)', zh: '(1,240 米)' })}
-                </Text>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 3 }}>
                 <Heading size={13} colour="#396184" style={{ fontWeight: '700' }}>
@@ -1059,9 +1499,6 @@ export function MapHeader({
                 <Label size={9} tracking={0.1} colour="#52749D" style={{ fontWeight: '600' }}>
                   {t(strings.wallet.trip)}
                 </Label>
-                <Text style={{ fontSize: 9, fontWeight: '500', color: '#718EA8' }}>
-                  {t({ en: '(320 km/h)', th: '(320 กม/ชม)', zh: '(320 公里/小时)' })}
-                </Text>
               </View>
             </View>
           </View>
@@ -1115,9 +1552,9 @@ export function QuestsNearYou({
             <View style={{ flex: 1 }}>
               <Heading size={17}>{t(top.name)}</Heading>
             </View>
-            <View style={{ backgroundColor: currencyTone(top.rewardCurrency).fill, paddingVertical: 4, paddingHorizontal: 8, borderRadius: radius.sm }}>
-              <Heading size={13} colour={currencyTone(top.rewardCurrency).on}>
-                {`+${top.rewardPoints} ${top.rewardCurrency === 'green' ? 'G' : 'T'}`}
+            <View style={{ backgroundColor: top.rewardExp != null ? '#FFD166' : currencyTone(top.rewardCurrency).fill, paddingVertical: 4, paddingHorizontal: 8, borderRadius: radius.sm }}>
+              <Heading size={13} colour={top.rewardExp != null ? '#493300' : currencyTone(top.rewardCurrency).on}>
+                {top.rewardExp != null ? `+${top.rewardExp} XP` : `+${top.rewardPoints} ${top.rewardCurrency === 'green' ? 'G' : 'T'}`}
               </Heading>
             </View>
           </View>

@@ -1,5 +1,5 @@
 /**
- * ChivarGo API.
+ * ChivaGo API.
  *
  * Implements the backend surface the design implies (handoff section 6), with
  * the two rules the prototype could not enforce:
@@ -8,16 +8,22 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { serve } from '@hono/node-server';
-import { serveStatic } from '@hono/node-server/serve-static';
-import { existsSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import {
-  PartyRefused, activePartyFor, createParty, disbandParty, joinParty, leaveParty, membersOf,
+  PartyOwnershipError, PartyRefused, activePartyFor, createParty, disbandParty, joinParty, leaveParty,
+  membersOf, rotatePartyCode, transferPartyOwnership,
 } from './party-service.ts';
+import {
+  PartyQuestError, assignPartyQuestMember, cancelPartyQuest, completePartyQuest,
+  currentPartyQuest, getPartyQuest, partyQuestHistory, partyQuestProgress,
+  selectPartyQuest, startPartyQuest,
+} from './party-quest-service.ts';
+import {
+  PartyLiveError, addItineraryPlace, addPartyMessage, finishPartyTrip, itinerary, liveMembers,
+  meetingPoint, partyMessages, readPartyPhoto, removeItineraryPlace, setLocationSharing,
+  setMeetingPoint, setPartyPhoto, tripSummary, updatePartyLocation,
+} from './party-live-service.ts';
 import {
   InviteRefused, closeInvite, decideRequest, listingsAt, openInviteCounts,
   openInviteFor, pendingFor, postInvite, requestJoin, requestsBy, withdrawRequest,
@@ -30,28 +36,75 @@ import {
   // called at three in the morning.
   registerDevice as registerAccountDevice, resolveDevice, revokeDevice,
 } from './account-service.ts';
+import { deleteAccount } from './account-deletion.ts';
 import { loginUser, registerUser, UserAuthError } from './user-account-service.ts';
 import {
   LINE_OAUTH_COOKIE, OAUTH_TTL_MS, authorizeUrl, lineConfig, lineSubFor, packRound, sameToken,
   startRound, unpackRound,
 } from './line-auth.ts';
 import { resolveLineSignIn } from './line-identity.ts';
+import { GOOGLE_OAUTH_COOKIE, googleAuthorizeUrl, googleConfig, googleSubFor } from './google-auth.ts';
+import { resolveGoogleSignIn } from './google-identity.ts';
 import {
   ShopError, deleteReview as deleteShopReview, deleteShop, getShop, listReviews as listShopReviews,
-  listShops, ownReview, ownedShop, replyReview, reportShopReview, saveReview as saveShopReview, saveShop,
+  listShops, ownReview, ownedShop, recordShopEvent, recordShopTap, replyReview, reportShopReview,
+  saveReview as saveShopReview, saveShop, shopStats,
 } from './local-business-service.ts';
+import {
+  listShopRewards, previewShopVoucher, redeemShopVoucher, saveShopReward,
+} from './shop-reward-service.ts';
+import { mediaBytes, storeMedia, type MediaTable } from './media-store.ts';
+import { blobStore, openBlob, parseRange, sliceBytes } from './blob-store.ts';
 import { logger } from 'hono/logger';
 
-import { openDb, row, transact } from './db.ts';
-import { BodyTooLarge, boundedForm, fail, handleError, num, ok, userId, type AppEnv } from './http.ts';
-import { publicConfig } from './fence.ts';
+import { row, rows, transact, type DB } from './db.ts';
+import {
+  finishImportRun, importBatch, importBlockers, provisionedUserCount, recordBatch,
+  type ImportBatch,
+} from './import-service.ts';
+import { exportManifest, exportOnePage } from './export-service.ts';
+
+/**
+ * Ceilings on one import batch.
+ *
+ * Bytes because an isolate gets 128 MB and it hosts the whole app; rows
+ * because a batch is one synchronous loop the object cannot serve anything
+ * else during. Both are deliberately well under what the platform allows, so
+ * a too-large batch is a 413 the operator can act on rather than an isolate
+ * that died.
+ */
+const MAX_IMPORT_BYTES = 16 * 1024 * 1024;
+const MAX_IMPORT_ROWS = 5_000;
+
+/**
+ * How many BYTES a string will be on the wire.
+ *
+ * `String#length` counts UTF-16 code units, and this database is half Thai -
+ * where one unit is three bytes. A ceiling checked against the wrong unit is
+ * a ceiling that passes a page three times too big.
+ */
+const utf8Length = (s: string): number => new TextEncoder().encode(s).byteLength;
+import { constantTimeEqual } from './scrypt.ts';
+import { addHost, isHostType } from './add-host.ts';
+import { createInvite, HostInviteRefused } from './host-invite-service.ts';
+import { publicBase } from './sos-service.ts';
+import { BodyTooLarge, boundedForm, boundedJson, fail, handleError, num, ok, userId, type AppEnv } from './http.ts';
+import { fenceOff, publicConfig } from './fence.ts';
 import { boardFeed, type BoardEntry } from '@chivago/core';
 import { monstersInArea } from './monster-service.ts';
 import { reportSighting, routesForArea } from './transit-service.ts';
+import { queueFor, reportQueue, takesQueueReports } from './canteen-service.ts';
+import { forgetStudent, saveStudent, studentOf } from './student-service.ts';
+import { hostQuestById, setHostCampus } from './host-quest-service.ts';
 import { reviewsInArea } from './place-review-service.ts';
+import {
+  ForbiddenIncidentKind, IncidentAlreadyStored, InvalidIncident, receiveCameraIncident,
+} from './camera-incident-service.ts';
+import { MIN_SECRET_LENGTH, verifyIncidentSignature } from './incident-signature.ts';
 import { getCourts } from './courts.ts';
 import { getStalls } from './stalls.ts';
 import { getWeather } from './weather.ts';
+import { getCoastalIntelligence } from './coastal-intelligence.ts';
 import {
   getCommunityImpact, getOffer, getPersonalImpact, getProfile,
   getQuest, getScoredPlace, getShield, listOffers, listQuests, listScoredPlaces,
@@ -66,10 +119,12 @@ import { airHistoryFor, checkinsLastHour } from './crowd-service.ts';
 import { readStatement, statementsIncluding } from './statement-service.ts';
 import { countersignaturesFor } from './countersign-service.ts';
 import {
-  STORY_FORM_MAX_BYTES, StoryTooLarge, expireStories, readStoryMedia, storiesAt, storiesInArea, storiesOpen,
+  STORY_FORM_MAX_BYTES, StoryTooLarge, locateStoryMedia, storiesAt, storiesInArea, storiesOpen,
   storyEtag, submitStory,
 } from './story-service.ts';
-import { areaByKey, inArea, isAreaKey } from '@chivago/core';
+import { AREAS, areaByKey, inArea, isAreaKey, isHostQuestArea, type AreaKey, type TravelLocation } from '@chivago/core';
+import { openArea, refreshPhotos, refreshText } from './area-opening.ts';
+import { TEN_PULL_SIZE } from '@chivago/core';
 import { isLang } from '@chivago/core';
 import { statementMissingPage, verifyPage } from './console/statement.ts';
 import { usesOf } from './statement-use-service.ts';
@@ -84,7 +139,7 @@ import {
   JOIN_REFUSAL, PARTY_DOES_NOT, RANKED_BY, SPECIES_AS_OF, cheapestMonth, collectionSummary, companionsFor, forecastPrice, isRejectionReasonKey, isReportReasonKey, islandDay, outlookAhead, planDay, positionOf, rankHosts, routeBiasFor, smartRoute, statementCsv, statementPdf, summarise, type Fix,
 } from '@chivago/core';
 import {
-  arriveAtQuest, getAllProgress, getProgress, joinQuest, resolveVerification, submitProof,
+  arriveAtQuest, getAllProgress, getProgress, joinQuest, leaveQuest, resolveVerification, submitProof,
 } from './quest-service.ts';
 import { hostStandings, travellerStandings } from './standing-service.ts';
 import { treeImpactForUser } from './tree-impact-service.ts';
@@ -105,23 +160,130 @@ import {
 } from './sos-service.ts';
 import { recordPositions, type PositionFix, type PositionSource } from './position-service.ts';
 import { sosLivePage } from './console/sos-live.ts';
-import { sweep } from './escalation-service.ts';
-import { sweepOverdue } from './sla-service.ts';
 import { webhookTransport } from './push/webhook.ts';
-import { hostOwnsQuest, resolveSession, readCookie, SESSION_COOKIE } from './host-auth.ts';
-import { onPrimary } from './primary.ts';
-import { MAX_BYTES, MAX_PHOTOS_PER_PROOF, storePhoto, UnsupportedUpload } from './uploads.ts';
+import {
+  generateApiKey, hashApiKey, hostOwnsQuest, resolveSession, readCookie, SESSION_COOKIE,
+} from './host-auth.ts';
+import { isPrimary, onPrimary } from './primary.ts';
+import { bootstrapKohSichangBusinesses } from './bootstrap-koh-sichang.ts';
+import {
+  GUIDE_AREA, GUIDE_DEFAULT_LANG, GUIDE_LANGS, guideIndexPage, guideIndexPath,
+  guideSitemap, inGuide, isGuideLang, placePage, type GuidePlace,
+} from './guide-pages.ts';
+import { bootstrapKohSichangAdventure } from './adventure-bootstrap.ts';
+import { adventureOverviewFor } from './adventure-service.ts';
+import {
+  petMemoriesFor, travelEventsFor, travelJournalFor, updateTravelJournalEntry,
+} from './travel-event-service.ts';
+import {
+  TravelTripError, addTravelTripPhoto, createTravelTrip, deleteTravelTripPhoto,
+  readTravelTripPhoto, travelTripFor, travelTripsFor, updateTravelTrip,
+} from './travel-trip-service.ts';
+import {
+  PetProgressionError, petProgressionForUser, petProgressionsForUser, selectPetGesture,
+} from './pet-progression-service.ts';
+import { SeasonError, currentSeason, exchangeSeasonItem, seasonById, seasonHistory } from './season-service.ts';
+import {
+  ActivityVerificationError, cancelEvidence, createEvidenceDraft, evidenceForUser,
+  prepareEvidenceSubmission, recordRejectedQrAttempt, submitEvidence, verifyActivityQr,
+} from './activity-verification-service.ts';
+import { buildSweeps, startSweepTimers, type Sweep } from './sweeps.ts';
+import {
+  deleteAdventureEvidencePhoto, MAX_BYTES, MAX_PHOTOS_PER_PROOF, sniff, storeAdventureEvidencePhoto,
+  storePhoto, UnsupportedUpload,
+} from './uploads.ts';
+import {
+  COMMUNITY_MEDIA_MAX_BYTES, addCommunityComment, createCommunityPost, listCommunityFeed,
+  readCommunityMedia, recordCommunityShare, toggleCommunityLike,
+} from './community-service.ts';
 import { FFMPEG, transcoderAvailable } from './transcode.ts';
 import {
-  collectionFor, forge, historyFor, rotateEpochs, summon, summonState, verifySummon,
+  collectionFor, fashionFor, forge, historyFor, pull, summonState, verifySummon,
 } from './summon-service.ts';
 import {
-  assistConfig, ffmpegPrepare, requestAssist, staleAssists, type AssistDeps,
+  assistConfig, ffmpegPrepare, requestAssist, type AssistDeps,
 } from './assist-service.ts';
 import { bedrockModel } from './bedrock.ts';
+import { groqConciergeConfig } from './groq-concierge.ts';
+import { createConciergeRateLimiter } from './concierge-rate-limit.ts';
+import { groqRequestsPerMinute, takeGroqProviderQuota } from './concierge-provider-quota.ts';
+import { processConcierge } from './concierge-service.ts';
+import {
+  ConversationLimitReached, ConversationNotFound, clearConversationHistory,
+  conversationHistory, latestConversationHistory,
+} from './concierge-context.ts';
 import type { Voucher, WellnessProfile } from '@chivago/core';
 
-const db = openDb();
+/**
+ * The database these routes read, and the sweeps that run against it.
+ *
+ * `let`, not `const`, and NOT opened here. A Node process opens a file; a
+ * Durable Object is handed storage it already has, and cannot open anything at
+ * import time. So whichever entry point is running calls `useDatabase` before
+ * it serves a single request.
+ *
+ * The route handlers below close over this BINDING rather than capturing a
+ * value, which is what makes a late assignment work at all. `openDb` used to
+ * be called here, which meant importing this file touched the disk - and on
+ * Workers there is no disk to touch.
+ */
+let db: DB = undefined as unknown as DB;
+let sweeps: Sweep[] = [];
+
+export function useDatabase(handle: DB): void {
+  db = handle;
+  /*
+    Rebuilt here rather than at module scope. `buildSweeps` DESTRUCTURES the
+    handle, so a list built before the database existed would hold `undefined`
+    for ever - unlike the route closures above, which read the binding each
+    time they run.
+  */
+  sweeps = buildSweeps({ db, oncall, flushNotifications, startAssist });
+
+  /*
+    The Ko Sichang bootstrap, which used to run at module scope beside
+    `openDb()`. There is no database at import time any more, so it runs here
+    instead - once, on whichever entry point supplied the handle.
+
+    WRAPPED, and that is not caution. #196: a throw here used to happen while
+    this module was still being imported, so nothing above it could catch one.
+    The process ended before a port was open, the health check never answered,
+    and `auto_start_machines` woke the machine only to crash it again. On a
+    Durable Object the same throw leaves the object unable to construct, which
+    is the same outage wearing different clothes. Eight shop rows are not worth
+    either.
+
+    `isPrimary()` still guards it: on Node with LiteFS a replica must not write
+    to a database it does not own, and with LITEFS_DIR unset - every Worker, and
+    any Node process without LiteFS - it answers true without reading a disk.
+  */
+  if (isPrimary()) {
+    try {
+      const bootstrapped = bootstrapKohSichangBusinesses(db);
+      // A correction counts as something having happened. It is rarer than an
+      // insert and more worth seeing in a deploy log, and the first version of
+      // this condition would have applied one in silence.
+      const planted = bootstrapped.accountCreated
+        || bootstrapped.shopsInserted > 0
+        || bootstrapped.attractionsInserted > 0
+        || bootstrapped.attractionsCorrected.length > 0
+        || bootstrapped.attractionsLeftAlone.length > 0;
+      if (!bootstrapped.skipped && planted) {
+        console.log('[chivago] Ko Sichang content bootstrapped:', bootstrapped);
+      }
+      const adventure = bootstrapKohSichangAdventure(db);
+      if (!adventure.skipped && adventure.inserted > 0) {
+        console.log('[chivago] Ko Sichang adventure bootstrapped:', adventure);
+      }
+    } catch (err) {
+      console.error('[chivago] Ko Sichang bootstrap failed; starting without it:', err);
+    }
+  }
+}
+
+/** The jobs an alarm or a timer should run. Empty until `useDatabase`. */
+export const scheduledSweeps = (): Sweep[] => sweeps;
+
 const app = new Hono<AppEnv>();
 
 const push = expoTransport();
@@ -141,138 +303,110 @@ function flushNotifications(): void {
   });
 }
 
-/**
- * The retry tick. One minute is short enough that a blip clears quickly and
- * long enough that a dead upstream is not hammered.
- */
-const DISPATCH_INTERVAL_MS = 60_000;
-const dispatchTimer = setInterval(onPrimary(flushNotifications), DISPATCH_INTERVAL_MS);
-
-/**
- * The overdue sweep.
- *
- * Hourly, deliberately slow. It is chasing promises measured in DAYS - a
- * proof unreviewed for 24 hours, an appeal unread for 48 - and running it any
- * faster would burn queries to discover the same nothing.
- *
- * Never flushes. Being told your appeal is still waiting is not urgent enough
- * to jump the dispatch queue, and quiet hours should hold it like anything
- * else.
- */
-const SLA_INTERVAL_MS = 3_600_000;
-// Seven days on, a story and its files go. Hourly; nobody is waiting on it.
-const storyTimer = setInterval(onPrimary(() => {
-  try { expireStories(db); } catch (e) { console.error('[chivago] story expiry:', (e as Error).message); }
-}), 3_600_000);
-storyTimer.unref();
-
-/*
-  The summoning's seed reveal (docs/68).
-
-  An epoch's commitment is published the second it opens, and the SEED - the
-  thing that makes every roll under it recomputable by a stranger - is only
-  handed out once the epoch closes. Nothing closed one. `closeEpoch` was
-  written, tested and never called by the running product, so every receipt
-  answered "this epoch is still open" forever and the one promise the mechanic
-  is built on could not be kept.
-
-  Hourly, on the primary, and logged: a reveal is a thing we want to be able
-  to point at afterwards. `summon` rotates too, so a server restarted every
-  hour still reveals.
-*/
-const epochTimer = setInterval(onPrimary(() => {
-  try {
-    for (const closed of rotateEpochs(db)) {
-      console.log(`[chivago] summon epoch ${closed.id} closed; its seed is now published`);
-    }
-  } catch (err) {
-    // Swallowed like the other sweeps. A throw here must not take the
-    // process down, and the next tick tries again an hour later.
-    console.error('[chivago] epoch rotation failed', (err as Error).message);
-  }
-}), 3_600_000);
-epochTimer.unref();
-
-const slaTimer = setInterval(onPrimary(() => {
-  try {
-    const summary = sweepOverdue(db);
-    if (summary.proofsChased + summary.appealsChased > 0) {
-      console.warn(
-        `[chivago] overdue: ${summary.proofsChased} proofs, ${summary.appealsChased} appeals`,
-      );
-    }
-  } catch (err) {
-    // Swallowed like the escalation sweep: a throw here must not stop the
-    // process, and the worst case is that somebody is told late twice.
-    console.error('[chivago] overdue sweep failed', err);
-  }
-}), SLA_INTERVAL_MS);
-// Never hold the process open just to run the notification loop.
-dispatchTimer.unref?.();
-slaTimer.unref?.();
 
 /**
  * A second pair of eyes (docs/64). Off unless CHIVAGO_ASSIST=on with a model
  * and a key; the console then shows the AI check as "off" and nothing else
  * changes. The key is read here and handed to the client, never logged.
  */
-const assist = assistConfig(process.env);
-const assistDeps: AssistDeps = {
-  model: assist.enabled
-    ? bedrockModel({ region: assist.region, modelId: assist.modelId!, token: assist.token! })
-    : null,
-  prepare: ffmpegPrepare(),
-  dailyLimit: assist.dailyLimit,
+/*
+  WHY EVERY ENVIRONMENT READ BELOW SITS INSIDE A FUNCTION.
+
+  MEASURED ON PRODUCTION, 17 November 2026: `GROQ_API_KEY` and `CHIVAGO_GROQ`
+  were set as secrets and the Worker redeployed, and the object still started
+  with "Groq concierge: off" - while `GET /config`, which reads its switches
+  inside a handler, reported them correctly from the same deployment.
+
+  Read the environment where the feature is used, not while this module is
+  being evaluated. Under Node both work, which is why no test caught it.
+*/
+const announced = new Set<string>();
+const announceOnce = (what: string, state: string): void => {
+  if (announced.has(what)) return;
+  announced.add(what);
+  console.log(`[chivago] ${what}: ${state}`);
 };
-console.log(`[chivago] AI host assistant: ${assist.enabled ? `on (${assist.modelId}, ${assist.region})` : 'off'}`);
+
+/**
+ * A switch, described without being quoted.
+ *
+ * An unset secret and a secret holding the wrong thing look identical from
+ * outside, and the difference is an evening. Shape and length only: if the
+ * API key were ever pasted into this one, the length says so and the value
+ * still never reaches a log.
+ */
+const describeSwitch = (value: string | undefined): string =>
+  value === undefined ? 'missing'
+    : value.trim().toLowerCase() === 'on' ? 'on'
+      : `set but not "on", ${value.length} character(s)`;
+
+/*
+  AND THE SAME THING AT MODULE LOAD, which is the question that cost the
+  evening of 17 November: whether a SECRET reaches this module at all, or
+  only a handler. A var does reach it - CORS is configured from one here and
+  refuses a foreign origin on production. If this line and the one the first
+  chat prints ever disagree, that is the answer, written down.
+*/
+console.log(`[chivago] env at module load: GROQ_API_KEY ${
+  process.env.GROQ_API_KEY ? 'set' : 'missing'}, CHIVAGO_GROQ ${
+  describeSwitch(process.env.CHIVAGO_GROQ)}`);
+const assistDepsNow = (): AssistDeps => {
+  const assist = assistConfig(process.env);
+  announceOnce(
+    'AI host assistant',
+    assist.enabled ? `on (${assist.modelId}, ${assist.region})` : 'off',
+  );
+  return {
+    model: assist.enabled
+      ? bedrockModel({ region: assist.region, modelId: assist.modelId!, token: assist.token! })
+      : null,
+    prepare: ffmpegPrepare(),
+    dailyLimit: assist.dailyLimit,
+  };
+};
 
 /** Never on a request path: the upload has already answered the volunteer. */
 const startAssist = (proofId: string) => {
-  void requestAssist(db, proofId, assistDeps).catch((err) => {
+  void requestAssist(db, proofId, assistDepsNow()).catch((err) => {
     console.error('[chivago] assist failed to start:', (err as Error).message);
   });
 };
 
-// Picks up what a restart interrupted. A minute is plenty: nobody is waiting
-// on it, and the host can decide without it.
-const assistTimer = setInterval(onPrimary(() => {
-  try { for (const id of staleAssists(db)) startAssist(id); } catch (e) {
-    console.error('[chivago] assist sweep:', (e as Error).message);
-  }
-}), 60_000);
-assistTimer.unref();
+/**
+ * Chivar Bot's language understanding. Unlike the proof assistant above, this
+ * never sees photographs and never writes a factual answer: Groq classifies
+ * the question and core answers from the database. One missing env value
+ * leaves the existing offline classifier in charge.
+ */
+const groqConcierge = () => {
+  const base = groqConciergeConfig(process.env);
+  const perMinute = groqRequestsPerMinute(process.env);
+  /*
+    WHEN IT IS OFF, SAY WHICH HALF IS MISSING - by presence and length, never
+    by value. An unset secret and a secret holding the wrong thing look
+    identical from outside, and that is a whole evening either way.
+  */
+  const flag = process.env.CHIVAGO_GROQ;
+  announceOnce('Groq concierge', base.enabled
+    ? `on (${base.model})`
+    : `off (GROQ_API_KEY ${process.env.GROQ_API_KEY ? 'set' : 'missing'}, CHIVAGO_GROQ ${describeSwitch(flag)})`);
+  return { ...base, takeQuota: () => takeGroqProviderQuota(db, perMinute) };
+};
+
+const conciergeRateLimit = createConciergeRateLimiter();
+
 
 const oncall = webhookTransport();
 
-/**
- * The escalation sweep.
- *
- * Every 30 seconds, faster than the notification retry, because the first rung
- * fires at two minutes and a sweep that ran on the same minute-long clock could
- * turn that into three.
- *
- * A fired rung flushes notifications immediately rather than waiting for the
- * next dispatch tick - the whole value of telling someone "nobody has answered,
- * call 1669" is that it arrives while it still matters.
- */
-const ESCALATION_INTERVAL_MS = 30_000;
-const escalationTimer = setInterval(onPrimary(() => {
-  void sweep(db, oncall)
-    .then((summary) => {
-      if (summary.rungsFired > 0) {
-        for (const o of summary.outcomes) {
-          console.warn(`[chivago] SOS escalated ${o.alertId} · ${o.rung} · ${o.detail}`);
-        }
-        flushNotifications();
-      }
-    })
-    .catch((err) => {
-      // Swallowed deliberately. A sweep that throws stops escalating for
-      // everybody, and breaking silence is this module's entire job.
-      console.error('[chivago] escalation sweep failed', err);
-    });
-}), ESCALATION_INTERVAL_MS);
-escalationTimer.unref?.();
+/*
+  The jobs that run because time passed, not because somebody asked.
+
+  They used to be six `setInterval` calls here. They live in `sweeps.ts` now,
+  with their intervals and their reasons, because a Durable Object has no
+  process to hold a timer and schedules the same work with an alarm instead.
+  The schedule did not change; see the header there.
+*/
+
 
 app.use('*', logger());
 
@@ -283,7 +417,7 @@ app.use('*', logger());
  * middleware below, which would provision a mobile user for a municipal
  * reviewer and hand them a wallet.
  */
-app.route('/console', consoleRoutes(db, {
+app.route('/console', consoleRoutes(() => db, {
   // A console approval should reach the volunteer's phone as fast as the
   // automation path does. Without this it waited for the 60-second ticker.
   afterDecision: () => flushNotifications(),
@@ -316,6 +450,72 @@ app.get('/sos/live/:token', (c) => {
   });
 });
 
+/**
+ * The camera bridge: Sentiara's detector on Ko Sichang posts an incident here.
+ *
+ * Mounted OUTSIDE the traveller middleware for the same reason as the live
+ * page above - the caller has no account - but for the opposite kind of
+ * caller: a machine, proving itself with an HMAC over the raw body rather than
+ * with a token in a URL. See `incident-signature.ts` for the scheme and
+ * `camera-incident-service.ts` for why nothing here dispatches anybody.
+ *
+ * STATUS CODES ARE PART OF THE CONTRACT, not a style choice. Sentiara's outbox
+ * reads 2xx and 409 as delivered, retries 5xx/408/429 with backoff for 24
+ * hours, and drops anything else as refused (answer 4). So: 409 for a
+ * duplicate, which stops a day of pointless retries; 503 when this deployment
+ * has no secret to check against, because that is our fault and worth
+ * retrying; 400 and 422 only for payloads that would be just as wrong next
+ * time.
+ */
+app.post('/integrations/sentiara/incident', async (c, next) => {
+  const secret = process.env.CHIVAGO_SENTIARA_SECRET ?? '';
+  /*
+    Unarmed falls THROUGH to the normal 404, exactly as /admin/import does and
+    for the same reason: a distinctive refusal announces that the route exists.
+    There is also nothing honest to do with an unverifiable incident - storing
+    it would put a claim on the desk that nobody can attribute - and Sentiara's
+    own sender is off until a secret is set, so the two sides are symmetrical.
+  */
+  if (secret.length < MIN_SECRET_LENGTH) return next();
+
+  // The RAW bytes, before any parse. Re-serialising the body changes it and
+  // the signature is over what they sent.
+  const body = await c.req.text();
+  const verdict = verifyIncidentSignature({
+    secret,
+    timestamp: c.req.header('x-sentiara-timestamp'),
+    signature: c.req.header('x-sentiara-signature'),
+    body,
+  });
+  if (!verdict.ok) {
+    // The reason goes to the log, never to the caller: telling an
+    // unauthenticated poster that the secret was right and only the clock was
+    // wrong is a free oracle.
+    console.warn('[chivago] sentiara incident refused:', verdict.reason);
+    return fail(c, 'UNAUTHORIZED', 'That request is not signed for this deployment.', 401);
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return fail(c, 'BAD_REQUEST', 'The body is not JSON.');
+  }
+
+  try {
+    return ok(c, receiveCameraIncident(db, parsed));
+  } catch (err) {
+    if (err instanceof IncidentAlreadyStored) {
+      return fail(c, 'INCIDENT_ALREADY_STORED', 'That incident is already on file.', 409);
+    }
+    if (err instanceof ForbiddenIncidentKind) {
+      return fail(c, 'FORBIDDEN_INCIDENT_KIND', err.message, 422);
+    }
+    if (err instanceof InvalidIncident) return fail(c, 'BAD_REQUEST', err.message);
+    throw err;
+  }
+});
+
 /*
   The evidence layer's public half (docs/31). A statement is checkable by
   anyone holding its id: no account, no key, no trust in the hotel that filed
@@ -325,6 +525,282 @@ app.get('/sos/live/:token', (c) => {
 */
 const publicLocale = (c: { req: { header: (n: string) => string | undefined } }) =>
   localeFromAcceptLanguage(c.req.header('accept-language')) ?? DEFAULT_LOCALE;
+
+/**
+ * Replay a database into this one. OFF unless armed.
+ *
+ * WHY A ROUTE AT ALL. A Durable Object's SQLite is not a file anyone can
+ * upload - there is no `wrangler do import` and the storage is reachable only
+ * from inside the object - so the only way to move the pilot's database onto
+ * Workers is to send the rows through it. See
+ * `docs/71-moving-the-data-to-cloudflare.md`, which calls this the hardest
+ * step; `apps/api/src/export-for-import.ts` produces what this consumes.
+ *
+ * FOUR LOCKS, because this writes to a live database:
+ *
+ *  1. WITHOUT `CHIVAGO_IMPORT_TOKEN` THE ROUTE DOES NOT EXIST. It answers 404,
+ *     not 403 - an unarmed deployment should not even admit the door is there.
+ *     That is also what makes "delete it after the migration" a one-line
+ *     change somebody can actually be relied on to make: unset the secret.
+ *  2. The token, compared in constant time.
+ *  3. The database must be EMPTY. An import onto a database with people in it
+ *     is the accident that cannot be undone, so `users` having any row at all
+ *     refuses the whole request.
+ *  4. The batch carries values, never SQL. Table and column names are checked
+ *     against the live schema before they reach a statement and every value is
+ *     bound - see `import-service.ts`.
+ *
+ * Registered HERE, before the device-authentication middleware, because it
+ * authenticates itself and there is no traveller to be.
+ */
+app.post('/admin/import/finish', async (c, next) => {
+  const token = process.env.CHIVAGO_IMPORT_TOKEN ?? '';
+  // Fall THROUGH when unarmed, rather than answering 404 here. A bare
+  // `notFound()` from this handler looks different from a genuine unknown
+  // path - no CORS header, Hono's plain text body - so the 404 itself
+  // announced the route, and 404-versus-403 announced whether it was armed.
+  if (token === '') return next();
+  const utf8 = new TextEncoder();
+  if (!constantTimeEqual(utf8.encode(c.req.header('x-import-token') ?? ''), utf8.encode(token))) {
+    return fail(c, 'FORBIDDEN', 'That token is not the one this deployment was armed with.', 403);
+  }
+  /*
+    Said at the end, by the operator, when the counts match - not inferred.
+    Until it is said the run stays open, which is what lets an interrupted
+    import be continued instead of being refused by the rows it already wrote.
+  */
+  const closed = finishImportRun(db, 'closed over /admin/import/finish');
+  return ok(c, { closed });
+});
+
+app.post('/admin/import', async (c, next) => {
+  const token = process.env.CHIVAGO_IMPORT_TOKEN ?? '';
+  // See the note on /admin/import/finish: unarmed falls through so the
+  // response is whatever any other unknown path would have been.
+  if (token === '') return next();
+
+  /*
+    A short token is not a door, it is a doorway. There is no throttle on this
+    route - adding one is a bigger change than this is - so the only thing
+    standing between a guesser and every table is the secret's length.
+  */
+  if (token.length < 32) {
+    console.error('[chivago] CHIVAGO_IMPORT_TOKEN is shorter than 32 characters; refusing to import.');
+    return fail(c, 'WEAK_IMPORT_TOKEN', 'This deployment’s import token is too short to be used.', 500);
+  }
+
+  const offered = c.req.header('x-import-token') ?? '';
+  const utf8 = new TextEncoder();
+  if (!constantTimeEqual(utf8.encode(offered), utf8.encode(token))) {
+    return fail(c, 'FORBIDDEN', 'That token is not the one this deployment was armed with.', 403);
+  }
+
+  const blockers = importBlockers(db);
+  if (blockers.length > 0) return fail(c, 'DATABASE_NOT_EMPTY', blockers.join(' '), 409);
+
+  /*
+    A ceiling, in BYTES, before the body is read.
+
+    `c.req.json()` buffers and parses the whole thing and then `decodeValue`
+    copies it again, so a batch of 500 rows of story media can pass Workers'
+    request limit and the 128 MB an isolate gets - and that isolate is the
+    WHOLE app, not just this request. The exporter chunks by rows, which says
+    nothing about bytes, so the limit belongs here as well as there.
+  */
+  const declared = Number(c.req.header('content-length') ?? '0');
+  if (Number.isFinite(declared) && declared > MAX_IMPORT_BYTES) {
+    return fail(
+      c,
+      'BATCH_TOO_LARGE',
+      `A batch may be at most ${Math.floor(MAX_IMPORT_BYTES / 1024 / 1024)} MB; `
+      + 'export with a smaller --chunk.',
+      413,
+    );
+  }
+
+  let batch: ImportBatch;
+  try {
+    batch = (await c.req.json()) as ImportBatch;
+  } catch {
+    return fail(c, 'BAD_BATCH', 'The body is not JSON.', 400);
+  }
+  if (typeof batch?.table !== 'string' || !Array.isArray(batch.columns) || !Array.isArray(batch.values)) {
+    return fail(c, 'BAD_BATCH', 'A batch needs a table, columns and values.', 400);
+  }
+  // One batch is one synchronous insert loop, and the object serves nothing
+  // else while it runs.
+  if (batch.values.length > MAX_IMPORT_ROWS) {
+    return fail(
+      c,
+      'BATCH_TOO_LARGE',
+      `A batch may carry at most ${MAX_IMPORT_ROWS} rows, not ${batch.values.length}.`,
+      413,
+    );
+  }
+
+  try {
+    const inserted = importBatch(db, batch);
+    /*
+      Recorded AFTER the rows land, not before. Before, a token-bearing
+      request naming a table that does not exist left an open run behind on an
+      untouched database - a door propped open by a typo.
+    */
+    const run = recordBatch(db);
+    const provisioned = provisionedUserCount(db);
+    console.log(`[chivago] imported ${inserted} row(s) into ${batch.table} (${run})`);
+    return ok(c, { table: batch.table, inserted, run, provisionedUsers: provisioned });
+  } catch (err) {
+    // The service's messages name the table, the column or the constraint, and
+    // whoever is running a migration at two in the morning needs to read them.
+    return fail(c, 'IMPORT_FAILED', (err as Error).message, 400);
+  }
+});
+
+/**
+ * Read this database out. OFF unless armed.
+ *
+ * THE COUNTERPART TO THE IMPORT, AND THE REASON IT EXISTS. A Durable Object's
+ * SQLite is reachable only from inside the object: there is no
+ * `wrangler do export` and nothing to `sftp get`. Until this route the pilot's
+ * only copy of its data was the live object, and the only backups were the
+ * ones taken off the Fly volume on 12 November.
+ *
+ * A PAGE IS AN `ImportBatch`. Same table, same columns, same values, same
+ * base64 for a BLOB - so a snapshot replays through `POST /admin/import` with
+ * the loop already written in `docs/71`, and there is no format in the middle
+ * to get wrong. That is also why a page is returned BARE rather than inside
+ * the `{ ok, data }` envelope every other route uses: the file on the laptop
+ * has to be the batch, not something a script has to unwrap first.
+ *
+ * ITS OWN SECRET. `CHIVAGO_EXPORT_TOKEN`, not `CHIVAGO_IMPORT_TOKEN` - the
+ * import token is meant to be deleted when a migration ends, and a backup
+ * happens again next week. Sharing them would mean arming the write door to
+ * take a copy. See the header of `export-service.ts`.
+ *
+ * THE LOCKS, in the order they apply:
+ *
+ *  1. WITHOUT `CHIVAGO_EXPORT_TOKEN` THE ROUTE DOES NOT EXIST - the request
+ *     falls through to the ordinary pipeline and gets whatever an unknown
+ *     path gets, which on the live deployment is the device middleware's 401.
+ *     Unsetting the secret is what closes it, with no deploy.
+ *  2. A token under 32 characters is refused outright. There is no throttle
+ *     here, exactly as on the import, so the secret's length is the whole of
+ *     the defence - and this one answers with personal data.
+ *  3. The token, compared in constant time.
+ *  4. It reads. Nothing on this path writes a row, a counter or a run record.
+ *
+ * Registered HERE, before the device-authentication middleware, for the same
+ * reason the import is: an operator taking a backup is not a traveller and
+ * must not be handed an account and a wallet to get at it.
+ */
+const exportTokenRefusal = (c: Context<AppEnv>): Response | 'unarmed' | null => {
+  const token = process.env.CHIVAGO_EXPORT_TOKEN ?? '';
+  if (token === '') return 'unarmed';
+  if (token.length < 32) {
+    // Logged with its LENGTH, never its value - the rule in handoff section 2.
+    console.error(
+      `[chivago] CHIVAGO_EXPORT_TOKEN is ${token.length} characters; refusing to export.`,
+    );
+    return fail(
+      c,
+      'WEAK_EXPORT_TOKEN',
+      'This deployment’s export token is too short to be used.',
+      500,
+    );
+  }
+  const utf8 = new TextEncoder();
+  const offered = c.req.header('x-export-token') ?? '';
+  if (!constantTimeEqual(utf8.encode(offered), utf8.encode(token))) {
+    return fail(c, 'FORBIDDEN', 'That token is not the one this deployment was armed with.', 403);
+  }
+  return null;
+};
+
+/** Headers for a response that is somebody's personal data in a file. */
+const noStore = (c: Context<AppEnv>): void => {
+  c.header('cache-control', 'no-store, private');
+  c.header('x-robots-tag', 'noindex, nofollow');
+  c.header('x-content-type-options', 'nosniff');
+};
+
+/**
+ * What is here and how much of it: the plan for a snapshot, and the numbers a
+ * finished snapshot is checked against.
+ *
+ * Counts come from the live database at the moment of asking, which is the
+ * only check worth having - a truncated download agrees with itself.
+ */
+app.get('/admin/export', async (c, next) => {
+  const refusal = exportTokenRefusal(c);
+  if (refusal === 'unarmed') return next();
+  if (refusal !== null) return refusal;
+
+  const manifest = exportManifest(db);
+  noStore(c);
+  console.log(
+    `[chivago] export manifest: ${manifest.tables.length} table(s), ${manifest.totalRows} row(s)`,
+  );
+  return ok(c, manifest);
+});
+
+/**
+ * One page of one table, as a batch.
+ *
+ * PAGED BY ROWID, not by offset - see `exportPage`. This reads the pilot while
+ * it is serving and the alarm expires rows every thirty seconds, so an offset
+ * taken behind a deletion skips a row and says nothing about it.
+ */
+app.get('/admin/export/batch', async (c, next) => {
+  const refusal = exportTokenRefusal(c);
+  if (refusal === 'unarmed') return next();
+  if (refusal !== null) return refusal;
+
+  const table = c.req.query('table') ?? '';
+  const rowsParam = c.req.query('rows');
+  const afterParam = c.req.query('after');
+
+  let page;
+  try {
+    page = exportOnePage(db, table, {
+      // `num` would swallow a typo as the default. A backup that silently
+      // read 500 rows because `rows=5oo` is a backup with a hole in it.
+      limit: rowsParam === undefined ? undefined : Number(rowsParam),
+      afterRowid: afterParam === undefined ? undefined : Number(afterParam),
+    });
+  } catch (err) {
+    return fail(c, 'BAD_EXPORT_REQUEST', (err as Error).message, 400);
+  }
+
+  /*
+    Serialised once, here, so the size that is CHECKED is the size that is
+    SENT. The ceiling is the import's: a page too big to be posted back is not
+    a backup, it is a file that will be refused on the day it is needed.
+  */
+  const body = JSON.stringify(page.batch);
+  const bytes = utf8Length(body);
+  if (bytes > MAX_IMPORT_BYTES) {
+    return fail(
+      c,
+      'BATCH_TOO_LARGE',
+      `${table} returned ${Math.round(bytes / 1024 / 1024)} MB in ${page.batch.values.length} `
+      + `row(s), over the ${Math.floor(MAX_IMPORT_BYTES / 1024 / 1024)} MB a batch may be. `
+      + 'Ask for fewer rows - stories carry video in the row.',
+      413,
+    );
+  }
+
+  noStore(c);
+  c.header('x-chivago-export-rows', String(page.batch.values.length));
+  /*
+    The cursor travels in a HEADER because the body has to stay exactly what
+    the import accepts. Absent means this was the last page.
+  */
+  if (page.nextAfterRowid !== null) {
+    c.header('x-chivago-export-next', String(page.nextAfterRowid));
+  }
+  c.header('content-type', 'application/json; charset=utf-8');
+  return c.body(body);
+});
 
 app.get('/statements/:id', (c) => {
   const statement = readStatement(db, c.req.param('id'));
@@ -401,7 +877,7 @@ app.get('/statements/:id/pdf', (c) => {
   through the console.
 */
 for (const which of ['media', 'poster'] as const) {
-  app.get(`/stories/:id/${which}`, (c) => {
+  app.get(`/stories/:id/${which}`, async (c) => {
     const id = c.req.param('id');
     // Registered before the CORS middleware, like the statement, and public
     // for the same reason: a board on a laptop and the app on another origin
@@ -426,9 +902,28 @@ for (const which of ['media', 'poster'] as const) {
       'x-content-type-options': 'nosniff',
     };
     if (c.req.header('if-none-match') === tag) return c.body(null, 304, headers);
-    const blob = readStoryMedia(db, id, which);
-    if (!blob) return fail(c, 'NOT_FOUND', 'No such story.', 404);
-    return c.body(new Uint8Array(blob.bytes), 200, { ...headers, 'content-type': blob.mime });
+    const source = locateStoryMedia(db, id, which);
+    if (!source) return fail(c, 'NOT_FOUND', 'No such story.', 404);
+    /*
+      BY RANGE. A phone's player asks for a clip in pieces (`Range: bytes=`)
+      and iOS will not play one from a server that answers the whole file to
+      every piece. From the object store the piece is streamed, never held:
+      a clip is up to 25 MB and this Worker has 128.
+    */
+    const wanted = parseRange(c.req.header('range'));
+    const read = source.bytes
+      ? sliceBytes(source.bytes, wanted)
+      : await openBlob(blobStore(), source.key!, wanted);
+    if (!read) return fail(c, 'NOT_FOUND', 'No such story.', 404);
+    if (read === 'unsatisfiable') return c.body(null, 416, { ...headers, 'content-range': 'bytes */*' });
+    const body = read.body instanceof Uint8Array ? new Uint8Array(read.body) : read.body;
+    return c.body(body, wanted ? 206 : 200, {
+      ...headers,
+      'content-type': source.mime,
+      'accept-ranges': 'bytes',
+      'content-length': String(read.length),
+      ...(wanted ? { 'content-range': `bytes ${read.offset}-${read.offset + read.length - 1}/${read.size}` } : {}),
+    });
   });
 }
 
@@ -437,6 +932,81 @@ app.get('/board/:area', (c) => {
   const key = c.req.param('area');
   if (!isAreaKey(key)) return c.text('No such area', 404);
   return c.html(boardPage(areaByKey(key)), 200, { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+});
+
+// ---------------------------------------------------------------------------
+// The guide: one crawlable HTML page per place. See `guide-pages.ts` for why
+// it is not served at /places/<id>, which is already the JSON API.
+// ---------------------------------------------------------------------------
+
+/**
+ * The places the guide publishes, in a stable order.
+ *
+ * Ordered by id so the index, the sitemap and the `position` in the
+ * ItemList agree with each other between requests: a list that reshuffles
+ * tells a crawler the page changed when nothing did.
+ *
+ * Read straight from the table rather than through `listScoredPlaces`, which
+ * wants a traveller to score for. A public page shows published facts, and
+ * there is nobody here to personalise them for.
+ */
+const guidePlaces = (): GuidePlace[] =>
+  rows<GuidePlace>(db.prepare(
+    `SELECT id, name_th, name_en, blurb_th, blurb_en, lat, lng, tags,
+            photo_url, photo_credit, photo_licence, photo_source,
+            safety_label_th, safety_label_en
+       FROM places ORDER BY id`,
+  ).all()).filter(inGuide);
+
+/** Where this deployment is, for the absolute URLs the markup has to carry. */
+const guideOrigin = (c: { req: { url: string } }): string =>
+  process.env.CHIVAGO_PUBLIC_URL ?? new URL(c.req.url).origin;
+
+const GUIDE_HEADERS = {
+  'cache-control': 'public, max-age=300',
+  'x-content-type-options': 'nosniff',
+} as const;
+
+/*
+  REGISTERED BEFORE `/guide/:lang`, because Hono takes the first route that
+  matches and `sitemap.xml` is a perfectly good `:lang` as far as the router
+  is concerned.
+*/
+app.get('/guide/sitemap.xml', (c) =>
+  c.body(guideSitemap(guideOrigin(c), guidePlaces()), 200, {
+    ...GUIDE_HEADERS,
+    'content-type': 'application/xml; charset=utf-8',
+  }));
+
+// A bare /guide, and the trailing-slash spellings, land on the real page
+// rather than a 404. 301 and not 302: these are the same page for good.
+app.get('/guide', (c) => c.redirect(guideIndexPath(GUIDE_DEFAULT_LANG), 301));
+app.get('/guide/', (c) => c.redirect(guideIndexPath(GUIDE_DEFAULT_LANG), 301));
+
+app.get('/guide/:lang', (c) => {
+  const lang = c.req.param('lang');
+  if (!isGuideLang(lang)) return c.text('No such guide', 404);
+  return c.html(guideIndexPage(guideOrigin(c), lang, guidePlaces()), 200, GUIDE_HEADERS);
+});
+
+app.get('/guide/:lang/', (c) => {
+  const lang = c.req.param('lang');
+  if (!isGuideLang(lang)) return c.text('No such guide', 404);
+  return c.redirect(guideIndexPath(lang), 301);
+});
+
+app.get('/guide/:lang/:id', (c) => {
+  const lang = c.req.param('lang');
+  if (!isGuideLang(lang)) return c.text('No such guide', 404);
+  const place = guidePlaces().find((candidate) => candidate.id === c.req.param('id'));
+  /*
+    A place that exists but is not on the island answers 404 here, the same as
+    one that does not exist at all. `guidePlaces` has already filtered it out,
+    and that is deliberate: the alternative is a page about a Si Racha
+    shophouse under a URL that says Koh Sichang.
+  */
+  if (!place) return c.text('No such place', 404);
+  return c.html(placePage(guideOrigin(c), lang, place), 200, GUIDE_HEADERS);
 });
 
 /** The board's feed: every approved story in an area. Public, for the screen in the room. */
@@ -449,10 +1019,29 @@ app.get('/board/:area', (c) => {
  * shape is one shape.
  */
 app.get('/areas/:key/weather', async (c) => {
+  /*
+    This route is registered before the app-wide CORS middleware below.
+    Hono applies middleware in registration order, so Expo Web could read
+    every other area endpoint but the live weather request was blocked by
+    the browser. Weather is public, read-only area data, just like stories
+    and transit, and is deliberately readable by the local web client.
+  */
+  c.header('access-control-allow-origin', '*');
   const key = c.req.param('key');
   if (!isAreaKey(key)) return fail(c, 'NOT_FOUND', 'No such area', 404);
   c.header('cache-control', 'no-store');
   return ok(c, await getWeather(key));
+});
+
+/**
+ * Live current context plus real shoreline survey checkpoints for Ko Sichang.
+ * This route never reports debris as present and never writes Quest progress.
+ */
+app.get('/areas/:key/coastal-intelligence', async (c) => {
+  c.header('access-control-allow-origin', '*');
+  c.header('cache-control', 'no-store');
+  if (c.req.param('key') !== 'koh-sichang') return fail(c, 'NOT_AVAILABLE', 'Coastal intelligence is available for Ko Sichang only.', 404);
+  return ok(c, await getCoastalIntelligence());
 });
 
 app.get('/areas/:key/stories', (c) => {
@@ -583,6 +1172,15 @@ function openIdentityAllowed(): boolean {
 const PUBLIC_PREFIXES = [
   '/console', '/sos/live/', '/verify/', '/statements/', '/stories/', '/areas/', '/board/',
   /*
+    THE GUIDE IS FOR STRANGERS AND CRAWLERS, so it cannot be handed a
+    traveller account on the way in. It is also registered above this
+    middleware, which would be enough on its own - but `/board/` is listed
+    here for the same reason and relying on registration order alone is a
+    rule nobody can see. A 401 here is the whole point of the page lost:
+    robots.txt itself used to answer 401 for want of being on a list.
+  */
+  '/guide',
+  /*
     A summon receipt is checkable BY A STRANGER or it is not checkable at all
     (docs/68). The route said "public, deliberately" in a comment above it and
     was not in this list, so `/verify/` matched and `/summon/verify/` did not:
@@ -593,17 +1191,33 @@ const PUBLIC_PREFIXES = [
     published. There is nothing here a traveller account is needed for.
   */
   '/summon/verify/',
+  /*
+    THE OPERATOR ROUTES AUTHENTICATE THEMSELVES, and must not be asked to be
+    a traveller first.
+
+    `/internal/open-area` and `/internal/verify` are machine-to-machine over
+    `CHIVAGO_HOST_SECRET`. Behind this middleware they answered 401 to a
+    caller holding a perfectly good operator secret, because the caller had
+    no device key - so the only way to open an area on production was to
+    REGISTER A PHONE first and be handed a wallet on the way in. Two accounts
+    named "Operator probe" and "Operator" are on production for that reason,
+    and nothing deletes them.
+
+    `/admin/import` avoided this by being registered before the middleware.
+    These are listed here instead, which does the same thing without moving
+    a points-awarding handler around the file. A caller with no secret still
+    gets 403 from the route itself; what changes is that it is the ROUTE
+    refusing, rather than the traveller gate refusing on its behalf.
+  */
+  '/internal/',
   // `/assets/` is Metro's bundle output - the fonts and the JavaScript.
   // `/media/` is the repository's own photographs and illustrations, which
   // moved off `/assets/` because Metro's dev server shadows that prefix and
   // answered every one of them 404. Both must stay unauthenticated: a font
   // or a place photograph behind a 401 is the whole app sitting on LOADING.
-  // `/icons/` is the tab and home-screen icon set plus the web manifest, for
-  // the same reason `/favicon.ico` is in PUBLIC_PATHS below: a browser asks
-  // for these before anyone has signed in, and 401 there is a blank tab.
-  '/_expo/', '/assets/', '/media/', '/icons/', '/shops/media/', '/shops/guide-photos/',
+  '/_expo/', '/assets/', '/media/', '/shops/media/', '/shops/guide-photos/', '/community/media/',
 ];
-const PUBLIC_PATHS = new Set(['/', '/index.html', '/favicon.ico', '/robots.txt', '/metadata.json', '/health', '/config']);
+const PUBLIC_PATHS = new Set(['/', '/index.html', '/favicon.ico', '/metadata.json', '/health', '/config']);
 const isPublicPath = (path: string): boolean =>
   PUBLIC_PATHS.has(path) || PUBLIC_PREFIXES.some((p) => path.startsWith(p));
 
@@ -641,6 +1255,49 @@ app.use('*', async (c, next) => {
 app.onError((err, c) => err instanceof ShopError ? fail(c, err.code, err.message, err.status) : handleError(c, err));
 
 app.get('/health', (c) => ok(c, { status: 'up', time: new Date().toISOString() }));
+
+// ---------------------------------------------------------------------------
+// Community feed
+// ---------------------------------------------------------------------------
+
+app.get('/community/feed', (c) => ok(c, {
+  posts: listCommunityFeed(db, userId(c), num(c.req.query('limit'), 30)),
+}));
+
+app.post('/community/posts', async (c) => {
+  if (!(c.req.header('content-type') ?? '').includes('multipart/form-data')) {
+    return fail(c, 'MULTIPART_REQUIRED', 'Send the post as multipart/form-data.');
+  }
+  const form = await boundedForm(c, COMMUNITY_MEDIA_MAX_BYTES + 128 * 1024);
+  const body = form.get('body');
+  const file = form.get('file');
+  return ok(c, createCommunityPost(db, userId(c), {
+    body: typeof body === 'string' ? body : '',
+    media: file instanceof File ? Buffer.from(await file.arrayBuffer()) : null,
+  }));
+});
+
+app.post('/community/posts/:id/like', (c) =>
+  ok(c, toggleCommunityLike(db, c.req.param('id'), userId(c))));
+
+app.post('/community/posts/:id/comments', async (c) => {
+  const body: { body?: unknown } = await c.req.json<{ body?: unknown }>().catch(() => ({}));
+  return ok(c, addCommunityComment(
+    db, c.req.param('id'), userId(c), typeof body.body === 'string' ? body.body : '',
+  ));
+});
+
+app.post('/community/posts/:id/share', (c) =>
+  ok(c, { shareCount: recordCommunityShare(db, c.req.param('id')) }));
+
+app.get('/community/media/:id', (c) => {
+  const media = readCommunityMedia(db, c.req.param('id'));
+  if (!media) return fail(c, 'NOT_FOUND', 'This media is no longer available.', 404);
+  c.header('content-type', media.mime);
+  c.header('cache-control', 'public, max-age=3600');
+  c.header('x-content-type-options', 'nosniff');
+  return c.body(Buffer.from(media.bytes));
+});
 
 // ---------------------------------------------------------------------------
 // Accounts
@@ -811,6 +1468,72 @@ app.get('/auth/line/callback', async (c) => {
   return back(`ok.${issueLinkCode(db, seen.userId)}.${seen.outcome}`);
 });
 
+/*
+  Signing in with Google (google-auth.ts, google-identity.ts). The LINE round
+  trip above, step for step, with its own cookie and its own fragment key so
+  a LINE round and a Google round in two tabs cannot read each other's state.
+
+  ONE DIFFERENCE, on purpose. When Google is not configured, `/auth/google`
+  sends the browser back to the app with `#google=unavailable` instead of
+  answering 404. LINE's 404 is reached by nobody; this one would be reached by
+  every traveller who taps the button before the client is set up, and they
+  would land on a page of JSON. The callback still 404s: nobody reaches it
+  without having been sent to Google first.
+*/
+const nextFrom = (raw: string | undefined): string =>
+  raw && raw.startsWith('/') && !raw.startsWith('//') ? raw : '/';
+
+app.get('/auth/google', (c) => {
+  const next = nextFrom(c.req.query('next'));
+  const cfg = googleConfig();
+  c.header('cache-control', 'no-store');
+  if (!cfg) return c.redirect(`${next}#google=unavailable`, 302);
+  const round = startRound(next);
+  c.header('set-cookie', [
+    `${GOOGLE_OAUTH_COOKIE}=${encodeURIComponent(packRound(round))}`,
+    'Path=/auth/google', 'HttpOnly', 'SameSite=Lax', 'Secure',
+    `Max-Age=${Math.floor(OAUTH_TTL_MS / 1000)}`,
+  ].join('; '));
+  return c.redirect(googleAuthorizeUrl(cfg, round), 302);
+});
+
+app.get('/auth/google/callback', async (c) => {
+  const cfg = googleConfig();
+  if (!cfg) return fail(c, 'NOT_FOUND', 'Google sign-in is not set up on this server', 404);
+
+  const round = unpackRound(
+    (() => {
+      const v = readCookie(c.req.header('cookie'), GOOGLE_OAUTH_COOKIE);
+      try { return v === undefined ? undefined : decodeURIComponent(v); } catch { return undefined; }
+    })(),
+  );
+  // Spent whatever happens next, so a failed round cannot be replayed.
+  c.header('set-cookie', `${GOOGLE_OAUTH_COOKIE}=; Path=/auth/google; HttpOnly; SameSite=Lax; Secure; Max-Age=0`);
+  c.header('cache-control', 'no-store');
+
+  const back = (reason: string) => c.redirect(`${round?.next ?? '/'}#google=${reason}`, 302);
+
+  if (c.req.query('error')) return back('cancelled');
+  const code = c.req.query('code');
+  const state = c.req.query('state');
+  if (!round || !code || !state || !sameToken(state, round.state)) return back('expired');
+
+  let sub: string | null = null;
+  try {
+    sub = await googleSubFor(cfg, code, round);
+  } catch (e) {
+    console.warn(`[google] ${e instanceof Error ? e.message : String(e)}`);
+    return back('failed');
+  }
+  if (!sub) return back('failed');
+
+  const deviceUserId = resolveDevice(db, c.req.header('x-chivago-device-key'));
+  const seen = resolveGoogleSignIn(db, sub, deviceUserId, () => registerAccountDevice(db).userId);
+  if (seen.outcome === 'clash' || !seen.userId) return back('clash');
+
+  return back(`ok.${issueLinkCode(db, seen.userId)}.${seen.outcome}`);
+});
+
 app.post('/auth/register', async (c) => {
   if (!allowRegistration(clientAddress(c))) {
     return fail(c, 'TOO_MANY_REGISTRATIONS', 'Too many registration attempts. Please try again later.', 429);
@@ -931,9 +1654,8 @@ app.post('/account/profile/photo', async (c) => {
   const bytes = Buffer.from(await file.arrayBuffer());
   if (bytes.length > 5 * 1024 * 1024) return fail(c, 'FILE_TOO_LARGE', 'รูปโปรไฟล์ต้องมีขนาดไม่เกิน 5MB', 413);
   const photo = `data:${file.type};base64,${bytes.toString('base64')}`;
-  // This endpoint prepares the image but deliberately does not update the
-  // profile. The edit screen submits this value with the rest of the form so
-  // leaving without saving really discards every change, including the photo.
+  const uid = userId(c);
+  db.prepare('INSERT INTO profiles (user_id, profile_photo_url) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET profile_photo_url = excluded.profile_photo_url').run(uid, photo);
   return ok(c, { profilePhotoUrl: photo });
 });
 
@@ -969,19 +1691,48 @@ app.get('/shops', (c) => {
   const data = listShops(db, q, userId(c));
   return ok(c, data, { total: data.length });
 });
-app.get('/shops/media/:id', (c) => {
-  const media = row<{ mime_type: string; bytes: Uint8Array; review_id: string | null }>(db.prepare(`SELECT m.mime_type,m.bytes,m.review_id FROM local_shop_media m
+/*
+  Put a photograph in the object store, then run the write that records its
+  key. The store is called first because it is async and a transaction is not;
+  if the write then throws, the object belongs to no row and is removed, not
+  left in R2 where nothing would ever find it again.
+*/
+async function storeThenRecord<T>(table: MediaTable, id: string, bytes: Uint8Array, record: (key: string) => T): Promise<T> {
+  const key = await storeMedia(table, id, bytes);
+  try {
+    return record(key);
+  } catch (err) {
+    await blobStore().delete(key).catch((cleanup) => console.error('[chivago] media: orphan left in the object store', key, cleanup));
+    throw err;
+  }
+}
+
+/*
+  A row that names an object the store no longer has answers 404. Logged,
+  because "the database says it exists and R2 says it does not" is something
+  an operator needs to hear about and a viewer cannot fix.
+*/
+async function servedMedia(stored: { bytes: Uint8Array | null; storage_key: string | null }): Promise<Uint8Array | null> {
+  const bytes = await mediaBytes(stored);
+  if (!bytes && stored.storage_key) console.error('[chivago] media: object missing from the store', stored.storage_key);
+  return bytes;
+}
+
+app.get('/shops/media/:id', async (c) => {
+  const media = row<{ mime_type: string; bytes: Uint8Array; storage_key: string | null; review_id: string | null }>(db.prepare(`SELECT m.mime_type,m.bytes,m.storage_key,m.review_id FROM local_shop_media m
     LEFT JOIN local_shop_reviews r ON r.id=m.review_id WHERE m.id=? AND (m.review_id IS NULL OR r.hidden_at IS NULL)`).get(c.req.param('id')));
   if (!media) return fail(c, 'NOT_FOUND', 'ไม่พบรูปภาพ', 404);
+  const bytes = await servedMedia(media);
+  if (!bytes) return fail(c, 'NOT_FOUND', 'ไม่พบรูปภาพ', 404);
   c.header('content-type', media.mime_type);
   c.header('cache-control', media.review_id ? 'no-store' : 'public, max-age=3600');
   c.header('x-content-type-options', 'nosniff');
-  return c.body(Buffer.from(media.bytes));
+  return c.body(Buffer.from(bytes));
 });
-app.get('/shops/guide-photos/:id', (c) => {
+app.get('/shops/guide-photos/:id', async (c) => {
   /* A guide profile photo is public while the guide profile is active. */
-  const photo = row<{ mime_type: string; bytes: Uint8Array; owner_id: string; active: number; guide_status: string }>(
-    db.prepare(`SELECT p.mime_type, p.bytes, s.owner_id, s.active, s.guide_status
+  const photo = row<{ mime_type: string; bytes: Uint8Array; storage_key: string | null; owner_id: string; active: number; guide_status: string }>(
+    db.prepare(`SELECT p.mime_type, p.bytes, p.storage_key, s.owner_id, s.active, s.guide_status
       FROM local_guide_profile_photos p JOIN local_shops s ON s.id = p.shop_id WHERE p.id = ?`).get(c.req.param('id')),
   );
   if (!photo) return fail(c, 'NOT_FOUND', 'ไม่พบรูปโปรไฟล์', 404);
@@ -997,15 +1748,29 @@ app.get('/shops/guide-photos/:id', (c) => {
   if (!photo.active && photo.owner_id !== viewer) {
     return fail(c, 'NOT_FOUND', 'ไม่พบรูปโปรไฟล์', 404);
   }
+  const bytes = await servedMedia(photo);
+  if (!bytes) return fail(c, 'NOT_FOUND', 'ไม่พบรูปโปรไฟล์', 404);
   c.header('content-type', photo.mime_type);
   c.header('cache-control', 'no-store');
   c.header('x-content-type-options', 'nosniff');
-  return c.body(Buffer.from(photo.bytes));
+  return c.body(Buffer.from(bytes));
 });
 app.get('/shops/:id', (c) => {
   const shop = getShop(db, c.req.param('id'), userId(c));
-  return shop ? ok(c, shop) : fail(c, 'NOT_FOUND', 'ไม่พบร้านค้า', 404);
+  if (!shop) return fail(c, 'NOT_FOUND', 'ไม่พบร้านค้า', 404);
+  /*
+    The owner refreshing their own listing is not a visitor. Counting it is how
+    a statistics panel starts lying to the person who trusts it most.
+  */
+  if (!shop.owner) recordShopEvent(db, c.req.param('id'), 'view');
+  return ok(c, shop);
 });
+app.post('/shops/:id/tap', async (c) => {
+  const body = await c.req.json<{ kind?: unknown }>().catch(() => ({ kind: undefined }));
+  recordShopTap(db, c.req.param('id'), body.kind, userId(c));
+  return ok(c, { counted: true });
+});
+app.get('/shops/:id/stats', (c) => ok(c, shopStats(db, userId(c), c.req.param('id'))));
 app.post('/shops', async (c) => ok(c, saveShop(db, userId(c), await c.req.json<Record<string, unknown>>().catch(() => ({})))));
 app.put('/shops/:id', async (c) => ok(c, saveShop(db, userId(c), await c.req.json<Record<string, unknown>>().catch(() => ({})), c.req.param('id'))));
 app.delete('/shops/:id', (c) => { deleteShop(db, userId(c), c.req.param('id')); return ok(c, { deleted: true }); });
@@ -1024,11 +1789,11 @@ app.post('/shops/:id/guide-document', async (c) => {
       : bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP' ? 'image/webp' : null;
   if (!mime || bytes.length > 5 * 1024 * 1024) return fail(c, 'INVALID_DOCUMENT', 'ใช้ไฟล์ JPG, PNG หรือ WebP ไม่เกิน 5MB', 415);
   const id = randomUUID();
-  transact(db, () => {
-    db.prepare('INSERT INTO local_guide_documents(id,shop_id,mime_type,bytes,uploaded_at) VALUES(?,?,?,?,?) ON CONFLICT(shop_id) DO UPDATE SET id=excluded.id,mime_type=excluded.mime_type,bytes=excluded.bytes,uploaded_at=excluded.uploaded_at')
-      .run(id, shopId, mime, bytes, new Date().toISOString());
+  await storeThenRecord('local_guide_documents', id, bytes, (key) => transact(db, () => {
+    db.prepare("INSERT INTO local_guide_documents(id,shop_id,mime_type,bytes,storage_key,uploaded_at) VALUES(?,?,?,x'',?,?) ON CONFLICT(shop_id) DO UPDATE SET id=excluded.id,mime_type=excluded.mime_type,bytes=excluded.bytes,storage_key=excluded.storage_key,uploaded_at=excluded.uploaded_at")
+      .run(id, shopId, mime, key, new Date().toISOString());
     db.prepare("UPDATE local_shops SET guide_status='pending',guide_reviewed_at=NULL,guide_reviewed_by=NULL,updated_at=? WHERE id=?").run(new Date().toISOString(), shopId);
-  });
+  }));
   return ok(c, { uploaded: true, reviewStatus: 'pending' });
 });
 app.post('/shops/:id/guide-photo', async (c) => {
@@ -1047,11 +1812,11 @@ app.post('/shops/:id/guide-photo', async (c) => {
   if (!mime || bytes.length > 5 * 1024 * 1024) return fail(c, 'INVALID_PHOTO', 'ใช้ไฟล์ JPG, PNG หรือ WebP ไม่เกิน 5MB', 415);
   const id = randomUUID();
   const now = new Date().toISOString();
-  transact(db, () => {
-    db.prepare('INSERT INTO local_guide_profile_photos(id,shop_id,mime_type,bytes,uploaded_at) VALUES(?,?,?,?,?) ON CONFLICT(shop_id) DO UPDATE SET id=excluded.id,mime_type=excluded.mime_type,bytes=excluded.bytes,uploaded_at=excluded.uploaded_at')
-      .run(id, shopId, mime, bytes, now);
+  await storeThenRecord('local_guide_profile_photos', id, bytes, (key) => transact(db, () => {
+    db.prepare("INSERT INTO local_guide_profile_photos(id,shop_id,mime_type,bytes,storage_key,uploaded_at) VALUES(?,?,?,x'',?,?) ON CONFLICT(shop_id) DO UPDATE SET id=excluded.id,mime_type=excluded.mime_type,bytes=excluded.bytes,storage_key=excluded.storage_key,uploaded_at=excluded.uploaded_at")
+      .run(id, shopId, mime, key, now);
     db.prepare("UPDATE local_shops SET guide_status='pending',guide_reviewed_at=NULL,guide_reviewed_by=NULL,updated_at=? WHERE id=?").run(now, shopId);
-  });
+  }));
   return ok(c, { id, url: `/shops/guide-photos/${id}` });
 });
 app.delete('/shops/:id/guide-photo', (c) => {
@@ -1089,11 +1854,11 @@ app.post('/shops/:id/images', async (c) => {
     if (count >= 12) return fail(c, 'PHOTO_LIMIT', 'รูปภายในร้านได้สูงสุด 12 รูป', 400);
   }
   const id = randomUUID();
-  transact(db, () => {
+  await storeThenRecord('local_shop_media', id, bytes, (key) => transact(db, () => {
     if (kind === 'cover' || kind === 'review') db.prepare('DELETE FROM local_shop_media WHERE shop_id=? AND kind=? AND review_id IS ?').run(shopId, kind, reviewId ?? null);
-    db.prepare('INSERT INTO local_shop_media(id,shop_id,review_id,kind,mime_type,bytes,created_at) VALUES(?,?,?,?,?,?,?)')
-      .run(id, shopId, reviewId ?? null, kind ?? '', mime, bytes, new Date().toISOString());
-  });
+    db.prepare("INSERT INTO local_shop_media(id,shop_id,review_id,kind,mime_type,bytes,storage_key,created_at) VALUES(?,?,?,?,?,x'',?,?)")
+      .run(id, shopId, reviewId ?? null, kind ?? '', mime, key, new Date().toISOString());
+  }));
   return ok(c, { id, url: `/shops/media/${id}` });
 });
 app.delete('/shops/:id/images/:imageId', (c) => {
@@ -1107,6 +1872,21 @@ app.delete('/shops/:id/images/:imageId', (c) => {
   db.prepare('DELETE FROM local_shop_media WHERE id=?').run(c.req.param('imageId'));
   return ok(c, { deleted: true });
 });
+/*
+  A shop's rewards, and its counter (shop-reward-service.ts). The owner checks
+  are inside the service, so a stranger gets the same 403 or 404 from every
+  door. The voucher routes take the code the traveller shows, typed or read
+  off the QR.
+*/
+app.get('/shops/:id/rewards', (c) => ok(c, listShopRewards(db, userId(c), c.req.param('id'))));
+app.post('/shops/:id/rewards', async (c) => ok(c, saveShopReward(
+  db, userId(c), c.req.param('id'), await c.req.json<Record<string, unknown>>().catch(() => ({})),
+)));
+app.put('/shops/:id/rewards/:rewardId', async (c) => ok(c, saveShopReward(
+  db, userId(c), c.req.param('id'), await c.req.json<Record<string, unknown>>().catch(() => ({})), c.req.param('rewardId'),
+)));
+app.get('/shops/:id/vouchers/:code', (c) => ok(c, previewShopVoucher(db, userId(c), c.req.param('id'), c.req.param('code'))));
+app.post('/shops/:id/vouchers/:code/redeem', (c) => ok(c, redeemShopVoucher(db, userId(c), c.req.param('id'), c.req.param('code'))));
 app.get('/shops/:id/reviews', (c) => ok(c, listShopReviews(db, c.req.param('id'), c.req.query('cursor'), userId(c))));
 app.get('/shops/:id/reviews/mine', (c) => ok(c, { review: ownReview(db, c.req.param('id'), userId(c)) }));
 app.put('/shops/:id/reviews/mine', async (c) => {
@@ -1224,10 +2004,25 @@ app.put('/profile', async (c) => {
   return ok(c, getProfile(db, id));
 });
 
-/** PDPA right to erasure. Deleting the user cascades to every table. */
+/**
+ * PDPA right to erasure, behind the app's "Delete account" button. Not a
+ * bare `DELETE FROM users`: that threw for anyone active in somebody else's
+ * party. See account-deletion.ts.
+ */
 app.delete('/profile', (c) => {
-  db.prepare('DELETE FROM users WHERE id = ?').run(userId(c));
+  deleteAccount(db, userId(c));
   return ok(c, { deleted: true });
+});
+
+/** A self-declared faculty and year: read, said, and taken back. See core's student.ts. */
+app.get('/campus/student', (c) => ok(c, { student: studentOf(db, userId(c)) }));
+app.put('/campus/student', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  return ok(c, { student: saveStudent(db, userId(c), body, body?.consentVersion) });
+});
+app.delete('/campus/student', (c) => {
+  forgetStudent(db, userId(c));
+  return ok(c, { removed: true });
 });
 
 // ---------------------------------------------------------------------------
@@ -1262,6 +2057,32 @@ app.post('/transit/:routeId/seen', async (c) => {
 });
 
 /**
+ * The food court's queue, read and reported.
+ *
+ * The sibling of `/transit/:routeId/seen` and answered the same way: a second
+ * report from the same phone inside the window comes back 200 with
+ * `recorded: false`, because nothing went wrong - the app shows the same
+ * reading again rather than an error for a double tap.
+ *
+ * A place with no food court is a 404, not an empty reading: the two mean
+ * different things, and an empty reading for a place that cannot be queued at
+ * would read as "no queue right now".
+ */
+app.get('/places/:id/queue', (c) => {
+  const placeId = c.req.param('id');
+  if (!takesQueueReports(placeId)) return fail(c, 'NOT_FOUND', 'That place has no food court', 404);
+  return ok(c, { queue: queueFor(db, placeId) });
+});
+
+app.post('/places/:id/queue', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as { level?: unknown };
+  const result = reportQueue(db, { userId: userId(c), placeId: c.req.param('id'), level: body.level });
+  if (result.because === 'unknown-place') return fail(c, 'NOT_FOUND', 'That place has no food court', 404);
+  if (result.because === 'bad-level') return fail(c, 'BAD_REQUEST', 'level must be none, short or long', 400);
+  return ok(c, result);
+});
+
+/**
  * What runs to this area, and what riders have said about it today.
  *
  * BELOW THE CORS MIDDLEWARE, like every route a browser calls. The first
@@ -1284,6 +2105,345 @@ app.get('/areas/:key/transit', (c) => {
   if (!isAreaKey(key)) return fail(c, 'NOT_FOUND', 'No such area', 404);
   const routes = routesForArea(db, key);
   return ok(c, { routes, campus: routes.filter((r) => r.kind === 'campus') }, { total: routes.length });
+});
+
+/**
+ * Understand one Chivar Bot message with Groq, then answer from ChivaGo data.
+ * The client cannot submit a place, score, action or emergency number for the
+ * model to repeat. All of those are reconstructed here after classification.
+ */
+app.post('/concierge/chat', async (c) => {
+  let parsed: unknown = null;
+  try {
+    parsed = await boundedJson(c, 8_192);
+  } catch (error) {
+    if (error instanceof BodyTooLarge) {
+      return fail(c, 'BODY_TOO_LARGE', 'A concierge message must be under 8 KB.', 413);
+    }
+  }
+  const body = parsed as {
+    message?: unknown; area?: unknown; conversationId?: unknown;
+    location?: { lat?: unknown; lng?: unknown; accuracyM?: unknown } | null;
+  } | null;
+  const message = typeof body?.message === 'string' ? body.message.trim() : '';
+  if (message.length === 0 || message.length > 500) {
+    return fail(c, 'BAD_REQUEST', 'message must contain 1 to 500 characters', 400);
+  }
+  if (typeof body?.area !== 'string' || !isAreaKey(body.area)) {
+    return fail(c, 'BAD_REQUEST', 'area is not one ChivaGo knows', 400);
+  }
+  const conversationId = body.conversationId === undefined || body.conversationId === null
+    ? null
+    : typeof body.conversationId === 'string'
+        && body.conversationId.length >= 1 && body.conversationId.length <= 100
+      ? body.conversationId
+      : undefined;
+  if (conversationId === undefined) return fail(c, 'BAD_REQUEST', 'conversationId is invalid', 400);
+
+  let location: TravelLocation | null = null;
+  if (body.location !== undefined && body.location !== null) {
+    const lat = Number(body.location.lat);
+    const lng = Number(body.location.lng);
+    const accuracy = body.location.accuracyM === null || body.location.accuracyM === undefined
+      ? null : Number(body.location.accuracyM);
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180
+        || (accuracy !== null && (!Number.isFinite(accuracy) || accuracy < 0 || accuracy > 100_000))) {
+      return fail(c, 'BAD_REQUEST', 'location is invalid', 400);
+    }
+    location = { lat, lng, accuracyM: accuracy };
+  }
+
+  const caller = userId(c);
+  if (!conciergeRateLimit.take(caller)) {
+    return fail(c, 'RATE_LIMITED', 'Chivar Bot has received too many messages. Try again in a minute.', 429);
+  }
+
+  try {
+    return ok(c, await processConcierge(db, {
+      userId: caller,
+      message,
+      area: body.area,
+      conversationId,
+      location,
+    }, { groq: groqConcierge() }));
+  } catch (error) {
+    if (error instanceof ConversationNotFound) {
+      return fail(c, 'NOT_FOUND', 'No such conversation', 404);
+    }
+    if (error instanceof ConversationLimitReached) {
+      return fail(c, 'CONVERSATION_LIMIT', error.message, 429);
+    }
+    throw error;
+  }
+});
+
+app.get('/concierge/history', (c) => {
+  const id = c.req.query('conversationId');
+  if (id) {
+    if (id.length > 100) return fail(c, 'BAD_REQUEST', 'conversationId is invalid', 400);
+    const history = conversationHistory(db, userId(c), id, 100);
+    return history ? ok(c, { conversationId: id, messages: history }) : fail(c, 'NOT_FOUND', 'No such conversation', 404);
+  }
+  const area = c.req.query('area');
+  if (!area || !isAreaKey(area)) return fail(c, 'BAD_REQUEST', 'area is required', 400);
+  return ok(c, latestConversationHistory(db, userId(c), area, 100)
+    ?? { conversationId: null, messages: [] });
+});
+
+app.delete('/concierge/history', (c) => {
+  const area = c.req.query('area');
+  if (!area || !isAreaKey(area)) return fail(c, 'BAD_REQUEST', 'area is required', 400);
+  const deletedConversations = clearConversationHistory(db, userId(c), area);
+  return ok(c, { cleared: true, deletedConversations });
+});
+
+app.get('/adventures/current', (c) => {
+  const area = c.req.query('area')?.trim() || 'koh-sichang';
+  return ok(c, adventureOverviewFor(db, userId(c), area));
+});
+
+const seasonFailure = (c: Context<AppEnv>, err: unknown) => {
+  if (err instanceof SeasonError) return fail(c, err.code, err.message, err.status);
+  throw err;
+};
+
+app.get('/seasons/current', (c) => {
+  try { return ok(c, { season: currentSeason(db, userId(c)) }); }
+  catch (err) { return seasonFailure(c, err); }
+});
+
+app.get('/seasons/history', (c) => {
+  try { return ok(c, { seasons: seasonHistory(db, userId(c)) }); }
+  catch (err) { return seasonFailure(c, err); }
+});
+
+app.get('/seasons/:id', (c) => {
+  try { return ok(c, { season: seasonById(db, userId(c), c.req.param('id')) }); }
+  catch (err) { return seasonFailure(c, err); }
+});
+
+app.post('/seasons/items/:id/exchange', async (c) => {
+  try {
+    const body = await boundedJson(c, 2_048) as { clientRequestId?: unknown };
+    return ok(c, { season: exchangeSeasonItem(db, userId(c), c.req.param('id'), body.clientRequestId) });
+  } catch (err) { return seasonFailure(c, err); }
+});
+
+const qrSigningSecret = (): string => process.env.CHIVAGO_QR_SIGNING_SECRET ?? '';
+
+app.post('/adventure/qr/verify', async (c) => {
+  const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
+  if (typeof body.token !== 'string' || body.token.length > 4096) {
+    return fail(c, 'QR_REQUIRED', 'A ChivaGo QR token is required.');
+  }
+  if (typeof body.clientRequestId !== 'string' || body.clientRequestId.length < 8 || body.clientRequestId.length > 100) {
+    return fail(c, 'REQUEST_ID_REQUIRED', 'A valid request id is required.');
+  }
+  const secret = qrSigningSecret();
+  if (secret.length < 32) return fail(c, 'QR_NOT_CONFIGURED', 'QR verification is not configured.', 503);
+  try {
+    return ok(c, verifyActivityQr(db, {
+      userId: userId(c), token: body.token, clientRequestId: body.clientRequestId,
+      signingSecret: secret,
+      expectedNodeId: typeof body.nodeId === 'string' ? body.nodeId : null,
+      fix: parsePosition(body.position),
+    }));
+  } catch (err) {
+    if (err instanceof ActivityVerificationError) {
+      recordRejectedQrAttempt(db, {
+        userId: userId(c), clientRequestId: body.clientRequestId, errorCode: err.code,
+      });
+      return fail(c, err.code, err.message, err.status);
+    }
+    throw err;
+  }
+});
+
+app.get('/adventure/evidence', (c) => ok(c, { evidence: evidenceForUser(db, userId(c)) }));
+
+app.post('/adventure/nodes/:id/evidence', async (c) => {
+  const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
+  if (typeof body.clientRequestId !== 'string' || body.clientRequestId.length < 8 || body.clientRequestId.length > 100) {
+    return fail(c, 'REQUEST_ID_REQUIRED', 'A valid request id is required.');
+  }
+  try {
+    return ok(c, createEvidenceDraft(db, {
+      userId: userId(c), nodeId: c.req.param('id'), clientRequestId: body.clientRequestId,
+      qrScanId: typeof body.qrScanId === 'string' ? body.qrScanId : null,
+    }));
+  } catch (err) {
+    if (err instanceof ActivityVerificationError) return fail(c, err.code, err.message, err.status);
+    throw err;
+  }
+});
+
+app.post('/adventure/evidence/:id/submit', async (c) => {
+  const evidenceId = c.req.param('id');
+  const mine = evidenceForUser(db, userId(c)).find((item) => item.id === evidenceId);
+  if (!mine) return fail(c, 'NOT_FOUND', 'Evidence not found.', 404);
+  if (mine.status !== 'draft') return ok(c, mine);
+  if (!(c.req.header('content-type') ?? '').includes('multipart/form-data')) {
+    return fail(c, 'MULTIPART_REQUIRED', 'Evidence must be uploaded as multipart form data.');
+  }
+  const form = await boundedForm(c, MAX_PHOTOS_PER_PROOF * MAX_BYTES + 64 * 1024);
+  const files = form.getAll('photo').filter((item): item is File => item instanceof File);
+  if (files.length > MAX_PHOTOS_PER_PROOF) {
+    return fail(c, 'TOO_MANY_PHOTOS', `At most ${MAX_PHOTOS_PER_PROOF} photos.`);
+  }
+  const fix = parsePosition(form.get('position'));
+  const storedPhotoIds: string[] = [];
+  try {
+    prepareEvidenceSubmission(db, {
+      userId: userId(c), evidenceId, incomingPhotos: files.length,
+      maxPhotos: MAX_PHOTOS_PER_PROOF, fix,
+    });
+    const buffers = await Promise.all(files.map(async (file) => Buffer.from(await file.arrayBuffer())));
+    buffers.forEach(sniff);
+    for (const bytes of buffers) {
+      const stored = await storeAdventureEvidencePhoto(db, evidenceId, bytes);
+      storedPhotoIds.push(stored.id);
+    }
+    prepareEvidenceSubmission(db, {
+      userId: userId(c), evidenceId, incomingPhotos: 0,
+      maxPhotos: MAX_PHOTOS_PER_PROOF, fix,
+    });
+    return ok(c, submitEvidence(db, {
+      userId: userId(c), evidenceId, fix,
+    }));
+  } catch (err) {
+    await Promise.all(storedPhotoIds.map((photoId) =>
+      deleteAdventureEvidencePhoto(db, evidenceId, photoId).catch(() => false)));
+    if (err instanceof UnsupportedUpload) return fail(c, 'UNSUPPORTED_UPLOAD', err.message, 415);
+    if (err instanceof ActivityVerificationError) return fail(c, err.code, err.message, err.status);
+    throw err;
+  }
+});
+
+app.post('/adventure/evidence/:id/cancel', (c) => {
+  try { return ok(c, cancelEvidence(db, userId(c), c.req.param('id'))); }
+  catch (err) {
+    if (err instanceof ActivityVerificationError) return fail(c, err.code, err.message, err.status);
+    throw err;
+  }
+});
+
+/** Immutable, server-authored facts behind this traveller's journey. */
+app.get('/travel/events', (c) =>
+  ok(c, { events: travelEventsFor(db, userId(c), num(c.req.query('limit'), 50)) }));
+
+/** Private-by-default journal entries built only from verified events. */
+app.get('/travel/journal', (c) =>
+  ok(c, { entries: travelJournalFor(db, userId(c), num(c.req.query('limit'), 50)) }));
+
+const tripFailure = (c: Context<AppEnv>, err: unknown) => {
+  if (err instanceof TravelTripError) return fail(c, err.code, err.message, err.status);
+  throw err;
+};
+
+app.get('/travel/trips', (c) =>
+  ok(c, { trips: travelTripsFor(db, userId(c), num(c.req.query('limit'), 20)) }));
+
+app.get('/travel/trips/:id', (c) => {
+  try { return ok(c, travelTripFor(db, userId(c), c.req.param('id'))); }
+  catch (err) { return tripFailure(c, err); }
+});
+
+app.post('/travel/trips', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as { name?: unknown; entryIds?: unknown };
+  try { return ok(c, createTravelTrip(db, userId(c), body.name, body.entryIds)); }
+  catch (err) { return tripFailure(c, err); }
+});
+
+app.patch('/travel/trips/:id', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as {
+    name?: unknown; visibility?: unknown; coverPhotoId?: unknown;
+  };
+  try { return ok(c, updateTravelTrip(db, userId(c), c.req.param('id'), body)); }
+  catch (err) { return tripFailure(c, err); }
+});
+
+app.post('/travel/trips/:id/photos', async (c) => {
+  if (!(c.req.header('content-type') ?? '').includes('multipart/form-data')) {
+    return fail(c, 'MULTIPART_REQUIRED', 'Photo must be uploaded as multipart form data.');
+  }
+  const form = await boundedForm(c, MAX_BYTES + 64 * 1024);
+  const photo = form.get('photo');
+  if (!(photo instanceof File)) return fail(c, 'PHOTO_REQUIRED', 'Choose one photo.');
+  try {
+    return ok(c, await addTravelTripPhoto(
+      db, userId(c), c.req.param('id'), Buffer.from(await photo.arrayBuffer()), form.get('caption'),
+    ));
+  } catch (err) {
+    if (err instanceof UnsupportedUpload) return fail(c, 'UNSUPPORTED_UPLOAD', err.message, 415);
+    return tripFailure(c, err);
+  }
+});
+
+app.get('/travel/photos/:id', async (c) => {
+  const photo = await readTravelTripPhoto(db, userId(c), c.req.param('id'));
+  if (!photo) return fail(c, 'NOT_FOUND', 'No such photo', 404);
+  return c.body(new Uint8Array(photo.bytes), 200, {
+    'content-type': photo.mime, 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff',
+  });
+});
+
+app.delete('/travel/photos/:id', async (c) =>
+  (await deleteTravelTripPhoto(db, userId(c), c.req.param('id')))
+    ? ok(c, { deleted: true }) : fail(c, 'NOT_FOUND', 'No such photo', 404));
+
+app.patch('/travel/journal/:id', async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as {
+    note?: unknown; visibility?: unknown; expectedUpdatedAt?: unknown;
+  };
+  if (body.note !== undefined && body.note !== null && typeof body.note !== 'string') {
+    return fail(c, 'BAD_REQUEST', 'note must be text or null');
+  }
+  if (body.visibility !== undefined && body.visibility !== 'private' && body.visibility !== 'shared') {
+    return fail(c, 'BAD_REQUEST', 'visibility must be private or shared');
+  }
+  if (body.expectedUpdatedAt !== undefined && typeof body.expectedUpdatedAt !== 'string') {
+    return fail(c, 'BAD_REQUEST', 'expectedUpdatedAt must be text');
+  }
+  if (typeof body.expectedUpdatedAt === 'string') {
+    const current = row<{ updated_at: string }>(db.prepare(
+      'SELECT updated_at FROM travel_journal_entries WHERE id=? AND user_id=?',
+    ).get(c.req.param('id'), userId(c)));
+    if (current && current.updated_at !== body.expectedUpdatedAt) {
+      return fail(c, 'JOURNAL_CONFLICT', 'This journal entry changed on another device. Reload before saving.', 409);
+    }
+  }
+  const entry = updateTravelJournalEntry(db, userId(c), c.req.param('id'), {
+    ...(body.note !== undefined ? { note: body.note as string | null } : {}),
+    ...(body.visibility !== undefined ? { visibility: body.visibility as 'private' | 'shared' } : {}),
+  });
+  return entry ? ok(c, entry) : fail(c, 'NOT_FOUND', 'No such journal entry', 404);
+});
+
+/** Pet memories can only be read by the account that earned them. */
+app.get('/companions/memories', (c) =>
+  ok(c, { memories: petMemoriesFor(db, userId(c)) }));
+
+/** Bond and level are projections of verified Pet Memories, never client counters. */
+app.get('/companions/progression', (c) =>
+  ok(c, { companions: petProgressionsForUser(db, userId(c)) }));
+
+app.get('/companions/:key/progression', (c) => {
+  try {
+    return ok(c, petProgressionForUser(db, userId(c), c.req.param('key')));
+  } catch (err) {
+    if (err instanceof PetProgressionError) return fail(c, err.code, err.message, err.status);
+    throw err;
+  }
+});
+
+app.post('/companions/:key/gesture', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as { gesture?: unknown };
+  try {
+    return ok(c, selectPetGesture(db, userId(c), c.req.param('key'), body.gesture));
+  } catch (err) {
+    if (err instanceof PetProgressionError) return fail(c, err.code, err.message, err.status);
+    throw err;
+  }
 });
 
 app.get('/places', async (c) => {
@@ -1354,7 +2514,10 @@ app.post('/places/:id/checkin', async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as {
     lat?: number; lng?: number; accuracyM?: number | null; mocked?: boolean;
   };
-  if (typeof body.lat !== 'number' || typeof body.lng !== 'number') {
+  const hasFix = typeof body.lat === 'number' && typeof body.lng === 'number';
+  // No position is fine only while the fence is open: the app stops reading
+  // the GPS then. See fence.ts.
+  if (!hasFix && !fenceOff()) {
     return fail(c, 'BAD_REQUEST', 'lat and lng are required');
   }
   // The whole fix, not just the point: the second signal (docs/30) reads
@@ -1362,7 +2525,7 @@ app.post('/places/:id/checkin', async (c) => {
   // the service checking nothing. Caught live, not by the unit tests.
   const result = checkIn(db, {
     userId: userId(c), placeId: c.req.param('id'),
-    ...readFix({ lat: body.lat, lng: body.lng, accuracyM: body.accuracyM, mocked: body.mocked }),
+    ...(hasFix ? readFix({ lat: body.lat!, lng: body.lng!, accuracyM: body.accuracyM, mocked: body.mocked }) : {}),
   });
   return result ? ok(c, result) : fail(c, 'NOT_FOUND', 'No such place', 404);
 });
@@ -1518,7 +2681,7 @@ app.post('/reviews/:id/appeal', async (c) => {
 app.get('/quests', (c) => {
   const filter = c.req.query('filter');
   const kind = filter === 'today' || filter === 'weekend' ? filter : undefined;
-  const quests = listQuests(db, kind);
+  const quests = listQuests(db, kind, { userId: userId(c) });
   // Progress ships with the list so the quest rows can show "in progress"
   // without an N+1 of per-quest lookups.
   return ok(c, { quests, progress: getAllProgress(db, userId(c)) }, { total: quests.length });
@@ -1530,8 +2693,18 @@ app.get('/quests/:id', (c) => {
   return ok(c, { quest, progress: getProgress(db, userId(c), quest.id) });
 });
 
-app.post('/quests/:id/join', (c) =>
-  ok(c, joinQuest(db, userId(c), c.req.param('id'))));
+app.post('/quests/:id/join', (c) => {
+  const id = c.req.param('id');
+  // Whoever is already in one that has since left the list keeps it.
+  if (!getQuest(db, id) && !getProgress(db, userId(c), id)) return fail(c, 'NOT_FOUND', 'No such quest', 404);
+  return ok(c, joinQuest(db, userId(c), id));
+});
+
+/** Give a place up before arriving. After that there is evidence in it. */
+app.post('/quests/:id/leave', (c) => {
+  leaveQuest(db, userId(c), c.req.param('id'));
+  return ok(c, { left: true });
+});
 
 /**
  * The fix a client sends, with the two fields the second signal reads. A
@@ -1548,12 +2721,14 @@ function readFix(body: { lat: number; lng: number; accuracyM?: number | null; mo
 
 /** Arrival is geofence-verified, not taken on trust. */
 app.post('/quests/:id/arrive', async (c) => {
-  const body = (await c.req.json()) as { lat?: number; lng?: number; accuracyM?: number | null; mocked?: boolean };
-  if (typeof body.lat !== 'number' || typeof body.lng !== 'number') {
+  const body = (await c.req.json().catch(() => ({}))) as { lat?: number; lng?: number; accuracyM?: number | null; mocked?: boolean };
+  const hasFix = typeof body.lat === 'number' && typeof body.lng === 'number';
+  // No position is fine only while the fence is open. See fence.ts.
+  if (!hasFix && !fenceOff()) {
     return fail(c, 'LOCATION_REQUIRED', 'Your location is needed to check in at the site.');
   }
   return ok(c, arriveAtQuest(db, userId(c), c.req.param('id'),
-    readFix({ lat: body.lat, lng: body.lng, accuracyM: body.accuracyM, mocked: body.mocked })));
+    hasFix ? readFix({ lat: body.lat!, lng: body.lng!, accuracyM: body.accuracyM, mocked: body.mocked }) : null));
 });
 
 /**
@@ -1606,8 +2781,9 @@ app.post('/quests/:id/proof', async (c) => {
 
     // Where the volunteer is now - the second in-fence sample. Required:
     // a shape without it would be the weaker path a tampered client picks.
+    // Except while the fence is open, when the app sends none (fence.ts).
     const position = parsePosition(form.get('position'));
-    if (!position) return fail(c, 'LOCATION_REQUIRED', 'Your location is needed to submit proof.');
+    if (!position && !fenceOff()) return fail(c, 'LOCATION_REQUIRED', 'Your location is needed to submit proof.');
 
     // The state machine runs first: an invalid transition must not leave
     // orphaned files on disk.
@@ -1624,7 +2800,7 @@ app.post('/quests/:id/proof', async (c) => {
 
     try {
       for (const [i, file] of files.entries()) {
-        storePhoto(db, {
+        await storePhoto(db, {
           proofId: result.proofId,
           bytes: Buffer.from(await file.arrayBuffer()),
           lat: meta[i]?.lat ?? null,
@@ -1649,7 +2825,7 @@ app.post('/quests/:id/proof', async (c) => {
     position?: unknown;
   };
   const position = parsePosition(body.position);
-  if (!position) return fail(c, 'LOCATION_REQUIRED', 'Your location is needed to submit proof.');
+  if (!position && !fenceOff()) return fail(c, 'LOCATION_REQUIRED', 'Your location is needed to submit proof.');
   return ok(
     c,
     submitProof(db, id, questId, {
@@ -1677,12 +2853,238 @@ function parsePosition(raw: unknown): Fix | null {
  * the user header, because the caller is the host console, not the traveller.
  * Replace with signed webhooks or mTLS before public launch.
  */
-app.post('/internal/verify', async (c) => {
-  const secret = process.env.CHIVAGO_HOST_SECRET;
-  if (!secret || c.req.header('x-host-secret') !== secret) {
+/**
+ * Open an area on the database this process is talking to.
+ *
+ * THE ONLY WAY CONTENT REACHES A DURABLE OBJECT. `seed-db.ts` and the
+ * `seed-area.ts` CLI both open a local SQLite file, so on Cloudflare there was
+ * no way to get a quest in at all - which is how production spent a week
+ * serving two Ko Sichang quests while the code, the deck and the field guide
+ * all said five. See the note at the top of `area-opening.ts`.
+ *
+ * INSERT ONLY, plus retiring the quests the seed replaced. It never asserts
+ * the seed over a row that exists and never touches another area, so it is
+ * safe against a database with travellers in it - which `seed-db.ts`, with its
+ * prune, is not, and says so by refusing.
+ *
+ * Guarded by the same operator secret as `/internal/verify`, and for the same
+ * stated reason: replace with something better before public launch.
+ */
+/**
+ * A new console key for a host, on a live server (docs/62).
+ *
+ * The lost-key procedure was "clear the hash and run add-host.ts again", which
+ * needs a database file. A Durable Object has none, so on Cloudflare a lost
+ * key could not be replaced and a host on the island could not be handed one.
+ *
+ * Guarded by the deployment's host secret, compared in constant time. The new
+ * key is in the answer ONCE (no-store) and only its hash is kept; the old key
+ * stops working at once, and every console session signed in with it ends, so
+ * a key handed to the wrong person is shut out by issuing the next one. An
+ * admin is refused: admins sign in with a username and password, and a key
+ * route must not become a way round that. The log names the host, never the key.
+ */
+/** The operator's routes below share one check: the host secret, in constant time. */
+const operatorRefused = (c: Context<AppEnv>): Response | null => {
+  const secret = process.env.CHIVAGO_HOST_SECRET ?? '';
+  const utf8 = new TextEncoder();
+  if (!secret || !constantTimeEqual(utf8.encode(c.req.header('x-host-secret') ?? ''), utf8.encode(secret))) {
     return fail(c, 'FORBIDDEN', 'Host credentials required', 403);
   }
-  const body = (await c.req.json()) as {
+  return null;
+};
+
+app.post('/internal/host-key', async (c) => {
+  const refused = operatorRefused(c);
+  if (refused) return refused;
+  const body = (await c.req.json().catch(() => ({}))) as { hostId?: unknown };
+  const hostId = typeof body.hostId === 'string' ? body.hostId.trim() : '';
+  const host = row<{ id: string; name: string; role: string | null; type: string }>(
+    db.prepare('SELECT id, name, role, type FROM hosts WHERE id = ?').get(hostId),
+  );
+  if (!host) return fail(c, 'NOT_FOUND', 'No such host', 404);
+  if (host.role === 'admin' || host.type === 'admin') {
+    return fail(c, 'BAD_REQUEST', 'Admins sign in with a username and password, not a key.', 400);
+  }
+  const key = generateApiKey();
+  transact(db, () => {
+    db.prepare('UPDATE hosts SET api_key_hash = ? WHERE id = ?').run(hashApiKey(key), host.id);
+    db.prepare('DELETE FROM host_sessions WHERE host_id = ?').run(host.id);
+  });
+  console.log(`[chivago] new console key issued for host ${host.id}`);
+  noStore(c);
+  return ok(c, { hostId: host.id, name: host.name, key });
+});
+
+/**
+ * A host for a real place: the municipality that runs the beach, the shop on
+ * the food trail. The verifier of a quest is whoever is responsible for the
+ * place it sends people to, not the ChivarGo team.
+ *
+ * Creates only. An id that exists is a 409, so this can never rename a host
+ * or touch an admin; the key is answered once (no-store), hash kept.
+ */
+app.post('/internal/hosts', async (c) => {
+  const refused = operatorRefused(c);
+  if (refused) return refused;
+  const body = (await c.req.json().catch(() => ({}))) as { id?: unknown; name?: unknown; type?: unknown };
+  const id = typeof body.id === 'string' ? body.id.trim() : '';
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  if (!/^h-[a-z0-9-]{2,60}$/.test(id) || !name || !isHostType(body.type)) {
+    return fail(c, 'BAD_REQUEST', 'id must look like h-<letters-and-digits>, a name is required, and type must be a host type.', 400);
+  }
+  if (db.prepare('SELECT 1 FROM hosts WHERE id = ?').get(id)) {
+    return fail(c, 'BAD_REQUEST', 'That host already exists. Use /internal/host-key for a new key.', 409);
+  }
+  const made = addHost(db, { id, name, type: body.type });
+  console.log(`[chivago] host created: ${id}`);
+  noStore(c);
+  return ok(c, { hostId: id, name, key: made.key });
+});
+
+/**
+ * Hand a quest to the host that verifies it. Its waiting proofs go with it:
+ * the console's queue is the quests a host owns, so they appear in the new
+ * host's queue on the next request. Decisions already made keep the reviewer
+ * who made them.
+ */
+app.post('/internal/quests/host', async (c) => {
+  const refused = operatorRefused(c);
+  if (refused) return refused;
+  const body = (await c.req.json().catch(() => ({}))) as { questId?: unknown; hostId?: unknown };
+  const questId = typeof body.questId === 'string' ? body.questId.trim() : '';
+  const hostId = typeof body.hostId === 'string' ? body.hostId.trim() : '';
+  const quest = row<{ id: string; host_id: string }>(db.prepare('SELECT id, host_id FROM quests WHERE id = ?').get(questId));
+  if (!quest) return fail(c, 'NOT_FOUND', 'No such quest', 404);
+  const host = row<{ id: string; role: string | null; type: string }>(db.prepare('SELECT id, role, type FROM hosts WHERE id = ?').get(hostId));
+  if (!host) return fail(c, 'NOT_FOUND', 'No such host', 404);
+  if (host.role === 'admin' || host.type === 'admin') {
+    return fail(c, 'BAD_REQUEST', 'An admin does not verify quests.', 400);
+  }
+  // Approved as one host's, by another. Moving it would undo who approved whom.
+  if (hostQuestById(db, quest.id)) {
+    return fail(c, 'BAD_REQUEST', 'A host wrote this activity. Close it and have the other host write its own.', 400);
+  }
+  db.prepare('UPDATE quests SET host_id = ? WHERE id = ?').run(host.id, quest.id);
+  console.log(`[chivago] quest ${quest.id} moved from ${quest.host_id} to ${host.id}`);
+  return ok(c, { questId: quest.id, from: quest.host_id, to: host.id });
+});
+
+/**
+ * Which campus a host may write activities for (host-quest-service.ts). Null
+ * takes it away. An operator-type account is refused: it sells, it does not
+ * run a university's programme.
+ */
+app.post('/internal/host-campus', async (c) => {
+  const refused = operatorRefused(c);
+  if (refused) return refused;
+  const body = (await c.req.json().catch(() => ({}))) as { hostId?: unknown; campus?: unknown };
+  const hostId = typeof body.hostId === 'string' ? body.hostId.trim() : '';
+  if (body.campus !== null && !isHostQuestArea(body.campus)) {
+    return fail(c, 'BAD_REQUEST', 'campus must be a university area, or null.', 400);
+  }
+  const host = row<{ type: string }>(db.prepare('SELECT type FROM hosts WHERE id = ?').get(hostId));
+  if (!host) return fail(c, 'NOT_FOUND', 'No such host', 404);
+  if (host.type === 'operator') return fail(c, 'BAD_REQUEST', 'An operator does not write campus activities.', 400);
+  setHostCampus(db, hostId, body.campus as AreaKey | null);
+  console.log(`[chivago] host ${hostId} campus: ${body.campus ?? 'none'}`);
+  return ok(c, { hostId, campus: body.campus });
+});
+
+/**
+ * An invitation for the place that will verify some quests
+ * (host-invite-service.ts). The operator decides WHO; the place receives a
+ * link, opens it, types the reviewer's name, and is signed in with its quests.
+ * The link is answered once and works once, for seven days.
+ */
+app.post('/internal/invites', async (c) => {
+  const refused = operatorRefused(c);
+  if (refused) return refused;
+  const body = (await c.req.json().catch(() => ({}))) as { hostId?: unknown; name?: unknown; type?: unknown; questIds?: unknown };
+  try {
+    const made = createInvite(db, {
+      hostId: typeof body.hostId === 'string' ? body.hostId : '',
+      name: typeof body.name === 'string' ? body.name : '',
+      type: body.type,
+      questIds: body.questIds,
+    });
+    noStore(c);
+    console.log(`[chivago] invitation created for host ${String(body.hostId)}`);
+    return ok(c, { url: `${publicBase()}/console/invite/${made.token}`, expiresAt: made.expiresAt });
+  } catch (err) {
+    if (!(err instanceof HostInviteRefused)) throw err;
+    const status = err.code === 'HOST_EXISTS' ? 409 : err.code === 'NO_SUCH_QUEST' ? 404 : 400;
+    return fail(c, status === 404 ? 'NOT_FOUND' : 'BAD_REQUEST', err.message, status);
+  }
+});
+
+app.post('/internal/open-area', async (c) => {
+  const secret = process.env.CHIVAGO_HOST_SECRET;
+  if (!secret) {
+    return fail(c, 'FORBIDDEN', 'Host credentials required', 403);
+  }
+  if (secret.length < MIN_SECRET_LENGTH) {
+    return fail(c, 'HOST_SECRET_UNSAFE', 'Host machine credential is not configured safely.', 503);
+  }
+  if (!constantTimeEqual(new TextEncoder().encode(c.req.header('x-host-secret') ?? ''), new TextEncoder().encode(secret))) {
+    return fail(c, 'FORBIDDEN', 'Host credentials required', 403);
+  }
+  const body = (await boundedJson(c, 16 * 1024)) as { area?: unknown; photos?: unknown; text?: unknown };
+  if (!isAreaKey(body.area)) {
+    return fail(c, 'BAD_AREA', `area must be one of ${AREAS.map((a) => a.key).join(', ')}`);
+  }
+  const result = openArea(db, body.area);
+  /*
+    `{ "photos": true }`, and only then.
+
+    Opening an area INSERTS and never asserts the seed over a row that is
+    already live - that is the promise which makes this route safe to run
+    against a database with travellers in it. Photographs are the one
+    exception the seed owns outright (the file is in this repository and its
+    credit and licence are beside it), so `refreshPhotos` brings them in line
+    - but it is a separate thing to ask for, said out loud in the body, and
+    it reports which places changed rather than claiming the run was ordinary.
+
+    It exists because Koniix went on the map with no photograph and one
+    arrived an hour later: `seedArea` could not attach it, and the tool that
+    could was on the Node side of a wall a Durable Object cannot cross.
+  */
+  const photosRefreshed = body.photos === true ? refreshPhotos(db, body.area) : [];
+  /*
+    `{ "text": true }`, the same bargain as the photographs: the meta line,
+    the blurb, the tags and the safety phrase are the seed's to own, because
+    no path in the application lets anybody edit them. A name, a layer or a
+    position belongs to whoever moved it in the console and is never touched.
+  */
+  const textRefreshed = body.text === true ? refreshText(db, body.area) : [];
+  console.log(
+    `[chivago] area ${result.area}: +${result.questsAdded}/${result.questsTotal} quests, `
+    + `+${result.placesAdded}/${result.placesTotal} places, `
+    + `retired ${result.retired.deleted.length} deleted / ${result.retired.kept.length} kept`,
+  );
+  /*
+    The console keys a new host is issued are shown ONCE, by the CLI, to a
+    person. This route is machine-to-machine over a shared secret, so it says
+    how many were issued and not what they are - a key in a response body is a
+    key in a log, in a proxy and in somebody's shell history.
+  */
+  return ok(c, {
+    ...result, keys: undefined, keysIssued: result.keys.length, photosRefreshed, textRefreshed,
+  });
+});
+
+app.post('/internal/verify', async (c) => {
+  const secret = process.env.CHIVAGO_HOST_SECRET;
+  if (!secret) {
+    return fail(c, 'FORBIDDEN', 'Host credentials required', 403);
+  }
+  if (secret.length < MIN_SECRET_LENGTH) {
+    return fail(c, 'HOST_SECRET_UNSAFE', 'Host machine credential is not configured safely.', 503);
+  }
+  if (!constantTimeEqual(new TextEncoder().encode(c.req.header('x-host-secret') ?? ''), new TextEncoder().encode(secret))) {
+    return fail(c, 'FORBIDDEN', 'Host credentials required', 403);
+  }
+  const body = (await boundedJson(c, 16 * 1024)) as {
     userId: string; questId: string; proofId: string; approved: boolean;
     reason?: string; hostId?: string;
   };
@@ -1701,7 +3103,12 @@ app.post('/internal/verify', async (c) => {
   if (body.reason !== undefined && !isRejectionReasonKey(body.reason)) {
     return fail(c, 'INVALID_REASON', 'Not a rejection reason this app knows.', 400);
   }
-
+  const proof = db.prepare('SELECT user_id,quest_id FROM proofs WHERE id=?').get(body.proofId) as
+    | { user_id: string; quest_id: string } | undefined;
+  if (!proof) return fail(c, 'PROOF_NOT_FOUND', 'Proof not found.', 404);
+  if (proof.user_id !== body.userId || proof.quest_id !== body.questId) {
+    return fail(c, 'PROOF_MISMATCH', 'Proof does not belong to that traveller and quest.', 403);
+  }
   const result = resolveVerification(db, { ...body, reviewedBy: body.hostId });
   flushNotifications();
   return ok(c, result);
@@ -1783,7 +3190,7 @@ app.get('/vouchers', (c) => {
     .all(userId(c)) as unknown as {
       id: string; offer_id: string; user_id: string; merchant: string; code: string;
       cost_points: number; value_thb: number | null; issued_at: string; expires_at: string;
-      redeemed_at: string | null; status: string;
+      redeemed_at: string | null; status: string; source_kind: string | null; source_ref: string | null;
     }[];
   const vouchers: Voucher[] = rows.map((r) => ({
     id: r.id,
@@ -1797,6 +3204,8 @@ app.get('/vouchers', (c) => {
     expiresAt: r.expires_at,
     redeemedAt: r.redeemed_at,
     status: r.status as Voucher['status'],
+    sourceKind: (r.source_kind ?? 'marketplace') as Voucher['sourceKind'],
+    sourceRef: r.source_ref ?? null,
   }));
   return ok(c, vouchers, { total: vouchers.length });
 });
@@ -1861,8 +3270,18 @@ app.post('/inquiries/:id/withdraw', (c) => {
   }
 });
 
-/** The merchant marks a voucher used. Idempotent - scanning twice is harmless. */
+/**
+ * A partner merchant's voucher marked used, by the operator. Idempotent.
+ *
+ * THIS ANSWERED ANY DEVICE KEY until 21 November 2026, which meant a traveller
+ * could mark their own voucher used without going near the shop, or anybody's
+ * voucher used if they had seen its code. A shop in the app now uses its own
+ * counter (`/shops/:id/vouchers/:code/redeem`, owner only); this door is left
+ * for partner offers settled outside the app, behind the host secret.
+ */
 app.post('/vouchers/:code/redeem', (c) => {
+  const refused = operatorRefused(c);
+  if (refused) return refused;
   const code = c.req.param('code');
   const row = db.prepare('SELECT * FROM vouchers WHERE code = ?').get(code) as
     | { status: string; expires_at: string }
@@ -1911,8 +3330,9 @@ app.get('/me/statements', (c) => ok(c, { statements: statementsIncluding(db, use
 app.get('/places/:id/stories', (c) => ok(c, { open: storiesOpen(db), stories: storiesAt(db, c.req.param('id')) }));
 
 /**
- * Tell one. Multipart: `file` (a clip or a photograph), `caption`, and
- * `position` as JSON - the fix the fence and the second signal judge.
+ * Post one. Multipart: `file` (a clip or a photograph) and `caption`.
+ * This is social content about a place, not proof of presence, so it does
+ * not accept or store a location.
  * Pending until a host approves; the reply says so.
  */
 app.post('/places/:id/stories', async (c) => {
@@ -1932,18 +3352,12 @@ app.post('/places/:id/stories', async (c) => {
   }
   const file = form.get('file');
   if (!(file instanceof File)) return fail(c, 'FILE_REQUIRED', 'A clip or a photograph is needed.');
-  const position = parsePosition(form.get('position'));
-  if (!position) return fail(c, 'LOCATION_REQUIRED', 'Your location is needed to tell a story here.');
   const caption = form.get('caption');
-  const event = form.get('event');
   const story = await submitStory(db, {
     userId: userId(c),
     placeId: c.req.param('id'),
     bytes: Buffer.from(await file.arrayBuffer()),
     caption: typeof caption === 'string' ? caption : '',
-    fix: position,
-    // The token from the QR code, when the deployment set one (docs/46).
-    event: typeof event === 'string' ? event : null,
   });
   return ok(c, story);
 });
@@ -1996,7 +3410,7 @@ app.get('/standing', (c) => {
 // Parties
 //
 // A party is a VIEW over what its members separately earned. There is no
-// shared wallet and no transfer route below, and there never will be: Green
+// shared wallet. Ownership transfer changes authorization, never balances: Green
 // means a named host checked the work, so it cannot arrive by standing next to
 // somebody who did it.
 // ---------------------------------------------------------------------------
@@ -2019,8 +3433,13 @@ app.get('/party', (c) => {
 /** Start one. The code is returned here and only its hash is stored. */
 app.post('/party', async (c) => {
   const body = await c.req.json<{ name?: string }>().catch(() => ({} as { name?: string }));
-  const { party, code } = createParty(db, userId(c), body.name ?? '');
-  return ok(c, { party, code });
+  try {
+    const { party, code } = createParty(db, userId(c), body.name ?? '');
+    return ok(c, { party, code });
+  } catch (err) {
+    if (err instanceof PartyOwnershipError) return fail(c, err.code, err.message, err.status);
+    throw err;
+  }
 });
 
 app.post('/party/join', async (c) => {
@@ -2039,9 +3458,26 @@ app.post('/party/join', async (c) => {
   }
 });
 
-app.post('/party/leave', (c) => ok(c, { left: leaveParty(db, userId(c)) > 0 }));
+app.post('/party/owner', async (c) => {
+  try {
+    const body = await boundedJson(c, 1_024) as { memberId?: unknown };
+    if (typeof body.memberId !== 'string' || !body.memberId) return fail(c, 'MEMBER_REQUIRED', 'Choose a Party member.', 400);
+    return ok(c, { party: transferPartyOwnership(db, userId(c), body.memberId) });
+  } catch (err) {
+    if (err instanceof PartyOwnershipError) return fail(c, err.code, err.message, err.status);
+    throw err;
+  }
+});
 
-/** Only the founder may disband; the party survives anyone else leaving. */
+app.post('/party/leave', (c) => {
+  try { return ok(c, { left: leaveParty(db, userId(c)) > 0 }); }
+  catch (err) {
+    if (err instanceof PartyOwnershipError) return fail(c, err.code, err.message, err.status);
+    throw err;
+  }
+});
+
+/** Only the current owner may disband; the party survives anyone else leaving. */
 app.post('/party/disband', (c) => {
   const party = activePartyFor(db, userId(c));
   if (!party) return fail(c, 'NO_PARTY', 'You are not in a group.', 404);
@@ -2049,6 +3485,162 @@ app.post('/party/disband', (c) => {
     return fail(c, 'NOT_YOURS', 'Only whoever started this group can disband it.', 403);
   }
   return ok(c, { disbanded: true });
+});
+
+const partyLiveFailure = (c: Context<AppEnv>, err: unknown) => {
+  if (err instanceof PartyLiveError) return fail(c, err.code, err.message, err.status);
+  if (err instanceof PartyRefused) return fail(c, 'PARTY_NOT_AVAILABLE', 'The party is not available.', 404);
+  throw err;
+};
+
+/** Issue a fresh share code; only the owner receives the plaintext credential. */
+app.post('/party/code', (c) => {
+  try { return ok(c, { code: rotatePartyCode(db, userId(c)) }); }
+  catch (err) { return partyLiveFailure(c, err); }
+});
+
+app.post('/party/photo', async (c) => {
+  try {
+    if (!(c.req.header('content-type') ?? '').includes('multipart/form-data')) return fail(c, 'MULTIPART_REQUIRED', 'Send multipart/form-data.', 400);
+    const form = await boundedForm(c, 4 * 1024 * 1024); const file = form.get('photo');
+    if (!(file instanceof File)) return fail(c, 'FILE_REQUIRED', 'Choose a party picture first.', 400);
+    const url = setPartyPhoto(db, userId(c), file.type, new Uint8Array(await file.arrayBuffer()));
+    return ok(c, { photoUrl: url });
+  } catch (err) { return partyLiveFailure(c, err); }
+});
+
+app.get('/party/:id/photo', (c) => {
+  const media = readPartyPhoto(db, c.req.param('id'));
+  if (!media) return fail(c, 'PHOTO_NOT_FOUND', 'Party picture not found.', 404);
+  const body = new Uint8Array(media.bytes.byteLength);
+  body.set(media.bytes);
+  return c.body(body, 200, { 'content-type': media.mime, 'cache-control': 'private, max-age=300', 'x-content-type-options': 'nosniff' });
+});
+
+app.get('/party/live', (c) => {
+  try { return ok(c, { members: liveMembers(db, userId(c)), meetingPoint: meetingPoint(db, userId(c)) }); }
+  catch (err) { return partyLiveFailure(c, err); }
+});
+
+app.patch('/party/location-sharing', async (c) => {
+  try {
+    const body = await boundedJson(c, 1_024) as { enabled?: unknown };
+    if (typeof body.enabled !== 'boolean') return fail(c, 'INVALID_SHARING', 'enabled must be true or false.', 400);
+    return ok(c, { enabled: setLocationSharing(db, userId(c), body.enabled) && body.enabled });
+  } catch (err) { return partyLiveFailure(c, err); }
+});
+
+app.put('/party/location', async (c) => {
+  try {
+    const body = await boundedJson(c, 4_096) as { latitude?: unknown; longitude?: unknown; accuracy?: unknown; heading?: unknown; speed?: unknown };
+    updatePartyLocation(db, userId(c), { latitude: body.latitude, longitude: body.longitude, accuracy: body.accuracy, heading: body.heading, speed: body.speed });
+    return ok(c, { updated: true });
+  } catch (err) { return partyLiveFailure(c, err); }
+});
+
+app.put('/party/meeting-point', async (c) => {
+  try {
+    const body = await boundedJson(c, 4_096) as { latitude?: unknown; longitude?: unknown; label?: unknown };
+    return ok(c, { meetingPoint: setMeetingPoint(db, userId(c), { latitude: body.latitude, longitude: body.longitude, label: body.label }) });
+  } catch (err) { return partyLiveFailure(c, err); }
+});
+
+app.get('/party/messages', (c) => {
+  try { return ok(c, { messages: partyMessages(db, userId(c), c.req.query('after'), Number(c.req.query('limit') ?? 100)) }); }
+  catch (err) { return partyLiveFailure(c, err); }
+});
+
+app.post('/party/messages', async (c) => {
+  try {
+    const body = await boundedJson(c, 8_192) as { body?: unknown; kind?: unknown; pingKind?: unknown; placeId?: unknown };
+    return ok(c, { message: addPartyMessage(db, userId(c), body) });
+  } catch (err) { return partyLiveFailure(c, err); }
+});
+
+app.get('/party/itinerary', (c) => {
+  try { return ok(c, { items: itinerary(db, userId(c)) }); }
+  catch (err) { return partyLiveFailure(c, err); }
+});
+
+app.post('/party/itinerary', async (c) => {
+  try {
+    const body = await boundedJson(c, 2_048) as { placeId?: unknown };
+    if (typeof body.placeId !== 'string' || !body.placeId) return fail(c, 'PLACE_REQUIRED', 'Choose a place.', 400);
+    return ok(c, { items: addItineraryPlace(db, userId(c), body.placeId) });
+  } catch (err) { return partyLiveFailure(c, err); }
+});
+
+app.delete('/party/itinerary/:placeId', (c) => {
+  try { return ok(c, { items: removeItineraryPlace(db, userId(c), c.req.param('placeId')) }); }
+  catch (err) { return partyLiveFailure(c, err); }
+});
+
+app.post('/party/finish', (c) => {
+  try { return ok(c, { summary: finishPartyTrip(db, userId(c)) }); }
+  catch (err) { return partyLiveFailure(c, err); }
+});
+
+app.get('/party/summaries/:id', (c) => {
+  try { return ok(c, { summary: tripSummary(db, userId(c), c.req.param('id')) }); }
+  catch (err) { return partyLiveFailure(c, err); }
+});
+
+const partyQuestFailure = (c: Context<AppEnv>, err: unknown) => {
+  if (err instanceof PartyQuestError) return fail(c, err.code, err.message, err.status);
+  throw err;
+};
+
+app.get('/party/quests/current', (c) => {
+  try { return ok(c, { partyQuest: currentPartyQuest(db, userId(c)) }); }
+  catch (err) { return partyQuestFailure(c, err); }
+});
+
+app.get('/party/quests/history', (c) => {
+  try { return ok(c, { partyQuests: partyQuestHistory(db, userId(c)) }); }
+  catch (err) { return partyQuestFailure(c, err); }
+});
+
+app.get('/party/quests/:id/progress', (c) => {
+  try { return ok(c, { progress: partyQuestProgress(db, userId(c), c.req.param('id')) }); }
+  catch (err) { return partyQuestFailure(c, err); }
+});
+
+app.get('/party/quests/:id', (c) => {
+  try { return ok(c, { partyQuest: getPartyQuest(db, userId(c), c.req.param('id')) }); }
+  catch (err) { return partyQuestFailure(c, err); }
+});
+
+app.post('/party/quests/select', async (c) => {
+  try {
+    const body = await boundedJson(c, 4_096) as { questId?: unknown; questType?: unknown; questMode?: unknown };
+    return ok(c, { partyQuest: selectPartyQuest(db, userId(c), body) });
+  } catch (err) { return partyQuestFailure(c, err); }
+});
+
+app.post('/party/quests/:id/start', (c) => {
+  try { return ok(c, { partyQuest: startPartyQuest(db, userId(c), c.req.param('id')) }); }
+  catch (err) { return partyQuestFailure(c, err); }
+});
+
+app.post('/party/quests/:id/cancel', (c) => {
+  try { return ok(c, { partyQuest: cancelPartyQuest(db, userId(c), c.req.param('id')) }); }
+  catch (err) { return partyQuestFailure(c, err); }
+});
+
+app.put('/party/quests/:id/assignments/:memberId', async (c) => {
+  try {
+    const body = await boundedJson(c, 2_048) as { assignment?: unknown };
+    return ok(c, {
+      partyQuest: assignPartyQuestMember(
+        db, userId(c), c.req.param('id'), c.req.param('memberId'), body.assignment,
+      ),
+    });
+  } catch (err) { return partyQuestFailure(c, err); }
+});
+
+app.post('/party/quests/:id/complete', (c) => {
+  try { return ok(c, { partyQuest: completePartyQuest(db, userId(c), c.req.param('id')) }); }
+  catch (err) { return partyQuestFailure(c, err); }
 });
 
 // ---------------------------------------------------------------------------
@@ -2205,7 +3797,12 @@ app.get('/companions', (c) => {
 app.get('/summon', (c) => ok(c, summonState(db, userId(c))));
 
 /** Every spirit; the unmet ones as a silhouette with a rarity and a court. */
-app.get('/summon/collection', (c) => ok(c, { spirits: collectionFor(db, userId(c)) }));
+app.get('/summon/collection', (c) => ok(c, {
+  spirits: collectionFor(db, userId(c)),
+  // The fashion that went into the same box, so the guide shows the whole
+  // thing rather than the two thirds of it that are spirits.
+  fashion: fashionFor(db, userId(c)),
+}));
 
 /** The traveller's own receipts, newest first. */
 app.get('/summon/history', (c) => ok(c, { summons: historyFor(db, userId(c), num(c.req.query('limit'), 50)) }));
@@ -2220,8 +3817,34 @@ app.get('/summon/history', (c) => ok(c, { summons: historyFor(db, userId(c), num
  */
 app.get('/summon/verify/:id', (c) => ok(c, verifySummon(db, c.req.param('id'))));
 
-/** Spend one charm. */
-app.post('/summon', (c) => ok(c, summon(db, userId(c))));
+/**
+ * One pull, or ten.
+ *
+ * `pulls` is 1 or 10 and nothing else: the ten has a published price and a
+ * number in between would need one of its own. Anything unrecognised is read
+ * as one rather than refused, so an older client that sends no body at all
+ * keeps working.
+ */
+app.post('/summon', async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as {
+    category?: unknown; quantity?: unknown; pulls?: unknown; idempotencyKey?: unknown;
+  };
+  if (body.category !== 'mascot' && body.category !== 'fashion') {
+    return fail(c, 'BAD_REQUEST', 'Category must be mascot or fashion.');
+  }
+  const quantity = body.quantity ?? body.pulls;
+  if (quantity !== 1 && quantity !== TEN_PULL_SIZE) {
+    return fail(c, 'BAD_REQUEST', 'Quantity must be 1 or 10.');
+  }
+  if (typeof body.idempotencyKey !== 'string' || body.idempotencyKey.length < 8 || body.idempotencyKey.length > 128) {
+    return fail(c, 'BAD_REQUEST', 'A unique idempotency key is required.');
+  }
+  return ok(c, pull(db, userId(c), {
+    category: body.category,
+    quantity,
+    idempotencyKey: body.idempotencyKey,
+  }));
+});
 
 /**
  * Choose one outright, for stardust. The door with no luck in it - see
@@ -2611,124 +4234,5 @@ function nearestArea(lat: number, lng: number): string {
  * on a real port and hope nothing else held it. The contract capture needs
  * exactly that in-process access, and so would any future route test.
  */
-/**
- * Serve the built web app from the API itself, when there is one to serve.
- *
- * ONE ORIGIN, and that is the whole point. A tunnel gives out a fresh random
- * hostname every run, so a web build with the API baked into it would have to
- * be rebuilt and redeployed before every demo - and would be wrong the moment
- * the tunnel reconnected. Served from here, the app talks to the origin it was
- * loaded from: no rebuild, no CORS, no stale hostname, one link to hand over.
- *
- * Mounted LAST so it can never shadow an API route, and only when the
- * directory actually exists - `pnpm --filter @chivago/api start` on a dev
- * machine with no web build should still be an API, not a 500.
- *
- * Set CHIVAGO_WEB_DIR to point at the export. Nothing is served without it.
- */
-const webDir = process.env.CHIVAGO_WEB_DIR;
-
-if (webDir !== undefined && existsSync(join(webDir, 'index.html'))) {
-  // `serveStatic` resolves `root` against the process cwd, which is not where
-  // this file lives and not where the build lands. Relative-ise it once here
-  // rather than depending on how the server happened to be launched.
-  const root = relative(process.cwd(), webDir).split(sep).join('/') || '.';
-
-  /*
-    How long a static file may be kept.
-
-    `serveStatic` sends no cache header of its own, so before this every open
-    AND every refresh re-downloaded the whole bundle - 681 KB over the wire
-    even with brotli on. Measured at 150 concurrent readers the CPU was fine;
-    it is the bundle, on venue wifi, that falls over first.
-
-    Expo stamps a content hash into bundle and font filenames, so those can be
-    kept forever: a new build is a new name, and there is nothing to
-    invalidate. The place photographs are NOT hashed (`ku-park.jpg`), so they
-    get an hour - long enough to carry a room full of people opening the app
-    at once, short enough that replacing one is not a support call.
-
-    index.html is `no-cache`, which does not mean "do not store": it means
-    revalidate every time. That is what makes a deploy visible immediately
-    while still costing one 304 rather than 1.4 KB.
-  */
-  const HASHED = /[.-][0-9a-f]{16,}\.[a-z0-9]+$/i;
-  const cacheFor = (file: string): string =>
-    (HASHED.test(file) ? 'public, max-age=31536000, immutable' : 'public, max-age=3600');
-
-  app.get('/', serveStatic({
-    path: `${root}/index.html`,
-    onFound: (_p, c) => { c.header('cache-control', 'no-cache'); },
-  }));
-  app.use('/_expo/*', serveStatic({
-    root,
-    onFound: (p, c) => { c.header('cache-control', cacheFor(p)); },
-  }));
-  app.use('/assets/*', serveStatic({
-    root,
-    onFound: (p, c) => { c.header('cache-control', cacheFor(p)); },
-  }));
-  // The repository's own photographs, copied into the export from
-  // `apps/mobile/public/media`. Unhashed names, so `cacheFor` gives them the
-  // hour rather than forever - replacing one must not be a support call.
-  app.use('/media/*', serveStatic({
-    root,
-    onFound: (p, c) => { c.header('cache-control', cacheFor(p)); },
-  }));
-  // The tab/home-screen icons and the web manifest, copied into the export
-  // from `apps/mobile/public/icons`. A day, like the favicon: a browser that
-  // has one does not re-ask, and replacing a logo should reach people the
-  // same day rather than whenever their cache happens to turn over.
-  app.use('/icons/*', serveStatic({
-    root,
-    onFound: (_p, c) => { c.header('cache-control', 'public, max-age=86400'); },
-  }));
-  app.get('/favicon.ico', serveStatic({
-    path: `${root}/favicon.ico`,
-    onFound: (_p, c) => { c.header('cache-control', 'public, max-age=86400'); },
-  }));
-  /*
-    The crawling rules. Served out of the export like the favicon rather
-    than written into this file, because they are content somebody edits
-    and not behaviour. Without this route /robots.txt fell through to the
-    traveller middleware and answered 401, which a crawler is entitled to
-    read as "this site is private".
-
-    An hour of cache, not the favicon's day: tightening a rule should
-    reach a crawler the same afternoon.
-  */
-  app.get('/robots.txt', serveStatic({
-    path: `${root}/robots.txt`,
-    onFound: (_p, c) => { c.header('cache-control', 'public, max-age=3600'); },
-  }));
-
-  console.log(`[chivago] serving the web app from ${webDir}`);
-}
-
-const isEntryPoint = process.argv[1] !== undefined
-  && import.meta.url === pathToFileURL(process.argv[1]).href;
-
-if (isEntryPoint) {
-  const port = Number(process.env.PORT ?? 8787);
-  serve({ fetch: app.fetch, port }, (info) => {
-    console.log(`[chivago] API listening on http://localhost:${info.port}`);
-  });
-  /*
-    Say at the door whether stories can be processed at all.
-
-    Not a gate - the server is useful without ffmpeg, and everything except
-    stories works - but a machine that has lost the binary should announce it
-    on an empty console, not through the first person in the room who tries
-    to post. Deliberately after `serve`, so a slow probe never delays the
-    port opening.
-  */
-  void transcoderAvailable().then((ok_) => {
-    if (ok_) return;
-    console.error(
-      `[chivago] WARNING: ffmpeg ('${FFMPEG}') was not found. Stories cannot be posted on this machine;`
-      + ' every upload will answer STORY_TRANSCODER_DOWN (503). Install ffmpeg, or set CHIVAGO_FFMPEG.',
-    );
-  });
-}
 
 export { app, db };

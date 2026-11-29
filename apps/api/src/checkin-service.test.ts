@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { test, describe, beforeEach } from 'node:test';
 
 import { CHECKIN_TRIP_POINTS, LOW_CARBON_TRIP_POINTS } from '@chivago/core';
-import { openTestDb, type DB } from './db.ts';
+import { openTestDb, type DB } from './db-node.ts';
 import { getBalances, getExp, getLedger } from './wallet-service.ts';
 import { OutsideGeofence } from './quest-service.ts';
 import { checkedInToday, checkIn } from './checkin-service.ts';
@@ -35,6 +35,7 @@ describe('presence', () => {
     const r = checkIn(db, { userId: USER, placeId: PLACE, ...SITE })!;
     assert.equal(r.awarded, true);
     assert.equal(r.pointsAwarded, CHECKIN_TRIP_POINTS);
+    assert.equal(r.expAwarded, CHECKIN_TRIP_POINTS);
     assert.equal(r.balances.trip, CHECKIN_TRIP_POINTS);
   });
 
@@ -100,6 +101,7 @@ describe('rate limiting', () => {
     // Not an error. Coming back to a beach you like is the behaviour the
     // product wants; only the second payout is refused.
     assert.equal(second.awarded, false);
+    assert.equal(second.expAwarded, 0, 'lifetime EXP must not be shown as a new reward');
     assert.equal(second.pointsAwarded, 0);
     assert.equal(getBalances(db, USER).trip, CHECKIN_TRIP_POINTS, 'paid once');
     assert.equal(getLedger(db, USER).length, 1);
@@ -205,6 +207,23 @@ describe('the leg on foot', () => {
     assert.equal(getBalances(db, USER).trip, CHECKIN_TRIP_POINTS * 2);
   });
 
+  test('with the fence open a leg a minute long still pays: the pace is a presence signal', () => {
+    // The trial switch. Testers cross the island in a few taps from a hall,
+    // and the leg is what hatches a companion egg on a one-day visit.
+    addFisherman();
+    const before = process.env.CHIVAGO_FENCE_OFF;
+    process.env.CHIVAGO_FENCE_OFF = '1';
+    try {
+      checkIn(db, { userId: USER, placeId: PLACE, now: t0 });
+      const second = checkIn(db, { userId: USER, placeId: 'fisherman', now: new Date(t0.getTime() + 60_000) })!;
+      assert.ok(second.walk, 'no pace to judge, so the leg is walked');
+      assert.equal(second.walk!.points, LOW_CARBON_TRIP_POINTS);
+    } finally {
+      if (before === undefined) delete process.env.CHIVAGO_FENCE_OFF;
+      else process.env.CHIVAGO_FENCE_OFF = before;
+    }
+  });
+
   test('a second check-in at the same beach closes no leg and pays nothing more', () => {
     addFisherman();
     checkIn(db, { userId: USER, placeId: PLACE, ...SITE, now: t0 });
@@ -280,5 +299,19 @@ describe('the fence, and the switch that opens it', () => {
   test('the switch closes again when the variable goes', () => {
     withFenceOff(() => { /* opened and shut inside */ });
     assert.throws(() => checkIn(db, { userId: USER, placeId: PLACE, ...FAR }), OutsideGeofence);
+  });
+
+  // The app sends no position at all while the fence is open (the trial
+  // switch, apps/mobile/src/state/server-config.ts `locationOff`).
+  test('open: a check-in with no position at all is taken, and keeps no fix', () => {
+    const result = withFenceOff(() => checkIn(db, { userId: USER, placeId: PLACE }));
+    assert.equal(result?.awarded, true);
+    const kept = db.prepare('SELECT COUNT(*) AS n FROM last_fix WHERE user_id = ?').get(USER) as { n: number };
+    assert.equal(kept.n, 0, 'a position nobody checks is not collected');
+  });
+
+  test('shut: a check-in with no position is refused, not waved through', () => {
+    assert.throws(() => checkIn(db, { userId: USER, placeId: PLACE }), /needs a position/);
+    assert.equal(getBalances(db, USER).trip, 0);
   });
 });

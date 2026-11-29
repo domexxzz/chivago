@@ -8,11 +8,11 @@
  * opened with seed-area.ts, which only inserts.
  */
 
-import { openDb, rows } from './db.ts';
+import { openDb, rows } from './db-node.ts';
 import { generateApiKey, hashApiKey } from './host-auth.ts';
 import { reseedRefusal } from './seed-area.ts';
 import {
-  RANKS, SEED_HOSTS, SEED_OFFERS, SEED_PLACES, SEED_QUESTS, SAFETY_PHRASES,
+  ACTIVE_QUESTS, RANKS, SEED_HOSTS, SEED_OFFERS, SEED_PLACES, SAFETY_PHRASES,
 } from '@chivago/core';
 
 const db = openDb();
@@ -92,22 +92,23 @@ for (const p of SEED_PLACES) {
   );
 }
 
-for (const q of SEED_QUESTS) {
+for (const q of ACTIVE_QUESTS) {
   db.prepare(
     `INSERT INTO quests (id, code, name_en, name_th, where_label, where_label_th,
-       duration, duration_th, reward_points,
+       duration, duration_th, reward_points, reward_exp,
        reward_currency, host_id, kind, lat, lng, geofence_radius_m, esg_pillar)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
      ON CONFLICT(id) DO UPDATE SET
        code=excluded.code, name_en=excluded.name_en, name_th=excluded.name_th,
        where_label=excluded.where_label, where_label_th=excluded.where_label_th,
        duration=excluded.duration, duration_th=excluded.duration_th,
-       reward_points=excluded.reward_points, reward_currency=excluded.reward_currency,
+       reward_points=excluded.reward_points, reward_exp=excluded.reward_exp,
+       reward_currency=excluded.reward_currency,
        host_id=excluded.host_id, kind=excluded.kind,
        lat=excluded.lat, lng=excluded.lng, geofence_radius_m=excluded.geofence_radius_m,
        esg_pillar=excluded.esg_pillar`,
   ).run(q.id, q.code, q.name.en, q.name.th, q.where.en, q.where.th,
-        q.duration.en, q.duration.th, q.rewardPoints,
+        q.duration.en, q.duration.th, q.rewardPoints, q.rewardExp ?? null,
         q.rewardCurrency, q.host.id, q.kind, q.lat, q.lng, q.geofenceRadiusM,
         q.esgPillar ?? null);
 }
@@ -136,13 +137,15 @@ for (const o of SEED_OFFERS) {
  * pilot seed, so the actual starts at zero and is derived on read.
  */
 const YEAR = 2026;
+// Targets are the pilot's (see COMMUNITY_TARGETS_2026 in migrations.ts). Every
+// actual is counted from approvals (getCommunityImpact in repo.ts), never read
+// from here; the column is written as zero so no guess sits in it. Trees have
+// no row: there is no planting partner yet, so there is nothing to aim at.
 const COMMUNITY: [string, string, string, number, number, string][] = [
-  ['wasteCollected', 'Waste collected', 'ขยะที่เก็บได้', 2500, 3000, 'kg'],
-  // The tree actual is read from partner evidence, never from this seed.
-  ['treesPlanted', 'Trees planted', 'ต้นไม้ที่ปลูก', 0, 1500, ''],
-  ['volunteerHours', 'Volunteer hours', 'ชั่วโมงอาสาสมัคร', 1200, 1620, 'hr'],
-  ['participants', 'Participants', 'ผู้เข้าร่วม', 500, 1000, ''],
-  ['activities', 'Community activities', 'กิจกรรมชุมชน', 20, 50, ''],
+  ['wasteCollected', 'Waste collected', 'ขยะที่เก็บได้', 0, 30, 'kg'],
+  ['volunteerHours', 'Volunteer hours', 'ชั่วโมงอาสาสมัคร', 0, 15, 'hr'],
+  ['participants', 'Participants', 'ผู้เข้าร่วม', 0, 15, ''],
+  ['activities', 'Community activities', 'กิจกรรมชุมชน', 0, 20, ''],
 ];
 
 for (const [key, en, th, actual, target, unit] of COMMUNITY) {
@@ -181,7 +184,11 @@ function prune(table: string, keep: string[]): void {
 }
 
 prune('places', SEED_PLACES.map((p) => p.id));
-prune('quests', SEED_QUESTS.map((q) => q.id));
+// And whatever a campus host wrote: it was never the seed's to list.
+prune('quests', [
+  ...ACTIVE_QUESTS.map((q) => q.id),
+  ...rows<{ id: string }>(db.prepare('SELECT id FROM host_quests').all()).map((q) => q.id),
+]);
 prune('offers', SEED_OFFERS.map((o) => o.id));
 
 const counts = {

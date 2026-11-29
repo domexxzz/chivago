@@ -36,23 +36,50 @@
 import React from 'react';
 import Svg, { Defs, LinearGradient, Stop, Rect, Path } from 'react-native-svg';
 import {
-  Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions,
+  Image, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType,
 } from 'react-native';
-import { AREAS, areaOfPlace, fairsIn, featuredFirst, hasFeatured, inArea, isFeatured, stallPlacesIn, type Area, type AreaKey, type Fair } from '@chivago/core';
+import { AREAS, areaOfPlace, buildingsIn, campusServicesFor, fairsIn, featuredFirst, hasFeatured, isFeatured, stallPlacesIn, type Area, type AreaKey, type Fair, type Localised } from '@chivago/core';
 import { setArea, useArea } from '../state/area.ts';
+import { areaWords } from '../i18n/area-words.ts';
 import { creditWord, fitsWhole, mascotBeachUri, photoBackdrop, photoUri } from '../api/photos.ts';
 import { SHOP_CATEGORIES, shopImageUri, type Shop } from '../api/shops.ts';
 import { AreaSwitch } from '../components/AreaSwitch.tsx';
 import { BoardFeed } from '../components/BoardFeed.tsx';
 import { BusStrip } from '../components/BusStrip.tsx';
+import { GreeterCard } from '../components/GreeterCard.tsx';
+import { GreeterMark } from '../components/GreeterMark.tsx';
 import { MonsterFeed } from '../components/MonsterFeed.tsx';
 import { StallsCard } from '../components/Stalls.tsx';
 import { SeaAndSkyCard } from '../components/SeaAndSky.tsx';
 import { GuideLanguageFlag, guideLanguageLabel } from '../components/GuideLanguageFlag.tsx';
+import { serviceAppearance, shopCategoryLabel } from '../components/ShopCategory.tsx';
 import {
-  BedDouble, ShoppingBag, Car, Scissors, Dumbbell, Grid2X2, Star, ArrowRight, Mic, ScanLine, Umbrella, ChevronRight, HeartPulse, Leaf, Map as MapIcon, MapPin, UserRound, Search, Shield, Sparkles, Ticket, Trees, Utensils, Wallet, Waves,
+  Grid2X2, Star, ArrowRight, Mic, ScanLine, ChevronDown, ChevronRight, HeartPulse, Leaf, MapPin, Search, Shield, Sparkles, Ticket, Trees, Utensils, Waves,
 } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
+/*
+  THE MAIN DOORS ARE DRAWINGS, NOT GLYPHS.
+
+  They were lucide line icons tinted to the circle behind them, which is the
+  right choice for a toolbar and the wrong one for the front door: seven
+  one-weight outlines in seven pastel circles read as a settings menu rather
+  than as somewhere to go.
+
+  The supplied artwork is 512px with the drawing filling about a third of
+  each, off-centre and at differing sizes - Map sat right of centre and
+  Community left, and the two differed by a fifth in size. Pasted in as they
+  came, the row stepped up and down. Each is cropped to its own ink, centred,
+  and scaled to one optical size by scripts/normalise-menu-icons.py, which is
+  kept so the next icon can be made to match rather than guessed at.
+*/
+import menuMapArt from '../../assets/menu-map-v1.png';
+import menuStaysArt from '../../assets/menu-stays-v1.png';
+import menuQuestsArt from '../../assets/menu-quests-v1.png';
+import menuWalletArt from '../../assets/menu-wallet-v1.png';
+import menuDealsArt from '../../assets/menu-deals-v1.png';
+import menuPartyArt from '../../assets/menu-party-v1.png';
+import menuTravelBoxArt from '../../assets/menu-travel-box-v1.png';
+import menuCommunityArt from '../../assets/menu-community-v1.png';
 import {
   greetingFor, isHighScore, nearestFirst, passportProgress, strings, wayThere,
   type Quest, type QuestProgress, type ScoredPlace,
@@ -60,18 +87,16 @@ import {
 import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { useHere, type Here } from '../state/here.ts';
-import { color, currencyTone, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
+import { color, gutter, layout, onFill, platformShadow, radius, shadow } from '../theme/index.ts';
 import { tint } from '@chivago/tokens';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { Button } from '../components/Button.tsx';
-import { ErrorState } from '../components/States.tsx';
-import { t } from '../i18n/locale.ts';
+import { LOCALES, LOCALE_NAMES, setLocale, t, useLocale, type Locale } from '../i18n/locale.ts';
 import { formatInteger } from '../i18n/format.ts';
 import chivagoLogo from '../../assets/chivago-logo.png';
 import { ProfileButton } from '../components/ProfileButton.tsx';
-import { TravelHeroBackdrop } from '../components/Shell.tsx';
+import { TravelHeroBackdrop, WIDE_TABS_AT } from '../components/Shell.tsx';
 
-const HOME_QUEST_LIMIT = 3;
 
 /**
  * The island's condition, as one number.
@@ -121,8 +146,8 @@ export function questOrder(
 }
 
 export function HomeScreen({
-  onOpenMap, onOpenQuests, onOpenQuest, onOpenWallet, onOpenMarket, onOpenFair, onOpenPassport,
-  onOpenImpact, onOpenConcierge, onOpenSafety, onOpenParty, onOpenProfile, onOpenPlace, onOpenShop, onOpenMascots, onOpenStays,
+  onOpenMap, onOpenQuests, onOpenQuest, onOpenWallet, onOpenMarket, onOpenFair, onOpenCampus, onOpenBuildings, onOpenPassport,
+  onOpenImpact, onOpenConcierge, onOpenSafety, onOpenParty, onOpenProfile, onOpenPlace, onOpenShop, onOpenMascots, onOpenStays, onOpenSummon, onOpenLocalPicks, onOpenCommunity,
   onToast, now = new Date(),
 }: {
   onOpenMap: () => void;
@@ -149,17 +174,44 @@ export function HomeScreen({
    * and the owner could not find it.
    */
   onOpenStays?: () => void;
+  /**
+   * The summoning (docs/68): a charm from a verified quest or a day checked
+   * in, spent on a creature. Reached from the game tab as well; this is the
+   * door on Home, for the same reason `onOpenStays` has one.
+   */
+  onOpenSummon?: () => void;
+  /**
+   * Local Picks: this area's businesses by category. Reached from "see all"
+   * over the service cards, not from a door - the door row is full, and the
+   * last thing added to it had to be rescued from under a floating button.
+   */
+  onOpenLocalPicks?: () => void;
+  /** Shared posts from travellers and operators. */
+  onOpenCommunity?: () => void;
   /** A fair's market in this area, lot by lot (docs/66). Optional so the older screen tests still render. */
   onOpenFair?: () => void;
+  /** A university's booking and services. Optional for the same reason. */
+  onOpenCampus?: () => void;
+  /** The campus's mapped buildings. Optional, and offered only where some are. */
+  onOpenBuildings?: () => void;
   /** A one-line acknowledgement, for actions that finish without leaving the screen. */
   onToast?: (message: string) => void;
   /** Injected so the greeting is testable rather than whatever the clock says. */
   now?: Date;
 }) {
   const { width: viewportWidth } = useWindowDimensions();
+  /*
+    WHICH HEADER PANEL IS OPEN, held here rather than in the header itself.
+
+    It was the header's own state, and nothing outside the header could clear
+    it - so an open menu survived a scroll and sat over the top third of the
+    phone for as long as the reader kept reading. A dropdown has to close when
+    the page moves under it, and only the ScrollView knows that it did.
+  */
+  const [headerPanel, setHeaderPanel] = React.useState<MobileHeaderPanel>(null);
   const dashboard = viewportWidth >= 980;
+  const mobileHeader = viewportWidth < 700;
   const places = useAsync(() => api.places(), []);
-  const quests = useAsync(() => api.quests('today'), []);
   const wallet = useAsync(() => api.wallet(), []);
   /*
     One area at a time. The API answers with every place and every quest;
@@ -172,13 +224,6 @@ export function HomeScreen({
     () => ({ ...places, data: places.data ? places.data.filter((p) => areaOfPlace(p) === area.key) : places.data }),
     [places, area.key],
   );
-  const todayHere = React.useMemo(
-    () => ({
-      ...quests,
-      data: quests.data ? { ...quests.data, quests: quests.data.quests.filter((q) => inArea(area, q)) } : quests.data,
-    }),
-    [quests, area],
-  );
   // Food courts here whose stalls take orders ahead (docs/65). Known without
   // the places list, so the card and the layout under it do not wait for
   // /places, and an area without one asks for nothing more.
@@ -190,13 +235,51 @@ export function HomeScreen({
 
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: '#EDF6F9' }} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      style={{ flex: 1, backgroundColor: '#EDF6F9' }}
+      showsVerticalScrollIndicator={false}
+      stickyHeaderIndices={mobileHeader ? [0] : undefined}
+      /*
+        ANY MOVEMENT OF THE PAGE CLOSES AN OPEN HEADER PANEL.
+
+        Both, because they do not cover the same ways of scrolling: the drag
+        is a finger on a phone, and `onScroll` is everything else - a wheel, a
+        trackpad, a keyboard. The listener is only attached while a panel is
+        open, so the usual case costs nothing.
+      */
+      onScrollBeginDrag={() => setHeaderPanel(null)}
+      onScroll={headerPanel === null ? undefined : () => setHeaderPanel(null)}
+      scrollEventThrottle={16}
+    >
+      {mobileHeader ? (
+        <MobileHomeHeader
+          panel={headerPanel}
+          onPanel={setHeaderPanel}
+          area={area}
+          onChangeArea={setArea}
+          onOpenMap={onOpenMap}
+          onOpenQuests={onOpenQuests}
+          onOpenWallet={onOpenWallet}
+          onOpenParty={onOpenParty}
+          onOpenCommunity={onOpenCommunity}
+          onOpenProfile={onOpenProfile}
+        />
+      ) : null}
       <Hero
         now={now}
         area={area}
         onChangeArea={setArea}
         onOpenConcierge={onOpenConcierge}
         onOpenProfile={onOpenProfile}
+        compactChrome={mobileHeader}
+        /*
+          The hero's language menu shares `headerPanel` with the phone header's
+          three. They are never on screen together - the phone header is under
+          700px wide and this is at or above it - so one piece of state covers
+          both, and the scroll that closes one closes the other.
+        */
+        languageOpen={headerPanel === 'language'}
+        onLanguageOpen={(next) => setHeaderPanel(next ? 'language' : null)}
       />
       {/*
         Order ahead, first thing under the header, in an area with a food court
@@ -204,7 +287,15 @@ export function HomeScreen({
         student opened the app for. An area without one draws nothing here and
         asks for nothing, so the island's Home is unchanged.
       */}
-      <TopCards courts={courts} fair={fair} onOpenFair={onOpenFair} />
+      <TopCards
+        courts={courts}
+        fair={fair}
+        onOpenFair={onOpenFair}
+        onOpenCampus={campusServicesFor(area.key) ? onOpenCampus : undefined}
+        // Offered only where a building is actually mapped: a directory that
+        // opens on nothing is worse than no card at all.
+        onOpenBuildings={buildingsIn(area.key).length > 0 ? onOpenBuildings : undefined}
+      />
       <View style={dashboard ? { flexDirection: 'row', alignItems: 'flex-start', gap: 18, paddingHorizontal: gutter, marginTop: -42 } : undefined}>
         <View style={dashboard ? { flex: 0.9, minWidth: 0 } : undefined}>
           <Conditions places={here} onOpenMap={onOpenMap} overHero={!dashboard && courts.length === 0 && fair === null} />
@@ -219,6 +310,8 @@ export function HomeScreen({
             onOpenSafety={onOpenSafety}
             onOpenParty={onOpenParty}
             onOpenStays={onOpenStays}
+            onOpenSummon={onOpenSummon}
+            onOpenCommunity={onOpenCommunity}
             onOpenMarket={onOpenMarket ?? onOpenWallet}
           />
           <View style={{ paddingHorizontal: gutter }}>
@@ -226,42 +319,31 @@ export function HomeScreen({
           </View>
         </View>
       </View>
-      <Places places={here} shops={shops} onOpenMap={onOpenMap} onOpenPlace={onOpenPlace ?? onOpenMap} onOpenShop={onOpenShop ?? onOpenMap} />
+      {/*
+        The island's greeter, where the screen stops reporting and starts
+        suggesting. Draws nothing in an area without one - see GreeterCard.
+      */}
+      <GreeterCard area={area.key} />
+      <Places places={here} shops={shops} onOpenMap={onOpenMap} onOpenPlace={onOpenPlace ?? onOpenMap} onOpenShop={onOpenShop ?? onOpenMap} onOpenLocalPicks={onOpenLocalPicks} />
       <MarketPromoCard onOpenMarket={onOpenMarket ?? onOpenWallet} />
       {/*
-        The board, under the places and above today's missions: it is what
-        other people did, which belongs after what is around you and before
-        what you could do next. Keyed by area, because the board of a campus
-        and the board of an island are two different rooms.
-      */}
-      {/*
-        What is wrong here, above what other people left. A problem the
-        island can act on outranks a clip somebody filmed, and both outrank
-        the missions list because both are about THIS place today.
-      */}
-      <Monsters areaKey={area.key} onOpenPlace={onOpenPlace ?? onOpenMap} />
-      {/*
-        How to get here, above the board and below the problems. Somebody who
+        How to get here, above the board. Somebody who
         is not here yet needs it before anything about what to do once they
         are; somebody who IS here has already scrolled past it. It draws
         nothing at all in an area with no route, so the island is unchanged.
       */}
       <Bus areaKey={area.key} onToast={onToast} />
       <Board areaKey={area.key} onOpenPlace={onOpenPlace ?? onOpenMap} />
-      <View style={dashboard ? { flexDirection: 'row', alignItems: 'flex-start', gap: 6 } : undefined}>
-        <View style={dashboard ? { flex: 1, minWidth: 0 } : undefined}>
-          <Today quests={todayHere} onOpenQuest={onOpenQuest} onOpenQuests={onOpenQuests} />
-        </View>
       {/*
         The companion sits with the rest of the game layer now, not between the
         places and what is happening around them. A full-width portrait at the
         top of the feed interrupted "around you" before it had started; down
         here it opens the keepsake band - the mascot, then Carrying's points,
         passport and companions - the one stretch of this screen that is about
-        YOU rather than the island. The place-first order above it (problems,
-        transit, board, then today's missions) is unchanged.
+        YOU rather than the island. The place-first order above it (transit,
+        board, then today's missions) is unchanged.
       */}
-        <View style={dashboard ? { flex: 1, minWidth: 0 } : undefined}>
+        <View style={dashboard ? { width: '100%', maxWidth: 760, alignSelf: 'center' } : undefined}>
           <MascotHeroCard now={now} onOpen={onOpenMascots ?? onOpenPassport} />
           <Carrying
             wallet={wallet}
@@ -271,7 +353,6 @@ export function HomeScreen({
             onOpenPassport={onOpenPassport}
           />
         </View>
-      </View>
       <View style={{ height: 32 }} />
     </ScrollView>
   );
@@ -283,10 +364,191 @@ type Async<T> = { data: T | null; loading: boolean; error: string | null; reload
 // 0. The header: the island's name, your points, and a place to ask
 // ---------------------------------------------------------------------------
 
+type MobileHeaderPanel = 'menu' | 'area' | 'language' | null;
+
+/**
+ * The phone's persistent top bar.
+ *
+ * It is the first direct child of Home's ScrollView and is registered as its
+ * sticky header. That keeps the actual controls mounted while content moves
+ * underneath; duplicating a second visual header after a scroll would lose
+ * open menus, focus and accessibility state.
+ */
+function MobileHomeHeader({
+  panel, onPanel,
+  area, onChangeArea, onOpenMap, onOpenQuests, onOpenWallet, onOpenParty, onOpenCommunity, onOpenProfile,
+}: {
+  panel: MobileHeaderPanel;
+  onPanel: (next: MobileHeaderPanel) => void;
+  area: Area;
+  onChangeArea: (next: AreaKey) => void;
+  onOpenMap: () => void;
+  onOpenQuests: () => void;
+  onOpenWallet: () => void;
+  onOpenParty: () => void;
+  onOpenCommunity?: () => void;
+  onOpenProfile: () => void;
+}) {
+  const locale = useLocale();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const setPanel = (next: MobileHeaderPanel | ((current: MobileHeaderPanel) => MobileHeaderPanel)) =>
+    onPanel(typeof next === 'function' ? next(panel) : next);
+  const choose = (action: () => void) => {
+    onPanel(null);
+    action();
+  };
+
+  /*
+    ESCAPE CLOSES IT, on the web build - which is what chivargo.com serves and
+    what a judge opens. React Native has no key events to listen for, so this
+    is guarded rather than shimmed; the tap and the scroll close it everywhere.
+  */
+  React.useEffect(() => {
+    if (Platform.OS !== 'web' || panel === null) return undefined;
+    const target = typeof document === 'undefined' ? null : document;
+    if (!target) return undefined;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onPanel(null); };
+    target.addEventListener('keydown', onKey);
+    return () => target.removeEventListener('keydown', onKey);
+  }, [panel, onPanel]);
+  const menuItems = [
+    { key: 'map', label: t({ en: 'Map', th: 'แผนที่', zh: '地图' }), action: onOpenMap },
+    { key: 'quests', label: t({ en: 'Game & Quest', th: 'เกมและเควส', zh: '游戏与任务' }), action: onOpenQuests },
+    { key: 'wallet', label: t({ en: 'My Backpack', th: 'กระเป๋าของฉัน', zh: '我的背包' }), action: onOpenWallet },
+    { key: 'party', label: t({ en: 'Party', th: 'ปาร์ตี้', zh: '队伍' }), action: onOpenParty },
+    ...(onOpenCommunity ? [{ key: 'community', label: t({ en: 'Community', th: 'คอมมูนิตี้', zh: '社区' }), action: onOpenCommunity }] : []),
+  ];
+
+  return (
+    <View
+      collapsable={false}
+      testID="mobile-sticky-header"
+      style={{
+        height: 66,
+        paddingHorizontal: 10,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 7,
+        backgroundColor: 'rgba(255,255,255,0.98)',
+        borderBottomWidth: 1,
+        borderBottomColor: '#D8E8EF',
+        zIndex: 1000,
+        elevation: 18,
+        ...platformShadow('0 4px 14px rgba(8, 46, 83, 0.13)', { shadowColor: '#082E53', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.13, shadowRadius: 14 }),
+      }}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t({ en: 'Open main menu', th: 'เปิดเมนูหลัก', zh: '打开主菜单' })}
+        accessibilityState={{ expanded: panel === 'menu' }}
+        onPress={() => setPanel((current) => current === 'menu' ? null : 'menu')}
+        style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? '#E8F5FA' : '#FFFFFF' })}
+      >
+        <View style={{ width: 21, gap: 4 }}>
+          {[0, 1, 2].map((line) => <View key={line} style={{ height: 2, borderRadius: 1, backgroundColor: '#123B64' }} />)}
+        </View>
+      </Pressable>
+
+      <Image source={chivagoLogo} resizeMode="contain" accessibilityLabel="ChivarGo" style={{ width: 58, height: 44 }} />
+      <View style={{ width: 1, height: 28, backgroundColor: '#D8E8EF' }} />
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t({ en: `Area: ${t(area.name)}`, th: `พื้นที่: ${t(area.name)}`, zh: `区域：${t(area.name)}` })}
+        accessibilityState={{ expanded: panel === 'area' }}
+        onPress={() => setPanel((current) => current === 'area' ? null : 'area')}
+        style={({ pressed }) => ({ flex: 1, minWidth: 0, height: 42, borderRadius: 21, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: pressed ? '#E8F5FA' : 'transparent' })}
+      >
+        <MapPin size={17} color="#123B64" />
+        <Text numberOfLines={1} style={{ flex: 1, color: '#123B64', fontSize: 13, fontWeight: '700' }}>{t(area.name)}</Text>
+        <ChevronDown size={14} color="#123B64" style={{ transform: [{ rotate: panel === 'area' ? '180deg' : '0deg' }] }} />
+      </Pressable>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t({ en: `Language: ${LOCALE_NAMES[locale]}`, th: `ภาษา: ${LOCALE_NAMES[locale]}`, zh: `语言：${LOCALE_NAMES[locale]}` })}
+        accessibilityState={{ expanded: panel === 'language' }}
+        onPress={() => setPanel((current) => current === 'language' ? null : 'language')}
+        style={({ pressed }) => ({ height: 42, paddingHorizontal: 7, borderRadius: 21, flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: pressed ? '#E8F5FA' : '#FFFFFF', borderWidth: 1, borderColor: '#D8E8EF' })}
+      >
+        <AppLanguageFlag locale={locale} width={24} />
+        <ChevronDown size={13} color="#123B64" />
+      </Pressable>
+      <ProfileButton onPress={onOpenProfile} tone="light" />
+
+      {/*
+        THE TAP THAT CLOSES IT.
+
+        Reaching for the button a second time is not what anybody does with an
+        open menu; they tap the page. Sized from the window and hung below the
+        header so the header's own buttons still answer, and under the panels
+        (z 1001 against their 1002) so their rows still do.
+
+        It overshoots sideways because an absolutely positioned child is laid
+        out against the header's padding box, and this has to reach the screen
+        edges whatever that padding is.
+      */}
+      {panel !== null ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t({ en: 'Close menu', th: '\u0e1b\u0e34\u0e14\u0e40\u0e21\u0e19\u0e39', zh: '\u5173\u95ed\u83dc\u5355' })}
+          onPress={() => onPanel(null)}
+          style={{
+            position: 'absolute',
+            top: 66,
+            left: -windowWidth,
+            width: windowWidth * 3,
+            height: windowHeight,
+            zIndex: 1001,
+          }}
+        />
+      ) : null}
+
+      {panel === 'menu' ? (
+        <View style={[shadow.card, { position: 'absolute', top: 58, left: 10, width: 218, padding: 7, borderRadius: 18, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBE4EE', zIndex: 1002, elevation: 22 }]}>
+          {menuItems.map((item) => (
+            <Pressable key={item.key} accessibilityRole="button" onPress={() => choose(item.action)} style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 13, borderRadius: 12, justifyContent: 'center', backgroundColor: pressed ? '#E8F5FA' : 'transparent' })}>
+              <Heading size={14} colour="#123B64">{item.label}</Heading>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+
+      {panel === 'area' ? (
+        <View style={[shadow.card, { position: 'absolute', top: 58, left: 76, right: 60, padding: 7, borderRadius: 18, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBE4EE', zIndex: 1002, elevation: 22 }]}>
+          {AREAS.map((option) => {
+            const selected = option.key === area.key;
+            return (
+              <Pressable key={option.key} accessibilityRole="button" accessibilityLabel={t(option.name)} accessibilityState={{ selected }} onPress={() => choose(() => onChangeArea(option.key))} style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 11, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: selected ? '#DDF4FA' : pressed ? '#F2F7F9' : 'transparent' })}>
+                <MapPin size={16} color={selected ? color.brand : '#678094'} />
+                <Label size={11} colour={selected ? color.brand : color.text} style={{ flex: 1 }}>{t(option.name)}</Label>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+
+      {panel === 'language' ? (
+        <View style={[shadow.card, { position: 'absolute', top: 58, right: 54, width: 176, padding: 7, borderRadius: 18, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBE4EE', zIndex: 1002, elevation: 22 }]}>
+          {LOCALES.map((option) => {
+            const selected = option === locale;
+            return (
+              <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => choose(() => { void setLocale(option); })} style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 10, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: selected ? '#DDF4FA' : pressed ? '#F2F7F9' : 'transparent' })}>
+                <AppLanguageFlag locale={option} width={28} />
+                <Label size={11} colour={selected ? color.brand : color.text} style={{ flex: 1 }}>{LOCALE_NAMES[option]}</Label>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 /** Native SVG keeps the ocean gradient and waves identical on web and phones. */
 function OceanBackdrop({ subtle = false }: { subtle?: boolean }) {
   return (
-    <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFillObject}>
+    <View accessible={false} style={[StyleSheet.absoluteFillObject, { pointerEvents: 'none' }]}>
       <Svg width="100%" height="100%" viewBox="0 0 480 340" preserveAspectRatio="none">
         <Defs>
           <LinearGradient id={subtle ? 'sand' : 'ocean'} x1="0%" y1="0%" x2="100%" y2="80%">
@@ -303,42 +565,178 @@ function OceanBackdrop({ subtle = false }: { subtle?: boolean }) {
   );
 }
 
-function Hero({ now, area, onChangeArea, onOpenConcierge, onOpenProfile }: {
+function Hero({
+  now, area, onChangeArea, onOpenConcierge, onOpenProfile, compactChrome = false,
+  languageOpen = false, onLanguageOpen,
+}: {
   now: Date; area: Area; onChangeArea: (next: AreaKey) => void;
   onOpenConcierge: () => void; onOpenProfile: () => void;
+  compactChrome?: boolean;
+  languageOpen?: boolean;
+  onLanguageOpen?: (next: boolean) => void;
 }) {
   return (
-    <View style={{ backgroundColor: '#028090', minHeight: 330, paddingHorizontal: gutter, paddingTop: 26, paddingBottom: 82, overflow: 'hidden' }}>
+    <View style={{ position: 'relative', backgroundColor: '#028090', minHeight: compactChrome ? 260 : 330, paddingHorizontal: gutter, paddingTop: compactChrome ? 26 : 58, paddingBottom: 82, overflow: 'hidden' }}>
       <TravelHeroBackdrop focalPoint="right" />
+      {compactChrome ? null : <LanguageFlagMenu open={languageOpen} onOpen={onLanguageOpen} />}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
         <View style={{ flex: 1 }}>
           <Text style={{ color: '#D5F6FF', fontSize: 12, fontWeight: '500', letterSpacing: 1.8, textTransform: 'uppercase' }}>{t(greetingFor(now))}</Text>
           <Heading size={28} colour="#FFFFFF" style={{ marginTop: 5 }}>{t(area.name)}</Heading>
         </View>
-        <Image
+        {compactChrome ? null : <Image
           source={chivagoLogo}
           resizeMode="contain"
           accessibilityLabel="ChivarGo"
           style={{ width: 68, height: 48, marginLeft: 8, marginRight: 12 }}
-        />
-        <ProfileButton onPress={onOpenProfile} />
+        />}
+        {compactChrome ? null : <ProfileButton onPress={onOpenProfile} />}
       </View>
-      <AreaSwitch area={area.key} onChange={onChangeArea} tone="inverted" />
-      <View style={{ marginTop: 18, maxWidth: 720 }}>
-        <Heading size={34} tracking={-0.7} colour="#FFFFFF" style={{ maxWidth: 560 }}>
-          {t({ en: 'Discover. Travel. Remember.', th: 'ค้นหา เดินทาง และจดจำ', zh: '探索、旅行、铭记。' })}
-        </Heading>
-        <Body size={13} colour="#E8FBFF" style={{ marginTop: 6, maxWidth: 520 }}>
-          {t({ en: 'Island stories, local people and safer journeys — all in one place.', th: 'เรื่องราวของเกาะ ผู้คนท้องถิ่น และการเดินทางที่ปลอดภัยในที่เดียว', zh: '岛屿故事、当地人与安心旅程，尽在一处。' })}
-        </Body>
+      {compactChrome ? null : <AreaSwitch area={area.key} onChange={onChangeArea} tone="inverted" />}
+      {/*
+        The greeter stands beside the promise, not over it. A row rather than
+        anything absolutely positioned: the headline keeps whatever width is
+        left, the mark never covers a word of it at any screen size, and an
+        area without a greeter draws nothing and leaves the row as it was.
+      */}
+      <View style={{ marginTop: 18, maxWidth: 720, flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Heading size={34} tracking={-0.7} colour="#FFFFFF" style={{ maxWidth: 560 }}>
+            {t({ en: 'Discover. Travel. Remember.', th: 'ค้นหา เดินทาง และจดจำ', zh: '探索、旅行、铭记。' })}
+          </Heading>
+          <Body size={13} colour="#E8FBFF" style={{ marginTop: 6, maxWidth: 520 }}>
+            {t(areaWords(area).homeTagline)}
+          </Body>
+        </View>
+        <GreeterMark area={area.key} />
       </View>
       <Pressable onPress={onOpenConcierge} accessibilityRole="button" accessibilityLabel={t({ en: 'Ask where to go', th: 'ถามว่าไปไหนดี', zh: '问问去哪儿好' })}
-        style={{ marginTop: 20, minHeight: 58, maxWidth: 720, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 29, shadowColor: '#003B52', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.22, shadowRadius: 20, elevation: 7, borderWidth: 1, borderColor: 'rgba(255,255,255,0.72)' }}>
+        style={{ marginTop: 20, minHeight: 58, maxWidth: 720, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 29, ...platformShadow('0 8px 20px rgba(0, 59, 82, 0.22)', { shadowColor: '#003B52', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.22, shadowRadius: 20, elevation: 7 }), borderWidth: 1, borderColor: 'rgba(255,255,255,0.72)' }}>
         <Search size={21} color="#78909C" />
         <Body colour="#78909C" style={{ flex: 1 }}>{t({ en: 'Where to go today?', th: 'วันนี้ไปไหนดี?', zh: '今天去哪儿好？' })}</Body>
         <ScanLine size={21} color="#0077B6" />
         <Mic size={21} color="#0077B6" />
       </Pressable>
+    </View>
+  );
+}
+
+function AppLanguageFlag({ locale, width = 28 }: { locale: Locale; width?: number }) {
+  const height = Math.round(width * 2 / 3);
+  return (
+    <View style={{ width, height, borderRadius: Math.max(2, width * 0.12), overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(15,50,70,0.18)' }}>
+      <Svg width={width} height={height} viewBox="0 0 36 24" preserveAspectRatio="none">
+        {locale === 'th' ? (
+          <>
+            <Rect width="36" height="24" fill="#A51931" />
+            <Rect y="4" width="36" height="16" fill="#F4F5F8" />
+            <Rect y="8" width="36" height="8" fill="#2D2A75" />
+          </>
+        ) : locale === 'zh' ? (
+          <>
+            <Rect width="36" height="24" fill="#DE2910" />
+            <Path d="M7 2.5 L8.2 6 L11.8 6 L8.9 8.1 L10 11.6 L7 9.5 L4 11.6 L5.1 8.1 L2.2 6 L5.8 6 Z" fill="#FFDE00" />
+            <Path d="M14 3 L14.6 4.5 L16.2 4.6 L15 5.6 L15.4 7.1 L14 6.2 L12.7 7.1 L13.1 5.6 L11.9 4.6 L13.5 4.5 Z" fill="#FFDE00" />
+            <Path d="M17 7 L17.6 8.5 L19.2 8.6 L18 9.6 L18.4 11.1 L17 10.2 L15.7 11.1 L16.1 9.6 L14.9 8.6 L16.5 8.5 Z" fill="#FFDE00" />
+          </>
+        ) : (
+          <>
+            <Rect width="36" height="24" fill="#012169" />
+            <Path d="M0 0 L36 24 M36 0 L0 24" stroke="#FFFFFF" strokeWidth="6" />
+            <Path d="M0 0 L36 24 M36 0 L0 24" stroke="#C8102E" strokeWidth="2.5" />
+            <Rect x="14" width="8" height="24" fill="#FFFFFF" />
+            <Rect y="8" width="36" height="8" fill="#FFFFFF" />
+            <Rect x="16" width="4" height="24" fill="#C8102E" />
+            <Rect y="10" width="36" height="4" fill="#C8102E" />
+          </>
+        )}
+      </Svg>
+    </View>
+  );
+}
+
+/** A quick language switch at the first place every visitor sees. */
+/**
+ * The language flag on the wide hero, and the list it opens.
+ *
+ * SHUTS THE WAY THE PHONE HEADER'S PANELS DO. It had the same single exit
+ * they did - press the flag again - so a reader who clicked the page or
+ * scrolled was left with the list sitting over the hero. `open` is the
+ * screen's state for the same reason it is there: only the ScrollView knows
+ * the page moved.
+ *
+ * The sheet that takes the click is clipped to the hero, which has
+ * `overflow: 'hidden'`. That is the band the menu sits in and the band a
+ * reader clicks to dismiss it; a click further down the page is caught by the
+ * scroll instead.
+ */
+function LanguageFlagMenu({ open, onOpen }: { open: boolean; onOpen?: (next: boolean) => void }) {
+  const locale = useLocale();
+  const setOpen = (next: boolean) => onOpen?.(next);
+
+  React.useEffect(() => {
+    if (Platform.OS !== 'web' || !open) return undefined;
+    const target = typeof document === 'undefined' ? null : document;
+    if (!target) return undefined;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onOpen?.(false); };
+    target.addEventListener('keydown', onKey);
+    return () => target.removeEventListener('keydown', onKey);
+  }, [open, onOpen]);
+
+  return (
+    <View style={{ position: 'absolute', top: 12, left: gutter, zIndex: 30, elevation: 30 }}>
+      {open ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t({ en: 'Close the language list', th: '\u0e1b\u0e34\u0e14\u0e23\u0e32\u0e22\u0e01\u0e32\u0e23\u0e20\u0e32\u0e29\u0e32', zh: '\u5173\u95ed\u8bed\u8a00\u5217\u8868' })}
+          onPress={() => setOpen(false)}
+          style={{ position: 'absolute', top: -400, left: -1000, width: 3000, height: 1400 }}
+        />
+      ) : null}
+      <Pressable
+        onPress={() => setOpen(!open)}
+        accessibilityRole="button"
+        accessibilityLabel={t({ en: `Language: ${LOCALE_NAMES[locale]}`, th: `ภาษา: ${LOCALE_NAMES[locale]}`, zh: `语言：${LOCALE_NAMES[locale]}` })}
+        accessibilityState={{ expanded: open }}
+        style={({ pressed }) => ({
+          minWidth: 64, height: 38, paddingHorizontal: 10, borderRadius: 19,
+          flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+          backgroundColor: pressed ? 'rgba(255,255,255,0.82)' : 'rgba(255,255,255,0.95)',
+          borderWidth: 1, borderColor: 'rgba(255,255,255,0.92)',
+          ...platformShadow('0 3px 8px rgba(0, 59, 82, 0.18)', { shadowColor: '#003B52', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.18, shadowRadius: 8 }),
+        })}
+      >
+        <AppLanguageFlag locale={locale} width={28} />
+        <ChevronDown size={15} color="#164D73" strokeWidth={2.2} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
+      </Pressable>
+      {open ? (
+        <View style={[shadow.card, {
+          width: 178, marginTop: 7, padding: 6, borderRadius: 16,
+          backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBE4EE', gap: 2,
+        }]}>
+          {LOCALES.map((option) => {
+            const selected = option === locale;
+            return (
+              <Pressable
+                key={option}
+                onPress={() => { void setLocale(option); setOpen(false); }}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                accessibilityLabel={LOCALE_NAMES[option]}
+                style={({ pressed }) => ({
+                  minHeight: 44, paddingHorizontal: 10, borderRadius: 12,
+                  flexDirection: 'row', alignItems: 'center', gap: 10,
+                  backgroundColor: selected ? '#DDF4FA' : pressed ? '#F2F7F9' : 'transparent',
+                })}
+              >
+                <AppLanguageFlag locale={option} width={30} />
+                <Label size={11} colour={selected ? color.brand : color.text} style={{ flex: 1 }}>{LOCALE_NAMES[option]}</Label>
+                {selected ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color.brand }} /> : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -365,11 +763,7 @@ function Conditions({
         backgroundColor: '#ffffff',
         borderWidth: 1,
         borderColor: '#FFFFFF',
-        shadowColor: '#0077B6',
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.06,
-        shadowRadius: 10,
-        elevation: 2,
+        ...platformShadow('0 3px 10px rgba(0, 119, 182, 0.06)', { shadowColor: '#0077B6', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.06, shadowRadius: 10, elevation: 2 }),
       }]}
     >
       <OceanBackdrop subtle />
@@ -447,33 +841,179 @@ function Conditions({
 
 function Doors({
   onOpenMap, onOpenQuests, onOpenWallet, onOpenConcierge, onOpenImpact, onOpenSafety, onOpenParty,
-  onOpenStays, onOpenMarket,
+  onOpenStays, onOpenMarket, onOpenSummon, onOpenCommunity,
 }: {
   onOpenMap: () => void; onOpenQuests: () => void; onOpenWallet: () => void; onOpenConcierge: () => void;
   onOpenImpact: () => void; onOpenSafety: () => void; onOpenParty: () => void; onOpenStays?: () => void;
-  onOpenMarket: () => void;
+  onOpenMarket: () => void; onOpenSummon?: () => void; onOpenCommunity?: () => void;
 }) {
-  const doors = [
-    { Icon: MapIcon, name: strings.tabs.map, onPress: onOpenMap, fill: '#C8F0FA', ink: '#0077B6' },
-    { Icon: Umbrella, name: strings.ask.context, onPress: onOpenStays ?? onOpenConcierge, fill: '#FFE2D4', ink: '#B95429' },
-    { Icon: Sparkles, name: strings.tabs.quests, onPress: onOpenQuests, fill: '#FFD6AF', ink: '#B34C00' },
-    { Icon: Wallet, name: strings.tabs.wallet, onPress: onOpenWallet, fill: '#FFD5CF', ink: '#AE433C' },
-    { Icon: Ticket, name: { en: 'Deals', th: 'สิทธิพิเศษ', zh: '优惠' }, onPress: onOpenMarket, fill: '#FFF0AD', ink: '#916000' },
+  type Door = {
+    art?: ImageSourcePropType;
+    icon?: LucideIcon;
+    name: Localised;
+    accessibilityName?: Localised;
+    onPress: () => void;
+  };
+  const doors: Door[] = [
+    { art: menuMapArt, name: strings.tabs.map, onPress: onOpenMap },
+    { art: menuStaysArt, name: strings.ask.context, onPress: onOpenStays ?? onOpenConcierge },
+    { art: menuQuestsArt, name: strings.tabs.quests, onPress: onOpenQuests },
+    { art: menuWalletArt, name: strings.tabs.wallet, onPress: onOpenWallet },
+    { art: menuDealsArt, name: { en: 'Deals', th: 'สิทธิพิเศษ', zh: '优惠' }, onPress: onOpenMarket },
+    {
+      art: menuPartyArt,
+      name: { en: 'Party', th: 'ปาร์ตี้', zh: '队伍' },
+      accessibilityName: { en: 'Party', th: 'ปาร์ตี้', zh: '队伍' },
+      onPress: onOpenParty,
+    },
+    /*
+      The summoning (docs/68), on Home.
+
+      It was three taps inside the game tab, which is exactly how the Stays
+      door was lost - docs/61 records the owner not finding that screen - and
+      this is the same fix: a door on the surface somebody actually opens.
+
+      LILAC FROM THE TOKEN SET, not a hex typed in here. The illustrated doors
+      predate `tint` and carry their own hand-mixed pairs; another one adding
+      to that pile is another place to fix later. Lilac also keeps it off
+      gold, which on this screen belongs to points - and the summoning takes
+      no points and pays none out.
+
+      A SHELL, not dice, a gift or a four-leaf clover. lucide has all three,
+      and each one would be the interface calling this a gamble or a prize -
+      the two words docs/68 spent a legal argument refusing, and the two the
+      server still scans its own result payloads for. A shell is something
+      picked up by being on the island, which is where the charm came from.
+
+      Rendered only when the door has somewhere to go. A screen test that
+      predates this prop shows five doors rather than a sixth that does
+      nothing, which is the rule the place cards above already follow.
+    */
+    /*
+      THE DOOR'S NAME CHANGED WITH WHAT IS BEHIND IT. It read "Summon" while
+      the box held invented spirits alone and cost a charm. It now holds the
+      fashion as well and costs Trip Points, so it is named for the box
+      rather than for the act.
+
+      THE SHELL STAYS, and the paragraph above it still applies: lucide has
+      dice, a gift and a four-leaf clover, and each one would be the
+      interface calling this a gamble or a prize - the two words docs/68
+      spent a legal argument refusing and the two the server still scans its
+      own result payloads for. Lilac keeps it off gold, which on this screen
+      belongs to points.
+    */
+    ...(onOpenSummon
+      ? [{
+        art: menuTravelBoxArt,
+        /*
+          Keep the product name identical in every locale. "Gashapon" is
+          short enough for the crowded door row and matches the machine art,
+          while the destination screen can still explain how the draw works.
+        */
+        name: { en: 'Gashapon', th: 'Gashapon', zh: 'Gashapon' },
+        onPress: onOpenSummon,
+      }]
+      : []),
+    ...(onOpenCommunity
+      ? [{
+        art: menuCommunityArt,
+        name: { en: 'Community', th: 'คอมมูนิตี้', zh: '社区' },
+        onPress: onOpenCommunity,
+      }]
+      : []),
   ];
+  /*
+    ONE ROW WHEN THEY FIT, TWO WHEN THEY DO NOT.
+
+    The full set in one row on a 375px phone makes every cell too narrow.
+    "Community" alone is 62px at this size, while Thai labels often have no
+    spaces to break at. Shrinking the type until it fitted meant 10px for
+    every label, which is too small to read.
+
+    So below `DOOR_MIN` per door the row WRAPS, with every door still on
+    screen. Not a sideways scroll: a door you have to swipe to find is the
+    exact failure docs/61 records - the owner not finding a screen that was
+    one gesture away. The last row is centred so a short row reads as the end
+    of the set rather than as a gap.
+  */
+  //
+  // DECIDED BEFORE THE FIRST FRAME, refined after it. Below the width where
+  // the rail appears, the row spans the window, so the window says how wide
+  // it is without waiting for a layout pass - waiting drew one frame of
+  // overlapped labels first, and in a backgrounded tab the measurement can
+  // be held back entirely. Above that width the content is beside the rail
+  // and always roomy enough for one row. `onLayout` then corrects either
+  // guess with the real width.
+  const { width: viewport } = useWindowDimensions();
+  const pad = Math.max(8, gutter - 8);
+  // A measurement counts only at the window width it was taken at. Without
+  // that, a row measured on a phone stayed wrapped after the window grew to
+  // a desktop - four doors to a 1,400px row - until a fresh layout pass
+  // happened to arrive.
+  const [measured, setMeasured] = React.useState<{ width: number; at: number } | null>(null);
+  const setRow = (width: number) => setMeasured({ width, at: viewport });
+  const row = measured && measured.at === viewport && measured.width > 0
+    ? measured.width
+    : (viewport < WIDE_TABS_AT ? viewport - 2 * pad : Number.POSITIVE_INFINITY);
+  const perRow = row / doors.length < DOOR_MIN
+    ? Math.max(1, Math.min(doors.length, Math.floor(row / DOOR_MIN)))
+    : doors.length;
+  const wrapped = perRow < doors.length;
   return (
-    <View style={{ flexDirection: 'row', paddingHorizontal: Math.max(8, gutter - 8), paddingTop: 22 }}>
-      {doors.map(({ Icon, name, onPress, fill, ink }) => (
-        <Pressable key={name.en} onPress={onPress} accessibilityRole="button" accessibilityLabel={t(name)}
-          style={{ flex: 1, alignItems: 'center', gap: 8, minHeight: 88 }}>
-          <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: fill, alignItems: 'center', justifyContent: 'center', borderTopWidth: 2, borderTopColor: 'rgba(255,255,255,0.8)', shadowColor: ink, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.12, shadowRadius: 5, elevation: 2 }}>
-            <Icon size={25} color={ink} strokeWidth={1.8} />
+    <View
+      onLayout={(e) => setRow(e.nativeEvent.layout.width - 2 * Math.max(8, gutter - 8))}
+      style={{
+        flexDirection: 'row',
+        flexWrap: wrapped ? 'wrap' : 'nowrap',
+        justifyContent: wrapped ? 'center' : 'flex-start',
+        rowGap: wrapped ? 6 : 0,
+        paddingHorizontal: Math.max(8, gutter - 8),
+        paddingTop: 22,
+      }}
+    >
+      {doors.map(({ art, icon: PlaceholderIcon, name, accessibilityName, onPress }) => (
+        <Pressable key={name.en} onPress={onPress} accessibilityRole="button" accessibilityLabel={t(accessibilityName ?? name)}
+          style={wrapped
+            ? { width: `${100 / perRow}%`, alignItems: 'center', gap: 8, minHeight: 96 }
+            : { flex: 1, alignItems: 'center', gap: 8, minHeight: 96 }}>
+          {/*
+            NO DISC BEHIND THE DRAWING. The tinted circle was there to give a
+            one-weight line icon something to sit on; these drawings carry
+            their own colour and shadow, and the circle only boxed them in.
+
+            The 52px square stays, empty. It is what the row measures itself
+            against - `DOOR_MIN` and the wrap arithmetic are in these units -
+            and it keeps the labels on one baseline whether a drawing is tall
+            or wide. Taking it out would reflow the row for no visible gain.
+          */}
+          <View style={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center' }}>
+            {/*
+              46 now, against 34 inside the circle and the old glyph's 25:
+              without a disc to sit on, a drawing has to hold the space by
+              itself. `contain` because the normalising step squares the
+              canvas but not the drawing - the wallet is square, the gashapon
+              is wide - and stretching them to fill would undo that work.
+            */}
+            {art
+              ? <Image source={art} style={{ width: 46, height: 46 }} resizeMode="contain" />
+              : PlaceholderIcon
+                ? <PlaceholderIcon size={34} color="#607D8B" strokeWidth={1.8} />
+                : null}
           </View>
-          <Text style={{ fontSize: 12, color: '#2B2D42', textAlign: 'center' }}>{t(name)}</Text>
+          <Text style={{ fontSize: 12, color: '#2B2D42', textAlign: 'center', paddingHorizontal: 2 }}>{t(name)}</Text>
         </Pressable>
       ))}
     </View>
   );
 }
+
+/**
+ * The narrowest a door may be before the row wraps.
+ *
+ * Long labels may use an intentional line break. 72px still leaves enough
+ * room for each tap target while the row wraps instead of becoming a carousel.
+ */
+export const DOOR_MIN = 72;
 
 /**
  * The travel marketplace, as a card under the places.
@@ -482,6 +1022,7 @@ function Doors({
  * on, not something a host verified.
  */
 function MarketPromoCard({ onOpenMarket }: { onOpenMarket: () => void }) {
+  const area = useArea();
   return (
     <View style={{ paddingTop: 20, paddingHorizontal: gutter }}>
       <Pressable
@@ -518,11 +1059,7 @@ function MarketPromoCard({ onOpenMarket }: { onOpenMarket: () => void }) {
             {t({ en: 'Redeem local deals and perks', th: 'แลกสิทธิพิเศษร้านค้าชุมชน', zh: '兑换本地商家的优惠' })}
           </Heading>
           <Body size={13} colour={color.neutral700} style={{ marginTop: 2 }}>
-            {t({
-              en: 'Use your Green and Trip points for café discounts, wellness and island tours.',
-              th: 'ใช้แต้มกรีนและแต้มทริป แลกรับส่วนลดคาเฟ่ ร้านอาหาร และกิจกรรมบนเกาะ',
-              zh: '用你的绿色积分和旅行积分，兑换咖啡馆折扣、康养和岛上行程。',
-            })}
+            {t(areaWords(area).perksBody)}
           </Body>
         </View>
         <ChevronRight size={18} color={color.brand} strokeWidth={2.2} />
@@ -548,11 +1085,13 @@ function noteForOrder(pinned: boolean, located: boolean): string | undefined {
 }
 
 function Places({
-  places, shops, onOpenMap, onOpenPlace, onOpenShop,
-}: { places: Async<ScoredPlace[]>; shops: Async<Shop[]>; onOpenMap: () => void; onOpenPlace: (id: string) => void; onOpenShop: (id: string) => void }) {
-  const [gridWidth, setGridWidth] = React.useState(0);
-  const columns = gridWidth >= 1200 ? 5 : gridWidth >= 960 ? 4 : gridWidth >= 700 ? 3 : gridWidth >= 380 ? 2 : 1;
-  const cardWidth = gridWidth > 0 ? (gridWidth - 16 * (columns - 1)) / columns : 280;
+  places, shops, onOpenMap, onOpenPlace, onOpenShop, onOpenLocalPicks,
+}: { places: Async<ScoredPlace[]>; shops: Async<Shop[]>; onOpenMap: () => void; onOpenPlace: (id: string) => void; onOpenShop: (id: string) => void; onOpenLocalPicks?: () => void }) {
+  const { width } = useWindowDimensions();
+  // This is a rail, never a grid. Fixed, readable cards keep every result on
+  // one horizontal line and let touch and trackpad users keep
+  // moving right through the complete list without a second row appearing.
+  const cardWidth = width < 420 ? Math.min(280, width - gutter * 2 - 24) : width < 900 ? 280 : 300;
   const categories = [...new Set([...SHOP_CATEGORIES, 'กีฬาและนันทนาการ', ...(shops.data ?? []).map(shop => shop.category)])];
   const served = places.data ?? [];
   const [kind, setKind] = React.useState<'all' | 'places' | 'shops'>('all');
@@ -589,7 +1128,12 @@ function Places({
         th="สถานที่ในพื้นที่นี้"
         zh="这一带的地点"
         note={noteForOrder(pinned, here !== null)}
-        onSeeAll={onOpenMap}
+        /*
+          Services has a screen of its own now; places still belong to the
+          map. One head, two destinations, because "see all" over a list of
+          shops that lands on a map answers a different question.
+        */
+        onSeeAll={kind === 'shops' && onOpenLocalPicks ? onOpenLocalPicks : onOpenMap}
       />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: gutter, gap: 8, paddingBottom: 4 }}>
         {([['all', { en: 'All', th: 'ทั้งหมด', zh: '全部' }], ['places', { en: 'Places', th: 'สถานที่', zh: '地点' }], ['shops', { en: 'Services', th: 'สถานบริการ', zh: '服务' }]] as const).map(([value, label]) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: kind === value }} onPress={() => setKind(value)} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: kind === value ? '#0077B6' : '#E1F2F7' }}><Text style={{ color: kind === value ? '#fff' : '#123B64', fontSize: 12, fontWeight: '700' }}>{t(label)}</Text></Pressable>)}
@@ -604,45 +1148,23 @@ function Places({
       {places.error && kind !== 'shops' ? <Pressable onPress={places.reload} style={{ paddingHorizontal: gutter, paddingTop: 8 }}><Body size={13} colour="#B91C1C">{t({ en: 'Could not load places. Try again.', th: 'โหลดสถานที่ไม่สำเร็จ · ลองใหม่', zh: '地点加载失败 · 请重试' })}</Body></Pressable> : null}
       {shops.error && kind !== 'places' ? <Pressable onPress={shops.reload} style={{ paddingHorizontal: gutter, paddingTop: 8 }}><Body size={13} colour="#B91C1C">{t({ en: 'Could not load services. Try again.', th: 'โหลดบริการไม่สำเร็จ · ลองใหม่', zh: '服务加载失败 · 请重试' })}</Body></Pressable> : null}
       {loading ? <Body size={13} style={{ paddingHorizontal: gutter, paddingTop: 8 }}>{t({ en: 'Loading this area…', th: 'กำลังโหลดข้อมูลในพื้นที่...', zh: '正在加载这一带的信息…' })}</Body> : null}
-      <View onLayout={event => setGridWidth(event.nativeEvent.layout.width)} style={{ marginHorizontal: gutter }}>
       {shownPlaces.length || shownShops.length ? (
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16, paddingVertical: 16, alignItems: 'stretch' }}>
+      <ScrollView
+        testID="places-horizontal-list"
+        horizontal
+        directionalLockEnabled
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ paddingHorizontal: gutter, gap: 16, paddingVertical: 16, alignItems: 'stretch' }}
+      >
         {shownPlaces.map((p) => (
           <PlaceCard key={p.id} width={cardWidth} place={p} here={here} onPress={() => onOpenPlace(p.id)} />
         ))}
         {shownShops.map((shop) => <ShopCard key={shop.id} width={cardWidth} shop={shop} onPress={() => onOpenShop(shop.id)} />)}
-      </View>
-      ) : !loading && !places.error && !shops.error ? <Body style={{ padding: 24, marginTop: 16, borderRadius: 20, backgroundColor: '#fff', borderWidth: 1, borderColor: '#DCECF3', textAlign: 'center' }} colour={color.neutral700}>{kind === 'shops' ? (shopCategory ? t({ en: `No ${shopCategoryLabel(shopCategory)} services in this area yet.`, th: `ยังไม่มีบริการประเภท${shopCategoryLabel(shopCategory)}ในพื้นที่นี้`, zh: `这一带还没有${shopCategoryLabel(shopCategory)}服务。` }) : t({ en: 'No services in this area yet.', th: 'ยังไม่มีสถานบริการในพื้นที่นี้', zh: '这一带还没有服务。' })) : kind === 'places' ? t({ en: 'No places in this area yet.', th: 'ยังไม่มีสถานที่ในพื้นที่นี้', zh: '这一带还没有地点。' }) : t({ en: 'No places or services in this area yet.', th: 'ยังไม่มีสถานที่หรือบริการในพื้นที่นี้', zh: '这一带还没有地点或服务。' })}</Body> : null}
-      </View>
+      </ScrollView>
+      ) : !loading && !places.error && !shops.error ? <Body style={{ padding: 24, marginHorizontal: gutter, marginTop: 16, borderRadius: 20, backgroundColor: '#fff', borderWidth: 1, borderColor: '#DCECF3', textAlign: 'center' }} colour={color.neutral700}>{kind === 'shops' ? (shopCategory ? t({ en: `No ${shopCategoryLabel(shopCategory)} services in this area yet.`, th: `ยังไม่มีบริการประเภท${shopCategoryLabel(shopCategory)}ในพื้นที่นี้`, zh: `这一带还没有${shopCategoryLabel(shopCategory)}服务。` }) : t({ en: 'No services in this area yet.', th: 'ยังไม่มีสถานบริการในพื้นที่นี้', zh: '这一带还没有服务。' })) : kind === 'places' ? t({ en: 'No places in this area yet.', th: 'ยังไม่มีสถานที่ในพื้นที่นี้', zh: '这一带还没有地点。' }) : t({ en: 'No places or services in this area yet.', th: 'ยังไม่มีสถานที่หรือบริการในพื้นที่นี้', zh: '这一带还没有地点或服务。' })}</Body> : null}
     </View>
   );
 }
-
-function shopCategoryLabel(category: string): string {
-  const labels: Record<string, { en: string; th: string; zh?: string }> = {
-    'ที่พัก': { en: 'Accommodation', th: 'ที่พัก', zh: '住宿' },
-    'ร้านอาหาร': { en: 'Restaurants', th: 'ร้านอาหาร', zh: '餐厅' },
-    'ร้านขายของ': { en: 'Souvenirs & shopping', th: 'ของฝาก/ช้อปปิ้ง', zh: '纪念品与购物' },
-    'เช่ารถ': { en: 'Car rental', th: 'เช่ารถ', zh: '租车' },
-    'เสริมสวย': { en: 'Beauty', th: 'เสริมสวย', zh: '美容' },
-    'ตัดผม': { en: 'Haircuts', th: 'ตัดผม', zh: '理发' },
-    'ไกด์นำเที่ยว': { en: 'Tour guide', th: 'ไกด์นำเที่ยว', zh: '导游' },
-    'กีฬาและนันทนาการ': { en: 'Sports & recreation', th: 'กีฬาและนันทนาการ', zh: '运动与休闲' },
-    'อื่นๆ': { en: 'Other', th: 'อื่นๆ', zh: '其他' },
-  };
-  return t(labels[category] ?? { en: category, th: category, zh: category });
-}
-
-const serviceAppearance: Record<string, { icon: LucideIcon; accent: string; pale: string }> = {
-  'ที่พัก': { icon: BedDouble, accent: '#0077B6', pale: '#E5F4FF' },
-  'ร้านอาหาร': { icon: Utensils, accent: '#C65B16', pale: '#FFF0E5' },
-  'ร้านขายของ': { icon: ShoppingBag, accent: '#7953B9', pale: '#F1EBFF' },
-  'เช่ารถ': { icon: Car, accent: '#00848F', pale: '#E1F6F5' },
-  'เสริมสวย': { icon: Sparkles, accent: '#BE4B78', pale: '#FDECF3' },
-  'ตัดผม': { icon: Scissors, accent: '#2776B5', pale: '#E8F3FC' },
-  'ไกด์นำเที่ยว': { icon: UserRound, accent: '#16806D', pale: '#E5F5EF' },
-  'กีฬาและนันทนาการ': { icon: Dumbbell, accent: '#24834F', pale: '#E7F5EC' },
-};
 
 function ShopCard({ shop, onPress, width }: { shop: Shop; onPress: () => void; width: number }) {
   const [failedPhoto, setFailedPhoto] = React.useState<string | null>(null);
@@ -677,10 +1199,36 @@ function ShopCard({ shop, onPress, width }: { shop: Shop; onPress: () => void; w
   </Pressable>;
 }
 
+const PLACE_CATEGORY: Record<string, { label: Localised; Icon: LucideIcon; accent: string; pale: string }> = {
+  Beach: { label: { en: 'Beach', th: 'ชายหาด', zh: '海滩' }, Icon: Waves, accent: '#087EA4', pale: '#DFF5FB' },
+  Hospital: { label: { en: 'Hospital', th: 'โรงพยาบาล', zh: '医院' }, Icon: HeartPulse, accent: '#B23A48', pale: '#FCE8EB' },
+  Museum: { label: { en: 'Museum', th: 'พิพิธภัณฑ์', zh: '博物馆' }, Icon: Sparkles, accent: '#7653A6', pale: '#F0EAF8' },
+  'Palace grounds': { label: { en: 'Historic place', th: 'สถานที่ประวัติศาสตร์', zh: '历史景点' }, Icon: Sparkles, accent: '#9A6515', pale: '#FFF3D8' },
+  'Ferry pier': { label: { en: 'Ferry pier', th: 'ท่าเรือเฟอร์รี', zh: '渡轮码头' }, Icon: MapPin, accent: '#087EA4', pale: '#DFF5FB' },
+  'Shops and food': { label: { en: 'Shops & food', th: 'ร้านค้าและอาหาร', zh: '商店与餐饮' }, Icon: Utensils, accent: '#A45B18', pale: '#FFF0DC' },
+  Accommodation: { label: { en: 'Accommodation', th: 'ที่พัก', zh: '住宿' }, Icon: Grid2X2, accent: '#087EA4', pale: '#DFF5FB' },
+  Park: { label: { en: 'Park', th: 'สวนสาธารณะ', zh: '公园' }, Icon: Trees, accent: '#267A50', pale: '#E3F5E9' },
+  'Green space': { label: { en: 'Green space', th: 'พื้นที่สีเขียว', zh: '绿地' }, Icon: Trees, accent: '#267A50', pale: '#E3F5E9' },
+  'Healthy food': { label: { en: 'Healthy food', th: 'อาหารเพื่อสุขภาพ', zh: '健康餐饮' }, Icon: Utensils, accent: '#A45B18', pale: '#FFF0DC' },
+  'Food court': { label: { en: 'Food court', th: 'ศูนย์อาหาร', zh: '美食广场' }, Icon: Utensils, accent: '#A45B18', pale: '#FFF0DC' },
+  Wellness: { label: { en: 'Wellness', th: 'สุขภาวะ', zh: '康养' }, Icon: HeartPulse, accent: '#B23A48', pale: '#FCE8EB' },
+  Landmark: { label: { en: 'Landmark', th: 'แลนด์มาร์ก', zh: '地标' }, Icon: MapPin, accent: '#7653A6', pale: '#F0EAF8' },
+  Library: { label: { en: 'Library', th: 'ห้องสมุด', zh: '图书馆' }, Icon: Grid2X2, accent: '#315F91', pale: '#E7F0FA' },
+};
+
+function placeAppearance(place: ScoredPlace): { label: string; Icon: LucideIcon; accent: string; pale: string } {
+  const raw = place.meta.split(' · ')[0]?.trim() || 'Place';
+  const known = PLACE_CATEGORY[raw];
+  if (known) return { ...known, label: t(known.label) };
+  return { label: t({ en: raw, th: 'สถานที่', zh: '地点' }), Icon: MapPin, accent: '#087EA4', pale: '#DFF5FB' };
+}
+
 function PlaceCard({ place, here, onPress, width = 204 }: { place: ScoredPlace; here: Here | null; onPress: () => void; width?: number }) {
   const high = isHighScore(place.healthyScore);
   const way = here ? wayThere(here, place) : null;
   const far = way ? (way.arrived ? t(strings.place.arrivedShort) : t(way.distance)) : null;
+  const { label: category, Icon, accent, pale } = placeAppearance(place);
+  const rated = place.reviews.average !== null && place.reviews.count > 0;
 
   return (
     <Pressable
@@ -700,16 +1248,12 @@ function PlaceCard({ place, here, onPress, width = 204 }: { place: ScoredPlace; 
           overflow: 'hidden',
           borderWidth: 1,
           borderColor: '#E2EFF3',
-          shadowColor: '#0077B6',
-          shadowOffset: { width: 0, height: 4 },
-          shadowOpacity: 0.10,
-          shadowRadius: 10,
-          elevation: 3,
+          ...platformShadow('0 4px 10px rgba(0, 119, 182, 0.10)', { shadowColor: '#0077B6', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.10, shadowRadius: 10, elevation: 3 }),
         },
       ]}
     >
       {/* A fitted logo sits on its own field colour, so the frame is the venue's panel, not a failed load. */}
-      <View style={{ height: 140, backgroundColor: photoBackdrop(place.photo), position: 'relative' }}>
+      <View style={{ aspectRatio: 1.55, backgroundColor: photoBackdrop(place.photo), position: 'relative' }}>
         {place.photo ? (
           <Image
             source={{ uri: photoUri(place.photo.url) }}
@@ -725,7 +1269,7 @@ function PlaceCard({ place, here, onPress, width = 204 }: { place: ScoredPlace; 
           <NoPhotograph place={place} />
         )}
 
-        <View pointerEvents="none" style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 60 }}>
+        <View style={{ pointerEvents: 'none', position: 'absolute', bottom: 0, left: 0, right: 0, height: 60 }}>
           <Svg width="100%" height="100%">
             <Defs><LinearGradient id="photoShade" x1="0%" y1="0%" x2="0%" y2="100%"><Stop offset="0" stopColor="#004E64" stopOpacity="0" /><Stop offset="1" stopColor="#004E64" stopOpacity="0.38" /></LinearGradient></Defs>
             <Rect width="100%" height="100%" fill="url(#photoShade)" />
@@ -737,7 +1281,7 @@ function PlaceCard({ place, here, onPress, width = 204 }: { place: ScoredPlace; 
             position: 'absolute', top: 10, left: 10, paddingVertical: 4, paddingHorizontal: 10,
             borderRadius: 16, backgroundColor: high ? '#268250' : '#0077B6',
             flexDirection: 'row', alignItems: 'center', gap: 4,
-            shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.12, shadowRadius: 3,
+            ...platformShadow('0 1px 3px rgba(0, 0, 0, 0.12)', { shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.12, shadowRadius: 3 }),
           }}
         >
           <Heading size={12} colour="#FFFFFF">{String(place.healthyScore)}</Heading>
@@ -749,7 +1293,7 @@ function PlaceCard({ place, here, onPress, width = 204 }: { place: ScoredPlace; 
             style={{
               position: 'absolute', top: 10, right: 10, paddingVertical: 4, paddingHorizontal: 10,
               borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.92)',
-              shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.12, shadowRadius: 3,
+              ...platformShadow('0 1px 3px rgba(0, 0, 0, 0.12)', { shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.12, shadowRadius: 3 }),
             }}
           >
             <Label size={10} tracking={0.06} colour={color.neutral800}>{far}</Label>
@@ -767,7 +1311,7 @@ function PlaceCard({ place, here, onPress, width = 204 }: { place: ScoredPlace; 
             style={{
               position: 'absolute', bottom: 10, left: 10, paddingVertical: 4, paddingHorizontal: 10,
               borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.92)',
-              shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.12, shadowRadius: 3,
+              ...platformShadow('0 1px 3px rgba(0, 0, 0, 0.12)', { shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.12, shadowRadius: 3 }),
             }}
           >
             <Label size={10} tracking={0.06} colour={color.neutral800}>{t(strings.place.featuredBadge)}</Label>
@@ -775,11 +1319,24 @@ function PlaceCard({ place, here, onPress, width = 204 }: { place: ScoredPlace; 
         ) : null}
       </View>
 
-      <View style={{ padding: 12 }}>
-        <Heading size={16} colour="#03045E">{t(place.name)}</Heading>
-        <Label size={9} tracking={0.04} colour="#647F8B" style={{ marginTop: 5, textTransform: 'none' }} >
-          {place.meta}
-        </Label>
+      <View style={{ paddingHorizontal: 16, paddingBottom: 16, flex: 1 }}>
+        <View testID={`place-category-icon-${place.id}`} style={{ width: 52, height: 52, borderRadius: 26, borderWidth: 5, borderColor: '#fff', backgroundColor: accent, alignItems: 'center', justifyContent: 'center', marginTop: -26, marginBottom: 10 }}>
+          <Icon size={23} color="#fff" />
+        </View>
+        <Text style={{ color: accent, fontSize: 10, letterSpacing: 1, textTransform: 'uppercase', fontWeight: '700', marginBottom: 6 }}>{category}</Text>
+        <Text numberOfLines={2} style={{ fontSize: 17, lineHeight: 24, fontWeight: '700', color: '#102F55', minHeight: 48 }}>{t(place.name)}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginVertical: 8 }}>
+          <Star size={14} color={rated ? '#B67918' : '#8298A8'} />
+          <Text style={{ fontSize: 12, color: '#60778C', flexShrink: 1 }}>
+            {rated ? `${place.reviews.average!.toFixed(1)} (${place.reviews.count})` : t({ en: 'No reviews yet', th: 'ยังไม่มีรีวิว', zh: '还没有评价' })}
+          </Text>
+        </View>
+        <Text numberOfLines={3} style={{ color: '#60778C', fontSize: 13, lineHeight: 20, marginBottom: 12 }}>{t(place.blurb)}</Text>
+        <Text numberOfLines={2} style={{ color: '#7890A3', fontSize: 11, lineHeight: 17, marginBottom: 8 }}>{place.meta}</Text>
+        <View style={{ marginTop: 'auto', paddingTop: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+          <Text style={{ color: accent, fontSize: 13, flexShrink: 1, fontWeight: '600' }}>{t({ en: 'View details', th: 'ดูรายละเอียด', zh: '查看详情' })}</Text>
+          <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: pale, alignItems: 'center', justifyContent: 'center' }}><ArrowRight size={17} color={accent} /></View>
+        </View>
       </View>
     </Pressable>
   );
@@ -787,8 +1344,13 @@ function PlaceCard({ place, here, onPress, width = 204 }: { place: ScoredPlace; 
 
 /**
  * Meet your Island Companions hero card:
- * Showcases the 5 Koh Samui companions on the beach with dynamic daylight / sunset imagery,
- * and invites travellers into the 77-province Mascots field guide.
+ * the companions on the beach, and the way into the 77-province field guide.
+ *
+ * NO ISLAND IN THE TITLE. The Thai line read "เกาะสมุย" while the English
+ * beside it named no island at all, so the card disagreed with itself in two
+ * languages and named the wrong island in every area but the first pilot. The
+ * guide behind the card holds all 77 provinces; that is what the card can
+ * honestly promise, and it needs no island to say it.
  */
 function MascotHeroCard({
   now, onOpen,
@@ -796,13 +1358,12 @@ function MascotHeroCard({
   now: Date;
   onOpen: () => void;
 }) {
-  const isSunset = now.getHours() >= 17 || now.getHours() < 6;
   return (
     <View style={{ paddingTop: 20, paddingHorizontal: gutter }}>
       <Pressable
         onPress={onOpen}
         accessibilityRole="button"
-        accessibilityLabel={`${t({ en: 'Meet your Island Companions', th: 'แก๊งเพื่อนร่วมทางเกาะสมุย', zh: '认识你的岛屿伙伴' })}. ${t({ en: 'Open Field Guide', th: 'เปิดสมุดบันทึกมาสคอต', zh: '打开伙伴图鉴' })}`}
+        accessibilityLabel={`${t({ en: 'Meet your Island Companions', th: 'แก๊งเพื่อนร่วมทาง', zh: '认识你的岛屿伙伴' })}. ${t({ en: 'Open Field Guide', th: 'เปิดสมุดบันทึกมาสคอต', zh: '打开伙伴图鉴' })}`}
         style={[
           shadow.card,
           {
@@ -821,27 +1382,8 @@ function MascotHeroCard({
             resizeMode="cover"
             accessibilityLabel={t(strings.common.companionsAlt)}
           />
-          <View
-            style={{
-              position: 'absolute',
-              top: 10,
-              right: 10,
-              paddingVertical: 3,
-              paddingHorizontal: 8,
-              borderRadius: radius.sm,
-              backgroundColor: 'rgba(0,0,0,0.55)',
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 4,
-            }}
-          >
-            <Sparkles size={11} color="#ffe28a" />
-            <Label size={9} tracking={0.08} colour="#ffffff">
-              {isSunset
-                ? t({ en: 'Golden Hour • Samui', th: 'ช่วงพระอาทิตย์ตก • สมุย', zh: '黄金时刻 • 苏梅岛' })
-                : t({ en: 'Daylight • Samui', th: 'ช่วงกลางวัน • สมุย', zh: '白天 • 苏梅岛' })}
-            </Label>
-          </View>
+          {/* The time-of-day chip went with the second illustration (docs in
+              api/photos.ts). One picture has no hour to announce. */}
         </View>
 
         <View style={{ padding: 14 }}>
@@ -851,7 +1393,7 @@ function MascotHeroCard({
                 {t({ en: 'ISLAND COMPANIONS', th: 'แก๊งเพื่อนร่วมทาง', zh: '岛屿伙伴' })}
               </Label>
               <Heading size={15} tracking={-0.3} style={{ marginTop: 2 }}>
-                {t({ en: 'Meet your Island Companions', th: 'แก๊งเพื่อนร่วมทางเกาะสมุย', zh: '认识你的岛屿伙伴' })}
+                {t({ en: 'Meet your Island Companions', th: 'แก๊งเพื่อนร่วมทาง', zh: '认识你的岛屿伙伴' })}
               </Heading>
               <Body size={13} colour={color.neutral700} style={{ marginTop: 4 }}>
                 {t({
@@ -870,138 +1412,7 @@ function MascotHeroCard({
 }
 
 // ---------------------------------------------------------------------------
-// 3. What you can do today
-// ---------------------------------------------------------------------------
-
-function Today({
-  quests, onOpenQuest, onOpenQuests,
-}: {
-  quests: Async<{ quests: Quest[]; progress: Record<string, QuestProgress> }>;
-  onOpenQuest: (id: string) => void;
-  onOpenQuests: () => void;
-}) {
-  const all = quests.data?.quests ?? [];
-  const progress = quests.data?.progress ?? {};
-  /*
-    Finished quests are not things you can do today, so they leave this list.
-    The demo account has completed all four of today's, which rendered a
-    "Today" block listing four missions the traveller had already done - an
-    invitation to repeat work that cannot be repeated.
-  */
-  const open = all.filter((q) => progress[q.id]?.stage !== 'complete');
-  const finished = all.length - open.length;
-  const ordered = questOrder(open, progress).slice(0, HOME_QUEST_LIMIT);
-  const rest = open.length - ordered.length;
-
-  return (
-    <View style={{ paddingTop: 26 }}>
-      <SectionHead
-        en="Recommended"
-        th="แนะนำสำหรับคุณ"
-        zh="为你推荐"
-        note={t({ en: "Today's Eco-Adventures", th: "ภารกิจกรีนวันนี้", zh: "今日绿色任务" })}
-        onSeeAll={onOpenQuests}
-      />
-
-      {quests.error ? (
-        <ErrorState message={quests.error} onRetry={quests.reload} />
-      ) : quests.loading ? (
-        <Body size={13} colour={color.neutral600} style={{ paddingHorizontal: gutter }}>
-          {t({ en: 'Loading today’s missions…', th: 'กำลังโหลดภารกิจวันนี้…', zh: '正在加载今天的任务…' })}
-        </Body>
-      ) : ordered.length === 0 ? (
-        <View style={[shadow.card, { marginHorizontal: gutter, padding: 18, borderRadius: 24, backgroundColor: '#ffffff', borderWidth: 1, borderColor: 'rgba(14, 165, 233, 0.16)' }]}>
-          {finished > 0 ? (
-            <Body size={13} colour={color.accent700}>
-              {t({
-                en: `All ${finished} of today’s missions are done. Nothing left to verify until tomorrow.`,
-                th: `ทำภารกิจวันนี้ครบทั้ง ${finished} รายการแล้ว ไม่มีอะไรรอตรวจจนถึงพรุ่งนี้`,
-                zh: `今天的 ${finished} 个任务都完成了，明天之前没有要验证的了。`,
-              })}
-            </Body>
-          ) : (
-            <Body size={13} colour={color.neutral700}>{t({ en: 'No missions running today. The map still works, and the weekend list usually has something.', th: 'วันนี้ยังไม่มีภารกิจ แผนที่ยังใช้ได้ และรายการสุดสัปดาห์มักมีให้ทำ', zh: '今天没有进行中的任务。地图照常可用，周末的任务列表通常也有可做的。' })}</Body>
-          )}
-          <Button label="See all missions" thai="ดูภารกิจทั้งหมด" chinese="查看全部任务" onPress={onOpenQuests} variant="secondary" height={44} style={{ marginTop: 12 }} />
-        </View>
-      ) : (
-        <>
-          {ordered.map((q) => (
-            <QuestCard key={q.id} quest={q} progress={progress[q.id] ?? null} onPress={() => onOpenQuest(q.id)} />
-          ))}
-          {rest > 0 ? (
-            <Pressable
-              onPress={onOpenQuests}
-              accessibilityRole="button"
-              accessibilityLabel={t({ en: `See all missions, ${rest} more`, th: `ดูภารกิจทั้งหมด อีก ${rest} รายการ`, zh: `查看全部任务，还有 ${rest} 个` })}
-              style={{ marginHorizontal: gutter, marginTop: 10, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
-            >
-              <Label size={10} tracking={0.12} colour="#0284c7">{t({ en: `${rest} more today`, th: `อีก ${rest} ภารกิจวันนี้`, zh: `今天还有 ${rest} 个` })}</Label>
-              <ChevronRight size={16} color="#0284c7" strokeWidth={2} />
-            </Pressable>
-          ) : null}
-        </>
-      )}
-    </View>
-  );
-}
-
-function QuestCard({
-  quest, progress, onPress,
-}: { quest: Quest; progress: QuestProgress | null; onPress: () => void }) {
-  const started = progress != null && progress.stage !== 'complete';
-  const tone = currencyTone(quest.rewardCurrency);
-
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${t(quest.name)}. ${t(quest.where)}. ${started ? 'In progress' : 'Not started'}`}
-      style={[shadow.card, {
-        marginHorizontal: gutter,
-        marginTop: 12,
-        padding: 16,
-        backgroundColor: '#ffffff',
-        borderRadius: 22,
-        borderWidth: started ? 2 : 1,
-        borderColor: started ? '#0284c7' : 'rgba(14, 165, 233, 0.18)',
-        shadowColor: '#0284c7',
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.08,
-        shadowRadius: 8,
-        elevation: 2,
-      }]}
-    >
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-        <View style={{ flex: 1 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-            {started ? (
-              <Label size={9} tracking={0.14} colour="#0284c7">{t({ en: 'IN PROGRESS', th: 'กำลังทำอยู่', zh: '进行中' })}</Label>
-            ) : null}
-            <View style={{ backgroundColor: 'rgba(14, 165, 233, 0.1)', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8 }}>
-              <Label size={9} tracking={0.06} colour="#0284c7">{t(quest.duration)}</Label>
-            </View>
-          </View>
-          <Heading size={16}>{t(quest.name)}</Heading>
-          <Body size={13} colour={color.neutral600} style={{ marginTop: 4 }}>
-            {`${t(quest.where)} · ${t(quest.duration)}`}
-          </Body>
-          <Label size={9} tracking={0.06} colour={color.neutral600} style={{ marginTop: 4, textTransform: 'none' }}>
-            {t(strings.quests.by(quest.host.name))}
-          </Label>
-        </View>
-        <View style={{ backgroundColor: tone.fill, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 16 }}>
-          <Heading size={13} colour={tone.on}>
-            {`+${quest.rewardPoints} ${quest.rewardCurrency === 'green' ? 'G' : 'T'}`}
-          </Heading>
-        </View>
-      </View>
-    </Pressable>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// 4. What you are carrying
+// 3. What you are carrying
 // ---------------------------------------------------------------------------
 
 function Carrying({
@@ -1071,11 +1482,7 @@ function Figure({
           borderRadius: 20,
           borderWidth: 1,
           borderColor: 'rgba(14, 165, 233, 0.16)',
-          shadowColor: '#0284c7',
-          shadowOffset: { width: 0, height: 2 },
-          shadowOpacity: 0.06,
-          shadowRadius: 6,
-          elevation: 1,
+          ...platformShadow('0 2px 6px rgba(2, 132, 199, 0.06)', { shadowColor: '#0284c7', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 1 }),
         },
       ]}
     >
@@ -1139,17 +1546,73 @@ function NoPhotograph({ place }: { place: ScoredPlace }) {
  * curve, the way Conditions does when none of these is here: the card's own
  * 12 above, less 42, puts its top 30 into the header.
  */
-function TopCards({ courts, fair, onOpenFair }: {
+function TopCards({ courts, fair, onOpenFair, onOpenCampus, onOpenBuildings }: {
   courts: ReturnType<typeof stallPlacesIn>;
   fair: Fair | null;
   onOpenFair?: () => void;
+  onOpenCampus?: () => void;
+  onOpenBuildings?: () => void;
 }) {
-  if (courts.length === 0 && !fair) return null;
+  if (courts.length === 0 && !fair && !onOpenCampus && !onOpenBuildings) return null;
   return (
     <View style={{ marginTop: -42, paddingHorizontal: gutter }}>
+      {onOpenCampus ? <CampusCard onOpen={onOpenCampus} /> : null}
+      {onOpenBuildings ? <BuildingsCard onOpen={onOpenBuildings} /> : null}
       {fair && onOpenFair ? <FairCard fair={fair} onOpen={onOpenFair} /> : null}
       {courts.map((c) => <StallsCard key={c.placeId} placeId={c.placeId} placeName={t(c.source.name)} />)}
     </View>
+  );
+}
+
+/** A university's own booking and services, one tap away. */
+function CampusCard({ onOpen }: { onOpen: () => void }) {
+  const title = t({ en: 'Booking and services', th: 'จองและบริการ', zh: '预订与服务' });
+  const about = t({ en: 'Rooms, buses, clinic, library', th: 'ห้อง รถ ห้องพยาบาล หอสมุด', zh: '教室、班车、医务室、图书馆' });
+  return (
+    <Pressable
+      onPress={onOpen}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. ${about}`}
+      style={[shadow.card, {
+        marginTop: 12, padding: 16, gap: 12, flexDirection: 'row', alignItems: 'center',
+        backgroundColor: color.text, borderRadius: radius.md,
+      }]}
+    >
+      <View style={{ flex: 1 }}>
+        <Heading size={18} tracking={-0.2} colour={onFill.text}>{title}</Heading>
+        <Body size={14} colour={onFill.text} style={{ marginTop: 2 }}>{about}</Body>
+      </View>
+      <ChevronRight size={20} color={onFill.text} strokeWidth={2.2} />
+    </Pressable>
+  );
+}
+
+/**
+ * The campus's buildings, one tap away: which faculty, which car park, which
+ * hall of residence. Read from OpenStreetMap, so the card makes no claim about
+ * a floor or a room - the screen says why.
+ */
+function BuildingsCard({ onOpen }: { onOpen: () => void }) {
+  return (
+    <Pressable
+      onPress={onOpen}
+      accessibilityRole="button"
+      accessibilityLabel={`${t(strings.buildings.title)}. ${t(strings.buildings.open)}`}
+      style={[shadow.card, {
+        marginTop: 12, padding: 14, gap: 12, flexDirection: 'row', alignItems: 'center',
+        backgroundColor: color.surface, borderRadius: radius.md, borderWidth: 1, borderColor: color.neutral300,
+      }]}
+    >
+      <View style={{ width: 52, height: 52, borderRadius: radius.md, backgroundColor: color.brandSoft, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ fontSize: 26 }}>🏛️</Text>
+      </View>
+      <View style={{ flex: 1 }}>
+        <Label size={9} tracking={0.12} colour={color.brand}>{t(strings.buildings.kicker)}</Label>
+        <Heading size={16} tracking={-0.2} style={{ marginTop: 2 }}>{t(strings.buildings.title)}</Heading>
+        <Body size={13} colour={color.neutral700} style={{ marginTop: 2 }}>{t(strings.buildings.open)}</Body>
+      </View>
+      <ChevronRight size={20} color={color.neutral600} strokeWidth={2.2} />
+    </Pressable>
   );
 }
 
@@ -1185,25 +1648,12 @@ function FairCard({ fair, onOpen }: { fair: Fair; onOpen: () => void }) {
   );
 }
 
-/** The area's monsters, fetched here so Home owns one request for them. */
-function Monsters({ areaKey, onOpenPlace }: { areaKey: string; onOpenPlace: (placeId: string) => void }) {
-  const found = useAsync(() => api.monsters(areaKey), [areaKey]);
-  return (
-    <MonsterFeed
-      monsters={found.data?.monsters ?? null}
-      loading={found.loading}
-      error={found.error}
-      onRetry={found.reload}
-      onOpenPlace={onOpenPlace}
-    />
-  );
-}
-
 /** What runs to this area, fetched here so Home owns one request for it. */
-function Bus({ areaKey, onToast }: { areaKey: string; onToast?: (m: string) => void }) {
+function Bus({ areaKey, onToast }: { areaKey: AreaKey; onToast?: (m: string) => void }) {
   const transit = useAsync(() => api.transit(areaKey), [areaKey]);
   return (
     <BusStrip
+      areaKey={areaKey}
       routes={transit.data?.routes ?? null}
       campus={transit.data?.campus ?? null}
       loading={transit.loading}

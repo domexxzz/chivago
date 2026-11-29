@@ -416,7 +416,32 @@ const seaDem = { ...dem, maxzoom: 10 };
  * a palette the island's clock chooses - and the only thing on the screen
  * that wears the evidence green is a place somebody measured.
  */
-export function chivagoStyle(hour = 12): StyleSpecification {
+/**
+ * Flat ground, in the style rather than done to the map afterwards. The map is
+ * relit by swapping the style for a later hour's, and MapLibre diffs the two:
+ * a layer hidden by hand is one the new style does not mention hiding, so the
+ * first change of light brought the needle and the surf back.
+ */
+function onFlatGround(style: StyleSpecification, sand: string): StyleSpecification {
+  const off: readonly string[] = GROUND_LAYERS;
+  return {
+    ...style,
+    layers: style.layers.map((layer) => {
+      if (off.includes(layer.id)) return { ...layer, layout: { ...layer.layout, visibility: 'none' } } as typeof layer;
+      // The relief coloured low ground as sand; without it the parks and the
+      // ground between them are one green.
+      if (layer.id === 'land') return { ...layer, paint: { 'background-color': sand } } as typeof layer;
+      return layer;
+    }),
+  };
+}
+
+export function chivagoStyle(hour = 12, { flat = false }: { flat?: boolean } = {}): StyleSpecification {
+  const style = litStyle(hour);
+  return flat ? onFlatGround(style, paletteFor(hour).sand) : style;
+}
+
+function litStyle(hour: number): StyleSpecification {
   const p = paletteFor(hour);
   return {
     version: 8,
@@ -464,7 +489,17 @@ export function chivagoStyle(hour = 12): StyleSpecification {
       anchor: 'map',
       position: [1.5, p.illumination, p.night ? 65 : 45],
       color: p.highlight,
-      intensity: p.night ? 0.25 : 0.45,
+      /*
+        0.25 AFTER DARK PUT THE TOWN OUT. This light shades the faces of the
+        extruded buildings, and at a quarter strength every face of every
+        building landed within a few per cent of the same near-black: at
+        village zoom the island read as a dark smear with a warm dot on it,
+        which is not what the lanterns below were written for. 0.36 is still
+        plainly night - the sea and the hillside barely move - but a roof and
+        a wall are once again two different colours, so the village has
+        shape. Measured against the live site on 28 November 2026.
+      */
+      intensity: p.night ? 0.36 : 0.45,
     },
     layers: [
       /*
@@ -835,8 +870,16 @@ export function chivagoStyle(hour = 12): StyleSpecification {
             than a town at midday, because at midday the light is the sun's
             and at night it is somebody's.
           */
+          /*
+            0.52 after dark, not 0.38. The reasoning above is right and the
+            number was too timid to carry it: at 0.38, with the light at
+            night intensity, the walls still came out grey-brown rather than
+            lamp-lit. Half way to the lantern is what makes a town at night
+            warmer than a town at midday, which is the thing this says it is
+            doing.
+          */
           'fill-extrusion-color': ['coalesce', ['get', 'colour'],
-            p.night ? mix(p.building, p.lantern, 0.38) : p.building],
+            p.night ? mix(p.building, p.lantern, 0.52) : p.building],
           // Always present in these tiles; the coalesce is belt and braces
           // for a tile from somewhere the field is missing.
           'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 5],
@@ -963,6 +1006,12 @@ export const HERO = {
    * front of something. Past 75 the far tiles smear (see MAX_PITCH).
    */
   pitch: 72,
+  /**
+   * How steeply to look at the smallest island, where 72 would be a view of
+   * whatever stands nearest the camera. See `pitchFor`: below 45 the relief
+   * stops reading as relief and the hero becomes a plan.
+   */
+  pitchFloor: 45,
   bearing: -18,
   /**
    * A level above the flat fit. At the old 0.55 the island was 45% of the
@@ -1058,10 +1107,65 @@ export interface Pose {
  * the island, which would have walked the camera clean past the north
  * coast. One number stays true at both sizes; a degree does not.
  */
+/**
+ * How far above the flat fit to stand, for a box of this size.
+ *
+ * THE SAME MISTAKE `latAboveMiddle` ALREADY FIXED, in the other number.
+ * `zoomAboveFlat` was read on Samui, whose box is 0.23 degrees tall, and
+ * taken as true everywhere. At pitch 72 the camera is low and close, so a
+ * zoom above the flat fit spends itself on whatever is NEAREST - and on a
+ * small island that is the near coast.
+ *
+ * A box a quarter of Samui's gets a quarter of Samui's lift. Floored at 0.2
+ * because some lift is what keeps the relief from flattening; capped at the
+ * read value because nothing bigger than Samui has been looked at.
+ *
+ * NOTHING USES THIS YET BUT SAMUI, where it returns the number it always
+ * did. It is here because the only other island in the app, Ko Sichang,
+ * never reaches this function: `areas.ts` gives it `map: 'campus'`, and
+ * TerrainMap reads that one field to decide the pose, the intro AND the zoom
+ * range - so the island opens at a university's framing, centred on the
+ * pier, with `minZoom: 14` locking the whole island out of reach. That is
+ * the thing to fix, and it is not a number: it is which field the pose
+ * should be asking about. See the note on `university` in areas.ts, which
+ * already says `map` is a different question.
+ */
+export const zoomAboveFlatFor = (box: Box): number => {
+  const samui = SAMUI_BBOX.maxLat - SAMUI_BBOX.minLat;
+  const here = box.maxLat - box.minLat;
+  return Math.min(HERO.zoomAboveFlat, Math.max(0.2, HERO.zoomAboveFlat * (here / samui)));
+};
+
+/**
+ * How steeply to look, for a box of this size.
+ *
+ * PITCH IS WHAT ACTUALLY FRAMED THE VILLAGE, not zoom - the lift above the
+ * flat fit was only ever a few tenths of the answer. `HERO.pitch` says it
+ * itself: past 69 degrees there is no sky in the frame AT ANY ZOOM, because
+ * the camera is looking along the ground rather than down at it. Everything
+ * near the camera is then magnified and everything beyond it is compressed
+ * into a band at the top.
+ *
+ * On Samui that is the whole point: the near ground at 72 is still island,
+ * twelve kilometres of it, and the far coast rising out of the haze is the
+ * hero. On Ko Sichang the near ground is one village - Tha Bon's roofs
+ * across the frame - and the island never appears at any zoom, which is
+ * exactly what was measured on the live site on 28 November 2026.
+ *
+ * So the smaller the island, the more the camera looks DOWN at it. 45 is the
+ * floor: below that the relief stops reading as relief and the hero becomes
+ * a plan. Samui, at ratio 1, keeps the 72 it was judged at.
+ */
+export const pitchFor = (box: Box): number => {
+  const samui = SAMUI_BBOX.maxLat - SAMUI_BBOX.minLat;
+  const ratio = Math.min(1, (box.maxLat - box.minLat) / samui);
+  return Number((HERO.pitchFloor + (HERO.pitch - HERO.pitchFloor) * ratio).toFixed(1));
+};
+
 export function heroPose(flatZoom: number, box: Box = SAMUI_BBOX): Pose {
   return {
-    zoom: flatZoom + HERO.zoomAboveFlat,
-    pitch: HERO.pitch,
+    zoom: flatZoom + zoomAboveFlatFor(box),
+    pitch: pitchFor(box),
     bearing: HERO.bearing,
     center: [
       (box.minLng + box.maxLng) / 2,
@@ -1213,14 +1317,30 @@ export function questOffsets(
  * lecture hall.
  */
 export const CAMPUS_FRAME_PX = 620;
+/** The ground the first campus shows, east to west: KU Si Racha's outline. */
+export const CAMPUS_FRAME_SPAN_M = 694;
 export const CAMPUS_FRAME_ZOOM = 16.2;
 export const CAMPUS_ZOOM_RANGE = [15.4, 16.8] as const;
 
-export function campusZoom(widthPx: number): number {
+/**
+ * `spanM` is how much ground this campus needs. RMUTT is nearly twice as wide
+ * as Si Racha, and at Si Racha's zoom a phone lost its stadium off one side
+ * and all four bus stops off the other. The range moves with it: the floor is
+ * about how small a building may get, and a bigger campus is bigger buildings.
+ */
+export function campusZoom(widthPx: number, spanM: number = CAMPUS_FRAME_SPAN_M): number {
   const width = Math.max(240, widthPx || CAMPUS_FRAME_PX);
   const wanted = CAMPUS_FRAME_ZOOM + Math.log2(width / CAMPUS_FRAME_PX);
-  return Math.min(CAMPUS_ZOOM_RANGE[1], Math.max(CAMPUS_ZOOM_RANGE[0], Number(wanted.toFixed(2))));
+  const judged = Math.min(CAMPUS_ZOOM_RANGE[1], Math.max(CAMPUS_ZOOM_RANGE[0], wanted));
+  const standBack = Math.log2(Math.max(1, spanM / CAMPUS_FRAME_SPAN_M));
+  return Number((judged - standBack).toFixed(2));
 }
+
+/**
+ * Every layer drawn from the elevation model, which a flat campus - and any
+ * map whose elevation tiles have failed - does without.
+ */
+export const GROUND_LAYERS = ['relief', 'hillshade', 'surf', 'sea-depth'] as const;
 
 export const CROWD_M = 4000;
 

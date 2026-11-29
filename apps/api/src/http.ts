@@ -12,10 +12,15 @@ import {
   WrongEventToken,
 } from './story-service.ts';
 import { TranscoderUnavailable } from './transcode.ts';
-import { AlreadyHave, NoCharms, NotEnoughDust, UnknownSpirit } from './summon-service.ts';
+import {
+  AlreadyHave, IdempotencyConflict, InvalidRewardPool, NoCharms, NoEligibleRewards,
+  DailyPullLimit, NotEnoughDust, NotEnoughPoints, UnknownSpirit,
+} from './summon-service.ts';
 import type { ApiFailure, ApiSuccess } from '@chivago/core';
 import { InsufficientPoints } from './wallet-service.ts';
 import { InvalidTransition, OutsideGeofence } from './quest-service.ts';
+import { OutsideQuestHours, QuestNotJoinable } from './host-quest-service.ts';
+import { InvalidStudent } from './student-service.ts';
 import { SelfVisitQuotaReached } from './visit-service.ts';
 import { FixTooCoarse, ImpossibleTravel, MockedLocation } from './presence-service.ts';
 import { TooSoonAfterArrival } from './quest-service.ts';
@@ -23,6 +28,9 @@ import {
   AlreadyReported, AppealAlreadyOpen, CannotReportOwn, InvalidRating, NeverVisited,
   NothingToAppeal, NotYourReview, ReportRateLimited, TakedownRateLimited,
 } from './place-review-service.ts';
+import {
+  CommunityPostNotFound, InvalidCommunityMedia, InvalidCommunityPost,
+} from './community-service.ts';
 
 /**
  * What the auth middleware puts on the context.
@@ -86,7 +94,47 @@ export async function boundedForm(c: Context, maxBytes: number): Promise<FormDat
     chunks.push(value);
   }
   const contentType = c.req.header('content-type') ?? '';
-  return new Response(Buffer.concat(chunks), { headers: { 'content-type': contentType } }).formData();
+  const body = Buffer.concat(chunks);
+  // Let the pieces go before the form is parsed. A 25 MB clip is otherwise in
+  // memory three times at once, in a Worker that has 128 MB for everything.
+  chunks.length = 0;
+  return new Response(body, { headers: { 'content-type': contentType } }).formData();
+}
+
+/**
+ * Read JSON without ever buffering more than the route's byte ceiling.
+ *
+ * `content-length` is only an early refusal: chunked requests may omit it and
+ * a hostile client may lie. Counting the stream itself keeps that metadata
+ * from becoming the memory limit.
+ */
+export async function boundedJson(c: Context, maxBytes: number): Promise<unknown> {
+  const declared = Number(c.req.header('content-length'));
+  if (Number.isFinite(declared) && declared > maxBytes) throw new BodyTooLarge(maxBytes);
+
+  const stream = c.req.raw.body;
+  if (!stream) return JSON.parse('');
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      throw new BodyTooLarge(maxBytes);
+    }
+    chunks.push(value);
+  }
+
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return JSON.parse(new TextDecoder().decode(bytes));
 }
 
 /**
@@ -136,11 +184,24 @@ export function handleError(c: Context, err: unknown) {
   // The summoning (docs/68). None of these is a payment failure, because
   // nothing here is bought: a charm is earned and stardust comes from
   // duplicates. 409, not 402.
+  /*
+    409, not 402. A 402 would be the interface saying this is a purchase
+    somebody could complete by paying, and a pull cannot be: Trip Points are
+    earned by walking and checking in, and no amount of money buys one.
+  */
+  if (err instanceof NotEnoughPoints) return fail(c, 'NOT_ENOUGH_TRIP_POINTS', err.message, 409);
+  if (err instanceof DailyPullLimit) return fail(c, 'DAILY_PULL_LIMIT', err.message, 429);
   if (err instanceof NoCharms) return fail(c, 'NO_CHARMS', err.message, 409);
   if (err instanceof NotEnoughDust) return fail(c, 'NOT_ENOUGH_DUST', err.message, 409);
   if (err instanceof AlreadyHave) return fail(c, 'ALREADY_HAVE', err.message, 409);
   if (err instanceof UnknownSpirit) return fail(c, 'NOT_FOUND', err.message, 404);
+  if (err instanceof NoEligibleRewards) return fail(c, 'NO_ELIGIBLE_REWARDS', err.message, 409);
+  if (err instanceof InvalidRewardPool) return fail(c, 'INVALID_REWARD_POOL', 'The reward pool needs operator attention.', 503);
+  if (err instanceof IdempotencyConflict) return fail(c, 'IDEMPOTENCY_CONFLICT', err.message, 409);
   if (err instanceof BodyTooLarge) return fail(c, 'BODY_TOO_LARGE', err.message, 413);
+  if (err instanceof InvalidCommunityMedia) return fail(c, 'INVALID_COMMUNITY_MEDIA', err.message, 415);
+  if (err instanceof InvalidCommunityPost) return fail(c, 'INVALID_COMMUNITY_POST', err.message, 400);
+  if (err instanceof CommunityPostNotFound) return fail(c, 'NOT_FOUND', err.message, 404);
   if (err instanceof UnknownPlace) return fail(c, 'NOT_FOUND', err.message, 404);
   if (err instanceof StoryNotFound) return fail(c, 'NOT_FOUND', err.message, 404);
   if (err instanceof SelfVisitQuotaReached) {
@@ -197,6 +258,20 @@ export function handleError(c: Context, err: unknown) {
   }
   if (err instanceof InvalidRating) {
     return fail(c, 'INVALID_RATING', 'A rating must be a whole number from 1 to 5.');
+  }
+  if (err instanceof QuestNotJoinable) {
+    const said = {
+      full: 'Every place is taken. Somebody may give one up, so look again later.',
+      ended: 'This activity is over.',
+      closed: 'The organiser has closed this activity.',
+    }[err.reason];
+    return fail(c, `QUEST_${err.reason.toUpperCase()}`, said, 409);
+  }
+  if (err instanceof InvalidStudent) {
+    return fail(c, 'STUDENT_INVALID', 'Choose a faculty and a year, and agree to how they are used.', 400);
+  }
+  if (err instanceof OutsideQuestHours) {
+    return fail(c, 'OUTSIDE_QUEST_HOURS', 'Check-in opens half an hour before the activity and closes when it ends.', 409);
   }
   if (err instanceof InvalidTransition) {
     return fail(c, 'INVALID_TRANSITION', err.message, 409);

@@ -7,21 +7,25 @@
  */
 
 import { strings } from '@chivago/core';
-import type { Lang } from '@chivago/core';
+import type { DrawnItem, Lang, QueueLevel, QueueReading } from '@chivago/core';
 import { Platform } from 'react-native';
-import type { Shop, ShopDetail, ShopInput, ShopReview } from './shops.ts';
+import type { Shop, ShopDetail, ShopInput, ShopReview, ShopStats } from './shops.ts';
 import { adoptKey, forgetKey, loadDeviceKey } from './account.ts';
 import { t } from '../i18n/locale.ts';
 import { apiErrorMessage } from '../i18n/api-errors.ts';
-import { getEvent } from '../state/area.ts';
 import type {
   AreaKey,
   ApiResponse, Balances, Bilingual, ImpactStat, LedgerEntry, NotificationKind, Offer, Quest, TreeImpact,
   ChivaBalance, Companion, MonthOutlook, MoodCheckin, MoodKey, PriceCategory, PriceForecast,
   PlaceReview, QuestProgress, ScoredPlace, ShieldService, TripPlan, Voucher, Wallet,
-  WellnessProfile, HostStanding, TravellerStanding, ProvinceEvidence, PartySummary,
+  StudentProfile, WellnessProfile, HostStanding, TravellerStanding, ProvinceEvidence, PartySummary,
   InviteListing, PartyInvite, RequestOutcome, InquiryView, ListingCard, TravellerInquiry,
-  MascotForm, Spirit, SpiritCourt, SpiritRarity,
+  MascotForm, Reply, Spirit, SpiritCourt, SpiritRarity, ConciergeChatData, TravelLocation,
+  PartyItineraryItem, PartyLiveMember, PartyMeetingPoint, PartyMessage, PartyPingKind, PartyTripSummary,
+  PartyQuestInstance, PartyQuestMode, PartyQuestType,
+  PartyQuestProgressSummary, CoastalIntelligence, AdventureOverview,
+  ActivityQrVerification, AdventureEvidence, PetMemory, TravelCycleResult, TravelEvent, TravelJournalEntry,
+  PetGesture, PetProgression, SeasonOverview, TravelTrip,
 } from '@chivago/core';
 import type {
   AirHistory, AreaWeather, BoardEntry, Explored, Fix, Headway, MedalsView, PlaceCourts, PlaceStalls, SelfVisitResult, SelfVisitSummary, TransitRoute,
@@ -61,7 +65,9 @@ export interface CheckinResult {
   pointsAwarded: number;
   balances: Balances;
   exp: number;
+  expAwarded: number;
   distanceM: number;
+  travel: TravelCycleResult;
 }
 
 /**
@@ -72,15 +78,33 @@ export interface CheckinResult {
  */
 export interface SummonState {
   charms: { verifiedQuests: number; checkinDays: number; earned: number; spent: number; available: number };
+  /** Trip Points on hand — what a pull is paid with. */
+  tripPoints: number;
+  /** The published price of one pull and of ten. Never multiplied on the client. */
+  price: { one: number; ten: number; tenSize: number; currency: 'trip' };
+  /** Today's pulls against the published daily ceiling, both banners together. */
+  today?: { used: number; limit: number; left: number; resetsAt: string };
   dust: number;
   pity: { sinceMythic: number; sinceRare: number };
+  banners: Record<'mascot' | 'fashion', {
+    category: 'mascot' | 'fashion';
+    pity: { sinceMythic: number; sinceRare: number };
+    collected: number;
+    total: number;
+    active: number;
+    byRarity: Record<SpiritRarity, { held: number; total: number }>;
+  }>;
   collected: number;
   total: number;
   byRarity: Record<SpiritRarity, { held: number; total: number }>;
   epoch: { id: string; commitment: string; openedAt: string; closedAt: string | null; seed: string | null };
   rules: {
-    /** What a player actually meets, floors included. The headline number. */
+    /** The configured base rate of one roll, before a floor can lift it. */
     rates: Record<SpiritRarity, number>;
+    /** What a player meets with the floors counted in. Optional for an older server. */
+    effectiveRates?: Record<SpiritRarity, number>;
+    /** Pulls allowed per island day, both banners together. */
+    dailyPullLimit?: number;
     effectiveWeights: Record<SpiritRarity, number>;
     /** What one roll is compared against, before a floor can lift it. */
     rollBand: Record<SpiritRarity, number>;
@@ -95,6 +119,36 @@ export interface SummonState {
   };
 }
 
+/** A reward a shop offers for Trip Points. Always Trip Points; see the API. */
+export interface ShopReward {
+  id: string;
+  shopId: string;
+  name: string;
+  costPoints: number;
+  valueTHB: number | null;
+  currency: 'trip';
+  available: boolean;
+}
+
+export interface ShopRewardInput {
+  name: string;
+  costPoints: number;
+  valueTHB: number | null;
+  available: boolean;
+}
+
+/** What the counter is shown for a code: what it is for, never who holds it. */
+export interface CounterVoucher {
+  code: string;
+  rewardName: string;
+  valueTHB: number | null;
+  costPoints: number;
+  status: 'active' | 'redeemed' | 'expired' | 'cancelled';
+  issuedAt: string;
+  expiresAt: string;
+  redeemedAt: string | null;
+}
+
 /** One card in the field guide. Named and drawn only once it has been met. */
 export interface SpiritCard {
   key: string;
@@ -107,9 +161,32 @@ export interface SpiritCard {
   form?: MascotForm;
 }
 
+/**
+ * One costume in the box.
+ *
+ * Named whether or not it has been drawn — a costume is described decoration
+ * and has nothing to withhold, unlike a spirit, whose first meeting is the
+ * only thing a card about it can be.
+ */
+export interface FashionCard {
+  key: string;
+  rarity: SpiritRarity;
+  /** How many came out of the BOX. The deed-earned wardrobe is counted elsewhere. */
+  held: number;
+  name: Bilingual;
+  why: Bilingual;
+}
+
 export interface SummonResult {
   id: string;
-  spirit: Spirit;
+  /**
+   * What came out: an invented spirit, or a costume. The box holds both
+   * since 13 November 2026 — see `draw-pool.ts` for which rules moved and
+   * which did not.
+   */
+  item: DrawnItem;
+  /** Null when a costume came out. Kept for the forge, which draws spirits only. */
+  spirit: Spirit | null;
   rarity: SpiritRarity;
   byPity: 'mythic' | 'rare' | null;
   duplicate: boolean;
@@ -117,7 +194,23 @@ export interface SummonResult {
   dust: number;
   charms: SummonState['charms'];
   pity: SummonState['pity'];
-  receipt: { epochId: string; commitment: string; nonce: number; roll: number; pick: number };
+  category: 'mascot' | 'fashion';
+  isNew: boolean;
+  transactionId: string;
+  /** Always null: a roll never pays a coupon (docs/68, "Judge-proof"). */
+  coupon: null;
+  receipt: { epochId: string; commitment: string; nonce: number; roll: number; pick: number; poolVersion: number };
+}
+
+/** One tap at the box: what it drew, what it cost, and the Trip Points left. */
+export interface PullResult {
+  transactionId: string;
+  category: 'mascot' | 'fashion';
+  results: SummonResult[];
+  cost: number;
+  tripPoints: number;
+  dust: number;
+  pity: SummonState['pity'];
 }
 
 export interface SummonReceipt {
@@ -129,6 +222,11 @@ export interface SummonReceipt {
   byPity: 'mythic' | 'rare' | null;
   duplicate: boolean;
   dust: number;
+  transactionId?: string | null;
+  category?: 'mascot' | 'fashion';
+  item?: DrawnItem | null;
+  isNew?: boolean;
+  pointsSpent?: number;
   receipt: { epochId: string; nonce: number | null; roll: number | null; pick: number | null };
 }
 
@@ -249,6 +347,34 @@ export interface PickedMedia {
   file?: Blob;
 }
 
+export interface CommunityAuthor {
+  id: string;
+  displayName: string;
+  accountType: 'traveller' | 'operator';
+  profilePhotoUrl: string | null;
+}
+
+export interface CommunityComment {
+  id: string;
+  body: string;
+  createdAt: string;
+  author: CommunityAuthor;
+}
+
+export interface CommunityPost {
+  id: string;
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+  author: CommunityAuthor;
+  media: { kind: 'image' | 'video'; url: string } | null;
+  likeCount: number;
+  commentCount: number;
+  shareCount: number;
+  likedByMe: boolean;
+  comments: CommunityComment[];
+}
+
 export type Result<T> =
   | { ok: true; data: T }
   | { ok: false; code: string; error: string };
@@ -361,12 +487,36 @@ const post = <T>(path: string, body?: unknown) =>
   call<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
 const put = <T>(path: string, body: unknown) =>
   call<T>(path, { method: 'PUT', body: JSON.stringify(body) });
+const patch = <T>(path: string, body: unknown) =>
+  call<T>(path, { method: 'PATCH', body: JSON.stringify(body) });
 const del = <T>(path: string) => call<T>(path, { method: 'DELETE' });
 /** A multipart POST. A minute, because a clip on one bar of signal is not a JSON envelope. */
 const upload = <T>(path: string, form: FormData) => call<T>(path, { method: 'POST', body: form }, 60_000);
 
+let gachaRequestSequence = 0;
+export const newGachaIdempotencyKey = (): string => {
+  const secure = globalThis.crypto?.randomUUID?.();
+  if (secure) return secure;
+  gachaRequestSequence += 1;
+  return `gacha-${Date.now().toString(36)}-${gachaRequestSequence.toString(36)}`;
+};
+
 export const api = {
   health: () => get<{ status: string }>('/health'),
+
+  communityFeed: () => get<{ posts: CommunityPost[] }>('/community/feed'),
+  createCommunityPost: (body: string, media?: PickedMedia | null) => {
+    const form = new FormData();
+    form.append('body', body);
+    if (media) {
+      if (media.file) form.append('file', media.file, media.name);
+      else form.append('file', { uri: media.uri, name: media.name, type: media.type } as unknown as Blob);
+    }
+    return upload<CommunityPost>('/community/posts', form);
+  },
+  toggleCommunityLike: (id: string) => post<{ liked: boolean; likeCount: number }>(`/community/posts/${encodeURIComponent(id)}/like`),
+  addCommunityComment: (id: string, body: string) => post<CommunityComment>(`/community/posts/${encodeURIComponent(id)}/comments`, { body }),
+  recordCommunityShare: (id: string) => post<{ shareCount: number }>(`/community/posts/${encodeURIComponent(id)}/share`),
 
   shops: (q: { area?: string; category?: string; search?: string; minRating?: number; openNow?: boolean; owner?: 'me' } = {}) => {
     const params = new URLSearchParams();
@@ -374,6 +524,22 @@ export const api = {
     return get<Shop[]>(`/shops${params.size ? `?${params}` : ''}`);
   },
   shop: (id: string) => get<ShopDetail>(`/shops/${encodeURIComponent(id)}`),
+  /*
+    Dialling a number and opening a map leave the app, so the server never sees
+    them. These are the only two the client has to report; a view is counted
+    where the profile is served and is refused from here.
+  */
+  recordShopTap: (id: string, kind: 'phone' | 'route') => post<{ counted: boolean }>(`/shops/${encodeURIComponent(id)}/tap`, { kind }),
+  shopStats: (id: string) => get<ShopStats>(`/shops/${encodeURIComponent(id)}/stats`),
+  // A shop's rewards and its counter (docs: shop-reward-service.ts in the API).
+  shopRewards: (id: string) => get<ShopReward[]>(`/shops/${encodeURIComponent(id)}/rewards`),
+  saveShopReward: (id: string, body: ShopRewardInput, rewardId?: string) => (rewardId
+    ? put<ShopReward>(`/shops/${encodeURIComponent(id)}/rewards/${encodeURIComponent(rewardId)}`, body)
+    : post<ShopReward>(`/shops/${encodeURIComponent(id)}/rewards`, body)),
+  shopVoucher: (id: string, code: string) =>
+    get<CounterVoucher>(`/shops/${encodeURIComponent(id)}/vouchers/${encodeURIComponent(code.trim())}`),
+  redeemShopVoucher: (id: string, code: string) =>
+    post<CounterVoucher & { alreadyRedeemed: boolean }>(`/shops/${encodeURIComponent(id)}/vouchers/${encodeURIComponent(code.trim())}/redeem`),
   createShop: (body: ShopInput) => post<ShopDetail>('/shops', body),
   updateShop: (id: string, body: ShopInput) => put<ShopDetail>(`/shops/${encodeURIComponent(id)}`, body),
   deleteShop: (id: string) => del<{ deleted: boolean }>(`/shops/${encodeURIComponent(id)}`),
@@ -408,11 +574,97 @@ export const api = {
   getProfile: () => get<WellnessProfile>('/profile'),
   saveProfile: (p: Partial<WellnessProfile> & { consentVersion: string }) =>
     put<WellnessProfile>('/profile', p),
-  /** PDPA right to erasure. */
-  deleteProfile: () => del<{ deleted: boolean }>('/profile'),
+  /**
+   * PDPA right to erasure.
+   *
+   * Never revived. On an UNAUTHENTICATED answer `call` normally registers a
+   * fresh device and retries - which here would create a brand-new account,
+   * delete THAT, and report success while the account the person meant to
+   * erase was untouched. A refused key is reported as a failure instead.
+   */
+  deleteProfile: () => call<{ deleted: boolean }>('/profile', { method: 'DELETE' }, undefined, true),
 
   // -- places -------------------------------------------------------------
   places: () => get<ScoredPlace[]>('/places'),
+  adventure: (area: AreaKey = 'koh-sichang') =>
+    get<AdventureOverview>(`/adventures/current?area=${encodeURIComponent(area)}`),
+  verifyAdventureQr: (body: {
+    token: string; nodeId: string; clientRequestId: string; position?: Fix | null;
+  }) => post<ActivityQrVerification>('/adventure/qr/verify', body),
+  adventureEvidence: () => get<{ evidence: AdventureEvidence[] }>('/adventure/evidence'),
+  createAdventureEvidence: (nodeId: string, clientRequestId: string, qrScanId?: string | null) =>
+    post<AdventureEvidence>(`/adventure/nodes/${encodeURIComponent(nodeId)}/evidence`, {
+      clientRequestId, qrScanId: qrScanId ?? null,
+    }),
+  submitAdventureEvidence: async (
+    evidenceId: string,
+    photos: { uri: string; mimeType?: string | null }[],
+    position: Fix | null,
+  ) => {
+    const form = new FormData();
+    for (const [index, photo] of photos.entries()) {
+      if (Platform.OS === 'web') {
+        const blob = await fetch(photo.uri).then((response) => response.blob());
+        form.append('photo', blob, `adventure-${index + 1}.jpg`);
+      } else {
+        form.append('photo', {
+          uri: photo.uri, name: `adventure-${index + 1}.jpg`, type: photo.mimeType ?? 'image/jpeg',
+        } as any);
+      }
+    }
+    form.append('position', JSON.stringify(position));
+    return upload<AdventureEvidence>(`/adventure/evidence/${encodeURIComponent(evidenceId)}/submit`, form);
+  },
+  cancelAdventureEvidence: (id: string) =>
+    post<AdventureEvidence>(`/adventure/evidence/${encodeURIComponent(id)}/cancel`, {}),
+  travelEvents: (limit = 50) =>
+    get<{ events: TravelEvent[] }>(`/travel/events?limit=${limit}`),
+  travelJournal: (limit = 50) =>
+    get<{ entries: TravelJournalEntry[] }>(`/travel/journal?limit=${limit}`),
+  updateTravelJournalEntry: (
+    id: string,
+    body: { note?: string | null; visibility?: 'private' | 'shared'; expectedUpdatedAt?: string },
+  ) => patch<TravelJournalEntry>(`/travel/journal/${encodeURIComponent(id)}`, body),
+  travelTrips: (limit = 20) => get<{ trips: TravelTrip[] }>(`/travel/trips?limit=${limit}`),
+  createTravelTrip: (name: string, entryIds: string[]) => post<TravelTrip>('/travel/trips', { name, entryIds }),
+  updateTravelTrip: (id: string, body: { name?: string; visibility?: 'private' | 'shared'; coverPhotoId?: string | null }) =>
+    patch<TravelTrip>(`/travel/trips/${encodeURIComponent(id)}`, body),
+  uploadTravelTripPhoto: async (tripId: string, photo: { uri: string; mimeType?: string }, caption?: string) => {
+    const form = new FormData();
+    if (Platform.OS === 'web') {
+      const blob = await fetch(photo.uri).then((response) => response.blob());
+      form.append('photo', blob, 'trip-photo.jpg');
+    } else {
+      form.append('photo', { uri: photo.uri, name: 'trip-photo.jpg', type: photo.mimeType ?? 'image/jpeg' } as any);
+    }
+    if (caption) form.append('caption', caption);
+    return upload<TravelTrip>(`/travel/trips/${encodeURIComponent(tripId)}/photos`, form);
+  },
+  deleteTravelTripPhoto: (photoId: string) => del<{ deleted: true }>(`/travel/photos/${encodeURIComponent(photoId)}`),
+  petMemories: () => get<{ memories: PetMemory[] }>('/companions/memories'),
+  petProgression: (companionKey: string) =>
+    get<{ progression: PetProgression; memories: PetMemory[]; selectedGesture: PetGesture }>(
+      `/companions/${encodeURIComponent(companionKey)}/progression`,
+    ),
+  selectPetGesture: (companionKey: string, gesture: PetGesture) =>
+    post<{ progression: PetProgression; memories: PetMemory[]; selectedGesture: PetGesture }>(
+      `/companions/${encodeURIComponent(companionKey)}/gesture`, { gesture },
+    ),
+  conciergeChat: (
+    message: string,
+    area: AreaKey,
+    context: { conversationId?: string | null; location?: TravelLocation | null } = {},
+  ) =>
+    post<ConciergeChatData>(
+      '/concierge/chat',
+      { message, area, conversationId: context.conversationId ?? null, location: context.location ?? null },
+    ),
+  conciergeHistory: (area: AreaKey) =>
+    get<{ conversationId: string | null; messages: { role: 'user' | 'assistant'; content: string; createdAt: string }[] }>(
+      `/concierge/history?area=${encodeURIComponent(area)}`,
+    ),
+  clearConciergeHistory: (area: AreaKey) =>
+    del<{ cleared: true; deletedConversations: number }>(`/concierge/history?area=${encodeURIComponent(area)}`),
   /** Which provinces this traveller has been to. The arithmetic is in core. */
   /**
    * Where they have been, and the evidence behind each province's companion.
@@ -522,11 +774,62 @@ export const api = {
   createParty: (name: string) =>
     post<{ party: { id: string; name: string }; code: string }>('/party', { name }),
 
+  rotatePartyCode: () => post<{ code: string }>('/party/code', {}),
+
+  uploadPartyPhoto: async (uri: string, mimeType = 'image/jpeg') => {
+    const form = new FormData();
+    if (Platform.OS === 'web') {
+      const blob = await fetch(uri).then((response) => response.blob());
+      form.append('photo', blob, 'party-photo.jpg');
+    } else {
+      form.append('photo', { uri, name: 'party-photo.jpg', type: mimeType } as any);
+    }
+    return upload<{ photoUrl: string }>('/party/photo', form);
+  },
+
   joinParty: (code: string) =>
     post<{ party: { id: string; name: string } }>('/party/join', { code }),
 
   leaveParty: () => post<{ left: boolean }>('/party/leave', {}),
+  transferPartyOwnership: (memberId: string) =>
+    post<{ party: { id: string; name: string; createdBy: string; createdAt: string } }>('/party/owner', { memberId }),
   disbandParty: () => post<{ disbanded: boolean }>('/party/disband', {}),
+
+  partyLive: () => get<{ members: PartyLiveMember[]; meetingPoint: PartyMeetingPoint | null }>('/party/live'),
+  setPartyLocationSharing: (enabled: boolean) => patch<{ enabled: boolean }>('/party/location-sharing', { enabled }),
+  updatePartyLocation: (body: { latitude: number; longitude: number; accuracy?: number | null; heading?: number | null; speed?: number | null }) =>
+    put<{ updated: boolean }>('/party/location', body),
+  setPartyMeetingPoint: (body: { latitude: number; longitude: number; label?: string }) =>
+    put<{ meetingPoint: PartyMeetingPoint }>('/party/meeting-point', body),
+  partyMessages: (after?: string) => get<{ messages: PartyMessage[] }>(`/party/messages${after ? `?after=${encodeURIComponent(after)}` : ''}`),
+  sendPartyMessage: (body: string) => post<{ message: PartyMessage }>('/party/messages', { kind: 'chat', body }),
+  sendPartyPing: (pingKind: PartyPingKind, body: string, placeId?: string) =>
+    post<{ message: PartyMessage }>('/party/messages', { kind: 'ping', pingKind, body, placeId }),
+  partyItinerary: () => get<{ items: PartyItineraryItem[] }>('/party/itinerary'),
+  addPartyItinerary: (placeId: string) => post<{ items: PartyItineraryItem[] }>('/party/itinerary', { placeId }),
+  removePartyItinerary: (placeId: string) => del<{ items: PartyItineraryItem[] }>(`/party/itinerary/${encodeURIComponent(placeId)}`),
+  finishPartyTrip: () => post<{ summary: PartyTripSummary }>('/party/finish', {}),
+  partyTripSummary: (partyId: string) => get<{ summary: PartyTripSummary | null }>(`/party/summaries/${encodeURIComponent(partyId)}`),
+  currentPartyQuest: () => get<{ partyQuest: PartyQuestInstance | null }>('/party/quests/current'),
+  partyQuestHistory: () => get<{ partyQuests: PartyQuestInstance[] }>('/party/quests/history'),
+  partyQuest: (id: string) => get<{ partyQuest: PartyQuestInstance }>(`/party/quests/${encodeURIComponent(id)}`),
+  partyQuestProgress: (id: string) =>
+    get<{ progress: PartyQuestProgressSummary }>(`/party/quests/${encodeURIComponent(id)}/progress`),
+  selectPartyQuest: (questId: string, questType: PartyQuestType, questMode: PartyQuestMode) =>
+    post<{ partyQuest: PartyQuestInstance }>('/party/quests/select', { questId, questType, questMode }),
+  startPartyQuest: (id: string) =>
+    post<{ partyQuest: PartyQuestInstance }>(`/party/quests/${encodeURIComponent(id)}/start`, {}),
+  cancelPartyQuest: (id: string) =>
+    post<{ partyQuest: PartyQuestInstance }>(`/party/quests/${encodeURIComponent(id)}/cancel`, {}),
+  assignPartyQuestMember: (id: string, memberId: string, assignment: string) =>
+    put<{ partyQuest: PartyQuestInstance }>(`/party/quests/${encodeURIComponent(id)}/assignments/${encodeURIComponent(memberId)}`, { assignment }),
+  completePartyQuest: (id: string) =>
+    post<{ partyQuest: PartyQuestInstance }>(`/party/quests/${encodeURIComponent(id)}/complete`, {}),
+  currentSeason: () => get<{ season: SeasonOverview | null }>('/seasons/current'),
+  seasonHistory: () => get<{ seasons: SeasonOverview[] }>('/seasons/history'),
+  season: (id: string) => get<{ season: SeasonOverview }>(`/seasons/${encodeURIComponent(id)}`),
+  exchangeSeasonItem: (itemId: string, clientRequestId: string) =>
+    post<{ season: SeasonOverview }>(`/seasons/items/${encodeURIComponent(itemId)}/exchange`, { clientRequestId }),
 
   // -- invitations ---------------------------------------------------------
   //
@@ -592,10 +895,19 @@ export const api = {
   placeHistory: (id: string) => get<AirHistory>(`/places/${id}/history`),
   /** The stalls at a place that take orders ahead, live from สั่งก่อน (docs/65). */
   stalls: (id: string) => get<PlaceStalls>(`/places/${id}/stalls`),
+  /**
+   * How long the queue at a food court is, as the people there reported it.
+   * Not a wait in minutes - that is each stall's own, above.
+   */
+  queue: (id: string) => get<{ queue: QueueReading }>(`/places/${id}/queue`),
+  reportQueue: (id: string, level: QueueLevel) =>
+    post<{ recorded: boolean; because: string | null; queue: QueueReading }>(`/places/${id}/queue`, { level }),
   /** How many courts are free at a place you book before you go, live from its booking system. */
   courts: (id: string) => get<PlaceCourts>(`/places/${id}/courts`),
   /** The sea and sky above an area, live from Open-Meteo. */
   weather: (area: string) => get<AreaWeather>(`/areas/${area}/weather`),
+  /** Live current context and field checkpoints; never treated as verified Quest evidence. */
+  coastalIntelligence: () => get<CoastalIntelligence>('/areas/koh-sichang/coastal-intelligence'),
 
   // -- quests -------------------------------------------------------------
   quests: (filter?: 'today' | 'weekend') =>
@@ -605,8 +917,16 @@ export const api = {
   quest: (id: string) =>
     get<{ quest: Quest; progress: QuestProgress | null }>(`/quests/${id}`),
   joinQuest: (id: string) => post<QuestProgress>(`/quests/${id}/join`),
-  arriveAtQuest: (id: string, pos: Fix) =>
-    post<QuestProgress>(`/quests/${id}/arrive`, pos),
+  /** A self-declared faculty and year: said, changed, taken back. */
+  student: () => get<{ student: StudentProfile | null }>('/campus/student'),
+  saveStudent: (body: StudentProfile & { consentVersion: string }) =>
+    put<{ student: StudentProfile }>('/campus/student', body),
+  forgetStudent: () => call<{ removed: boolean }>('/campus/student', { method: 'DELETE' }, undefined, true),
+  /** Give a place up. Only before arriving. */
+  leaveQuest: (id: string) => post<{ left: boolean }>(`/quests/${id}/leave`),
+  /** `pos` is null only while the fence is open; see state/server-config.ts `locationOff`. */
+  arriveAtQuest: (id: string, pos: Fix | null) =>
+    post<QuestProgress>(`/quests/${id}/arrive`, pos ?? {}),
   /**
    * Submit proof. MULTIPART, because the photograph IS the thing being
    * submitted.
@@ -624,14 +944,20 @@ export const api = {
    * The signature is unchanged on purpose: the offline outbox queues this
    * same payload and replays it (`state/outbox.ts`), and a shape change there
    * would drop proof already waiting on a phone.
+   *
+   * `position` is null only while the fence is open, exactly as it is for
+   * `arriveAtQuest` and `checkIn`. The field is then LEFT OFF the form rather
+   * than sent as the string "null": the route reads it with `parsePosition`
+   * and refuses the proof when it is missing and the fence is shut, which is
+   * the check that must keep working.
    */
   submitProof: async (
     id: string,
     payload: {
       photos: { uri: string; lat: number | null; lng: number | null; takenAt: string | null }[];
       weightKg: number | null;
-      /** Where the volunteer is at submission - the second in-fence sample. */
-      position: Fix;
+      /** Where the volunteer is at submission - the second in-fence sample. Null while the fence is open. */
+      position: Fix | null;
     },
   ): Promise<Result<{ progress: QuestProgress; proofId: string; partyPresent?: { userId: string; displayName: string }[] }>> => {
     const form = new FormData();
@@ -656,7 +982,7 @@ export const api = {
     // i-th `photo` part.
     form.append('meta', JSON.stringify(payload.photos.map((p) => ({ lat: p.lat, lng: p.lng, takenAt: p.takenAt }))));
     if (payload.weightKg !== null) form.append('weightKg', String(payload.weightKg));
-    form.append('position', JSON.stringify(payload.position));
+    if (payload.position !== null) form.append('position', JSON.stringify(payload.position));
     return upload<{ progress: QuestProgress; proofId: string; partyPresent?: { userId: string; displayName: string }[] }>(`/quests/${id}/proof`, form);
   },
 
@@ -665,11 +991,19 @@ export const api = {
    * Check in at a place. The server does the geofence check, not us: a client
    * that decides whether it is close enough is a client that can lie.
    */
-  checkIn: (placeId: string, fix: Fix) =>
-    post<CheckinResult>(`/places/${placeId}/checkin`, fix),
+  checkIn: (placeId: string, fix: Fix | null) =>
+    post<CheckinResult>(`/places/${placeId}/checkin`, fix ?? {}),
   checkinsToday: () => get<string[]>('/checkins/today'),
   /** What the server says about itself. Public, and fetched before sign-in. */
-  config: () => get<{ fenceOff: boolean; autoApprove: boolean; aiAssist?: boolean }>('/config'),
+  // `autoApprove` is the deprecated alias of `storiesAutoApprove`; a server
+  // older than the rename sends only the alias, so both are optional here and
+  // `server-config.ts` prefers the new one.
+  config: () => get<{
+    fenceOff: boolean;
+    storiesAutoApprove?: boolean;
+    autoApprove?: boolean;
+    aiAssist?: boolean;
+  }>('/config'),
   /** The area's board: approved stories and visible reviews, newest first. */
   board: (areaKey: string) => get<{ open: boolean; entries: BoardEntry[] }>(`/areas/${areaKey}/board`),
   /** The problems standing in an area, derived from real readings. */
@@ -702,25 +1036,21 @@ export const api = {
   medals: () => get<MedalsView>('/medals'),
 
   // -- stories (docs/44) ---------------------------------------------------
-  /** What is on the pin, and whether the door is open. */
+  /** Check-in stories attached to this place, newest first. */
   stories: (placeId: string) => get<{ open: boolean; stories: Story[] }>(`/places/${placeId}/stories`),
   /** Every approved story in an area: the rings on the map. */
   areaStories: (area: AreaKey) =>
     get<{ open: boolean; stories: (Story & { placeName: Bilingual })[] }>(`/areas/${area}/stories`),
   /**
-   * Tell one. Multipart: the clip or photograph, a caption, and the fix the
-   * fence judges. On the web the picker hands over the File itself; on a
-   * phone it is a path, and React Native's FormData reads it.
+   * Post one. A check-in story is social content about a place, not evidence
+   * of presence, so it deliberately carries no position. On the web the
+   * picker hands over the File itself; on a phone FormData reads its path.
    */
-  tellStory: (placeId: string, args: { media: PickedMedia; caption: string; position: Fix }) => {
+  tellStory: (placeId: string, args: { media: PickedMedia; caption: string }) => {
     const form = new FormData();
     if (args.media.file) form.append('file', args.media.file, args.media.name);
     else form.append('file', { uri: args.media.uri, name: args.media.name, type: args.media.type } as unknown as Blob);
     form.append('caption', args.caption);
-    form.append('position', JSON.stringify(args.position));
-    // The token from the QR code, when there was one (docs/46).
-    const event = getEvent();
-    if (event) form.append('event', event);
     return upload<Story>(`/places/${placeId}/stories`, form);
   },
 
@@ -845,11 +1175,19 @@ export const api = {
    */
   summon: () => get<SummonState>('/summon'),
 
-  /** Every spirit; the unmet ones silhouetted, with a rarity and a court only. */
-  spirits: () => get<{ spirits: SpiritCard[] }>('/summon/collection'),
+  /**
+   * The whole box: every spirit, the unmet ones silhouetted with a rarity
+   * and a court only, and the fashion, which is named from the start.
+   */
+  spirits: () => get<{ spirits: SpiritCard[]; fashion: FashionCard[] }>('/summon/collection'),
 
-  /** Spend one earned charm. */
-  pull: () => post<SummonResult>('/summon', {}),
+  /** Spend Trip Points: one pull, or the ten at its published price. */
+  pull: (category: 'mascot' | 'fashion' = 'mascot', quantity: 1 | 10 = 1, idempotencyKey?: string) =>
+    post<PullResult>('/summon', {
+      category,
+      quantity,
+      idempotencyKey: idempotencyKey ?? newGachaIdempotencyKey(),
+    }),
 
   /** Choose one outright for stardust - the door with no luck in it. */
   forge: (spirit: string) => post<SummonResult>('/summon/forge', { spirit }),

@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test, describe, beforeEach, afterEach } from 'node:test';
 
-import { openTestDb, type DB } from '../db.ts';
+import { openTestDb, type DB } from '../db-node.ts';
 import { hashApiKey, resolveSession, SESSION_COOKIE } from '../host-auth.ts';
 import { checkIn } from '../checkin-service.ts';
 import {
@@ -149,16 +149,46 @@ describe('authentication gate', () => {
     assert.ok(!/key.*(invalid|unknown|not found)/i.test(body), body.slice(0, 200));
   });
 
+  const signIn = () => app.request('/login', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ key: MUNI_KEY, reviewer: 'Nok' }),
+  });
+
   test('the session cookie is HttpOnly, SameSite=Strict and console-scoped', async () => {
-    const res = await app.request('/login', {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ key: MUNI_KEY, reviewer: 'Nok' }),
-    });
-    const cookie = res.headers.get('set-cookie') ?? '';
+    const cookie = (await signIn()).headers.get('set-cookie') ?? '';
     assert.match(cookie, /HttpOnly/);
     assert.match(cookie, /SameSite=Strict/);
     assert.match(cookie, /Path=\/console/);
+  });
+
+  /*
+    HttpOnly STOPS A SCRIPT AND SameSite STOPS A CROSS-SITE POST. Neither
+    stops somebody on the same wifi reading a cookie that was sent in the
+    clear, which is the room a host reviews proof in. The flag exists so the
+    pilot can still run over a LAN on plain HTTP; the deployment sets it, and
+    this is here so that dropping it from the deployment is something a
+    person has to do on purpose rather than by not noticing.
+  */
+  test('and Secure, wherever the deployment says it is behind TLS', async () => {
+    const before = process.env.CHIVAGO_SECURE_COOKIES;
+    process.env.CHIVAGO_SECURE_COOKIES = '1';
+    try {
+      assert.match((await signIn()).headers.get('set-cookie') ?? '', /Secure/);
+    } finally {
+      if (before === undefined) delete process.env.CHIVAGO_SECURE_COOKIES;
+      else process.env.CHIVAGO_SECURE_COOKIES = before;
+    }
+  });
+
+  test('and not over plain HTTP, which is what the flag is for', async () => {
+    const before = process.env.CHIVAGO_SECURE_COOKIES;
+    delete process.env.CHIVAGO_SECURE_COOKIES;
+    try {
+      assert.doesNotMatch((await signIn()).headers.get('set-cookie') ?? '', /Secure/);
+    } finally {
+      if (before !== undefined) process.env.CHIVAGO_SECURE_COOKIES = before;
+    }
   });
 
   test('a forged cookie value is refused', async () => {
@@ -238,7 +268,11 @@ describe('cross-host isolation — the rule the console exists to enforce', () =
     const muni = await signIn(MUNI_KEY);
     const lab = await signIn(LAB_KEY);
     assert.ok(!(await (await app.request('/history', { headers: withCookie(muni) })).text()).includes('p-lab'));
-    const labBody = await (await app.request('/history', { headers: withCookie(lab) })).text();
+    // Read in English: the fixture's Thai names are a placeholder, and a Thai
+    // screen now shows a quest's Thai name (reviewer-flow.test.ts).
+    const labBody = await (await app.request('/history', {
+      headers: { cookie: `${withCookie(lab).cookie}; chivago_lang=en` },
+    })).text();
     assert.ok(labBody.includes('Quest q-lab'));
   });
 });
@@ -1027,11 +1061,15 @@ describe('the stories page', () => {
   // the one that cannot.
   let dir: string;
   let storyId: string;
+  const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
   const fake = {
-    async video(_i: string, outMp4: string, outPoster: string) {
-      writeFileSync(outMp4, 'MP4-BYTES'); writeFileSync(outPoster, 'POSTER-BYTES'); return { durationS: 5 };
+    async video() {
+      return { media: encode('MP4-BYTES'), poster: encode('POSTER-BYTES'), durationS: 5 };
     },
-    async photo(_i: string, outJpg: string) { writeFileSync(outJpg, 'JPG-BYTES'); },
+    async photo() {
+      const media = encode('JPG-BYTES');
+      return { media, poster: media, durationS: null };
+    },
   };
   const mp4 = () => Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(32, 1)]);
   const KU_KEY = 'chv_KUKUA-KUKUB-KUKUC-KUKUD';
@@ -1052,7 +1090,7 @@ describe('the stories page', () => {
     ).run();
     const s = await submitStory(db, {
       userId: 'u1', placeId: 'chaweng', bytes: mp4(), caption: 'low tide',
-      fix: { lat: 9.5357, lng: 100.0617, accuracyM: 8 }, transcoder: fake, open: true,
+      transcoder: fake, open: true,
     });
     storyId = s.id;
   });
@@ -1063,6 +1101,11 @@ describe('the stories page', () => {
     headers: { ...withCookie(token), 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ csrf }),
   });
+
+  const storiesText = async (token: string): Promise<string> =>
+    (await app.request('/stories', { headers: withCookie(token) })).text();
+  const liveSection = (page: string): string =>
+    page.split('id="live-stories"')[1]!.split('id="hidden-stories"')[0]!;
 
   test('the island host sees the island story, with its poster, and approves it', async () => {
     const muni = await signIn(MUNI_KEY, 'Nok');
@@ -1082,7 +1125,56 @@ describe('the stories page', () => {
     assert.equal(row.status, 'approved');
     assert.equal(row.reviewed_by, 'Nok');
     assert.equal(row.reviewer_host, 'h-muni');
-    assert.doesNotMatch(await (await app.request('/stories', { headers: withCookie(muni) })).text(), /low tide/, 'approved is no longer waiting');
+    const [waiting] = (await storiesText(muni)).split('id="live-stories"');
+    assert.doesNotMatch(waiting!, /low tide/, 'approved is no longer waiting');
+  });
+
+  /*
+    THE GAP THIS CLOSES. With auto-approve on, a story is public the moment
+    it is posted and never waits, so a page that lists only what waits gave
+    nobody a button. The route to hide it was always there.
+  */
+  test('a story on the board has a Hide button, and Put back undoes it', async () => {
+    const muni = await signIn(MUNI_KEY, 'Nok');
+    const csrf = __csrfFor(resolveSession(db, muni)!);
+    db.prepare("UPDATE stories SET status = 'approved', reviewed_by = 'auto', reviewed_at = created_at WHERE id = ?").run(storyId);
+
+    const live = liveSection(await storiesText(muni));
+    assert.match(live, /low tide/);
+    assert.match(live, new RegExp(`action="/console/stories/${storyId}/hide"`));
+    assert.match(live, new RegExp(`src="/stories/${storyId}/poster"`), 'the public poster: revalidated, not re-sent every reload');
+    assert.match(live, /ขึ้นอัตโนมัติ/, 'and it says no host saw it');
+    assert.doesNotMatch(live, new RegExp(`action="/console/stories/${storyId}/approve"`));
+
+    assert.equal((await post(muni, `/stories/${storyId}/hide`, csrf)).status, 303);
+    const after = await storiesText(muni);
+    assert.doesNotMatch(liveSection(after), /low tide/);
+    const hidden = after.split('id="hidden-stories"')[1]!;
+    assert.match(hidden, /low tide/);
+    assert.match(hidden, new RegExp(`action="/console/stories/${storyId}/approve"`));
+    assert.doesNotMatch(hidden, /<img/, 'nobody is served a hidden picture, the console included');
+
+    assert.equal((await post(muni, `/stories/${storyId}/approve`, csrf)).status, 303);
+    assert.match(liveSection(await storiesText(muni)), /low tide/);
+  });
+
+  test('a host with no quest there is not shown the live story, and a stale token hides nothing', async () => {
+    db.prepare("UPDATE stories SET status = 'approved' WHERE id = ?").run(storyId);
+    const ku = await signIn(KU_KEY, 'Fanta');
+    assert.doesNotMatch(await storiesText(ku), /low tide/);
+    assert.equal((await post(ku, `/stories/${storyId}/hide`, __csrfFor(resolveSession(db, ku)!))).status, 404);
+
+    const muni = await signIn(MUNI_KEY, 'Nok');
+    assert.equal((await post(muni, `/stories/${storyId}/hide`, 'not-this-session')).status, 403);
+    const row = db.prepare('SELECT status FROM stories WHERE id = ?').get(storyId) as unknown as { status: string };
+    assert.equal(row.status, 'approved');
+  });
+
+  test('a caption is text on this page, escaped once', async () => {
+    db.prepare("UPDATE stories SET status = 'approved', caption = '<b>x</b>' WHERE id = ?").run(storyId);
+    const page = await storiesText(await signIn(MUNI_KEY, 'Nok'));
+    assert.ok(!page.includes('<b>x</b>'));
+    assert.ok(page.includes('&lt;b&gt;x&lt;'), 'escaped, and not escaped twice');
   });
 
   test('the campus host sees nothing of the island, cannot read its bytes, and cannot decide', async () => {

@@ -45,13 +45,17 @@ import {
 } from 'lucide-react-native';
 
 import { finishLineSignIn, lineSignInAvailable, startLineSignIn } from '../api/line-signin.ts';
+import {
+  GOOGLE_IN_APP_NOTICE, GOOGLE_WEB_ONLY_NOTICE, finishGoogleSignIn, googleFailureMessage,
+  googleSignInAvailable, insideAppBrowser, startGoogleSignIn,
+} from '../api/google-signin.ts';
 import chivagoColorLogo from '../../assets/chivago-color-logo.png';
 import authTropicalFooter from '../../assets/auth-tropical-footer-v1.png';
 import authIslandHero from '../../assets/auth-island-hero.png';
 import { api } from '../api/client.ts';
 import { adoptKey, ensureAccount } from '../api/account.ts';
 import { setLoggedIn } from '../state/auth.ts';
-import { color, font, radius, shadow } from '../theme/index.ts';
+import { color, font, platformShadow, radius, shadow } from '../theme/index.ts';
 import { t } from '../i18n/locale.ts';
 
 // Vector Google Brand Icon (Official 4-color G mark)
@@ -126,6 +130,8 @@ export function LoginScreen({
   // Dialog states for informational notices
   const [recoveryModalVisible, setRecoveryModalVisible] = React.useState(false);
   const [oauthNoticeProvider, setOauthNoticeProvider] = React.useState<'Google' | 'LINE' | null>(null);
+  /** The Google notice is about an in-app browser, not about the native app. */
+  const [googleInApp, setGoogleInApp] = React.useState(false);
 
   /*
     Coming back from LINE. The callback left a single-use link code in the URL
@@ -150,6 +156,17 @@ export function LoginScreen({
             ? { en: 'LINE sign-in was cancelled.', th: 'ยกเลิกการเข้าสู่ระบบด้วย LINE แล้ว', zh: '已取消 LINE 登录。' }
             : { en: 'LINE sign-in did not finish. Please try again.', th: 'เข้าสู่ระบบด้วย LINE ไม่สำเร็จ กรุณาลองใหม่', zh: 'LINE 登录未完成，请重试。' },
       ));
+    });
+    return () => { live = false; };
+  }, []);
+
+  /* Coming back from Google: the same round trip as LINE, its own fragment. */
+  React.useEffect(() => {
+    let live = true;
+    void finishGoogleSignIn().then((r) => {
+      if (!live || r.kind === 'none') return;
+      if (r.kind === 'signed-in') { onLoginSuccess?.('traveller'); return; }
+      setErrorMessage(t(googleFailureMessage(r.kind)));
     });
     return () => { live = false; };
   }, []);
@@ -410,7 +427,13 @@ export function LoginScreen({
 
             {/* Alternative Authentication: Google */}
             <Pressable
-              onPress={() => setOauthNoticeProvider('Google')}
+              onPress={() => {
+                // Web: a real sign-in, unless this is LINE's (or another app's)
+                // built-in browser, where Google refuses and says so badly.
+                if (googleSignInAvailable() && !insideAppBrowser()) { startGoogleSignIn(); return; }
+                setGoogleInApp(googleSignInAvailable());
+                setOauthNoticeProvider('Google');
+              }}
               accessibilityRole="button"
               accessibilityLabel={t({ en: 'Sign in with Google', th: 'เข้าสู่ระบบด้วย Google', zh: '使用 Google 登录' })}
               style={({ pressed }) => [
@@ -552,7 +575,7 @@ export function LoginScreen({
             </View>
             <Text style={styles.modalBody}>
               {oauthNoticeProvider === 'Google'
-                ? t({ en: 'Google sign-in is not enabled on this server.', th: 'เซิร์ฟเวอร์นี้ยังไม่ได้เปิดใช้งานการเข้าสู่ระบบด้วย Google', zh: '此服务器尚未启用 Google 登录。' })
+                ? t(googleInApp ? GOOGLE_IN_APP_NOTICE : GOOGLE_WEB_ONLY_NOTICE)
                 : t({ en: 'LINE sign-in is available on the web version when LINE OAuth is configured on the server.', th: 'การเข้าสู่ระบบด้วย LINE ใช้งานได้บนเว็บเมื่อเซิร์ฟเวอร์ตั้งค่า LINE OAuth แล้ว', zh: '服务器配置 LINE OAuth 后，可在网页版使用 LINE 登录。' })}
               {'\n\n'}
               {t({ en: 'Sign in with your username, email or phone number and password.', th: 'เข้าสู่ระบบด้วยชื่อผู้ใช้ อีเมล หรือเบอร์โทรศัพท์และรหัสผ่าน', zh: '请使用用户名、邮箱或手机号和密码登录。' })}
@@ -666,11 +689,7 @@ const styles = StyleSheet.create({
     paddingBottom: 18,
     borderWidth: 1,
     borderColor: 'rgba(210,235,242,0.9)',
-    shadowColor: '#002C48',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.06,
-    shadowRadius: 16,
-    elevation: 4,
+    ...platformShadow('0 6px 16px rgba(0, 44, 72, 0.06)', { shadowColor: '#002C48', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.06, shadowRadius: 16, elevation: 4 }),
   },
   organicCurve: {
     position: 'absolute',
@@ -811,11 +830,7 @@ const styles = StyleSheet.create({
   inputPillFocused: {
     borderColor: '#0077D4',
     backgroundColor: '#FFFFFF',
-    shadowColor: '#0077D4',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.18,
-    shadowRadius: 5,
-    elevation: 2,
+    ...platformShadow('0 0 5px rgba(0, 119, 212, 0.18)', { shadowColor: '#0077D4', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.18, shadowRadius: 5, elevation: 2 }),
   },
   textInput: {
     flex: 1,
@@ -871,11 +886,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#079B98',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#079B98',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.28,
-    shadowRadius: 8,
-    elevation: 3,
+    ...platformShadow('0 3px 8px rgba(7, 155, 152, 0.28)', { shadowColor: '#079B98', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.28, shadowRadius: 8, elevation: 3 }),
   },
   primaryLoginButtonPressed: {
     opacity: 0.9,
@@ -922,11 +933,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    shadowColor: '#002C48',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 3,
-    elevation: 1,
+    ...platformShadow('0 1px 3px rgba(0, 44, 72, 0.04)', { shadowColor: '#002C48', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 3, elevation: 1 }),
   },
   oauthButtonPressed: {
     backgroundColor: '#F8FAFC',
@@ -1010,11 +1017,7 @@ const styles = StyleSheet.create({
     padding: 22,
     width: '100%',
     maxWidth: 380,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.2,
-    shadowRadius: 16,
-    elevation: 5,
+    ...platformShadow('0 8px 16px rgba(0, 0, 0, 0.20)', { shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.2, shadowRadius: 16, elevation: 5 }),
   },
   modalHeader: {
     flexDirection: 'row',
@@ -1124,10 +1127,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 28,
     paddingVertical: 28,
     borderRadius: 28,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 20,
-    elevation: 6,
+    ...platformShadow('0 8px 20px rgba(0, 44, 72, 0.12)', { shadowColor: '#002C48', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.12, shadowRadius: 20, elevation: 6 }),
   },
   cardDesktop: {
     width: '100%',

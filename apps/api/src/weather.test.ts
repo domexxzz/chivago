@@ -2,7 +2,8 @@ import { strict as assert } from 'node:assert';
 import { before, beforeEach, describe, test } from 'node:test';
 import { areaByKey, isAreaKey } from '@chivago/core';
 import {
-  RETRY_AFTER_MS, STALE_MAX_MS, WEATHER_TTL_MS, __resetWeather, forecastUrl, getWeather, marineUrl,
+  RETRY_AFTER_MS, STALE_MAX_MS, TMD_RETRY_AFTER_MS, TMD_TTL_MS, WEATHER_TTL_MS, __resetWeather, forecastUrl,
+  getWeather, marineUrl,
 } from './weather.ts';
 
 /**
@@ -11,6 +12,11 @@ import {
  * The real service is never called: `fetch` is a stand-in that counts.
  */
 delete process.env.CHIVAGO_OPEN_IDENTITY;
+// The TMD cross-check is asked for explicitly below; a token on the machine
+// running these must not turn it on for every other test.
+delete process.env.TMD_NWP_TOKEN;
+delete process.env.TMD_API_UID;
+delete process.env.TMD_API_KEY;
 process.env.CHIVAGO_DB = ':memory:';
 
 const T0 = Date.parse('2026-10-24T22:45:00+07:00');
@@ -54,7 +60,53 @@ describe('getWeather', () => {
     assert.equal(r.windKn, 3);
     assert.equal(r.weatherCode, 3);
     assert.equal(svc.asked.length, 2, 'the sky and the sea are two services');
-    assert.ok(svc.inits[0]?.redirect === 'error', 'a redirect is not followed to another host');
+    assert.ok(svc.inits[0]?.redirect === 'manual', 'a redirect is not followed to another host (and never as error, which workerd refuses)');
+  });
+
+  test('Ko Sichang uses its TMD station and official warnings while keeping marine waves', async () => {
+    const svc = fakeService((url) => {
+      if (url.includes('marine-api')) return sea();
+      if (url.includes('Weather3HoursBySynop')) return { Stations: { Station: [{
+        WmoStationNumber: '48460', StationNameThai: 'เกาะสีชัง',
+        Observation: {
+          DateTime: '10/24/2026 22:00:00', AirTemperature: '29.1', Rainfall: '0.8',
+          WindSpeed: '18.52', WindDirection: '225', RelativeHumidity: '79',
+        },
+      }] } };
+      if (url.includes('WeatherWarningNews')) return { WarningNews: [{
+        IssueNo: '4', TitleThai: 'คลื่นลมแรง', WebUrlThai: 'https://www.tmd.go.th/warning/4',
+      }] };
+      return air();
+    });
+    const r = await getWeather('koh-sichang', {
+      now: T0, fetchImpl: svc.fetchImpl, tmd: { uid: 'server-user', apiKey: 'server-key' },
+    });
+    assert.equal(r.provenance, 'live');
+    assert.equal(r.readingKind, 'observation');
+    assert.equal(r.provider, 'tmd-station');
+    assert.equal(r.tempC, 29.1);
+    assert.equal(r.windKn, 10);
+    assert.equal(r.windDirectionDeg, 225);
+    assert.equal(r.relativeHumidityPct, 79);
+    assert.equal(r.waveHeightM, 0.1);
+    assert.equal(r.weatherCode, 3, 'the station has no condition code, so the icon keeps the model condition');
+    assert.match(r.source, /สถานีเกาะสีชัง/);
+    assert.equal(r.officialAlertStatus, 'active');
+    assert.equal(r.officialAlerts?.[0]?.title, 'คลื่นลมแรง');
+    assert.equal(svc.asked.length, 4);
+  });
+
+  test('a TMD outage falls back to Open-Meteo without making the weather card fail', async () => {
+    const svc = fakeService((url) => url.includes('data.tmd.go.th') ? new Error('TMD unavailable') : bothOk(url));
+    const r = await getWeather('koh-sichang', {
+      now: T0, fetchImpl: svc.fetchImpl, tmd: { uid: 'server-user', apiKey: 'server-key' },
+    });
+    assert.equal(r.provenance, 'live');
+    assert.equal(r.readingKind, 'forecast');
+    assert.equal(r.provider, 'open-meteo');
+    assert.equal(r.tempC, 24.4);
+    assert.equal(r.officialAlertStatus, 'unavailable');
+    assert.equal(r.officialAlerts?.length, 0);
   });
 
   test('it asks for the area\'s own centre, in knots and on the island clock', async () => {
@@ -227,7 +279,7 @@ describe('GET /areas/:key/weather', () => {
   const realFetch = globalThis.fetch;
 
   before(async () => {
-    app = (await import('./server.ts')).app;
+    app = (await import('./server-node.ts')).app;
   });
 
   test('answers an area\'s sea and sky', async () => {
@@ -247,8 +299,144 @@ describe('GET /areas/:key/weather', () => {
     }
   });
 
+  test('is readable by the Expo web app on another local origin', async () => {
+    __resetWeather();
+    globalThis.fetch = (async (u: string | URL | Request) => new Response(
+      JSON.stringify(bothOk(String(u))), { status: 200 },
+    )) as typeof fetch;
+    try {
+      const res = await app.request('/areas/koh-sichang/weather', {
+        headers: { origin: 'http://localhost:8081' },
+      });
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('access-control-allow-origin'), '*');
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
   test('an area the app does not have is a 404', async () => {
     const res = await app.request('/areas/nowhere/weather');
     assert.equal(res.status, 404);
+  });
+});
+
+describe('the TMD cross-check', () => {
+  beforeEach(() => __resetWeather());
+
+  const TOKEN = 'test-token';
+  const tmd = (data: Record<string, unknown>) => ({
+    WeatherForecasts: [{ location: { lat: 13, lon: 100 }, forecasts: [{ time: '2026-10-24T22:00:00+07:00', data }] }],
+  });
+  const isTmd = (u: string) => u.startsWith('https://data.tmd.go.th/');
+  const withTmd = (data: Record<string, unknown> | Error) => (u: string) =>
+    (isTmd(u) ? (data instanceof Error ? data : tmd(data)) : bothOk(u));
+  const askChecked = (fetchImpl: typeof fetch, now = T0) =>
+    getWeather('samui', { now, fetchImpl, tmdToken: TOKEN });
+  const tmdInit = (svc: ReturnType<typeof fakeService>) => svc.inits[svc.asked.findIndex(isTmd)];
+
+  test('without a token TMD is never asked, and the reading is what it was', async () => {
+    const svc = fakeService(withTmd({ tc: 40, ws10m: 30 }));
+    const r = await ask(svc.fetchImpl);
+    assert.equal(r.provenance, 'live');
+    assert.ok(!svc.asked.some(isTmd));
+  });
+
+  test('with a token it is asked with that token as a bearer, and agreement keeps the reading live', async () => {
+    const svc = fakeService(withTmd({ tc: 25, ws10m: 1.5 }));
+    const r = await askChecked(svc.fetchImpl);
+    assert.ok(svc.asked.some(isTmd), 'TMD was asked');
+    assert.equal(new Headers(tmdInit(svc)?.headers).get('authorization'), `Bearer ${TOKEN}`);
+    assert.equal(tmdInit(svc)?.redirect, 'manual');
+    assert.equal(r.provenance, 'live');
+    assert.match(r.source, /checked against TMD/);
+  });
+
+  test('a token pasted with a Windows line ending still works', async () => {
+    const svc = fakeService(withTmd({ tc: 25, ws10m: 1.5 }));
+    await getWeather('samui', { now: T0, fetchImpl: svc.fetchImpl, tmdToken: `${TOKEN}\r\n` });
+    assert.equal(new Headers(tmdInit(svc)?.headers).get('authorization'), `Bearer ${TOKEN}`);
+  });
+
+  test('when the two forecasts disagree the reading is estimated, not live', async () => {
+    const svc = fakeService(withTmd({ tc: 31, ws10m: 1.5 }));
+    const r = await askChecked(svc.fetchImpl);
+    assert.equal(r.provenance, 'estimated');
+    assert.equal(r.tempC, 24.4, 'still Open-Meteo\'s figure');
+  });
+
+  test('TMD failing changes nothing about the reading, and is not asked again at once', async () => {
+    const svc = fakeService(withTmd(new Error('ECONNRESET')));
+    const r = await askChecked(svc.fetchImpl);
+    assert.equal(r.provenance, 'live');
+    assert.doesNotMatch(r.source, /TMD/);
+    await askChecked(svc.fetchImpl, T0 + WEATHER_TTL_MS);
+    assert.equal(svc.asked.filter(isTmd).length, 1, 'a refused token or a spent quota is not hammered');
+    await askChecked(svc.fetchImpl, T0 + TMD_RETRY_AFTER_MS);
+    assert.equal(svc.asked.filter(isTmd).length, 2, 'after the wait it is asked again');
+  });
+
+  test('a 401 is a failure, not a reading', async () => {
+    const svc = fakeService((u) => (isTmd(u)
+      ? new Response('{"message":"Unauthenticated."}', { status: 401 })
+      : bothOk(u)));
+    const r = await askChecked(svc.fetchImpl);
+    assert.equal(r.provenance, 'live');
+    assert.doesNotMatch(r.source, /TMD/);
+  });
+
+  test('its answer is kept longer than Open-Meteo\'s, because every field asked counts against a quota', async () => {
+    const svc = fakeService(withTmd({ tc: 25, ws10m: 1.5 }));
+    await askChecked(svc.fetchImpl);
+    await askChecked(svc.fetchImpl, T0 + WEATHER_TTL_MS);
+    assert.equal(svc.asked.filter((u) => !isTmd(u)).length, 4, 'Open-Meteo asked twice');
+    assert.equal(svc.asked.filter(isTmd).length, 1, 'TMD asked once');
+    await askChecked(svc.fetchImpl, T0 + TMD_TTL_MS);
+    assert.equal(svc.asked.filter(isTmd).length, 2);
+  });
+
+  test('an answer for some other hour is compared with nothing', async () => {
+    const svc = fakeService((u) => (isTmd(u)
+      ? { WeatherForecasts: [{ forecasts: [{ time: '2026-10-24T03:00:00+07:00', data: { tc: 10, ws10m: 1 } }] }] }
+      : bothOk(u)));
+    const r = await askChecked(svc.fetchImpl);
+    assert.equal(r.provenance, 'live', 'three in the morning is not evidence about a quarter to eleven at night');
+    assert.doesNotMatch(r.source, /TMD/);
+  });
+
+  test('a forecast is not reused into the next hour, however recently it was fetched', async () => {
+    const svc = fakeService((u) => {
+      if (!isTmd(u)) return bothOk(u);
+      const q = new URL(u).searchParams;
+      const hh = q.get('hour')!.padStart(2, '0');
+      return { WeatherForecasts: [{ forecasts: [{ time: `${q.get('date')}T${hh}:00:00+07:00`, data: { tc: 25, ws10m: 1.5 } }] }] };
+    });
+    await askChecked(svc.fetchImpl); // 22:45
+    const next = await askChecked(svc.fetchImpl, Date.parse('2026-10-24T23:05:00+07:00'));
+    assert.equal(svc.asked.filter(isTmd).length, 2, '23:00 is a new question');
+    assert.match(next.source, /checked against TMD/);
+  });
+
+  test('when Open-Meteo is down, the TMD forecast stands in and is labelled as TMD', async () => {
+    let down = false;
+    const svc = fakeService((u) => (isTmd(u) ? tmd({ tc: 24.4, ws10m: 1.5 }) : down ? new Error('down') : bothOk(u)));
+    await askChecked(svc.fetchImpl);
+    down = true;
+    const r = await askChecked(svc.fetchImpl, T0 + WEATHER_TTL_MS);
+    assert.equal(r.provenance, 'live');
+    assert.equal(r.provider, 'tmd-nwp');
+    assert.equal(r.tempC, 24.4);
+    assert.equal(r.rainMm, null, 'nothing TMD was not asked for is filled in');
+    assert.doesNotMatch(r.source, /checked against TMD/, 'nothing was checked: there was nothing to check it against');
+  });
+
+  test('a stale reading stays stale when TMD is down too', async () => {
+    let down = false;
+    const svc = fakeService((u) => (down ? new Error('down') : isTmd(u) ? tmd({ tc: 24.4, ws10m: 1.5 }) : bothOk(u)));
+    await askChecked(svc.fetchImpl); // 22:45
+    down = true;
+    // 23:05: the 22:00 forecast no longer describes now, so TMD is asked again, and fails.
+    const r = await askChecked(svc.fetchImpl, Date.parse('2026-10-24T23:05:00+07:00'));
+    assert.equal(r.provenance, 'stale');
   });
 });

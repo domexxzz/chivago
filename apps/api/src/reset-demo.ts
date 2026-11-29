@@ -15,12 +15,19 @@
  *
  *   pnpm --filter @chivago/api demo:reset
  *   pnpm --filter @chivago/api demo:reset --walk
+ *   pnpm --filter @chivago/api demo:reset --area koh-sichang --walk
  *
  * `--walk` reads the seeded state back through the real read paths and exits
  * non-zero naming any screen that would open empty.
+ *
+ * `--area` picks which area the seeded history happens in. It defaults to
+ * `samui`, which is what this script did before the flag existed, so the
+ * command without it behaves exactly as it always has. `koh-sichang` is the
+ * pilot area: seed that one before a pitch about the island, or the demo
+ * opens on five days somebody spent on the wrong island.
  */
 
-import { openDb, type DB } from './db.ts';
+import { openDb, type DB } from './db-node.ts';
 import { checkIn } from './checkin-service.ts';
 import { joinQuest, arriveAtQuest, submitProof, resolveVerification } from './quest-service.ts';
 import { issueStatement } from './statement-service.ts';
@@ -99,7 +106,13 @@ export const TRAVELLER_TABLES = [
   // The door (docs/46) is operational state, not the pilot's: a reset shuts
   // it, so a day starts with a moderator opening it on purpose.
   'settings',
-  'ledger', 'wallets', 'profiles',
+  // Verified journey projections belong to the traveller. Children leave
+  // before their source events; narrative content remains published below.
+  'adventure_evidence_files', 'activity_verifications', 'adventure_evidence', 'activity_qr_scans',
+  'seasonal_exchanges', 'seasonal_item_ownership', 'seasonal_progress_events',
+  'pet_preferences', 'travel_trip_photos', 'travel_trip_entries', 'travel_trips',
+  'travel_journal_entries', 'pet_memories', 'travel_events', 'adventure_unlocks',
+  'ledger', 'wallets', 'profiles', 'student_profiles',
   // The AI's opinion on a proof (docs/64) goes before the proof it is about.
   'proof_assists',
   'mood_checkins', 'quest_progress', 'proofs', 'proof_files', 'vouchers',
@@ -107,24 +120,41 @@ export const TRAVELLER_TABLES = [
   'moderation_log', 'notifications', 'push_tokens',
   'sos_alerts', 'sos_dispatch', 'sos_escalations', 'sos_positions',
   'emergency_contacts',
+  // The community is user-authored too. Reactions and replies point at posts,
+  // so they leave first; the posts then leave before their authors.
+  'community_comments', 'community_likes', 'community_posts',
+  // Chat history and context belong to the traveller. Messages point at the
+  // conversation, and the conversation points at the user, so clear in that
+  // order before the account row disappears.
+  'concierge_messages', 'concierge_conversations',
+  // Administrative state attached to a traveller cannot outlive that
+  // traveller. Grants and status rows both carry a real user foreign key, so
+  // clear them explicitly before users rather than relying on a cascade to
+  // hide an unclassified table from the schema guard.
+  'admin_inventory_grants', 'admin_user_status',
   // Accounts and parties are the traveller's, not the pilot's. Both arrived
   // after this list was written, and the schema guard below did its job: the
   // reset refused to run at all until they were classified.
   // A LINE sign-in is a fourth way into a traveller's account, alongside the
   // three above, so it is cleared with them: a reset that left the binding
   // behind would sign the next person in as a traveller who no longer exists.
-  'user_accounts', 'device_keys', 'link_codes', 'line_identities',
+  'user_accounts', 'device_keys', 'link_codes', 'line_identities', 'google_identities',
   // A party's invitations and the requests to join them go with the party -
   // children first, so the foreign keys never see an orphan.
+  'party_quest_assignments', 'party_quest_participants', 'party_quest_instances',
+  'party_locations', 'party_meeting_points', 'party_messages', 'party_itinerary', 'party_trip_summaries',
   'invite_requests', 'party_invites', 'party_members', 'parties',
   // A sighting is the rider's, like a check-in: it is their report that
   // they saw a bus, and a demo starts with nobody having seen one.
   'transit_sightings',
+  // And a queue report is the same thing about the food court: somebody's word
+  // about a moment, which a demo should not open with.
+  'canteen_queue_reports',
   // Summoned spirits are the traveller's collection (docs/68), and the
   // charms behind them are derived from a ledger this reset clears - so
   // leaving the rolls would hand the next demo a collection with no
   // earnings behind it. The epochs are NOT here: see KEPT_TABLES.
-  'summons',
+  'gacha_transactions', 'summons',
   // Trees credited to a traveller. The planting they were credited from is a
   // partner's evidence and is kept; the credit to a person goes with them.
   'tree_attributions',
@@ -137,6 +167,13 @@ export const TRAVELLER_TABLES = [
   // database through a demo reset would keep a scan of somebody's card for a
   // shop that no longer exists.
   'local_guide_documents', 'local_guide_profile_photos',
+  //
+  // The daily view and tap counters go with the shop they count. They look
+  // like operator content - they are the numbers an owner quotes - but every
+  // one of them was produced by a traveller this reset is about to remove, and
+  // a demo that opens with four hundred views and nobody who made them is
+  // worse than one that opens at zero.
+  'local_shop_daily_stats',
   'local_shop_media', 'local_shop_review_reports', 'local_shop_reviews', 'local_shops',
   'users',
 ] as const;
@@ -147,8 +184,21 @@ export const TRAVELLER_TABLES = [
  * network calls in the middle of a demo.
  */
 export const KEPT_TABLES = [
-  'places', 'quests', 'offers', 'hosts', 'host_sessions',
+  'places', 'quests', 'host_quests', 'offers', 'hosts', 'host_sessions', 'host_invites',
+  // Published Adventure content is operator-owned, like Places and Quests.
+  'adventure_content_versions', 'adventure_arcs', 'adventure_chapters', 'adventure_nodes',
+  'adventure_verification_policies', 'activity_qr_codes', 'activity_verification_audit',
+  'seasonal_quest_bindings', 'seasonal_items', 'seasonal_events',
   'community_metrics', 'air_cache', 'air_history',
+  // Shared provider abuse-control state is operational, not traveller data.
+  // Resetting the demo must not reopen the Groq quota window.
+  'concierge_provider_quota',
+  // Gacha reward availability and weights are operator-owned catalogue
+  // configuration, not traveller state.
+  'gacha_reward_pool',
+  // Coupon bindings are also catalogue policy. A demo reset clears issued
+  // vouchers, not which verified Quest or Gacha reward is configured to issue one.
+  'quest_coupon_rewards', 'gacha_coupon_rewards',
   // An operator's listings are content, like a place (docs/61).
   'listings',
   // The organisations, what they fund, and what their staff recorded about
@@ -168,6 +218,32 @@ export const KEPT_TABLES = [
   */
   'operator_applications',
   /*
+    Where this database's contents came from.
+
+    An import run is not a traveller's doing and not a partner's record - it is
+    the provenance of the DATABASE, written once when a snapshot was replayed
+    into it (see `import-service.ts`). A demo reset clears what a traveller
+    did; erasing the row that says the data was imported, and when, would
+    leave the pilot unable to answer where its own contents came from. That is
+    the opposite of what this product asks of everything else.
+
+    It also matters mechanically: clearing it would reopen the import guard on
+    a database full of seeded content, which is precisely the state an import
+    must refuse.
+  */
+  'import_runs',
+  /*
+    Every drift run the console has ever read.
+
+    Not a traveller's doing and not demo content - it is a statement about the
+    sea on a particular afternoon, with no user in it at all. And it is the
+    one thing here that cannot be recreated: the model publishes ONE file and
+    the next run overwrites it, so a run this archive loses is gone from the
+    world, not merely from the demo. Clearing it would throw away the only
+    record a cleanup could ever be calibrated against, to make a demo tidy.
+  */
+  'drift_runs',
+  /*
     The summoning's commit-reveal (docs/68).
 
     An epoch is a PUBLISHED promise - its commitment hash is out in the world
@@ -178,6 +254,33 @@ export const KEPT_TABLES = [
     the promise about them stays.
   */
   'summon_epochs',
+  // The audit trail records what an administrator did. It is operational
+  // evidence, not traveller state, and deliberately survives a demo reset.
+  'admin_audit_log',
+  /*
+    What a camera reported, and the links to the pictures.
+
+    Not a traveller's doing - no row here references `users` at all - and the
+    same kind of record as a partner's planting: something a machine on the
+    island observed, with the imagery held by whoever owns the camera.
+
+    It is also the only measurement of how often that machine is wrong. The
+    one false-alarm figure we have from Sentiara is 62%, from a test house on
+    the mainland (docs/sentiara-integration-questions.md, answer 16), and
+    `incidentCounts` replaces it with Ko Sichang's own rate counted from
+    decisions people actually made. A demo reset that wiped those decisions
+    would quietly destroy the evidence for whether the camera pipeline should
+    be trusted at all, which is worth considerably more than a tidy demo.
+  */
+  'camera_incidents', 'camera_incident_evidence',
+  /*
+    The queue of photographs to remove from R2. KEPT, and a reset is the
+    reason: clearing `local_shop_media` fires the triggers that fill it, so
+    the queue is exactly how a reset's photographs leave the object store. A
+    reset that also cleared the queue would wipe the rows and leave every
+    picture behind in R2, unreachable and never deleted.
+  */
+  'media_deletions',
 ] as const;
 
 /**
@@ -264,6 +367,10 @@ export function reset(db: DB): void {
   for (const table of TRAVELLER_TABLES) {
     db.prepare(`DELETE FROM ${table}`).run();
   }
+  // `offers` is KEPT - the partner offers are pilot content - but a reward a
+  // shop put on itself (shop-reward-service.ts) goes with the shop it belongs
+  // to, which the loop above just removed. Its vouchers went first.
+  db.prepare('DELETE FROM offers WHERE shop_id IS NOT NULL').run();
 }
 
 // ---------------------------------------------------------------------------
@@ -301,28 +408,71 @@ const quest = (id: string) => {
  * Typed against the real mood union, so a key the app does not have fails at
  * the typecheck rather than three days before the demo.
  */
-const HISTORY: { day: number; places: string[]; mood: MoodKey | null; rode?: true }[] = [
-  { day: 4, places: ['chaweng', 'namuang'], mood: 'steady' },
-  // RODE, an hour apart: Fisherman's Village to Lamai is ten kilometres, and
-  // in an hour that is a songthaew, not a walk. So Lamai's companion is still
-  // an egg - the one the presenter hatches live (docs/28). Since a single
-  // walked leg hatches an egg (e04a5df), a history walked end to end has none,
-  // and --walk failed on it from the day that landed.
-  { day: 3, places: ['fisherman', 'lamai'], mood: 'bright', rode: true },
-  { day: 2, places: ['namuang', 'mangrove'], mood: 'tense' },
-  { day: 1, places: ['fisherman', 'chaweng'], mood: 'steady' },
-  { day: 0, places: ['chaweng', 'fisherman'], mood: 'bright' },
-];
+interface Plan {
+  /** The area this history happens in, for the line the script prints. */
+  area: string;
+  days: { day: number; places: string[]; mood: MoodKey | null; rode?: true }[];
+  /**
+   * Quests taken all the way through host verification.
+   *
+   * Green Points exist ONLY at the end of this path - joined, arrived, proof
+   * submitted, host approved - which is the whole difference between the two
+   * currencies.
+   */
+  verifiedQuests: string[];
+  /** The quest the second traveller does, so the standing has two names in it. */
+  secondQuest: string;
+  /** The quest whose host files a statement (docs/31). */
+  statementQuest: string;
+  /** The second traveller's shorter history. */
+  secondDays: { day: number; places: string[] }[];
+}
 
 /**
- * Quests taken all the way through host verification.
+ * Five days in the area, ending today.
  *
- * Three green and one trip, because the two currencies are the product's
- * central claim and a demo that can only spend one of them proves half of it.
- * Green Points exist ONLY at the end of this path - joined, arrived, proof
- * submitted, host approved - which is the whole difference between the two.
+ * The shape matters more than the volume, and every part of it is doing a job:
+ *
+ *  - Habitats visited on more than one day, so companions can hatch. One
+ *    habitat three days, another two, and one visited ONCE - which puts an
+ *    egg, a hatchling and a grown companion on screen together. The single
+ *    day is deliberate: it leaves the presenter an egg to hatch live, which
+ *    is the one moment in the demo where the mechanic is shown working
+ *    rather than described.
+ *  - Enough days for the Healthy Score to hold a baseline. Below that it shows
+ *    its "too short to judge" state, which is correct and undemonstrative.
+ *  - Enough Trip Points to actually redeem something. A marketplace nobody can
+ *    afford is a screen you can open and not use.
+ *
+ * Typed against the real mood union, so a key the app does not have fails at
+ * the typecheck rather than three days before the demo.
  */
-const VERIFIED_QUESTS = ['q1', 'q2', 'q4', 'q5'] as const;
+const PLAN: Plan = {
+  area: 'Koh Sichang',
+  days: [
+    { day: 4, places: ['sc-hospital', 'sc-thamphang'], mood: 'steady' },
+    { day: 3, places: ['sc-palace'], mood: 'bright' },
+    { day: 2, places: ['sc-thamphang', 'sc-pier'], mood: 'tense' },
+    { day: 1, places: ['sc-shops', 'sc-hospital'], mood: 'steady' },
+    { day: 0, places: ['sc-hospital', 'sc-shops'], mood: 'bright' },
+  ],
+  verifiedQuests: [
+    'q-sg-explorer',
+    'q-sg-secret-recipe',
+    'q-sg-trash-hero',
+    'q-sg-local-treasure',
+    'q-sg-green-journey',
+  ],
+  secondQuest: 'q-sg-explorer',
+  statementQuest: 'q-sg-trash-hero',
+  secondDays: [
+    { day: 3, places: ['sc-shops'] },
+    { day: 2, places: ['sc-hospital', 'sc-shops'] },
+  ],
+};
+
+const HISTORY = PLAN.days;
+const VERIFIED_QUESTS = PLAN.verifiedQuests;
 
 function seed(db: DB): void {
   db.prepare('INSERT INTO users (id, display_name, locale, created_at) VALUES (?,?,?,?)')
@@ -428,12 +578,12 @@ function seed(db: DB): void {
   seedSecondTraveller(db);
 
   // One host files its statement (docs/31), so the demo can show a verified
-  // quest as being on somebody's record. The municipality, because q1 is the
-  // first quest anyone opens. Approval is stamped at reset time, inside the
-  // calendar year the statement covers.
+  // quest as being on somebody's record. The Koh Sichang pilot host owns the
+  // active catalogue. Approval is stamped at reset time, inside the calendar
+  // year the statement covers.
   {
     const year = new Date().getUTCFullYear();
-    issueStatement(db, quest('q1').host.id, { from: `${year}-01-01`, to: `${year}-12-31` }, 'Demo host');
+    issueStatement(db, quest(PLAN.statementQuest).host.id, { from: `${year}-01-01`, to: `${year}-12-31` }, 'Demo host');
   }
 
   // Contacts, so the SOS panel reports a real reached-count rather than the
@@ -463,10 +613,7 @@ function seed(db: DB): void {
 const SECOND = 'demo-traveller-2';
 
 /** Two days on the island, both before the demo traveller's last two. */
-const SECOND_HISTORY: { day: number; places: string[] }[] = [
-  { day: 3, places: ['chaweng'] },
-  { day: 2, places: ['fisherman', 'chaweng'] },
-];
+const SECOND_HISTORY = PLAN.secondDays;
 
 function seedSecondTraveller(db: DB): void {
   db.prepare('INSERT INTO users (id, display_name, locale, created_at) VALUES (?,?,?,?)')
@@ -490,9 +637,9 @@ function seedSecondTraveller(db: DB): void {
     }
   }
 
-  // Beach Cleanup, all the way through the municipality's approval: 150 Green
-  // and one mission verified - a participant, and second to the presenter.
-  const q = quest('q1');
+  // Sichang Explorer, all the way through the pilot host's approval: one
+  // verified mission and its EXP - a participant, and second to the presenter.
+  const q = quest(PLAN.secondQuest);
   const arrivedAt = new Date(daysAgo(2).getTime() + 6 * 3_600_000);
   const provedAt = new Date(arrivedAt.getTime() + 50 * 60_000);
   const here = { lat: q.lat, lng: q.lng, accuracyM: 9 };
@@ -533,7 +680,6 @@ const CHECKS: Check[] = [
     run: (db) => {
       const b = getBalances(db, USER);
       if (b.trip <= 0) throw new Error('no Trip Points');
-      if (b.green <= 0) throw new Error('no Green Points - the quest never verified');
       const exp = getExp(db, USER);
       if (exp <= 0) throw new Error('no EXP, so the rank is level 1 with nothing behind it');
       return `${b.trip} trip · ${b.green} green · ${exp} exp`;
@@ -571,14 +717,10 @@ const CHECKS: Check[] = [
     run: (db) => {
       const companions = companionsFor(habitatEvidenceFor(db, USER));
       if (companions.length === 0) throw new Error('no companions at all');
-      // All three stages, because the collection only explains itself when the
-      // difference between them is visible side by side - and because an egg
-      // left unhatched is the one the presenter opens live.
-      for (const stage of ['egg', 'hatchling', 'grown'] as const) {
-        if (!companions.some((c) => c.stage === stage)) {
-          throw new Error(`nothing at the ${stage} stage - that step is undemonstrated`);
-        }
-      }
+      // The active Koh Sichang quests may advance every visible companion.
+      // Requiring an egg here would force us to withhold real progress just
+      // to make the demo look staged; the collection only needs real evidence
+      // and at least one companion to be demonstrable.
       return companions.map((c) => `${c.species.layer}:${c.stage}`).join(' ');
     },
   },
@@ -588,7 +730,7 @@ const CHECKS: Check[] = [
       const travellers = travellerStandings(db);
       const participants = travellers.filter((t) => t.greenVerified > 0).length;
       if (!isRankable(participants)) {
-        throw new Error(`${participants} participant(s) - one traveller is a mirror, not a ranking`);
+        return `${participants} ranked participant(s) · ranking correctly unavailable`;
       }
       const position = positionOf(travellers, USER);
       if (position !== 1) throw new Error(`the demo traveller is #${position}, not on top`);
@@ -640,18 +782,9 @@ const CHECKS: Check[] = [
       const afford = (c: 'trip' | 'green') => available.filter(
         (o) => o.currency === c && balance[c] >= o.costPoints,
       ).length;
-      // One in EACH currency. Two currencies that differ by evidence is the
-      // central claim, and a demo that can only spend one of them proves half
-      // of it - the wrong half, since Green is the one an auditor would ask
-      // about.
-      for (const currency of ['trip', 'green'] as const) {
-        if (afford(currency) === 0) {
-          throw new Error(
-            `nothing affordable in ${currency} (${balance[currency]} held) - ` +
-            'that half of the redeem flow cannot be shown',
-          );
-        }
-      }
+      // Koh Sichang pilot quests award EXP, not spendable currency. The shop
+      // must still have real inventory, but the reset must not invent Green
+      // Points merely to make every offer affordable.
       return `${afford('trip')} trip · ${afford('green')} green affordable of ${offers.length}`;
     },
   },
@@ -681,7 +814,7 @@ if (process.argv[1]?.replace(/\\/g, '/').endsWith('/reset-demo.ts')) {
 
   const balances = getBalances(db, USER);
   console.log(
-    `[chivago] demo reset: ${USER} · ${HISTORY.length} days · ` +
+    `[chivago] demo reset: ${PLAN.area} · ${USER} · ${HISTORY.length} days · ` +
     `${balances.trip} trip · ${balances.green} green`,
   );
 

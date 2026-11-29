@@ -1,18 +1,19 @@
 /**
- * Persistence. Uses node:sqlite (built into Node 22+), so the API has no native
- * build step and runs anywhere Node runs - including a Windows dev machine and
- * a small VPS on the island.
+ * Persistence, the half that runs anywhere.
  *
- * SQLite is the right call for the pilot: single-region, read-heavy, a few
- * thousand users. The schema is deliberately plain SQL so the move to Postgres
- * later is a dump-and-load, not a rewrite.
+ * The schema, `transact`, the row helpers, the `DB` type and the Durable
+ * Object driver. NOTHING HERE IMPORTS A NODE BUILTIN, and that is the point:
+ * `node:sqlite` does not exist on Cloudflare Workers and `nodejs_compat` does
+ * not provide it, so a module holding both drivers would put it in the Workers
+ * bundle and nothing would start. The file driver lives in `db-node.ts`, which
+ * re-exports all of this.
+ *
+ * SQLite is still the right call for the pilot: single-region, read-heavy, a
+ * few thousand users. The schema is deliberately plain SQL so the move to
+ * Postgres later is a dump-and-load, not a rewrite.
  */
 
-import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
 import { migrate } from './migrations.ts';
-import { isPrimary } from './primary.ts';
 import {
   durableStorageFor,
   openDurableDb,
@@ -20,7 +21,6 @@ import {
   type DurableStorage,
   type SyncDatabase,
 } from './do-storage.ts';
-import { standInStorage } from './do-storage-stand-in.ts';
 
 /**
  * The database, as the codebase uses it: `prepare`, `exec`, `close`, and on a
@@ -47,7 +47,7 @@ export type DB = SyncDatabase;
  *  - Times are ISO-8601 UTC strings. SQLite has no date type and storing text
  *    keeps the dumps human-readable.
  */
-const SCHEMA = `
+export const SCHEMA = `
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
 
@@ -127,6 +127,7 @@ CREATE TABLE IF NOT EXISTS quests (
   where_label       TEXT NOT NULL,
   duration          TEXT NOT NULL,
   reward_points     INTEGER NOT NULL CHECK (reward_points >= 0),
+  reward_exp        INTEGER CHECK (reward_exp IS NULL OR reward_exp >= 0),
   reward_currency   TEXT NOT NULL DEFAULT 'green' CHECK (reward_currency IN ('trip','green')),
   host_id           TEXT NOT NULL REFERENCES hosts(id),
   kind              TEXT NOT NULL,
@@ -136,7 +137,7 @@ CREATE TABLE IF NOT EXISTS quests (
 );
 `;
 
-const SCHEMA_2 = `
+export const SCHEMA_2 = `
 -- Server-owned quest state. The client can request a transition; only the
 -- server decides whether it happened.
 CREATE TABLE IF NOT EXISTS quest_progress (
@@ -274,95 +275,110 @@ CREATE TABLE IF NOT EXISTS air_cache (
   pm25       REAL,
   fetched_at TEXT NOT NULL
 );
+
+-- Incidents a camera's AI reported, from Sentiara's detector on the island.
+-- See camera-incident-service.ts for the whole argument; three decisions are
+-- visible in the columns and worth stating here.
+--
+-- NOT IN sos_alerts. That table's user_id is NOT NULL and references
+-- users, because a SOS is a person pressing a button. A camera incident has
+-- no person, and the way to force one in is to invent a system user - which
+-- would land camera traffic inside every count, rate and dashboard that reads
+-- sos_alerts and quietly corrupt the numbers the SOS module exists to keep
+-- honest.
+--
+-- id IS SENTIARA'S OWN incidentId, so the primary key does the
+-- de-duplication for us: the same incident re-sent is an INSERT that fails,
+-- which is precisely the 409 their outbox treats as "already delivered".
+--
+-- review_state AND outcome_sent_at ARE SEPARATE FACTS. One is what a human
+-- decided; the other is whether telling Sentiara about it actually succeeded.
+-- Collapsing them would let the desk show a decision as reported when the
+-- callback never went out, and sos-service.ts already settles that argument
+-- for this codebase.
+CREATE TABLE IF NOT EXISTS camera_incidents (
+  id                TEXT PRIMARY KEY,
+  source            TEXT NOT NULL,
+  kind              TEXT NOT NULL,
+  detector_version  TEXT,
+  camera_id         TEXT NOT NULL,
+  camera_owner      TEXT,
+  -- Nullable: a camera whose coordinates nobody recorded still gets to report.
+  -- Say "position unknown" on the desk, never (0, 0).
+  lat               REAL,
+  lng               REAL,
+  location_accuracy TEXT,
+  -- Frigate's 0..1 score, UNCALIBRATED (answer 14). Fine for ordering a queue,
+  -- useless as a probability, and never a threshold for acting without a human.
+  confidence        REAL,
+  provenance        TEXT NOT NULL,
+  description       TEXT NOT NULL,
+  observed_at       TEXT NOT NULL,
+  received_at       TEXT NOT NULL,
+  -- camera + kind + coarse time bucket. Sentiara's id already merges repeats
+  -- inside a 10-minute window; this merges across the seam between windows,
+  -- which they flagged themselves in answer 5.
+  dedupe_key        TEXT NOT NULL,
+  review_state      TEXT NOT NULL,
+  reviewed_by       TEXT,
+  reviewed_at       TEXT,
+  -- Set ONLY when the callback to Sentiara came back 2xx or 409.
+  outcome_sent_at   TEXT,
+  outcome_attempts  INTEGER NOT NULL DEFAULT 0,
+  outcome_error     TEXT,
+  -- The earlier incident this one was folded into, or NULL when it stands on
+  -- its own. A folded row is kept in full - the record of what the camera sent
+  -- is not ours to discard - it simply does not become a second job.
+  merged_into       TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_camera_incident_queue
+  ON camera_incidents(review_state, observed_at);
+CREATE INDEX IF NOT EXISTS idx_camera_incident_dedupe
+  ON camera_incidents(dedupe_key, observed_at);
+CREATE INDEX IF NOT EXISTS idx_camera_incident_outcome
+  ON camera_incidents(review_state, outcome_sent_at);
+
+-- The evidence for an incident: signed links with an expiry, never bytes.
+-- The whole platform is one Durable Object with a 10 GB ceiling, and filling
+-- it stops every write on the platform with SQLITE_FULL, so camera imagery
+-- stays on Sentiara's box and we hold a URL that stops working after 24 hours
+-- (answer 8). expires_at is stored so the desk can say "the link has
+-- expired" instead of showing a broken image and implying there is proof.
+CREATE TABLE IF NOT EXISTS camera_incident_evidence (
+  incident_id TEXT NOT NULL REFERENCES camera_incidents(id) ON DELETE CASCADE,
+  position    INTEGER NOT NULL,
+  kind        TEXT NOT NULL,
+  ref         TEXT NOT NULL,
+  expires_at  TEXT,
+  PRIMARY KEY (incident_id, position)
+);
 `;
 
-let instance: DB | null = null;
-
-/** Open (and migrate) the database. Idempotent. */
-export function openDb(path = process.env.CHIVAGO_DB ?? './data/chivago.db'): DB {
-  if (instance) return instance;
-  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
-  const db = new DatabaseSync(path);
-
-  /*
-    Only the writer builds the schema.
-
-    Under LiteFS every replica's filesystem refuses writes, so a replica
-    running `db.exec(SCHEMA)` at boot fills its log with `read only replica`
-    and, worse, looks like it started cleanly. It waits for the primary's
-    tables to replicate instead.
-
-    Without LiteFS `isPrimary()` is true and this is exactly what it always
-    was - a single machine on a volume migrating itself.
-  */
-  if (isPrimary()) {
-    db.exec(SCHEMA);
-    db.exec(SCHEMA_2);
-    const applied = migrate(db);
-    if (applied.length > 0) console.log('[chivago] migrated:', applied.join(', '));
-  } else {
-    awaitSchema(db);
-  }
-
-  instance = db;
-  return db;
-}
 
 /**
- * Block until the primary's tables arrive.
+ * The shape of the schema, as a number somebody bumps.
  *
- * A replica can open its database before replication has delivered anything,
- * and an empty file answers every query with "no such table" - which reads
- * downstream as an empty island rather than as a node that is not ready.
- * Better to hold the boot for a few seconds than to serve nothing
- * confidently.
- */
-function awaitSchema(db: DB, tries = 60): void {
-  for (let i = 0; i < tries; i += 1) {
-    try {
-      db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='places'").get();
-      const ready = db.prepare(
-        "SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='places'",
-      ).get() as unknown as { n: number };
-      if (ready.n > 0) {
-        if (i > 0) console.log(`[chivago] replica: schema arrived after ${i * 250}ms`);
-        return;
-      }
-    } catch { /* not there yet */ }
-    // Synchronous on purpose: nothing may query this database until it is real.
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
-  }
-  console.warn('[chivago] replica: schema never arrived; serving whatever is here');
-}
-
-/**
- * Fresh in-memory database, for tests. Never memoised.
+ * WHY THIS EXISTS, and it is not tidiness. On Node the schema is applied once
+ * when the process starts and the process then runs for days. A Durable Object
+ * has no such life: it is constructed, it serves, it hibernates, and the next
+ * alarm constructs it again. The pilot's alarm fires every thirty seconds, so
+ * that is 2,880 constructions a day - and each one was re-applying the whole
+ * schema: 142 statements against 222 schema objects, measured, every time.
  *
- * With `CHIVAGO_DB_DRIVER=durable` the same schema and the same migrations are
- * built through the Durable Object adapter instead, over the node:sqlite
- * stand-in. That is what lets the entire existing suite run against the
- * adapter without a Cloudflare account: `pnpm test:durable`.
- */
-export function openTestDb(): DB {
-  const sqlite = new DatabaseSync(':memory:');
-  const db = process.env.CHIVAGO_DB_DRIVER === 'durable' ? viaDurableAdapter(sqlite) : sqlite;
-  db.exec(SCHEMA);
-  db.exec(SCHEMA_2);
-  migrate(db);
-  return db;
-}
-
-/**
- * Wrap a node:sqlite handle in the Durable Object adapter, for tests.
+ * Cloudflare charges Durable Object SQLite by ROWS READ, and a `CREATE TABLE
+ * IF NOT EXISTS` reads the schema to find out that the table is there. On
+ * 12 November 2026 that arithmetic exhausted the free tier's five million rows
+ * in a single day and took the pilot down with `Exceeded allowed rows read`.
+ * Almost none of it touched a row of actual data; the database is nearly
+ * empty. It was the schema, re-checked 2,880 times.
  *
- * This file is the Node driver - it already imports `node:sqlite`, `node:fs`
- * and the LiteFS check, none of which exist on Workers. The Worker entry point
- * will import `openDurableDatabase` from a module split out of here; it will
- * not reach this function or the stand-in.
+ * So the object records which version it has and skips the work when it
+ * matches. BUMP THIS whenever `SCHEMA`, `SCHEMA_2` or `migrations.ts` changes,
+ * or the new column will not exist on a database that already has the old
+ * number. `db-schema-version.test.ts` fails when you forget, which is the only
+ * reason this is safe to rely on.
  */
-function viaDurableAdapter(sqlite: DatabaseSync): DB {
-  return openDurableDatabase(standInStorage(sqlite), { migrate: false });
-}
+export const SCHEMA_VERSION = 22;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and
@@ -370,7 +386,8 @@ function viaDurableAdapter(sqlite: DatabaseSync): DB {
  *
  * A Durable Object calls this once from its constructor, inside
  * `blockConcurrencyWhile`, so no request is served against a half-built
- * schema. `migrate: false` leaves that to the caller.
+ * schema. `migrate: false` leaves that to the caller - see `SCHEMA_VERSION`
+ * for why the Worker does exactly that on every boot but the first.
  */
 export function openDurableDatabase(
   storage: DurableStorage,
@@ -387,10 +404,6 @@ export function openDurableDatabase(
   return db;
 }
 
-export function closeDb(): void {
-  instance?.close();
-  instance = null;
-}
 
 /**
  * Nesting depth per database handle. SQLite has no nested BEGIN, so an inner

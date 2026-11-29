@@ -12,12 +12,48 @@ import {
   formatDateTime, formatNumber, formatWaiting, t, tf, type Locale,
 } from './i18n.ts';
 import type { DecidedItem, ReviewCheck, ReviewItem } from '../review-service.ts';
+import type { HostAdventureEvidence } from '../activity-verification-service.ts';
+
+/** The quest's own Thai name and place on a Thai screen; English otherwise. */
+const questNameFor = (q: { questName: string; questNameTh: string | null }, locale: Locale): string =>
+  (locale === 'th' && q.questNameTh?.trim() ? q.questNameTh : q.questName);
+const questWhereFor = (q: { questWhere: string; questWhereTh: string | null }, locale: Locale): string =>
+  (locale === 'th' && q.questWhereTh?.trim() ? q.questWhereTh : q.questWhere);
+
+/**
+ * What approving actually gives, said in its own units. A quest that pays
+ * EXP and no points used to read "+0 Green Points", which told a reviewer
+ * their approval was worth nothing. Points name their currency; EXP is EXP.
+ */
+function rewardText(
+  r: { rewardPoints: number; rewardCurrency: 'trip' | 'green'; rewardExp: number }, locale: Locale,
+): string {
+  const parts: string[] = [];
+  if (r.rewardPoints > 0) {
+    parts.push(`+${formatNumber(r.rewardPoints, locale)} ${t(r.rewardCurrency === 'trip' ? 'tripPoints' : 'greenPoints', locale)}`);
+  }
+  if (r.rewardExp > 0) parts.push(`+${formatNumber(r.rewardExp, locale)} EXP`);
+  return parts.join(' · ');
+}
+
+/**
+ * The reward, in the colour of the currency it is paid in.
+ *
+ * Green Points printed in blue read as a different thing from the Green
+ * Points the app and the ESG report show, and the whole point of that
+ * currency is that it looks the same wherever it is counted. Trip Points take
+ * the app's gold, darkened until it holds its own on the page.
+ */
+const rewardColour = (r: { rewardCurrency: 'trip' | 'green' }): string =>
+  r.rewardCurrency === 'trip' ? 'var(--color-warn-700)' : 'var(--color-ok-700)';
 
 /** Check labels are localised here; the detail sentence stays as the service wrote it. */
 const CHECK_LABEL: Record<string, Parameters<typeof t>[0]> = {
   geotag: 'checkPhotoLocation',
   timing: 'checkCaptureTime',
   weight: 'checkWeight',
+  reuse: 'checkReuse',
+  source: 'checkSource',
   ai: 'checkAi',
 };
 
@@ -32,7 +68,8 @@ function concernWords(keys: string, locale: Locale): string {
 
 // ---------------------------------------------------------------------------
 
-export function loginPage(locale: Locale, error?: boolean): string {
+/** `true` for a refused key; 'reviewer' when the name was left out. */
+export function loginPage(locale: Locale, error?: boolean | 'reviewer'): string {
   const tr = (k: Parameters<typeof t>[0]) => t(k, locale);
   return layout(
     { title: tr('signIn'), locale, path: '/console/login' },
@@ -41,20 +78,27 @@ export function loginPage(locale: Locale, error?: boolean): string {
       <p class="muted" style="max-width:56ch">${tr('signInBlurb')}</p>
       ${
         error
-          ? html`<p style="color:var(--color-accent-700)"><strong>${tr('signInFailed')}</strong></p>`
+          ? html`<p style="color:var(--color-accent-700)"><strong>${tr(error === 'reviewer' ? 'reviewerRequired' : 'signInFailed')}</strong></p>`
           : ''
       }
       <form method="post" action="/console/login" style="max-width:420px;margin-top:24px">
         <div class="field">
-          <label for="reviewer">${tr('yourName')}</label>
-          <input class="input" type="text" id="reviewer" name="reviewer"
-                 autocomplete="name" required style="width:100%">
+          <label for="username">${locale === 'th' ? 'ชื่อผู้ใช้แอดมิน' : locale === 'zh' ? '管理员用户名' : 'Admin username'}</label>
+          <input class="input" type="text" id="username" name="username"
+                 autocomplete="username" style="width:100%">
+          <p class="muted">${locale === 'th' ? 'ผู้ดูแลระบบกรอกชื่อผู้ใช้ ผู้จัดกิจกรรมที่ใช้ Access Key เว้นช่องนี้ไว้' : locale === 'zh' ? '管理员填写用户名；使用访问密钥的合作方请留空。' : 'Admins enter a username. Partners using an access key leave this blank.'}</p>
         </div>
         <div class="field" style="margin-top:16px">
-          <label for="key">${tr('accessKey')}</label>
+          <label for="key">${locale === 'th' ? 'รหัสผ่าน / Access Key' : locale === 'zh' ? '密码 / 访问密钥' : 'Password / access key'}</label>
           <input class="input" type="password" id="key" name="key"
-                 placeholder="chv_XXXXX-XXXXX-XXXXX-XXXXX" autocomplete="off"
+                 autocomplete="current-password"
                  required style="width:100%" dir="ltr">
+        </div>
+        <div class="field" style="margin-top:16px">
+          <label for="reviewer">${tr('reviewerName')}</label>
+          <input class="input" type="text" id="reviewer" name="reviewer" autocomplete="name"
+                 required maxlength="80" style="width:100%">
+          <p class="muted">${tr('reviewerHint')}</p>
         </div>
         <button class="btn btn-primary btn-block" type="submit" style="margin-top:20px">
           ${tr('signIn')}
@@ -198,6 +242,8 @@ export function queuePage(
       </div>
     </div>
 
+    <p><a class="btn" href="/console/adventure/reviews">${locale === 'th' ? 'ตรวจหลักฐาน Adventure' : 'Review Adventure evidence'}</a></p>
+
     ${
       items.length === 0
         ? html`<div class="empty">
@@ -212,10 +258,10 @@ export function queuePage(
                 <div style="flex:1">
                   <a href="/console/proof/${item.proofId}"
                      style="font-weight:800;font-size:17px;text-decoration:none">
-                    ${item.questName}
+                    ${questNameFor(item, locale)}
                   </a>
                   <div class="muted" style="margin-top:4px">
-                    ${item.questWhere} ·
+                    ${questWhereFor(item, locale)} ·
                     ${formatNumber(item.photos.length, locale)}
                     ${item.photos.length === 1 ? tr('photo') : tr('photos')}${
                       item.weightKg !== null ? ` · ${formatNumber(item.weightKg, locale)} kg` : ''
@@ -242,8 +288,8 @@ export function queuePage(
                   </div>
                 </div>
                 <div style="text-align:right">
-                  <div class="stat" style="font-size:22px;color:var(--color-accent-700)" dir="ltr">
-                    +${formatNumber(item.rewardPoints, locale)}
+                  <div class="stat" style="font-size:22px;color:${rewardColour(item)}">
+                    ${rewardText(item, locale)}
                   </div>
                 </div>
               </div>
@@ -259,6 +305,75 @@ export function queuePage(
     },
     body,
   );
+}
+
+export function adventureReviewPage(
+  locale: Locale,
+  hostName: string,
+  reviewer: string | null,
+  items: HostAdventureEvidence[],
+  csrf: string,
+  pendingCount: number,
+): string {
+  const th = locale === 'th';
+  const body = html`
+    <p><a href="/console">&larr; ${th ? 'กลับคิวหลัก' : 'Back to main queue'}</a></p>
+    <div style="display:flex;justify-content:space-between;gap:16px;align-items:end;flex-wrap:wrap">
+      <div><div class="kicker">ADVENTURE VERIFICATION</div>
+      <h2 style="margin:4px 0">${th ? 'หลักฐานจากสถานที่จริง' : 'Real-world activity evidence'}</h2>
+      <p class="muted">${th ? 'อนุมัติเฉพาะกิจกรรมของสถานที่ที่คุณดูแล ระบบจะออกรางวัลหลังการยืนยันจากเซิร์ฟเวอร์เท่านั้น' : 'Approve only activities at places you manage. Rewards are issued only after server verification.'}</p></div>
+      <span class="badge badge-ok">${items.length} ${th ? 'รอตรวจ' : 'pending'}</span>
+    </div>
+    ${items.length === 0 ? html`<div class="empty"><h4>${th ? 'ยังไม่มีหลักฐานรอตรวจ' : 'No evidence waiting'}</h4></div>` : items.map((item) => html`
+      <article class="row" id="evidence-${item.id}" style="display:block;margin-top:16px">
+        <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap">
+          <div><div class="kicker">${th ? item.placeName.th : item.placeName.en}</div>
+          <h3 style="margin:4px 0">${th ? item.nodeTitle.th : item.nodeTitle.en}</h3>
+          <p class="muted" style="margin:0">${th ? 'ผู้ส่ง' : 'Submitted by'}: ${item.userDisplayName}</p></div>
+          <span class="badge badge-overdue">${th ? 'รอการตรวจสอบ' : 'Pending review'}</span>
+        </div>
+        <div style="display:flex;gap:12px;overflow-x:auto;margin:16px 0">
+          ${item.photoIds.map((photoId) => html`<a href="/console/adventure/evidence/photo/${photoId}" target="_blank" rel="noopener"><img src="/console/adventure/evidence/photo/${photoId}" alt="${th ? 'ภาพหลักฐาน' : 'Evidence photo'}" style="width:180px;height:130px;object-fit:cover;border-radius:14px;border:1px solid var(--color-border)"></a>`)}
+        </div>
+        <label style="display:block"><span class="muted">${th ? 'เหตุผลเมื่อปฏิเสธ' : 'Reason when rejecting'}</span>
+          <input id="reason-${item.id}" maxlength="500" style="width:100%;min-height:44px;margin-top:6px" placeholder="${th ? 'ระบุสิ่งที่ต้องแก้ไข' : 'Explain what needs correction'}"></label>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap">
+          <button class="btn" data-decision="reject" data-id="${item.id}" type="button">${th ? 'ปฏิเสธ' : 'Reject'}</button>
+          <button class="btn primary" data-decision="approve" data-id="${item.id}" type="button">${th ? 'อนุมัติหลักฐาน' : 'Approve evidence'}</button>
+        </div>
+        <p class="muted" id="status-${item.id}" aria-live="polite"></p>
+      </article>
+    `)}
+    ${raw(`<script>
+      (() => {
+        const csrf = ${JSON.stringify(csrf)};
+        document.querySelectorAll('[data-decision]').forEach((button) => button.addEventListener('click', async () => {
+          const id = button.dataset.id;
+          const approved = button.dataset.decision === 'approve';
+          const status = document.getElementById('status-' + id);
+          const reason = document.getElementById('reason-' + id)?.value || '';
+          button.disabled = true;
+          status.textContent = ${JSON.stringify(th ? 'กำลังส่งผลตรวจ…' : 'Saving decision…')};
+          try {
+            const response = await fetch('/console/adventure/evidence/' + encodeURIComponent(id) + '/decide', {
+              method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf },
+              body: JSON.stringify({ approved, reason }),
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'Request failed');
+            document.getElementById('evidence-' + id)?.remove();
+          } catch (error) {
+            status.textContent = error instanceof Error ? error.message : 'Request failed';
+            button.disabled = false;
+          }
+        }));
+      })();
+    </script>`)}
+  `;
+  return layout({
+    title: th ? 'ตรวจหลักฐาน Adventure' : 'Adventure evidence', locale, hostName, reviewer,
+    signedIn: true, activeNav: 'queue', pendingCount, path: '/console/adventure/reviews',
+  }, body);
 }
 
 // ---------------------------------------------------------------------------
@@ -279,14 +394,14 @@ export function detailPage(
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:24px;flex-wrap:wrap">
       <div>
         <div class="kicker">${tr('quest')} · <span dir="ltr">${item.questCode}</span></div>
-        <h3 style="margin-top:6px">${item.questName}</h3>
+        <h3 style="margin-top:6px">${questNameFor(item, locale)}</h3>
         <p class="muted">
-          ${item.questWhere} · ${tr('fence')} ${formatNumber(item.geofenceRadiusM, locale)} m
+          ${questWhereFor(item, locale)} · ${tr('fence')} ${formatNumber(item.geofenceRadiusM, locale)} m
         </p>
       </div>
       <div style="text-align:right">
-        <div class="stat" style="color:var(--color-accent-700)" dir="ltr">
-          +${formatNumber(item.rewardPoints, locale)}
+        <div class="stat" style="color:${rewardColour(item)}">
+          ${rewardText(item, locale)}
         </div>
         <div class="kicker">${tr('pointsAtStake')}</div>
       </div>
@@ -332,7 +447,7 @@ export function detailPage(
             ${item.photos.map(
               (p) => html`
                 <figure class="photo">
-                  <img src="${p.url}" alt="${tr('photosHeading')} — ${item.questName}" loading="lazy">
+                  <img src="${p.url}" alt="${tr('photosHeading')} — ${questNameFor(item, locale)}" loading="lazy">
                   <figcaption>
                     ${
                       p.distanceM !== null
@@ -340,6 +455,10 @@ export function detailPage(
                         : tr('noLocation')
                     }
                     ${p.takenAt ? ` · ${formatDateTime(p.takenAt, locale)}` : ''}
+                    ${/* Where the figure came from. A distance read out of the
+                         file itself is worth more than one the app reported,
+                         and the reviewer is the one who should know which. */
+                      p.locationFromFile ? html`<span class="src">· ${tr('readFromFile')}</span>` : ''}
                   </figcaption>
                 </figure>
               `,
@@ -382,7 +501,7 @@ export function detailPage(
       <div class="actions">
         <button class="btn btn-primary" type="submit" name="decision" value="approve"
           style="padding:12px 20px">
-          ${tr('approveAndRelease')} <span dir="ltr">+${formatNumber(item.rewardPoints, locale)}</span>
+          ${tr('approveAndRelease')} <span>${rewardText(item, locale)}</span>
         </button>
         <button class="btn danger" type="submit" name="decision" value="reject"
           style="padding:12px 20px">
@@ -396,7 +515,7 @@ export function detailPage(
   `;
   return layout(
     {
-      title: item.questName, locale, hostName, reviewer,
+      title: questNameFor(item, locale), locale, hostName, reviewer,
       signedIn: true, activeNav: 'queue', pendingCount,
       path: `/console/proof/${item.proofId}`,
       canModerate,
@@ -433,12 +552,12 @@ export function historyPage(
               ${decisions.map(
                 (d) => html`
                   <tr>
-                    <td>${d.questName}</td>
+                    <td>${questNameFor(d, locale)}</td>
                     <td dir="ltr">${d.userId}</td>
-                    <td style="color:${d.approved ? 'var(--color-accent-700)' : 'var(--color-neutral-600)'}">
+                    <td style="color:${d.approved ? 'var(--color-ok-700)' : 'var(--color-accent-700)'}">
                       ${
                         d.approved
-                          ? html`${tr('approved')} <span dir="ltr">+${formatNumber(d.rewardPoints, locale)}</span>`
+                          ? html`${tr('approved')} <span>${rewardText(d, locale)}</span>`
                           : tr('rejected')
                       }
                       ${

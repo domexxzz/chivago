@@ -40,9 +40,11 @@ import { EMPTY_PROFILE } from '@chivago/core';
 export type ScreenKey =
   | 'login' | 'register' | 'onboarding' | 'home' | 'map' | 'place' | 'quests' | 'quest'
   | 'wallet' | 'market' | 'impact' | 'safety' | 'trip' | 'concierge'
-  | 'companion' | 'passport' | 'account' | 'party' | 'findParty' | 'game'
-  | 'mascots' | 'mascot' | 'profile' | 'medals' | 'stays' | 'fair'
-  | 'summon' | 'editProfile' | 'shop' | 'shopManage';
+  | 'companion' | 'passport' | 'account' | 'party' | 'findParty' | 'game' | 'adventure' | 'journal' | 'season'
+  | 'mascots' | 'mascot' | 'fashion' | 'profile' | 'medals' | 'stays' | 'fair' | 'campus' | 'buildings'
+  | 'summon' | 'editProfile' | 'connectApp' | 'community' | 'shop' | 'shopManage' | 'localPicks' | 'miniGame'
+  /** Turn-by-turn, full screen. Reached from the way banner on the map. */
+  | 'navigate';
 
 /**
  * Five tabs. Impact left the bar, and now the wallet has too.
@@ -95,6 +97,9 @@ const OWNING_TAB: Record<ScreenKey, TabKey> = {
   login: 'home',
   register: 'home',
   onboarding: 'home', home: 'home', map: 'map', place: 'map', trip: 'map',
+  // The map's tab stays lit behind the navigator: it is the map, full screen,
+  // and a tab tap from it should land back on the map rather than on Home.
+  navigate: 'map',
   // Reached from the trip planner, so the map stays lit behind it the same
   // way it does behind the trip.
   stays: 'map',
@@ -103,18 +108,23 @@ const OWNING_TAB: Record<ScreenKey, TabKey> = {
   // no tab owns. `impact` in particular has no tab of its own any more.
   concierge: 'home', impact: 'home',
   // A fair's market (docs/66) is a card on Home, so Home stays lit behind it.
-  fair: 'home',
+  fair: 'home', campus: 'home', buildings: 'home',
   quests: 'quests', quest: 'quests',
+  // The mini-games are cards on the Quests screen now, not on the Game tab, so
+  // Quests is what owns them. Left as `game` this lit the Game tab while the
+  // reader was in a game they opened from Quests, and back popped them to a
+  // tab they had not been on.
+  miniGame: 'quests',
   // The wallet kept its screen and lost its tab, so Home stays lit behind it -
   // the same place its door is.
-  wallet: 'home', market: 'home', account: 'home',
+  wallet: 'home', market: 'home', account: 'home', connectApp: 'home', community: 'home',
   // The game layer, all of it, under one cell. This is the change: every one
   // of these used to hang off Home or the wallet, two or three taps down.
-  game: 'game', companion: 'game', mascots: 'game', mascot: 'game', summon: 'game',
+  game: 'game', adventure: 'game', journal: 'game', season: 'game', companion: 'game', mascots: 'game', mascot: 'game', fashion: 'game', summon: 'game',
   medals: 'game', passport: 'game', party: 'game', findParty: 'game',
   // The profile is the button at the top of Home.
   profile: 'home',
-  editProfile: 'home', shopManage: 'home', shop: 'map',
+  editProfile: 'home', shopManage: 'home', shop: 'map', localPicks: 'home',
   safety: 'safety',
 };
 
