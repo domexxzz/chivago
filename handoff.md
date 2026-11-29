@@ -15,6 +15,8 @@ So the next session gets to choose, and the choice worth making is **the encoder
 
 What has no deadline but does have a person waiting: **RMUTT has been asked for data** (§5) and nothing more can be claimed about the campus until they answer.
 
+**There is a second product now, and most of the 29th went into it.** MarketVerse — a market you walk through in 3D — lives in **its own private repo**, not in this one, and is live on its own Worker. The only thing it needs from ChivaGo is one internal route, open as **#330**. Read §5b before touching anything with "market" in the name: the obvious move, putting it inside `apps/mobile`, was made and undone the same day.
+
 ---
 
 ## 1. Context
@@ -139,6 +141,36 @@ Built 24–26 Nov across #318, #319 and #320: a building directory read from Ope
 
 ---
 
+## 5b. MarketVerse — a separate product, in its own repo
+
+The "Smart Market / MarketVerse" mockups (part of the Chivar CivicLink / SmartU work): a market you walk into as an avatar, find a stall, and order from. The owner chose the **three-sided** version — buyers, stallholders, market admin.
+
+| | |
+| --- | --- |
+| Code | `E:\d-rescue\MarketVerse`, its own git repo, **private** on GitHub (unlike this one) |
+| Stack | Vite + React + three.js for the page; Hono on its own Worker with **D1** (not a Durable Object) for the API |
+| Live | its own `workers.dev` subdomain since 29 Nov; the owner has the address |
+| Tests | `npm test` there — 88, pure, and they run **with no `node_modules`** (node:sqlite for the database) |
+
+**Decisions the owner made on the 29th. Do not reopen them without asking:**
+
+1. **Its own repo.** It was first built inside `apps/mobile` here, then taken out again the same day. Market code does not go in this repo.
+2. **Its own backend, borrowed identity.** The market owns its lots, shops, applications and orders. It does **not** keep buyer accounts: it asks ChivaGo who a device key belongs to and keeps only the id. That is why points can follow one person across both products.
+3. **Ordering hands off to สั่งก่อน and is never taken in the market.** The buy button leaves for สั่งก่อน; money goes straight to the stall's PromptPay. This keeps `docs/01`, `63` and `65` true ("ChivarGo ไม่รับออเดอร์และไม่แตะเงิน").
+
+**The one piece in this repo is #330** — `POST /internal/market/whois`. It answers a device key with `{ userId }` and nothing else, and it uses **its own secret, `CHIVAGO_MARKET_SECRET`, deliberately not the host secret**: the credential that approves quest proofs must not also look people up, and the reverse. Unset, every call is refused, so merging and deploying it changes nothing on its own. To switch buyer identity on, the owner sets the same value in two places — `CHIVAGO_MARKET_SECRET` here, `CHIVAGO_IDENTITY_SECRET` on the market's Worker — plus `CHIVAGO_IDENTITY_URL` there. Until then every buyer is anonymous and a hold answers 401, which is the safe way round.
+
+**Four things the first deploy found that no test on a laptop could** — written down in the market's own commits, summarised here because they will bite this repo too:
+
+- **Cloudflare caps PBKDF2 at 100,000 rounds**; Node has no cap. 210,000 passed every test and made every sign-in on the live site a 500. If this repo ever hashes with Web Crypto on the Worker, the same ceiling applies.
+- **Windows PowerShell 5.1 writes `>` as UTF-16**, which `wrangler d1 execute --file` cannot read and does not say so. Never tell the owner to redirect SQL into a file with `>`; have the script write the file.
+- **A hidden password prompt can store a paste's escape bytes**, identical on both tries, so "type it twice" still passes and nobody can ever sign in. The market's setup script now refuses control characters.
+- **This machine's Application Control policy blocks some native binaries** — Rollup's `.node`, and the old workerd that wrangler 3.95 installs. **This repo's workerd (2026-11-10) runs fine**, so local Worker checks here still work; the market has a Node dev server instead, and would probably not need it on wrangler 4.
+
+Where to start in that repo: its `README.md`. The sprint board and the system design are private Claude artifacts; ask the owner for them rather than rebuilding them.
+
+---
+
 ## 6. Open
 
 ### Decisions for the owner
@@ -147,7 +179,10 @@ Built 24–26 Nov across #318, #319 and #320: a building directory read from Ope
 
 ### Open on the 29th
 - **`feat/island-load`** — the 705 lines recovered from the stranded branch (§3), cherry-picked onto `main`, api typechecks and suite green. `GET /impact/island` behind device auth: travellers per island day, visitor pressure per place, and approved waste by site. It is careful about what it will not claim — a day with no check-in is **absent, not zero**, nothing is forecast, the per-place figure is named a proxy for "which bins matter" because nobody has surveyed a bin, and the count of approved work that carried **no** weight is printed beside the kilograms instead of under them. Read the file header before changing it; those refusals are the reason the numbers can be shown to a municipality at all
-- **The working checkout's `handoff.md` is still the 21 Nov version, modified and uncommitted.** This page was written in `chivago-deploy` instead. If you work in `E:\d-rescue\Chivago`, do not let that stale file overwrite this one
+- **#330 `feat/identity-for-market`** — the market's identity route (§5b). 9 route tests plus the full api suite (2,458), both typechecks and the error-message test green locally; Auto-fix is on. Merge order with #329 does not matter: they touch different files
+- **The working checkout `E:\d-rescue\Chivago` is on `feat/identity-for-market`.** The old 21 Nov `handoff.md` edits that sat there are in `git stash` as "handoff 21 Nov เก่า แทนที่ด้วย #329 แล้ว" — superseded by this page, safe to drop. This page was written in `chivago-deploy`
+- **`feat/market-3d` holds one unpushed commit, `286e6df`** — a "back to my position" control on the map, which until now only had "back to the whole area". Worth its own small PR; it has nothing to do with the market despite the branch name
+- **#328 `feat/one-photo-one-case`** is open and was not opened in this session — check who owns it before touching it
 
 ### Older open PRs
 #238 · **#194** (proof photographs reach the server as files — still reads like a live bug) · #174 · #151 · #99 · #98 · #97
