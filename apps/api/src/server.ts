@@ -101,6 +101,7 @@ import {
   ForbiddenIncidentKind, IncidentAlreadyStored, InvalidIncident, receiveCameraIncident,
 } from './camera-incident-service.ts';
 import { MIN_SECRET_LENGTH, verifyIncidentSignature } from './incident-signature.ts';
+import { deviceKeyFrom, marketSecretAccepted, marketSecretUsable } from './market-identity.ts';
 import { getCourts } from './courts.ts';
 import { getStalls } from './stalls.ts';
 import { getWeather } from './weather.ts';
@@ -394,6 +395,18 @@ const groqConcierge = () => {
 };
 
 const conciergeRateLimit = createConciergeRateLimiter();
+/*
+  The market's identity lookups, throttled with the limiter this API already
+  has. Keyed on the CALLING ADDRESS: one machine is meant to be here, and 240
+  a minute is generous for it, because MarketVerse caches a positive answer
+  for sixty seconds per device key - so this is 240 distinct people a minute
+  walking into the market from one POP, not 240 page loads.
+
+  Like every limiter here it is a Map in the isolate's memory: a nuisance, not
+  a wall. A ceiling that survives a restart belongs at Cloudflare, in front of
+  this Worker.
+*/
+const marketLookupRateLimit = createConciergeRateLimiter(240, 60_000);
 
 
 const oncall = webhookTransport();
@@ -3089,26 +3102,50 @@ app.post('/internal/open-area', async (c) => {
   approve anything. Separate secrets also rotate separately, so a leak on the
   market's side is fixed without touching the team's tooling.
 
-  Same refusals as the other machine routes: unset is 403, set but short is
-  503 so a weak value is noticed instead of quietly trusted, wrong is 403 in
-  constant time. An unknown or revoked key is 404 - the market treats every
-  failure as "anonymous", and nothing is leaked by saying the key was not
-  found to the one caller who already proved it holds the secret.
+  ONE REFUSAL FOR EVERY WAY OF NOT BEING THE MARKET. Unset, too short and
+  simply wrong all answer the same 403 after the same constant-time compare.
+  The first version returned early for the first two, which made them
+  measurably faster than a wrong guess, and answered 503 for a short secret -
+  telling an unauthenticated caller that this deployment's market credential
+  is weak. A weak value still has to be NOTICED, so it is logged by its
+  length where an operator will see it, which is where that belongs.
+
+  AN UNKNOWN KEY IS A NEGATIVE ANSWER, NOT AN ERROR. Missing, malformed,
+  revoked and never-issued all answer 200 with `userId: null`. This was a 404
+  on the argument that the caller has already proved it holds the secret -
+  fair as far as it goes, but a status code that distinguishes "no such key"
+  from "nothing was asked" answers "does this key exist?" for anybody who ever
+  gets hold of that secret, and it keeps answering after the leak is fixed.
+  Null also lets the market tell "I asked, and it is nobody" apart from "I
+  could not ask", which every non-2xx here collapses into one.
+
+  THROTTLED ON THE CALLING ADDRESS, before the secret is checked, so a guesser
+  works against a ceiling rather than against the clock.
 */
 app.post('/internal/market/whois', async (c) => {
-  const secret = process.env.CHIVAGO_MARKET_SECRET;
-  if (!secret) return fail(c, 'FORBIDDEN', 'Market credentials required', 403);
-  if (secret.length < MIN_SECRET_LENGTH) {
-    return fail(c, 'MARKET_SECRET_UNSAFE', 'Market machine credential is not configured safely.', 503);
+  if (!marketLookupRateLimit.take(clientAddress(c))) {
+    return fail(c, 'RATE_LIMITED', 'Too many identity lookups. Try again in a minute.', 429);
   }
-  if (!constantTimeEqual(new TextEncoder().encode(c.req.header('x-market-secret') ?? ''), new TextEncoder().encode(secret))) {
+  const secret = process.env.CHIVAGO_MARKET_SECRET;
+  if (!marketSecretAccepted(secret, c.req.header('x-market-secret'))) {
+    // Logged with its LENGTH, never its value - the rule in handoff section 2.
+    // Only about THIS deployment's configuration; the answer below is
+    // identical whether the secret is unusable or the caller simply wrong.
+    if (!marketSecretUsable(secret)) {
+      console.error(
+        `[chivago] CHIVAGO_MARKET_SECRET is ${secret === undefined ? 'unset' : `${secret.length} characters`}; `
+        + 'the market cannot ask who anybody is.',
+      );
+    }
     return fail(c, 'FORBIDDEN', 'Market credentials required', 403);
   }
-  const body = (await boundedJson(c, 1024)) as { deviceKey?: unknown } | null;
-  const key = typeof body?.deviceKey === 'string' ? body.deviceKey : undefined;
-  const userId = resolveDevice(db, key);
-  if (!userId) return fail(c, 'UNKNOWN_DEVICE', 'This device is not signed in.', 404);
-  return ok(c, { userId });
+  // Somebody's identity is nobody's to cache, least of all a proxy's.
+  c.header('cache-control', 'no-store, private');
+  c.header('x-content-type-options', 'nosniff');
+  // `.catch` because a body that is not JSON is one more way of asking about
+  // nobody, not a 500. The first version let that throw.
+  const key = deviceKeyFrom(await boundedJson(c, 1024).catch(() => null));
+  return ok(c, { userId: key === null ? null : resolveDevice(db, key) });
 });
 
 app.post('/internal/verify', async (c) => {
