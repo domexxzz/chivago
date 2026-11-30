@@ -120,6 +120,35 @@ describe('verified travel event cycle', () => {
     );
   });
 
+  /**
+   * QR, host and quest stops tell their own stories, from their own cycles,
+   * under their own source refs. Those stops need GPS at the same place, so a
+   * plain check-in there is the normal next thing - and it must not tell the
+   * story a second time.
+   */
+  test('a check-in at a QR stop leaves its story to that stop\'s own cycle', () => {
+    const first = checkin(placeIds[0]);
+    recordCheckinTravelCycle(db, {
+      userId: USER,
+      placeId: placeIds[0]!,
+      ledgerSourceRef: first.entry!.sourceRef,
+    });
+    const node = db.prepare('SELECT id FROM adventure_nodes WHERE place_id = ?').get(placeIds[1]) as { id: string };
+    db.prepare("UPDATE adventure_nodes SET verification_kind = 'qr' WHERE id = ?").run(node.id);
+    db.prepare(
+      'INSERT INTO adventure_unlocks (user_id,node_id,source_kind,source_ref,unlocked_at) VALUES (?,?,?,?,?)',
+    ).run(USER, node.id, 'activity', `activity:${node.id}:user:${USER}`, '2026-11-20T04:00:00.000Z');
+
+    const visit = checkin(placeIds[1]);
+    const result = recordCheckinTravelCycle(db, {
+      userId: USER,
+      placeId: placeIds[1]!,
+      ledgerSourceRef: visit.entry!.sourceRef,
+    });
+    assert.deepEqual(result.storyNodeIds, [], 'the QR stop\'s story is its activity cycle\'s to tell');
+    assert.ok(result.events.some((event) => event.type === 'LOCATION_VISITED'), 'the visit itself still counts');
+  });
+
   test('cannot manufacture a journey without a standing ledger source', () => {
     assert.throws(() => recordCheckinTravelCycle(db, {
       userId: USER,

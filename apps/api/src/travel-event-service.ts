@@ -284,6 +284,10 @@ export function recordCheckinTravelCycle(
     const overview = adventureOverviewFor(db, args.userId, arcAreaFor(db, place.id)).adventure;
     for (const node of overview?.chapters.flatMap((chapter) => chapter.nodes) ?? []) {
       if (node.place.id !== place.id || node.state !== 'completed') continue;
+      // A QR, host or quest stop tells its story from its own cycle, under a
+      // ref of its own (`...:node:<id>`), and needs GPS at this same place -
+      // so a check-in here is routine, and must not tell that story again.
+      if (node.verification !== 'checkin') continue;
       const ref = `node:${node.id}:${args.ledgerSourceRef}`;
       // Told already, under another check-in. Retrying THIS one is idempotent
       // and must still answer with the same event, so its own ref passes.
