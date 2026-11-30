@@ -75,6 +75,51 @@ describe('verified travel event cycle', () => {
     assert.equal(travelJournalFor(db, USER).length, 2);
   });
 
+  /**
+   * The island has check-ins from before this cycle existed, and from before
+   * the arc was published. Those stops read as completed on the Adventure
+   * screen; their story, journal entry and pet memory were never written, and
+   * the stop cannot be completed a second time to earn them.
+   */
+  test('a stop completed before the story cycle ran unlocks on the next visit', () => {
+    awardCheckin(db, {
+      userId: USER,
+      placeId: placeIds[0]!,
+      placeName: placeIds[0]!,
+      points: 10,
+      dayKey: '2026-11-18',
+      occurredAt: '2026-11-18T03:00:00.000Z',
+    });
+    assert.equal(travelEventsFor(db, USER).length, 0, 'nothing was recorded at the time');
+
+    const movement = checkin();
+    const result = recordCheckinTravelCycle(db, {
+      userId: USER,
+      placeId: placeIds[0]!,
+      ledgerSourceRef: movement.entry!.sourceRef,
+    });
+    assert.equal(result.storyNodeIds.length, 1, 'the story that was missed is told now');
+    assert.ok(result.events.some((event) => event.type === 'STORY_UNLOCKED'));
+
+    const later = awardCheckin(db, {
+      userId: USER,
+      placeId: placeIds[0]!,
+      placeName: placeIds[0]!,
+      points: 10,
+      dayKey: '2026-11-21',
+      occurredAt: '2026-11-21T03:00:00.000Z',
+    });
+    const again = recordCheckinTravelCycle(db, {
+      userId: USER,
+      placeId: placeIds[0]!,
+      ledgerSourceRef: later.entry!.sourceRef,
+    });
+    assert.equal(again.storyNodeIds.length, 0, 'and never told twice');
+    assert.equal(
+      travelEventsFor(db, USER).filter((event) => event.type === 'STORY_UNLOCKED').length, 1,
+    );
+  });
+
   test('cannot manufacture a journey without a standing ledger source', () => {
     assert.throws(() => recordCheckinTravelCycle(db, {
       userId: USER,

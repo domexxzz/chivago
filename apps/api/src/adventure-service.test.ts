@@ -28,6 +28,21 @@ beforeEach(() => {
   assert.equal(bootstrapKohSichangAdventure(db).skipped, false);
 });
 
+/** A standing check-in at a place, on the day its timestamp falls on. */
+const checkinAt = (placeId: string, at: string): void => {
+  db.prepare(
+    `INSERT INTO ledger
+     (id,user_id,label,occurred_at,host,amount,kind,currency,exp,source_ref)
+     VALUES (?,?,?,?,?,0,'checkin','trip',0,?)`,
+  ).run(
+    `checkin-${placeId}-${at}`, USER, 'Checked in', at, 'ChivaGo',
+    `checkin:${placeId}:user:${USER}:${at.slice(0, 10)}`,
+  );
+};
+
+const nodesOf = (overview: ReturnType<typeof adventureOverviewFor>) =>
+  overview.adventure!.chapters.flatMap((chapter) => chapter.nodes);
+
 describe('Adventure narrative projection', () => {
   test('publishes real places and unlocks only the first unfinished stop', () => {
     const result = adventureOverviewFor(db, USER).adventure!;
@@ -77,5 +92,37 @@ describe('Adventure narrative projection', () => {
 
   test('returns no adventure outside a published area', () => {
     assert.equal(adventureOverviewFor(db, USER, 'koh-samui').adventure, null);
+  });
+
+  /**
+   * The pilot has months of check-in history that predates this narrative, so
+   * a traveller's visits do not arrive in story order. A stop visited before
+   * its clue does not count - but walking back to it has to.
+   */
+  test('a stop visited before its clue is completed by visiting it again', () => {
+    checkinAt('sc-chong-khao-khat', '2026-10-01T01:00:00.000Z');
+    checkinAt('sc-palace', '2026-10-02T01:00:00.000Z');
+    checkinAt('sc-atsadang-bridge', '2026-12-01T01:00:00.000Z');
+
+    const before = nodesOf(adventureOverviewFor(db, USER));
+    assert.equal(before[0].state, 'completed');
+    assert.equal(before[1].state, 'completed');
+    assert.equal(before[2].state, 'available', 'the October visit came before the clue, so it does not count');
+
+    checkinAt('sc-chong-khao-khat', '2026-12-02T01:00:00.000Z');
+    const after = nodesOf(adventureOverviewFor(db, USER));
+    assert.equal(after[2].state, 'completed', 'walking back to the stop completes it');
+    assert.equal(after[2].completedAt, '2026-12-02T01:00:00.000Z');
+    assert.equal(after[3].state, 'available', 'and the story carries on');
+  });
+
+  test('a stop visited twice is completed by the visit that followed its clue', () => {
+    checkinAt('sc-atsadang-bridge', '2026-09-01T01:00:00.000Z');
+    checkinAt('sc-palace', '2026-10-01T01:00:00.000Z');
+    checkinAt('sc-atsadang-bridge', '2026-10-05T01:00:00.000Z');
+
+    const nodes = nodesOf(adventureOverviewFor(db, USER));
+    assert.equal(nodes[1].state, 'completed');
+    assert.equal(nodes[1].completedAt, '2026-10-05T01:00:00.000Z');
   });
 });
