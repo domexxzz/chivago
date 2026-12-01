@@ -33,12 +33,12 @@ import './maplibre-worker.ts';
 // three unstyled buttons stacked in the corner.
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {
-  UNNAMED_KIND, islandHour, kindRank, strings,
-  type Bilingual, type CampusBuilding, type ExploredPlace, type FairLot, type Quest, type QuestProgress, type ScoredPlace,
+  BUILDING_KINDS, UNNAMED_KIND, islandHour, kindRank, strings,
+  type Bilingual, type BuildingKind, type CampusBuilding, type ExploredPlace, type FairLot, type Quest, type QuestProgress, type ScoredPlace,
 } from '@chivago/core';
 import { color, onFill } from '../theme/index.ts';
 import { zoneTone } from './fair-tones.ts';
-import { edgeNudge, edgeNudgeTop, haloMetres, hiddenNames, metreRing, mappable, servicePoints, tightPins, UNPINNED_NOTE, type LabelDensity, type PinBox } from './map-geometry.ts';
+import { edgeNudge, edgeNudgeTop, haloMetres, hiddenNames, hourForLight, metreRing, mappable, servicePoints, tightPins, UNPINNED_NOTE, type LabelDensity, type MapLight, type PinBox } from './map-geometry.ts';
 import { API_BASE } from '../api/client.ts';
 import { SAMUI_BBOX as SAMUI_FRAME, areaByKey } from '@chivago/core';
 
@@ -46,7 +46,7 @@ import { SAMUI_BBOX as SAMUI_FRAME, areaByKey } from '@chivago/core';
 const SAMUI_AREA = areaByKey('samui');
 import type { Here } from '../state/here.ts';
 import { Label } from './Type.tsx';
-import { BuildingLabelSwitch, MapLegend } from './map-parts.tsx';
+import { CampusMapControls, MapLegend } from './map-parts.tsx';
 import { shopMarkerSvg, shopMarkerVisual } from './shop-map-marker.tsx';
 import { placeMarkerHtml, placeMarkerVisual } from './place-map-marker.tsx';
 import { chivarIconUri } from './ChivarIcon.tsx';
@@ -649,6 +649,30 @@ export function TerrainMap({
    * one of them could hold a string it never reads.
    */
   const [labelDensity, setLabelDensity] = React.useState<LabelDensity>('main');
+  /**
+   * The light somebody asked for, and a ref the map's own effect can read.
+   *
+   * The ref is not a duplicate of the state: the effect that builds the map
+   * runs once and lives as long as the map does, and re-running it to change
+   * an hour would tear down a GL context and every marker on it to repaint
+   * some sky. It reads the ref; the state is what re-renders the controls.
+   */
+  const [light, setLight] = React.useState<MapLight>('auto');
+  const lightRef = React.useRef<MapLight>(light);
+  lightRef.current = light;
+  /** Set by the map's own effect, so a change of light can be applied at once. */
+  const relightNow = React.useRef<(() => void) | null>(null);
+  /** The kinds being drawn, or null for all of them. */
+  const [shownKinds, setShownKinds] = React.useState<ReadonlySet<BuildingKind> | null>(null);
+  /**
+   * Whether the map still says how it works.
+   *
+   * It stops at the first drag or tap, because by then it has been read or it
+   * was never going to be. Kept per mount rather than remembered: this is the
+   * same answer either way for anybody who meets the map once, and somebody
+   * coming back to a campus they know does not need the map to argue.
+   */
+  const [needsHint, setNeedsHint] = React.useState(true);
   // Whether this map's 'load' has fired. Not `isStyleLoaded()`, which is false
   // whenever a tile is still on its way - during the drift, most of the time -
   // while 'load' fires once: waiting on it then would wait forever.
@@ -703,7 +727,9 @@ export function TerrainMap({
     ensureMarkCss();
 
     const still = prefersReducedMotion() || !interactive;
-    let hour = hourNow();
+    /* The clock, unless somebody has asked for an hour of their own. */
+    const hourWanted = () => hourForLight(lightRef.current, hourNow());
+    let hour = hourWanted();
     /*
       The campus (docs/43). Its box from the OpenStreetMap outline, a little
       room around it; no sea, no ferries, no mist - those are the island's;
@@ -1207,10 +1233,8 @@ export function TerrainMap({
       changed enough to see, the style is swapped for that hour's. MapLibre
       diffs the two and repaints what differs; the marks and the camera stay.
     */
-    const relight = window.setInterval(() => {
-      const now = hourNow();
-      if (Math.abs(now - hour) < 0.25) return;
-      hour = now;
+    const applyHour = (next: number) => {
+      hour = next;
       m.setStyle(chivagoStyle(hour, { flat: area?.flatGround || groundGone }), { diff: true });
       holder.current?.classList.toggle('cg-night', paletteFor(hour).night);
       dressTheAir(grade.current, paletteFor(hour), still);
@@ -1220,6 +1244,17 @@ export function TerrainMap({
         raiseBuildings();
         layFog();
       });
+    };
+    /*
+      An hour somebody asked for takes the same road as an hour that simply
+      arrived - one path through the map for both, so a chosen evening and a
+      real one cannot come out looking different.
+    */
+    relightNow.current = () => applyHour(hourWanted());
+    const relight = window.setInterval(() => {
+      const now = hourWanted();
+      if (Math.abs(now - hour) < 0.25) return;
+      applyHour(now);
     }, 5 * 60_000);
 
     /*
@@ -1241,6 +1276,7 @@ export function TerrainMap({
     const resetMapView = () => m.easeTo({ ...settled, duration: 650, essential: true });
     window.addEventListener('chivago-map-reset', resetMapView);
     const bail = () => {
+      relightNow.current = null;
       window.clearInterval(relight);
       window.clearInterval(tide);
       sight?.disconnect();
@@ -2051,6 +2087,23 @@ export function TerrainMap({
   }, [fairLots, fairFocus]);
 
   /*
+    The kinds standing on this campus, and the buildings a filter leaves.
+
+    The one asked for is kept whatever the filter says. Somebody who filtered
+    to toilets and then opened a faculty from the directory would otherwise
+    fly to an empty patch of map - the filter is about what else to draw, not
+    about what they just asked to see.
+  */
+  const kindsHere = React.useMemo(
+    () => BUILDING_KINDS.filter((k) => (buildings ?? []).some((b) => b.kind === k)),
+    [buildings],
+  );
+  const drawn = React.useMemo(() => {
+    if (!buildings || shownKinds === null) return buildings ?? null;
+    return buildings.filter((b) => shownKinds.has(b.kind) || b.id === buildingFocus?.id);
+  }, [buildings, shownKinds, buildingFocus]);
+
+  /*
     The campus's buildings, and the one asked for.
 
     Their own marks and their own effect, so choosing a building does not tear
@@ -2064,8 +2117,8 @@ export function TerrainMap({
       bldEls.current = [];
     };
     clear();
-    if (!m || !buildings?.length) return clear;
-    for (const b of buildings) {
+    if (!m || !drawn?.length) return clear;
+    for (const b of drawn) {
       const on = buildingFocus?.id === b.id;
       const name = b.name ? t(b.name) : t(UNNAMED_KIND[b.kind]);
       const el = document.createElement('div');
@@ -2084,7 +2137,7 @@ export function TerrainMap({
       bldEls.current.push({ id: b.id, rank: on ? Number.MAX_SAFE_INTEGER : kindRank(b.kind), el });
     }
     return clear;
-  }, [buildings, buildingFocus]);
+  }, [drawn, buildingFocus]);
 
   /*
     Every building name that fits, and no building name that does not.
@@ -2098,7 +2151,7 @@ export function TerrainMap({
   */
   React.useEffect(() => {
     const m = map.current;
-    if (!m || !buildings?.length) return;
+    if (!m || !drawn?.length) return;
     const boxOf = (el: Element | null): PinBox => {
       const r = (el ?? m.getContainer()).getBoundingClientRect();
       return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
@@ -2149,7 +2202,29 @@ export function TerrainMap({
       m.off('moveend', relabel);
       m.off('resize', relabel);
     };
-  }, [buildings, buildingFocus, labelDensity]);
+  }, [drawn, buildingFocus, labelDensity]);
+
+  /* A light somebody picked is applied now, not on the five-minute tick. */
+  React.useEffect(() => { relightNow.current?.(); }, [light]);
+
+  /*
+    The hint goes at the first drag or tap.
+
+    Attached here rather than beside the state because this effect runs after
+    the one that builds the map, so there is a map to attach to - the same
+    reason the building declutter above sits where it does.
+  */
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || !needsHint) return;
+    const used = () => setNeedsHint(false);
+    m.on('dragstart', used);
+    m.on('click', used);
+    return () => {
+      m.off('dragstart', used);
+      m.off('click', used);
+    };
+  }, [needsHint, drawn]);
 
   /* Fly to the building asked for, on the same terms as a lot. */
   React.useEffect(() => {
@@ -2232,7 +2307,18 @@ export function TerrainMap({
       */}
       <div ref={grade} className="cg-grade" />
       {buildings?.length && interactive
-        ? <BuildingLabelSwitch density={labelDensity} onChange={setLabelDensity} />
+        ? (
+          <CampusMapControls
+            density={labelDensity}
+            onDensity={setLabelDensity}
+            light={light}
+            onLight={setLight}
+            kinds={kindsHere}
+            shown={shownKinds}
+            onKinds={setShownKinds}
+            hint={needsHint}
+          />
+        )
         : null}
       <MapLegend places={places} explored={explored} />
     </View>

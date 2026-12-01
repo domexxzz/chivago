@@ -410,6 +410,34 @@ export function boxesOverlap(a: PinBox, b: PinBox, gap = LABEL_GAP_PX): boolean 
 export type LabelDensity = 'main' | 'all' | 'none';
 
 /**
+ * Which light the campus map is drawn in.
+ *
+ * `auto` is the island clock, which is what the map has always done and
+ * stays the default: somebody opening it at nine in the evening should see
+ * the campus they are standing on, not a noon postcard of it.
+ *
+ * The other three are for the times the map is not being stood in - a
+ * screenshot for a report, a slide, a photograph of a building somebody is
+ * trying to match - where the real hour is nobody's answer.
+ */
+export type MapLight = 'auto' | 'day' | 'evening' | 'night';
+
+/**
+ * The hour to light the map for, given a choice and the clock.
+ *
+ * Hours rather than palettes: the map already turns an hour into a palette
+ * (`paletteFor`) and already knows how to restyle itself when the hour moves
+ * on its own, so a choice that is an hour needs no new path through the map
+ * at all - it joins the one the clock uses.
+ */
+export function hourForLight(light: MapLight, clock: number): number {
+  if (light === 'day') return 12;
+  if (light === 'evening') return 18;
+  if (light === 'night') return 22;
+  return clock;
+}
+
+/**
  * Which names a density setting hides, given what collided.
  *
  * Separate from `tightPins` because the two answer different questions: that

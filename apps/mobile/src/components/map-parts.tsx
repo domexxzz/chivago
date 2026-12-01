@@ -9,10 +9,10 @@
 
 import React from 'react';
 import { Image, Pressable, ScrollView, View } from 'react-native';
-import { isHighScore, nearestFirst, strings, wayThere, type ExploredPlace, type ScoredPlace } from '@chivago/core';
+import { isHighScore, nearestFirst, strings, wayThere, type BuildingKind, type ExploredPlace, type ScoredPlace } from '@chivago/core';
 import { color, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
 import { API_BASE } from '../api/client.ts';
-import { TALE_H, TALE_W, type LabelDensity } from './map-geometry.ts';
+import { TALE_H, TALE_W, type LabelDensity, type MapLight } from './map-geometry.ts';
 import { Body, Heading, Label } from './Type.tsx';
 import { t } from '../i18n/locale.ts';
 import { ChivarIcon, placeIconName } from './ChivarIcon.tsx';
@@ -122,43 +122,27 @@ function TaleBubble({
 export type MapMode = 'map' | 'feed';
 
 /**
- * How many building names the campus map shows.
+ * One row of a segmented choice on the map.
  *
- * TOP CENTRE, which is the one part of this map nothing else is standing in.
- * The zoom and compass are top-right (NavigationControl), the attribution is
- * bottom-left, the island average is bottom-right, and the back arrow is
- * top-left. A control that overlapped any of them would be a control nobody
- * could press.
- *
- * It is offered only where there are buildings to name and a map that can be
- * moved: the small inline map shows a campus at a glance and has no room for
- * a second row of furniture.
+ * Segments rather than a dropdown: every one of these has three or four
+ * answers, all of them short, and a map is a thing people poke at rather
+ * than fill in. A menu would hide two of three answers behind a tap.
  */
-export function BuildingLabelSwitch({ density, onChange }: {
-  density: LabelDensity;
-  onChange: (next: LabelDensity) => void;
+function MapSegments<T extends string>({ title, options, value, onChange }: {
+  title: string;
+  options: readonly { key: T; label: string }[];
+  value: T;
+  onChange: (next: T) => void;
 }) {
-  const options: readonly { key: LabelDensity; label: string }[] = [
-    { key: 'main', label: t(strings.buildings.labels.main) },
-    { key: 'all', label: t(strings.buildings.labels.all) },
-    { key: 'none', label: t(strings.buildings.labels.none) },
-  ];
   return (
     <View
       accessibilityRole="radiogroup"
-      accessibilityLabel={t(strings.buildings.labels.title)}
-      style={[
-        shadow.card,
-        {
-          position: 'absolute', top: 12, alignSelf: 'center',
-          flexDirection: 'row', gap: 4, padding: 4,
-          borderRadius: radius.lg, backgroundColor: color.bg,
-          borderWidth: layout.ruleHair, borderColor: color.neutral300,
-        },
-      ]}
+      accessibilityLabel={title}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
     >
+      <Label size={9} tracking={0.12} colour={color.neutral600} style={{ width: 46 }}>{title}</Label>
       {options.map((option) => {
-        const on = option.key === density;
+        const on = option.key === value;
         return (
           <Pressable
             key={option.key}
@@ -166,7 +150,7 @@ export function BuildingLabelSwitch({ density, onChange }: {
             accessibilityRole="radio"
             accessibilityState={{ selected: on }}
             style={{
-              minHeight: 32, paddingHorizontal: 12, justifyContent: 'center',
+              minHeight: 28, paddingHorizontal: 10, justifyContent: 'center',
               borderRadius: radius.sm, backgroundColor: on ? color.text : 'transparent',
             }}
           >
@@ -176,6 +160,150 @@ export function BuildingLabelSwitch({ density, onChange }: {
           </Pressable>
         );
       })}
+    </View>
+  );
+}
+
+/**
+ * What the campus map draws, and how it is lit.
+ *
+ * ONE PANEL, TOP CENTRE, and not three floating controls: top centre is the
+ * one part of this map nothing else stands in - the zoom and compass are
+ * top-right, the attribution bottom-left, the island average bottom-right,
+ * the back arrow top-left - and it is the only free corner, so the furniture
+ * that wants a free corner shares it rather than each finding its own.
+ *
+ * It is offered only where there are buildings to draw and a map that can be
+ * moved: the small inline map shows a campus at a glance, and three rows of
+ * controls over it would leave nothing to look at.
+ */
+export function CampusMapControls({
+  density, onDensity, light, onLight, kinds, shown, onKinds, hint,
+}: {
+  density: LabelDensity;
+  onDensity: (next: LabelDensity) => void;
+  light: MapLight;
+  onLight: (next: MapLight) => void;
+  /** Every kind standing on this campus, in the directory's own order. */
+  kinds: readonly BuildingKind[];
+  /** The kinds being drawn, or null for all of them. */
+  shown: ReadonlySet<BuildingKind> | null;
+  onKinds: (next: ReadonlySet<BuildingKind> | null) => void;
+  /** Whether to say how the map works, which stops once somebody has used it. */
+  hint: boolean;
+}) {
+  const only = (kind: BuildingKind) => {
+    /*
+      The first chip pressed means THAT ONE, not everything-except-that-one.
+
+      The row is headed "show", and somebody pressing "faculty" on it is
+      asking to see the faculties. Starting from every kind and removing the
+      pressed one read as a layer checkbox, which is a different control
+      wearing the same clothes: the campus kept all its car parks and lost
+      the buildings that were asked for.
+
+      After that it adds and removes, so two kinds can be held at once.
+      Removing the last one, or holding every one, is the same question as
+      asking for all of them, and an empty map is a bad way to answer it.
+    */
+    if (shown === null) {
+      onKinds(new Set([kind]));
+      return;
+    }
+    const next = new Set(shown);
+    if (next.has(kind)) next.delete(kind);
+    else next.add(kind);
+    onKinds(next.size === 0 || next.size === kinds.length ? null : next);
+  };
+  return (
+    <View style={{ position: 'absolute', top: 12, alignSelf: 'center', alignItems: 'center', gap: 6 }}>
+      <View
+        style={[
+          shadow.card,
+          {
+            gap: 4, paddingVertical: 6, paddingHorizontal: 8, maxWidth: 420,
+            borderRadius: radius.lg, backgroundColor: color.bg,
+            borderWidth: layout.ruleHair, borderColor: color.neutral300,
+          },
+        ]}
+      >
+        <MapSegments
+          title={t(strings.buildings.labels.title)}
+          value={density}
+          onChange={onDensity}
+          options={[
+            { key: 'main', label: t(strings.buildings.labels.main) },
+            { key: 'all', label: t(strings.buildings.labels.all) },
+            { key: 'none', label: t(strings.buildings.labels.none) },
+          ]}
+        />
+        <MapSegments
+          title={t(strings.buildings.light.title)}
+          value={light}
+          onChange={onLight}
+          options={[
+            { key: 'auto', label: t(strings.buildings.light.auto) },
+            { key: 'day', label: t(strings.buildings.light.day) },
+            { key: 'evening', label: t(strings.buildings.light.evening) },
+            { key: 'night', label: t(strings.buildings.light.night) },
+          ]}
+        />
+        {kinds.length > 1 ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Label size={9} tracking={0.12} colour={color.neutral600} style={{ width: 46 }}>
+              {t(strings.buildings.filter.title)}
+            </Label>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 4 }}>
+              <Pressable
+                onPress={() => onKinds(null)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: shown === null }}
+                style={{
+                  minHeight: 28, paddingHorizontal: 10, justifyContent: 'center',
+                  borderRadius: radius.sm, backgroundColor: shown === null ? color.text : 'transparent',
+                }}
+              >
+                <Label size={11} tracking={0.04} colour={shown === null ? onFill.text : color.neutral700}>
+                  {t(strings.buildings.filter.all)}
+                </Label>
+              </Pressable>
+              {kinds.map((kind) => {
+                const on = shown !== null && shown.has(kind);
+                return (
+                  <Pressable
+                    key={kind}
+                    onPress={() => only(kind)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    style={{
+                      minHeight: 28, paddingHorizontal: 10, justifyContent: 'center',
+                      borderRadius: radius.sm, backgroundColor: on ? color.text : 'transparent',
+                    }}
+                  >
+                    <Label size={11} tracking={0.04} colour={on ? onFill.text : color.neutral700}>
+                      {t(strings.buildings.kind[kind])}
+                    </Label>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        ) : null}
+      </View>
+      {hint ? (
+        <View
+          style={[
+            shadow.sm,
+            {
+              paddingVertical: 4, paddingHorizontal: 10,
+              borderRadius: radius.sm, backgroundColor: color.bg,
+              borderWidth: layout.ruleHair, borderColor: color.neutral300,
+            },
+          ]}
+        >
+          <Label size={10} tracking={0.04} colour={color.neutral700}>{t(strings.buildings.hint)}</Label>
+        </View>
+      ) : null}
     </View>
   );
 }

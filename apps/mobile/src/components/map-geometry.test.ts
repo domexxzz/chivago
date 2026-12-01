@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { test, describe } from 'node:test';
 
 import { AREAS, KOH_SICHANG_BBOX, areaByKey, SAMUI_BBOX, SEED_PLACES, computeHealthyScore, inArea, type ScoredPlace } from '@chivago/core';
-import { CHIP, TALE_H, TALE_W, UNPINNED_NOTE, UNPINNED_RING_M, hiddenNames, isGuide, layoutPins, mappable, mistCircles, project, projectArea, servicePoints, tilt } from './map-geometry.ts';
+import { CHIP, TALE_H, TALE_W, UNPINNED_NOTE, UNPINNED_RING_M, hiddenNames, hourForLight, isGuide, layoutPins, mappable, mistCircles, project, projectArea, servicePoints, tilt } from './map-geometry.ts';
 
 /**
  * The island's places only. The projection is Samui's bounding box and the
@@ -431,5 +431,31 @@ describe('how many building names the map shows', () => {
     for (const density of ['main', 'all', 'none'] as const) {
       assert.equal(hiddenNames(density, [], new Set()).size, 0);
     }
+  });
+});
+
+describe('which light the campus map is drawn in', () => {
+  test('auto is the clock, whatever the clock happens to say', () => {
+    for (const clock of [0, 7.5, 13, 19, 23.9]) {
+      assert.equal(hourForLight('auto', clock), clock);
+    }
+  });
+
+  test('a chosen light ignores the clock entirely', () => {
+    // The point of choosing one: a screenshot taken at midnight should be
+    // able to show the campus in daylight.
+    assert.equal(hourForLight('day', 0), hourForLight('day', 23));
+    assert.equal(hourForLight('night', 12), hourForLight('night', 3));
+  });
+
+  test('the three run day, evening, night, and none of them collide', () => {
+    // If two of them ever returned the same hour the button between them
+    // would be a button that does nothing, which is worse than not offering
+    // it. paletteFor turns these into the actual light; this holds the order.
+    const day = hourForLight('day', 0);
+    const evening = hourForLight('evening', 0);
+    const night = hourForLight('night', 0);
+    assert.ok(day < evening && evening < night, `out of order: ${day}, ${evening}, ${night}`);
+    assert.equal(new Set([day, evening, night]).size, 3);
   });
 });

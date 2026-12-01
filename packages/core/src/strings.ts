@@ -1114,11 +1114,36 @@ export const strings = {
       mean the same thing both times.
     */
     labels: {
-      title: t('Names', 'ชื่ออาคาร', '建筑名称'),
+      title: t('Names', 'ชื่อ', '名称'),
       main: t('Main', 'ป้ายหลัก', '主要'),
       all: t('Every name', 'ทั้งหมด', '全部'),
       none: t('Off', 'ปิด', '关闭'),
     },
+    /* The light the map is drawn in. `auto` is the clock, and the default. */
+    light: {
+      title: t('Light', 'แสง', '光线'),
+      auto: t('Now', 'ตามเวลา', '当前'),
+      day: t('Day', 'กลางวัน', '白天'),
+      evening: t('Evening', 'เย็น', '傍晚'),
+      night: t('Night', 'กลางคืน', '夜晚'),
+    },
+    /* Which kinds of building the map draws. */
+    filter: {
+      title: t('Show', 'หมวด', '显示'),
+      all: t('Everything', 'ทุกหมวด', '全部'),
+    },
+    /*
+      What to do with a map somebody has not met before.
+
+      It says the two things that are not obvious about this one: that it
+      tilts and turns, and that the dots answer when touched. It goes as soon
+      as either has been done, because a hint nobody needs is furniture.
+    */
+    hint: t(
+      'Drag to turn · tap a pin for what it is',
+      'ลากเพื่อหมุน · แตะหมุดเพื่อดูว่าคืออะไร',
+      '拖动旋转 · 点按图钉查看',
+    ),
   },
 
   // -- Marketplace --------------------------------------------------------
