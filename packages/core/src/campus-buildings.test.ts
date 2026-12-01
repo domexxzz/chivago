@@ -3,7 +3,7 @@ import { test, describe } from 'node:test';
 
 import {
   BUILDINGS_READ_ON, BUILDING_KINDS, CAMPUS_BUILDINGS, UNNAMED_KIND,
-  buildingById, buildingsIn, campusPlacesIn, findBuildings, findCampusPlaces, kindRank,
+  CAMPUS_SIDES, buildingById, buildingsIn, campusPlacesIn, findBuildings, findCampusPlaces, kindRank, sideOf,
 } from './campus-buildings.ts';
 import { strings } from './strings.ts';
 import { RMUTT_BBOX, areaByKey, inArea } from './areas.ts';
@@ -254,5 +254,55 @@ describe('which name survives a crowd', () => {
     for (const kind of BUILDING_KINDS) {
       assert.ok(kindRank(kind) > 0, `${kind} ranks at or below zero`);
     }
+  });
+});
+
+describe('which side of the campus a building stands on', () => {
+  /*
+    Arithmetic on the position, not a zone anybody declared - so what these
+    hold is that the arithmetic is right and that it is useful, and never
+    that RMUTT calls any of these corners anything.
+  */
+  const { bbox } = areaByKey('rmutt');
+  const midLat = (bbox.minLat + bbox.maxLat) / 2;
+  const midLng = (bbox.minLng + bbox.maxLng) / 2;
+  const at = (lat: number, lng: number) => sideOf({
+    id: 'test', area: 'rmutt', kind: 'faculty', name: null, lat, lng, osm: 'way 1',
+  });
+
+  test('the middle of the campus is the middle', () => {
+    assert.equal(at(midLat, midLng), 'central');
+  });
+
+  test('each edge is the side it is on', () => {
+    assert.equal(at(bbox.maxLat, midLng), 'north');
+    assert.equal(at(bbox.minLat, midLng), 'south');
+    assert.equal(at(midLat, bbox.maxLng), 'east');
+    assert.equal(at(midLat, bbox.minLng), 'west');
+  });
+
+  test('a corner is named for the direction it is furthest in', () => {
+    // Far north, a little east: north. The other way round reads as a lie
+    // to somebody standing at the top of the campus looking for it.
+    const nearlyTop = bbox.maxLat - (bbox.maxLat - bbox.minLat) * 0.02;
+    assert.equal(at(nearlyTop, midLng + (bbox.maxLng - bbox.minLng) * 0.1), 'north');
+  });
+
+  test('every building on the campus gets one of the sides', () => {
+    const known = new Set<string>(CAMPUS_SIDES);
+    for (const b of buildingsIn('rmutt')) {
+      assert.ok(known.has(sideOf(b)), `${b.id} got ${sideOf(b)}, which is not a side`);
+    }
+  });
+
+  test('the sides actually divide this campus, rather than all landing in one', () => {
+    // A filter that only ever answers "central" would be a row of chips that
+    // empties the map five ways out of six.
+    const used = new Set(buildingsIn('rmutt').map(sideOf));
+    assert.ok(used.size >= 3, `RMUTT only uses ${used.size} side(s): ${[...used].join(', ')}`);
+  });
+
+  test('the same building gets the same side every time', () => {
+    for (const b of buildingsIn('rmutt')) assert.equal(sideOf(b), sideOf(b));
   });
 });

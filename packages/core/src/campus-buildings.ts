@@ -318,6 +318,59 @@ export const buildingsIn = (area: AreaKey): CampusBuilding[] =>
 export const buildingById = (id: string): CampusBuilding | null =>
   CAMPUS_BUILDINGS.find((b) => b.id === id) ?? null;
 
+/**
+ * Whereabouts on the campus a building stands.
+ *
+ * COMPUTED FROM ITS POSITION, and not a zone the university has declared.
+ * That distinction is the whole of why this is safe to ship: nobody here
+ * knows whether RMUTT calls that corner Zone C or the Engineering Precinct,
+ * and a made-up name on a map is believed. "The north side" is a statement
+ * about where a thing is, which the coordinates already answer, and which
+ * stays true whatever the university's own scheme turns out to be.
+ *
+ * If the university later hands over its real zoning, this becomes a field
+ * on the building with a `surveyed` citation behind it, the same way a name
+ * is, and this function goes. Until then it is arithmetic, not a claim.
+ */
+export type CampusSide = 'central' | 'north' | 'east' | 'south' | 'west';
+
+/** The sides, in the order the map offers them. */
+export const CAMPUS_SIDES: readonly CampusSide[] = ['central', 'north', 'east', 'south', 'west'];
+
+/**
+ * How far from the middle a building has to be before it has a side at all.
+ *
+ * A third of the way to the edge. Lower and the middle of a campus - which is
+ * usually where most of it is - splits four ways along lines nobody can see;
+ * higher and "central" swallows the whole thing and the filter does nothing.
+ */
+const CENTRAL_SHARE = 1 / 3;
+
+/**
+ * Which side of its campus a building stands on.
+ *
+ * The frame is the area's own bounding box, so the answer is relative to the
+ * campus rather than to anywhere else: the north side of RMUTT is not a
+ * latitude, it is the northern third of RMUTT.
+ *
+ * A building near one of the dividing lines could fairly be called either
+ * side, and this returns one of them. That is a property of drawing lines
+ * across a continuous place, not a bug to be tuned away - which is why the
+ * filter it feeds is a way of thinning a crowded map and never the only way
+ * to reach a building. The directory finds any of them by name.
+ */
+export function sideOf(building: CampusBuilding): CampusSide {
+  const { bbox } = areaByKey(building.area);
+  // -1 at one edge of the campus, +1 at the other, 0 in the middle.
+  const ns = ((building.lat - bbox.minLat) / (bbox.maxLat - bbox.minLat)) * 2 - 1;
+  const ew = ((building.lng - bbox.minLng) / (bbox.maxLng - bbox.minLng)) * 2 - 1;
+  if (Math.abs(ns) < CENTRAL_SHARE && Math.abs(ew) < CENTRAL_SHARE) return 'central';
+  // Whichever way it is further out decides, so a building in a corner is
+  // named for the direction it is most strongly in rather than at random.
+  if (Math.abs(ns) >= Math.abs(ew)) return ns > 0 ? 'north' : 'south';
+  return ew > 0 ? 'east' : 'west';
+}
+
 /** What an unnamed kind is called, for a screen that has no name to show. */
 export const UNNAMED_KIND: Readonly<Record<BuildingKind, Localised>> = {
   faculty: { en: 'Faculty building', th: 'อาคารคณะ', zh: '学院楼' },

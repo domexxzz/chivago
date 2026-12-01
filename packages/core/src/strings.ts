@@ -1133,6 +1133,22 @@ export const strings = {
       all: t('Everything', 'ทุกหมวด', '全部'),
     },
     /*
+      Which part of the campus the map draws.
+
+      Compass words, because that is what the position actually says. A
+      university's own zone names are its to give, and this side of the app
+      does not know them - see `sideOf`.
+    */
+    side: {
+      title: t('Side', 'ฝั่ง', '区域'),
+      all: t('All of it', 'ทั่ววิทยาเขต', '全校'),
+      central: t('Centre', 'กลาง', '中心'),
+      north: t('North', 'เหนือ', '北'),
+      east: t('East', 'ตะวันออก', '东'),
+      south: t('South', 'ใต้', '南'),
+      west: t('West', 'ตะวันตก', '西'),
+    },
+    /*
       What to do with a map somebody has not met before.
 
       It says the two things that are not obvious about this one: that it

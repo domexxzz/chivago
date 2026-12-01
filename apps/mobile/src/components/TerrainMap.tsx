@@ -33,8 +33,8 @@ import './maplibre-worker.ts';
 // three unstyled buttons stacked in the corner.
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {
-  BUILDING_KINDS, UNNAMED_KIND, islandHour, kindRank, strings,
-  type Bilingual, type BuildingKind, type CampusBuilding, type ExploredPlace, type FairLot, type Quest, type QuestProgress, type ScoredPlace,
+  BUILDING_KINDS, CAMPUS_SIDES, UNNAMED_KIND, islandHour, kindRank, sideOf, strings,
+  type Bilingual, type BuildingKind, type CampusBuilding, type CampusSide, type ExploredPlace, type FairLot, type Quest, type QuestProgress, type ScoredPlace,
 } from '@chivago/core';
 import { color, onFill } from '../theme/index.ts';
 import { zoneTone } from './fair-tones.ts';
@@ -664,6 +664,8 @@ export function TerrainMap({
   const relightNow = React.useRef<(() => void) | null>(null);
   /** The kinds being drawn, or null for all of them. */
   const [shownKinds, setShownKinds] = React.useState<ReadonlySet<BuildingKind> | null>(null);
+  /** The side of the campus being drawn, or null for all of it. */
+  const [shownSide, setShownSide] = React.useState<CampusSide | null>(null);
   /**
    * Whether the map still says how it works.
    *
@@ -2098,10 +2100,18 @@ export function TerrainMap({
     () => BUILDING_KINDS.filter((k) => (buildings ?? []).some((b) => b.kind === k)),
     [buildings],
   );
+  const sidesHere = React.useMemo(
+    () => CAMPUS_SIDES.filter((s) => (buildings ?? []).some((b) => sideOf(b) === s)),
+    [buildings],
+  );
   const drawn = React.useMemo(() => {
-    if (!buildings || shownKinds === null) return buildings ?? null;
-    return buildings.filter((b) => shownKinds.has(b.kind) || b.id === buildingFocus?.id);
-  }, [buildings, shownKinds, buildingFocus]);
+    if (!buildings) return null;
+    if (shownKinds === null && shownSide === null) return buildings;
+    return buildings.filter((b) => b.id === buildingFocus?.id || (
+      (shownKinds === null || shownKinds.has(b.kind))
+      && (shownSide === null || sideOf(b) === shownSide)
+    ));
+  }, [buildings, shownKinds, shownSide, buildingFocus]);
 
   /*
     The campus's buildings, and the one asked for.
@@ -2316,6 +2326,9 @@ export function TerrainMap({
             kinds={kindsHere}
             shown={shownKinds}
             onKinds={setShownKinds}
+            sides={sidesHere}
+            side={shownSide}
+            onSide={setShownSide}
             hint={needsHint}
           />
         )
