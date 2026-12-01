@@ -3,7 +3,7 @@ import { test, describe } from 'node:test';
 
 import {
   BUILDINGS_READ_ON, BUILDING_KINDS, CAMPUS_BUILDINGS, UNNAMED_KIND,
-  buildingById, buildingsIn, campusPlacesIn, findBuildings, findCampusPlaces,
+  buildingById, buildingsIn, campusPlacesIn, findBuildings, findCampusPlaces, kindRank,
 } from './campus-buildings.ts';
 import { strings } from './strings.ts';
 import { RMUTT_BBOX, areaByKey, inArea } from './areas.ts';
@@ -222,5 +222,37 @@ describe("the campus's own places, which the directory can find but does not hol
     // The island has places of its own; they are not a campus directory's.
     assert.deepEqual(campusPlacesIn('koh-sichang'), []);
     assert.deepEqual(findCampusPlaces('koh-sichang', 'library'), []);
+  });
+});
+
+describe('which name survives a crowd', () => {
+  /*
+    A campus map draws every building it holds, and at the zoom a student
+    reads it at, their names overlap. Something has to lose a name, and it
+    should be the thing somebody is least likely to be walking towards.
+  */
+
+  test('a faculty keeps its name where a car park loses one', () => {
+    assert.ok(kindRank('faculty') > kindRank('parking'), 'a car park outranked a faculty');
+    assert.ok(kindRank('faculty') > kindRank('toilets'), 'a toilet outranked a faculty');
+    assert.ok(kindRank('clinic') > kindRank('parking'), 'a car park outranked the nurse');
+  });
+
+  test('no two kinds rank the same, so a collision never breaks a tie by accident', () => {
+    const ranks = BUILDING_KINDS.map(kindRank);
+    assert.equal(new Set(ranks).size, ranks.length, 'two kinds share a rank');
+  });
+
+  test('the ranking is the directory order, read the other way up', () => {
+    // One order, not two: the chips offer the likeliest first, and the map
+    // lets the likeliest keep its name. A second ordering would drift.
+    const byRank = [...BUILDING_KINDS].sort((a, b) => kindRank(b) - kindRank(a));
+    assert.deepEqual(byRank, [...BUILDING_KINDS]);
+  });
+
+  test('every kind ranks above nothing at all', () => {
+    for (const kind of BUILDING_KINDS) {
+      assert.ok(kindRank(kind) > 0, `${kind} ranks at or below zero`);
+    }
   });
 });

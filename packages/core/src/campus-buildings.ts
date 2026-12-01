@@ -91,6 +91,22 @@ export const BUILDING_KINDS: readonly BuildingKind[] = [
   'shop', 'clinic', 'residence', 'gate', 'parking', 'toilets', 'shrine',
 ];
 
+/**
+ * How hard one kind holds on to its name when two pins land on each other.
+ *
+ * A campus map draws every building it holds; at the zoom somebody reads it
+ * at, the names overlap, and something has to go unnamed. The thing that goes
+ * unnamed should be the thing nobody is walking towards - a car park rather
+ * than a faculty, the fourth identical toilet rather than the nurse.
+ *
+ * It is `BUILDING_KINDS` read the other way up, deliberately: the chips offer
+ * the likeliest first and the map lets the likeliest keep its name, and a
+ * second ordering written out by hand would drift from the first. Higher wins,
+ * which is the direction `tightPins` sorts in.
+ */
+export const kindRank = (kind: BuildingKind): number =>
+  BUILDING_KINDS.length - BUILDING_KINDS.indexOf(kind);
+
 export interface CampusBuilding {
   id: string;
   area: AreaKey;

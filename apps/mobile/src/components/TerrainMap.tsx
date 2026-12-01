@@ -33,7 +33,7 @@ import './maplibre-worker.ts';
 // three unstyled buttons stacked in the corner.
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {
-  UNNAMED_KIND, islandHour, strings,
+  UNNAMED_KIND, islandHour, kindRank, strings,
   type Bilingual, type CampusBuilding, type ExploredPlace, type FairLot, type Quest, type QuestProgress, type ScoredPlace,
 } from '@chivago/core';
 import { color, onFill } from '../theme/index.ts';
@@ -408,14 +408,29 @@ const MARK_CSS = `
 
 /*
   A campus building (campus-buildings.ts). The same discipline as a lot: a dot
-  is not a button, the directory is where one is chosen, and only the one asked
-  for wears its name. Round, so it is not mistaken for a fair lot, and in the
-  brand blue rather than any layer's colour, because a building carries no
-  score.
+  is not a button and the directory is where one is chosen. Round, so it is not
+  mistaken for a fair lot, and in the brand blue rather than any layer's
+  colour, because a building carries no score.
+
+  IT WEARS ITS NAME NOW, and used to wear one only when it was the building
+  asked for. Twenty-six identical dots answered "where is the Faculty of
+  Nursing" with "somewhere among these" - which is what the directory's own
+  note beside buildingFocus called it: one dot among twenty-six, named but
+  no closer than before. A campus map is read by looking at it.
+
+  The quieter chip below is NOT cg-lot-tag: the building somebody asked for
+  still wears that one, ringed in brand blue, and it has to stay louder than
+  the twenty-five around it. What a crowded building drops is this chip and
+  never its dot - the same bargain the place pins strike, for the same reason.
 */
 .cg-bld{pointer-events:none;font-family:'Noto Sans Thai','Leelawadee UI',system-ui,sans-serif}
 .cg-bld i{display:block;width:11px;height:11px;border-radius:50%;background:${color.brand};border:2px solid #ffffff;box-shadow:0 1px 4px rgba(8,26,48,.45)}
 .cg-bld.cg-bld-on i{width:20px;height:20px;box-shadow:0 0 0 3px ${color.brand},0 3px 10px rgba(8,26,48,.5)}
+.cg-bld-name{position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);
+  padding:3px 8px;border-radius:8px;background:${color.surface};color:${color.text};
+  font-size:11px;font-weight:600;white-space:nowrap;box-shadow:0 1px 5px rgba(8,26,48,.32)}
+.cg-bld-tight .cg-bld-name{display:none}
+.cg-night .cg-bld-name{box-shadow:0 0 0 1px rgba(255,255,255,.14),0 0 10px rgba(255,214,120,.35)}
 `;
 
 /**
@@ -615,6 +630,16 @@ export function TerrainMap({
   focusRef.current = fairFocus ?? buildingFocus;
   const lotMarks = React.useRef<Marker[]>([]);
   const bldMarks = React.useRef<Marker[]>([]);
+  /**
+   * The building marks, in build order, for a declutter of their own.
+   *
+   * Their own pass and not the place pins', because the two are crowded
+   * differently: a place ranks by its score and slides its chip back from the
+   * map's edge, and a building has neither a score nor a chip wide enough to
+   * hang over the side. `rank` here is what kind of thing it is - see
+   * `kindRank` - so a faculty keeps its name where a car park loses one.
+   */
+  const bldEls = React.useRef<{ id: string; rank: number; el: HTMLElement }[]>([]);
   // Whether this map's 'load' has fired. Not `isStyleLoaded()`, which is false
   // whenever a tile is still on its way - during the drift, most of the time -
   // while 'load' fires once: waiting on it then would wait forever.
@@ -2027,6 +2052,7 @@ export function TerrainMap({
     const clear = () => {
       for (const mark of bldMarks.current) mark.remove();
       bldMarks.current = [];
+      bldEls.current = [];
     };
     clear();
     if (!m || !buildings?.length) return clear;
@@ -2035,13 +2061,84 @@ export function TerrainMap({
       const name = b.name ? t(b.name) : t(UNNAMED_KIND[b.kind]);
       const el = document.createElement('div');
       el.className = `cg-bld${on ? ' cg-bld-on' : ''}`;
-      el.innerHTML = on ? `<span class="cg-lot-tag">${esc(name)}</span><i></i>` : '<i></i>';
+      // The one asked for wears the loud chip; the rest wear the quiet one,
+      // and keep it only as far as there is room for it.
+      el.innerHTML = on
+        ? `<span class="cg-lot-tag">${esc(name)}</span><i></i>`
+        : `<span class="cg-bld-name">${esc(name)}</span><i></i>`;
       el.setAttribute('role', 'img');
       el.setAttribute('aria-label', name);
       if (on) el.style.zIndex = '4';
       bldMarks.current.push(new Marker({ element: el, anchor: 'center' }).setLngLat([b.lng, b.lat]).addTo(m));
+      // MAX_SAFE_INTEGER rather than the kind's rank: the building somebody
+      // asked for outranks any question of what kind of thing it is.
+      bldEls.current.push({ id: b.id, rank: on ? Number.MAX_SAFE_INTEGER : kindRank(b.kind), el });
     }
     return clear;
+  }, [buildings, buildingFocus]);
+
+  /*
+    Every building name that fits, and no building name that does not.
+
+    The same bargain and the same helper as the place pins, kept apart from
+    them for the reason `bldEls` gives. Measured in two batched passes, named
+    then slim, so the browser lays the page out twice for the set rather than
+    twice for each of twenty-six marks - and run when the camera STOPS, since
+    a name flickering through a drag reads worse than one that settles a
+    moment after the map does.
+  */
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || !buildings?.length) return;
+    const boxOf = (el: Element | null): PinBox => {
+      const r = (el ?? m.getContainer()).getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    };
+    const relabel = () => {
+      const pins = bldEls.current;
+      if (pins.length === 0) return;
+      // Back to the unedited state first, or the pass measures the last
+      // one's answer: a hidden chip has no rectangle at all.
+      for (const pin of pins) pin.el.classList.remove('cg-bld-tight');
+      const named = pins.map((pin) => boxOf(
+        pin.el.querySelector('.cg-bld-name') ?? pin.el.querySelector('.cg-lot-tag'),
+      ));
+      const slim = pins.map((pin) => boxOf(pin.el.querySelector('i')));
+      const tight = tightPins(
+        pins.map((pin, i) => ({ id: pin.id, rank: pin.rank, named: named[i]!, slim: slim[i]! })),
+      );
+      for (const pin of pins) pin.el.classList.toggle('cg-bld-tight', tight.has(pin.id));
+    };
+    /*
+      One frame later, for the reason the place pins give: before MapLibre has
+      placed them, every mark sits at the map's origin and every box overlaps
+      every other box.
+
+      AND ON idle, which the place pins do not need and this pass does. They
+      relabel on every move as well, so a first pass that measured too early
+      is corrected by the next drag. The inline campus map does not move at
+      all (interactive={false}), so one early pass would be the only pass, and
+      twenty-six names would stay hidden on a map nobody can nudge. idle
+      fires once the map has finished drawing, which is exactly when the marks
+      are where they will stay.
+    */
+    let last = 0;
+    const relabelSettled = () => {
+      const since = performance.now() - last;
+      if (since < RELABEL_MS) return;
+      last = performance.now();
+      relabel();
+    };
+    const settle = requestAnimationFrame(relabel);
+    m.on('idle', relabelSettled);
+    m.on('moveend', relabel);
+    m.on('resize', relabel);
+    return () => {
+      cancelAnimationFrame(settle);
+      m.off('idle', relabelSettled);
+      m.off('moveend', relabel);
+      m.off('resize', relabel);
+    };
   }, [buildings, buildingFocus]);
 
   /* Fly to the building asked for, on the same terms as a lot. */
