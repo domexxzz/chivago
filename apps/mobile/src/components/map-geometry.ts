@@ -399,6 +399,34 @@ export function boxesOverlap(a: PinBox, b: PinBox, gap = LABEL_GAP_PX): boolean 
  * number, its tap target and its screen-reader label, and gets its name back
  * as soon as you zoom in far enough to separate them.
  */
+/**
+ * How many building names a campus map is asked to show.
+ *
+ * `main` is the map deciding: every name that fits, and no name that does
+ * not. `all` is somebody who would rather read an overlapping map than hunt
+ * for a building, and `none` is somebody looking at the shape of the place
+ * rather than its directory - both are answers the map cannot pick for them.
+ */
+export type LabelDensity = 'main' | 'all' | 'none';
+
+/**
+ * Which names a density setting hides, given what collided.
+ *
+ * Separate from `tightPins` because the two answer different questions: that
+ * one is geometry and this one is a preference, and folding the preference
+ * into the geometry would mean measuring rectangles nobody is going to look
+ * at. `all` and `none` need no measurement at all.
+ */
+export function hiddenNames(
+  density: LabelDensity,
+  ids: readonly string[],
+  tight: ReadonlySet<string>,
+): ReadonlySet<string> {
+  if (density === 'all') return new Set();
+  if (density === 'none') return new Set(ids);
+  return tight;
+}
+
 export function tightPins(
   pins: readonly { readonly id: string; readonly rank: number; readonly named: PinBox; readonly slim: PinBox }[],
 ): Set<string> {

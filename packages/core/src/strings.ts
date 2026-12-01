@@ -1105,6 +1105,20 @@ export const strings = {
       gate: t('Gate', 'ประตู', '校门'),
       shrine: t('Worship', 'จุดสักการะ', '祭拜处'),
     },
+    /*
+      How many building names the map shows.
+
+      Its own words rather than the chips' above: "all" on a filter chip
+      means every kind, and "all" here means every name, and a reader who
+      met the same word twice on one screen would reasonably expect it to
+      mean the same thing both times.
+    */
+    labels: {
+      title: t('Names', 'ชื่ออาคาร', '建筑名称'),
+      main: t('Main', 'ป้ายหลัก', '主要'),
+      all: t('Every name', 'ทั้งหมด', '全部'),
+      none: t('Off', 'ปิด', '关闭'),
+    },
   },
 
   // -- Marketplace --------------------------------------------------------

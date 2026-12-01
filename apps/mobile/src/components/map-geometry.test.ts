@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { test, describe } from 'node:test';
 
 import { AREAS, KOH_SICHANG_BBOX, areaByKey, SAMUI_BBOX, SEED_PLACES, computeHealthyScore, inArea, type ScoredPlace } from '@chivago/core';
-import { CHIP, TALE_H, TALE_W, UNPINNED_NOTE, UNPINNED_RING_M, isGuide, layoutPins, mappable, mistCircles, project, projectArea, servicePoints, tilt } from './map-geometry.ts';
+import { CHIP, TALE_H, TALE_W, UNPINNED_NOTE, UNPINNED_RING_M, hiddenNames, isGuide, layoutPins, mappable, mistCircles, project, projectArea, servicePoints, tilt } from './map-geometry.ts';
 
 /**
  * The island's places only. The projection is Samui's bounding box and the
@@ -406,5 +406,30 @@ describe('a tour guide is a person, not a place', () => {
     const [p] = servicePoints([shop], areaByKey('koh-sichang').center, KOH_SICHANG_BBOX);
     assert.equal(p!.source, shop);
     assert.equal(p!.source.lat, null, 'the ring position leaked into the record');
+  });
+});
+
+describe('how many building names the map shows', () => {
+  const ids = ['rmutt-eng', 'rmutt-nursing', 'rmutt-residence-1'];
+  const collided = new Set(['rmutt-residence-1']);
+
+  test('main is the map deciding: what collided is what goes', () => {
+    assert.deepEqual([...hiddenNames('main', ids, collided)], ['rmutt-residence-1']);
+  });
+
+  test('every name means every name, collision and all', () => {
+    // The reader has asked to see an overlapping map rather than hunt for a
+    // building. The geometry still ran; its answer is simply not used.
+    assert.equal(hiddenNames('all', ids, collided).size, 0);
+  });
+
+  test('off hides every one of them, not only the crowded ones', () => {
+    assert.deepEqual([...hiddenNames('none', ids, collided)].sort(), [...ids].sort());
+  });
+
+  test('a map with no buildings on it hides nothing, whatever the setting', () => {
+    for (const density of ['main', 'all', 'none'] as const) {
+      assert.equal(hiddenNames(density, [], new Set()).size, 0);
+    }
   });
 });

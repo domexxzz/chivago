@@ -12,7 +12,7 @@ import { Image, Pressable, ScrollView, View } from 'react-native';
 import { isHighScore, nearestFirst, strings, wayThere, type ExploredPlace, type ScoredPlace } from '@chivago/core';
 import { color, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
 import { API_BASE } from '../api/client.ts';
-import { TALE_H, TALE_W } from './map-geometry.ts';
+import { TALE_H, TALE_W, type LabelDensity } from './map-geometry.ts';
 import { Body, Heading, Label } from './Type.tsx';
 import { t } from '../i18n/locale.ts';
 import { ChivarIcon, placeIconName } from './ChivarIcon.tsx';
@@ -120,6 +120,65 @@ function TaleBubble({
 }
 
 export type MapMode = 'map' | 'feed';
+
+/**
+ * How many building names the campus map shows.
+ *
+ * TOP CENTRE, which is the one part of this map nothing else is standing in.
+ * The zoom and compass are top-right (NavigationControl), the attribution is
+ * bottom-left, the island average is bottom-right, and the back arrow is
+ * top-left. A control that overlapped any of them would be a control nobody
+ * could press.
+ *
+ * It is offered only where there are buildings to name and a map that can be
+ * moved: the small inline map shows a campus at a glance and has no room for
+ * a second row of furniture.
+ */
+export function BuildingLabelSwitch({ density, onChange }: {
+  density: LabelDensity;
+  onChange: (next: LabelDensity) => void;
+}) {
+  const options: readonly { key: LabelDensity; label: string }[] = [
+    { key: 'main', label: t(strings.buildings.labels.main) },
+    { key: 'all', label: t(strings.buildings.labels.all) },
+    { key: 'none', label: t(strings.buildings.labels.none) },
+  ];
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={t(strings.buildings.labels.title)}
+      style={[
+        shadow.card,
+        {
+          position: 'absolute', top: 12, alignSelf: 'center',
+          flexDirection: 'row', gap: 4, padding: 4,
+          borderRadius: radius.lg, backgroundColor: color.bg,
+          borderWidth: layout.ruleHair, borderColor: color.neutral300,
+        },
+      ]}
+    >
+      {options.map((option) => {
+        const on = option.key === density;
+        return (
+          <Pressable
+            key={option.key}
+            onPress={() => onChange(option.key)}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: on }}
+            style={{
+              minHeight: 32, paddingHorizontal: 12, justifyContent: 'center',
+              borderRadius: radius.sm, backgroundColor: on ? color.text : 'transparent',
+            }}
+          >
+            <Label size={11} tracking={0.04} colour={on ? onFill.text : color.neutral700}>
+              {option.label}
+            </Label>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
 
 /** How many of the places on screen this traveller has been to. */
 export const exploredCount = (places: readonly { id: string }[], explored: readonly ExploredPlace[]): number => {

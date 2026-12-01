@@ -38,7 +38,7 @@ import {
 } from '@chivago/core';
 import { color, onFill } from '../theme/index.ts';
 import { zoneTone } from './fair-tones.ts';
-import { edgeNudge, edgeNudgeTop, haloMetres, metreRing, mappable, servicePoints, tightPins, UNPINNED_NOTE, type PinBox } from './map-geometry.ts';
+import { edgeNudge, edgeNudgeTop, haloMetres, hiddenNames, metreRing, mappable, servicePoints, tightPins, UNPINNED_NOTE, type LabelDensity, type PinBox } from './map-geometry.ts';
 import { API_BASE } from '../api/client.ts';
 import { SAMUI_BBOX as SAMUI_FRAME, areaByKey } from '@chivago/core';
 
@@ -46,7 +46,7 @@ import { SAMUI_BBOX as SAMUI_FRAME, areaByKey } from '@chivago/core';
 const SAMUI_AREA = areaByKey('samui');
 import type { Here } from '../state/here.ts';
 import { Label } from './Type.tsx';
-import { MapLegend } from './map-parts.tsx';
+import { BuildingLabelSwitch, MapLegend } from './map-parts.tsx';
 import { shopMarkerSvg, shopMarkerVisual } from './shop-map-marker.tsx';
 import { placeMarkerHtml, placeMarkerVisual } from './place-map-marker.tsx';
 import { chivarIconUri } from './ChivarIcon.tsx';
@@ -640,6 +640,15 @@ export function TerrainMap({
    * `kindRank` - so a faculty keeps its name where a car park loses one.
    */
   const bldEls = React.useRef<{ id: string; rank: number; el: HTMLElement }[]>([]);
+  /**
+   * How many building names to show. The map's own state, not a prop.
+   *
+   * Nothing outside this component needs to know, and nothing outside it can
+   * answer: it is a reading preference about marks only this map draws, and
+   * threading it down from the screen would be three files changed so that
+   * one of them could hold a string it never reads.
+   */
+  const [labelDensity, setLabelDensity] = React.useState<LabelDensity>('main');
   // Whether this map's 'load' has fired. Not `isStyleLoaded()`, which is false
   // whenever a tile is still on its way - during the drift, most of the time -
   // while 'load' fires once: waiting on it then would wait forever.
@@ -2107,7 +2116,8 @@ export function TerrainMap({
       const tight = tightPins(
         pins.map((pin, i) => ({ id: pin.id, rank: pin.rank, named: named[i]!, slim: slim[i]! })),
       );
-      for (const pin of pins) pin.el.classList.toggle('cg-bld-tight', tight.has(pin.id));
+      const hidden = hiddenNames(labelDensity, pins.map((pin) => pin.id), tight);
+      for (const pin of pins) pin.el.classList.toggle('cg-bld-tight', hidden.has(pin.id));
     };
     /*
       One frame later, for the reason the place pins give: before MapLibre has
@@ -2139,7 +2149,7 @@ export function TerrainMap({
       m.off('moveend', relabel);
       m.off('resize', relabel);
     };
-  }, [buildings, buildingFocus]);
+  }, [buildings, buildingFocus, labelDensity]);
 
   /* Fly to the building asked for, on the same terms as a lot. */
   React.useEffect(() => {
@@ -2221,6 +2231,9 @@ export function TerrainMap({
         inside that div belongs to MapLibre.
       */}
       <div ref={grade} className="cg-grade" />
+      {buildings?.length && interactive
+        ? <BuildingLabelSwitch density={labelDensity} onChange={setLabelDensity} />
+        : null}
       <MapLegend places={places} explored={explored} />
     </View>
   );
