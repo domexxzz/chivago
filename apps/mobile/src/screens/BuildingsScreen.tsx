@@ -22,7 +22,7 @@ import React from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { MapPin, Search, X } from 'lucide-react-native';
 import {
-  BUILDINGS_READ_ON, UNNAMED_KIND, buildingsIn, findBuildings, findCampusPlaces, strings,
+  BUILDINGS_READ_ON, BUILDING_KINDS, UNNAMED_KIND, buildingsIn, findBuildings, findCampusPlaces, strings,
   type BuildingKind, type CampusBuilding, type Place,
 } from '@chivago/core';
 import { Button } from '../components/Button.tsx';
@@ -40,12 +40,32 @@ export interface BuildingsView {
 
 export const ALL_OF_THE_CAMPUS: BuildingsView = { query: '', kind: null };
 
-/** The chips, in the order a student is likeliest to want them. */
-const KINDS: readonly BuildingKind[] = ['faculty', 'office', 'hall', 'residence', 'parking', 'toilets'];
+/**
+ * The chips, in the order a student is likeliest to want them.
+ *
+ * The order lives in `campus-buildings.ts` beside the kinds themselves: this
+ * was a second copy of the list, and a kind added to the data without being
+ * added here was a kind nobody could filter by.
+ */
+const KINDS = BUILDING_KINDS;
 
 /** What to call one, named or not. */
 export const buildingLabel = (b: CampusBuilding): string =>
   b.name ? t(b.name) : t(UNNAMED_KIND[b.kind]);
+
+/**
+ * Who says this entry is here: the OpenStreetMap feature, or the walk.
+ *
+ * The row has carried its source since the directory shipped, and it keeps
+ * carrying it now that a row can be hand-written - that is the whole point of
+ * `surveyed`. The feature id is an identifier, so it reads the same in every
+ * language; the walk is a sentence, so it is translated.
+ */
+export const buildingSource = (b: CampusBuilding): string => {
+  if (b.osm !== undefined) return `OpenStreetMap ${b.osm}`;
+  if (b.surveyed !== undefined) return t(strings.buildings.fromSurvey(b.surveyed.on, b.surveyed.by));
+  return '';
+};
 
 export function BuildingsScreen({ onBack, onShowOnMap, onOpenPlace, initialView = ALL_OF_THE_CAMPUS, onViewChange }: {
   onBack: () => void;
@@ -260,7 +280,7 @@ function BuildingRow({ building, onShowOnMap }: { building: CampusBuilding; onSh
         <Heading size={16}>{name}</Heading>
         <Label size={9} tracking={0.06} colour={color.neutral600} style={{ marginTop: 5, textTransform: 'none' }}>
           {/* The kind, and the feature it was read from, so the row can be checked against the map. */}
-          {`${t(strings.buildings.kind[building.kind])} · OpenStreetMap ${building.osm}`}
+          {`${t(strings.buildings.kind[building.kind])} · ${buildingSource(building)}`}
         </Label>
       </View>
       <Button

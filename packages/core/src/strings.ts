@@ -1012,6 +1012,11 @@ export const strings = {
     lot: (code: string) => t(`Lot ${code}`, `ล็อค ${code}`, `铺位 ${code}`),
     free: t('Free lot', 'ล็อคว่าง', '空铺位'),
     showOnMap: t('Show on the map', 'ดูบนแผนที่', '在地图上显示'),
+    fromSurvey: (on: string, by: string) => t(
+      `Walked on ${on} by ${by}`,
+      `สำรวจเมื่อ ${on} โดย ${by}`,
+      `${by} 于 ${on} 实地勘查`,
+    ),
     // What a screen reader says for the two buttons on a lot's row: every row
     // has the same two faces, so the name carries the lot.
     showLotOnMap: (code: string) => t(`Show lot ${code} on the map`, `ดูล็อค ${code} บนแผนที่`, `在地图上显示铺位 ${code}`),
@@ -1052,6 +1057,11 @@ export const strings = {
       `找不到“${query}”。试试学院名称，或这个地方是什么。`,
     ),
     showOnMap: t('Show on the map', 'ดูบนแผนที่', '在地图上显示'),
+    fromSurvey: (on: string, by: string) => t(
+      `Walked on ${on} by ${by}`,
+      `สำรวจเมื่อ ${on} โดย ${by}`,
+      `${by} 于 ${on} 实地勘查`,
+    ),
     showOneOnMap: (name: string) => t(`Show ${name} on the map`, `ดู ${name} บนแผนที่`, `在地图上显示 ${name}`),
     /*
       The campus's own places, listed above its buildings.
@@ -1087,6 +1097,13 @@ export const strings = {
       residence: t('Residence', 'หอพัก', '宿舍'),
       parking: t('Car park', 'ลานจอดรถ', '停车场'),
       toilets: t('Toilets', 'ห้องน้ำ', '卫生间'),
+      service: t('Service point', 'จุดบริการ', '服务点'),
+      ground: t('Activity ground', 'ลานกิจกรรม', '活动场地'),
+      sports: t('Sports', 'สนามกีฬา', '运动场'),
+      shop: t('Shop or cafe', 'ร้านค้าและคาเฟ่', '商店与咖啡'),
+      clinic: t('Clinic', 'ห้องพยาบาล', '医务室'),
+      gate: t('Gate', 'ประตู', '校门'),
+      shrine: t('Worship', 'จุดสักการะ', '祭拜处'),
     },
   },
 

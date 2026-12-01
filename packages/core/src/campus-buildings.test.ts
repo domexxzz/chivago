@@ -2,9 +2,10 @@ import { strict as assert } from 'node:assert';
 import { test, describe } from 'node:test';
 
 import {
-  BUILDINGS_READ_ON, CAMPUS_BUILDINGS, UNNAMED_KIND,
+  BUILDINGS_READ_ON, BUILDING_KINDS, CAMPUS_BUILDINGS, UNNAMED_KIND,
   buildingById, buildingsIn, campusPlacesIn, findBuildings, findCampusPlaces,
 } from './campus-buildings.ts';
+import { strings } from './strings.ts';
 import { RMUTT_BBOX, areaByKey, inArea } from './areas.ts';
 import { SEED_PLACES } from './seed.ts';
 
@@ -28,11 +29,28 @@ describe('what the directory holds', () => {
     }
   });
 
-  test('every entry cites the feature it was read from', () => {
+  test('every entry cites where it came from, and only one where', () => {
+    // An entry is either a feature somebody can open on OpenStreetMap, or a
+    // walk somebody can be asked about. Neither is optional, and carrying both
+    // would leave two answers to "who says so".
     for (const b of CAMPUS_BUILDINGS) {
-      assert.match(b.osm, /^(way|node) \d+$/, `${b.id} does not cite a checkable OpenStreetMap feature`);
+      const sources = [b.osm, b.surveyed].filter((x) => x !== undefined);
+      assert.equal(sources.length, 1, `${b.id} has to cite exactly one source, not ${sources.length}`);
+      if (b.osm !== undefined) {
+        assert.match(b.osm, /^(way|node) \d+$/, `${b.id} does not cite a checkable OpenStreetMap feature`);
+      }
     }
     assert.match(BUILDINGS_READ_ON, /^\d{4}-\d{2}-\d{2}$/, 'the day it was read has to be on the record');
+  });
+
+  test('a surveyed entry says when it was walked and who walked it', () => {
+    // The point of the field: an unsourced name on a campus map sends somebody
+    // to the wrong building, so a hand-written one has to name a person to ask.
+    for (const b of CAMPUS_BUILDINGS) {
+      if (b.surveyed === undefined) continue;
+      assert.match(b.surveyed.on, /^\d{4}-\d{2}-\d{2}$/, `${b.id} does not say what day it was walked`);
+      assert.ok(b.surveyed.by.trim().length > 0, `${b.id} does not say who walked it`);
+    }
   });
 
   test('no id is used twice, and none of them collides with a seeded place', () => {
@@ -69,10 +87,32 @@ describe('what the directory holds', () => {
   });
 
   test('every kind has words for an unnamed one of it', () => {
+    // Over every kind the type allows, not only the kinds RMUTT happens to
+    // have: the next campus surveyed will use the empty ones on its first day.
+    for (const kind of BUILDING_KINDS) {
+      const words = UNNAMED_KIND[kind];
+      assert.ok(words.en.length > 0, `${kind} has nothing to call an unnamed one`);
+      assert.ok(words.th.length > 0, `${kind} has nothing to call an unnamed one in Thai`);
+      assert.ok((words.zh ?? '').length > 0, `${kind} has nothing to call an unnamed one in Chinese`);
+    }
+  });
+
+  test('every kind has a chip to filter by, in all three languages', () => {
+    // The directory's chips are driven by this list, so a kind added here and
+    // forgotten in `strings` would render a blank chip rather than fail.
+    for (const kind of BUILDING_KINDS) {
+      const chip = strings.buildings.kind[kind];
+      assert.ok(chip.en.length > 0, `${kind} has no chip label`);
+      assert.ok(chip.th.length > 0, `${kind} has no Thai chip label`);
+      assert.ok((chip.zh ?? '').length > 0, `${kind} has no Chinese chip label`);
+    }
+  });
+
+  test('the kinds are listed once each, and every entry uses one of them', () => {
+    assert.equal(new Set(BUILDING_KINDS).size, BUILDING_KINDS.length, 'a kind is listed twice');
+    const known = new Set<string>(BUILDING_KINDS);
     for (const b of CAMPUS_BUILDINGS) {
-      const words = UNNAMED_KIND[b.kind];
-      assert.ok(words.th.length > 0, `${b.kind} has nothing to call an unnamed one`);
-      assert.ok((words.zh ?? '').length > 0, `${b.kind} has nothing to call an unnamed one in Chinese`);
+      assert.ok(known.has(b.kind), `${b.id} is a ${b.kind}, which is not in BUILDING_KINDS`);
     }
   });
 

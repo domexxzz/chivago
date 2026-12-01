@@ -9,7 +9,16 @@
  *
  * Read from OpenStreetMap inside `RMUTT_BBOX` on 26 November 2026 (181
  * features, 80 of them named). Every entry below cites the way or node it came
- * from, so any of them can be checked, and nothing here was placed by hand.
+ * from, so any of them can be checked.
+ *
+ * THE RULE IS A SOURCE, NOT A ROBOT. What OpenStreetMap has for a campus is
+ * the faculties and the halls; what a student asks a campus map for is the
+ * gate, the toilet, the nurse and somewhere to eat, and almost none of those
+ * are mapped. Twenty-six entries for a campus of this size is the shortfall,
+ * not the survey. So an entry MAY be walked and written down by hand - and
+ * then it carries `surveyed`, naming the day and the person, instead of
+ * `osm`. Exactly one of the two, always: a name with nothing behind it sends
+ * somebody to the wrong building and leaves nobody to ask about it.
  *
  * LIKE `fair.ts`, AND FOR THE SAME REASON: this is static data bundled with the
  * app, and a building is NOT a place. None of these appear in `/places`, in an
@@ -58,7 +67,29 @@ export const BUILDINGS_READ_ON = '2026-11-26';
  * put it in the area score, where a building nobody measured would move a
  * number somebody reads.
  */
-export type BuildingKind = 'faculty' | 'office' | 'hall' | 'residence' | 'parking' | 'toilets';
+export type BuildingKind =
+  | 'faculty' | 'office' | 'service' | 'hall' | 'ground' | 'sports'
+  | 'shop' | 'clinic' | 'residence' | 'gate' | 'parking' | 'toilets' | 'shrine';
+
+/**
+ * Every kind, in the order the directory offers them.
+ *
+ * ONE list, exported, because the chips were a second copy in
+ * `BuildingsScreen` and a kind added here and forgotten there is a kind
+ * nobody can filter by. The order is what a student reaches for first, not
+ * the order the union happens to be written in.
+ *
+ * The seven after the original six come from what a campus map is actually
+ * asked for - a gate, a toilet, somewhere to eat, the nurse, the flag ground,
+ * the pitch, the shrine - and NOT from OpenStreetMap, which maps almost none
+ * of them. They start empty on purpose: a kind with no entries renders no
+ * chip (`BuildingsScreen` filters the list against the data), so adding them
+ * changes no screen until somebody walks the campus and writes one down.
+ */
+export const BUILDING_KINDS: readonly BuildingKind[] = [
+  'faculty', 'office', 'service', 'hall', 'ground', 'sports',
+  'shop', 'clinic', 'residence', 'gate', 'parking', 'toilets', 'shrine',
+];
 
 export interface CampusBuilding {
   id: string;
@@ -72,8 +103,24 @@ export interface CampusBuilding {
   name: Localised | null;
   lat: number;
   lng: number;
-  /** The OpenStreetMap feature, so the position can be checked against the map. */
-  osm: string;
+  /**
+   * The OpenStreetMap feature, so the position can be checked against the map.
+   *
+   * Absent only on an entry nobody could read from OpenStreetMap - which is
+   * most of what a campus is actually asked for, since OSM maps the faculties
+   * and almost none of the gates, counters, cafes or first-aid rooms. Such an
+   * entry carries `surveyed` instead, and the test holds every row to exactly
+   * one of the two: a name on a campus map with no source behind it sends
+   * somebody to the wrong building, and there is nobody to ask about it.
+   */
+  osm?: string;
+  /**
+   * The walk this entry was written down on, for anything not in OpenStreetMap.
+   *
+   * `by` names a person, not a team: the question this field answers is "who
+   * do I ask whether this is still true", and a team cannot be asked.
+   */
+  surveyed?: { readonly on: string; readonly by: string };
   /**
    * Extra words somebody might type for it - an abbreviation, a former name, a
    * what-is-inside. Searched, never shown.
@@ -263,6 +310,13 @@ export const UNNAMED_KIND: Readonly<Record<BuildingKind, Localised>> = {
   residence: { en: 'Student residence', th: 'หอพักนักศึกษา', zh: '学生宿舍' },
   parking: { en: 'Car park with no name on the map', th: 'ลานจอดรถที่ยังไม่มีชื่อบนแผนที่', zh: '地图上尚无名称的停车场' },
   toilets: { en: 'Toilets', th: 'ห้องน้ำ', zh: '卫生间' },
+  service: { en: 'Service point', th: 'จุดบริการ', zh: '服务点' },
+  ground: { en: 'Activity ground', th: 'ลานกิจกรรม', zh: '活动场地' },
+  sports: { en: 'Sports ground', th: 'สนามกีฬา', zh: '运动场' },
+  shop: { en: 'Shop', th: 'ร้านค้า', zh: '商店' },
+  clinic: { en: 'Clinic', th: 'ห้องพยาบาล', zh: '医务室' },
+  gate: { en: 'Gate', th: 'ประตู', zh: '校门' },
+  shrine: { en: 'Place of worship', th: 'จุดสักการะ', zh: '祭拜处' },
 };
 
 /** The words a search looks through for one building, lower-cased. */
