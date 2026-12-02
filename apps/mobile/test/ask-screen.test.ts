@@ -32,6 +32,22 @@ const asked = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+/** What the operator recorded, as the API sends it beside the inquiry. */
+const recorded = (over: Record<string, unknown> = {}) => ({
+  inquiryId: 'i1', agreedTHB: 2200, recordedBy: 'op', recordedAt: '2026-10-05T04:00:00.000Z',
+  guestConfirmedAt: null, cancelledAt: null, cancelledBy: null, ...over,
+});
+
+/** An answered inquiry with a stay written down against it. */
+const stayed = (booking: Record<string, unknown> = {}, over: Record<string, unknown> = {}) => asked({
+  state: 'answered',
+  now: booking.cancelledAt ? 'cancelled' : 'booked',
+  answer: 'Yes, the garden room is free. 1,200 a night.',
+  quoteTHB: 2400,
+  booking: recorded(booking),
+  ...over,
+});
+
 let restore: (() => void) | null = null;
 afterEach(() => { restore?.(); restore = null; });
 
@@ -212,6 +228,136 @@ describe('your questions', () => {
     assert.doesNotMatch(said, /\bconfirmed\b/i);
     // "booked" appears only inside "Nothing is booked until...", which is the refusal.
     assert.doesNotMatch(said.replace(/Nothing is booked until/g, ''), /\bbooked\b/i);
+  });
+});
+
+/*
+  AFTER THE STAY, on the traveller's own card.
+
+  This is the single answer a commission is computed from: ChivarGo holds none
+  of the money, so without it an operator could say nobody came and decide
+  their own bill. What is worth holding here is that the traveller is told
+  what their answer is FOR and that it cannot be undone BEFORE they tap, and
+  that nothing offers a way round a rule the server holds.
+*/
+describe('a stay the operator recorded', () => {
+  test('IT SHOWS THE FIGURE, ASKS WHETHER IT HAPPENED, AND SAYS WHAT THE ANSWER IS FOR', async () => {
+    const s = server({ '/listings': [boat()], '/inquiries': [stayed()] }); restore = s.restore;
+    const ui = await mountScreen(h(AskScreen, { onBack: noop, onToast: noop }));
+    const said = ui.text();
+    assert.match(said, /recorded 2,200 THB for this stay/);
+    assert.match(said, /Did this happen\?/);
+    // Said before the tap, where it is still a choice.
+    assert.match(said, /what ChivarGo charges the operator on/);
+    assert.match(said, /cannot be changed afterwards/);
+    assert.match(said, /No money moves through the app/);
+  });
+
+  test('the reply stays on the card, but the "nothing is booked" note does not', async () => {
+    // That note says nothing is booked until the two of them agree directly
+    // and that ChivarGo takes no payment for it: true of an answer, stale
+    // once a stay is written down, and a flat contradiction of the sentence
+    // that says what the confirmation is charged on.
+    const s = server({ '/listings': [boat()], '/inquiries': [stayed()] }); restore = s.restore;
+    const ui = await mountScreen(h(AskScreen, { onBack: noop, onToast: noop }));
+    assert.match(ui.text(), /the garden room is free/);
+    assert.doesNotMatch(ui.text(), /Nothing is booked until/);
+    // And the quote they were offered is still there to compare against.
+    assert.match(ui.text(), /2,400|Agreed and stayed/);
+  });
+
+  test('"YES, IT HAPPENED" IS THE CALL A FEE HANGS ON', async () => {
+    const s = server({
+      '/listings': [boat()], '/inquiries': [stayed()],
+      'POST /inquiries/i1/booking/confirm': stayed({ guestConfirmedAt: '2026-10-06T04:00:00.000Z' }),
+    }); restore = s.restore;
+    const ui = await mountScreen(h(AskScreen, { onBack: noop, onToast: noop }));
+    await ui.pressText('Yes, it happened');
+    assert.ok(s.calls.some((c) => c.method === 'POST' && c.path === '/inquiries/i1/booking/confirm'));
+  });
+
+  test('"NO, IT DID NOT" CANCELS IT, AND NEVER CONFIRMS BY MISTAKE', async () => {
+    const s = server({
+      '/listings': [boat()], '/inquiries': [stayed()],
+      'POST /inquiries/i1/booking/cancel': stayed({ cancelledAt: '2026-10-06T04:00:00.000Z', cancelledBy: 'traveller' }),
+    }); restore = s.restore;
+    const ui = await mountScreen(h(AskScreen, { onBack: noop, onToast: noop }));
+    await ui.pressText('No, it did not');
+    assert.ok(s.calls.some((c) => c.method === 'POST' && c.path === '/inquiries/i1/booking/cancel'));
+    assert.ok(
+      !s.calls.some((c) => c.path === '/inquiries/i1/booking/confirm'),
+      'saying it did not happen confirmed the stay',
+    );
+  });
+
+  test('ONCE CONFIRMED, NEITHER ANSWER IS OFFERED AGAIN', async () => {
+    // Set once, by the server and by a CHECK on the table. A button that
+    // always fails, on the field a fee hangs on, reads as a way out.
+    const s = server({
+      '/listings': [boat()],
+      '/inquiries': [stayed({ guestConfirmedAt: '2026-10-06T04:00:00.000Z' })],
+    }); restore = s.restore;
+    const ui = await mountScreen(h(AskScreen, { onBack: noop, onToast: noop }));
+    assert.match(ui.text(), /You confirmed this happened/);
+    assert.doesNotMatch(ui.text(), /Did this happen\?/);
+    assert.doesNotMatch(ui.text(), /Yes, it happened/);
+    assert.doesNotMatch(ui.text(), /No, it did not/);
+  });
+
+  test('a cancelled stay says which side cancelled it, and offers nothing', async () => {
+    const mine = stayed({ cancelledAt: '2026-10-06T04:00:00.000Z', cancelledBy: 'traveller' });
+    const theirs = stayed(
+      { cancelledAt: '2026-10-06T04:00:00.000Z', cancelledBy: 'operator' },
+      { id: 'i2' },
+    );
+    const s = server({ '/listings': [boat()], '/inquiries': [mine, theirs] }); restore = s.restore;
+    const ui = await mountScreen(h(AskScreen, { onBack: noop, onToast: noop }));
+    assert.match(ui.text(), /You said this did not happen/);
+    assert.match(ui.text(), /The operator cancelled this/);
+    assert.doesNotMatch(ui.text(), /Did this happen\?/);
+    // No figure is dangled beside a stay that is not happening.
+    assert.doesNotMatch(ui.text(), /recorded 2,200 THB/);
+  });
+
+  test('A REFUSED ANSWER IS SAID, AND THE CARD IS READ AGAIN SO IT SAYS WHICH', async () => {
+    /*
+      THE ONE REFUSAL A TRAVELLER CAN ACTUALLY REACH. Both calls are
+      idempotent, so answering twice is not an error; what is left is a race -
+      the operator cancelled while this card sat on screen.
+
+      The toast is the registry's generic sentence by design: UI never renders
+      the server's own words (`api-errors.ts`), so it cannot say which race
+      happened. "Check your enquiry" is also poor advice when the enquiry is
+      not the problem. So the list is reloaded either way and the CARD says
+      it, which is the part worth pinning.
+    */
+    let read = 0;
+    const s = server({
+      '/listings': [boat()],
+      '/inquiries': () => (read++ === 0
+        ? [stayed()]
+        : [stayed({ cancelledAt: '2026-10-06T04:00:00.000Z', cancelledBy: 'operator' })]),
+      'POST /inquiries/i1/booking/confirm': refuses('INVALID_INQUIRY', 'That booking was cancelled.'),
+    }); restore = s.restore;
+    const said: string[] = [];
+    const ui = await mountScreen(h(AskScreen, { onBack: noop, onToast: (m: string) => said.push(m) }));
+    await ui.pressText('Yes, it happened');
+    assert.equal(said.length, 1, 'a refused answer said nothing at all');
+    assert.match(ui.text(), /The operator cancelled this/);
+    assert.doesNotMatch(ui.text(), /You confirmed this happened/, 'a refused answer read as confirmed');
+  });
+
+  test('AN ANSWERED INQUIRY WITH NOTHING RECORDED ASKS NOTHING', async () => {
+    // The question is only asked once an operator has written a figure down.
+    // Asked earlier it would be asking a traveller to confirm a stay nobody
+    // has claimed happened.
+    const s = server({
+      '/listings': [boat()],
+      '/inquiries': [asked({ state: 'answered', now: 'answered', answer: 'Yes', quoteTHB: 1800 })],
+    }); restore = s.restore;
+    const ui = await mountScreen(h(AskScreen, { onBack: noop, onToast: noop }));
+    assert.doesNotMatch(ui.text(), /Did this happen\?/);
+    assert.match(ui.text(), /Nothing is booked until/);
   });
 });
 

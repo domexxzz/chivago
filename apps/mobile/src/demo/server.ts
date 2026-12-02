@@ -415,6 +415,8 @@ const writes: Record<string, (body: Json, m: RegExpMatchArray) => unknown> = {
   // Asking an operator (docs/61). The server's own rules, and no answers.
   'POST /listings/:id/inquiries': (body, m) => settle(desk.ask(m[1]!, body)),
   'POST /inquiries/:id/withdraw': (_body, m) => settle(desk.withdraw(m[1]!)),
+  'POST /inquiries/:id/booking/confirm': (_body, m) => settle(desk.confirmStay(m[1]!)),
+  'POST /inquiries/:id/booking/cancel': (_body, m) => settle(desk.cancelBooking(m[1]!)),
 
   'POST /places/:id/checkin': (_b, m) => {
     const placeId = m[1]!;

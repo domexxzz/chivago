@@ -17,11 +17,19 @@
  *   stays sent, which is what it would be on the real app until a human
  *   answered.
  *
- *   The one answered question on screen is seeded HISTORY, the way `PRIOR`
- *   is: asked the day before the visitor opened the demo, answered then, and
- *   marked as an example like everything else about this operator. It is
- *   there so the answered state - the quote under the operator's own name,
- *   and "nothing is booked" - can be seen without waiting for anybody.
+ *   The answered questions on screen are seeded HISTORY, the way `PRIOR`
+ *   is: asked before the visitor opened the demo, answered then, and marked
+ *   as an example like everything else about this operator. They are there so
+ *   the answered state - the quote under the operator's own name, and
+ *   "nothing is booked" - can be seen without waiting for anybody.
+ *
+ *   ONE OF THEM IS A STAY THAT ALREADY HAPPENED, with a figure the example
+ *   operator recorded and no confirmation yet, because the traveller's
+ *   confirmation is the one answer a commission is computed from and a button
+ *   nobody can reach is a button nobody can judge. It is seeded in the past,
+ *   which is the only honest place for a stay that happened. Confirming it
+ *   here changes nothing but this sitting's memory: no operator is billed,
+ *   because there is no operator.
  *
  * The rules are the real ones. `inquiryProblems` decides what may be sent and
  * `incompleteInquiry` says why not, in the server's words; `listingRefusal`
@@ -31,7 +39,7 @@
 
 import {
   MAX_MESSAGE, incompleteInquiry, inquiryProblems, inquiryState, islandDateKey, listingRefusal,
-  type Inquiry, type InquiryView, type ListingCard, type TravellerInquiry,
+  type Booking, type Inquiry, type InquiryView, type ListingCard, type TravellerInquiry,
 } from '@chivago/core';
 
 const HOUR_MS = 3_600_000;
@@ -94,20 +102,62 @@ function history(opened: Date): Inquiry {
   };
 }
 
+/**
+ * A stay that already happened, with what the operator recorded for it.
+ *
+ * Asked a week ago about a date three days ago, answered, and written down -
+ * so the demo reaches the one screen the fee hangs on. Unconfirmed on
+ * purpose: the state worth showing is the question being ASKED of the
+ * traveller, not an answer already given for them.
+ */
+function stayed(opened: Date): { inquiry: Inquiry; booking: Booking } {
+  const sentAt = new Date(opened.getTime() - 7 * DAY_MS);
+  const recordedAt = new Date(opened.getTime() - 2 * DAY_MS);
+  const inquiry: Inquiry = {
+    id: 'demo-inquiry-stayed',
+    listingId: 'demo-listing-room',
+    userId: 'demo-user',
+    forDate: islandDateKey(new Date(opened.getTime() - 3 * DAY_MS)),
+    partySize: 2,
+    message: 'Two nights, arriving in the evening. Is the garden room free?',
+    state: 'answered',
+    sentAt: sentAt.toISOString(),
+    answeredAt: new Date(sentAt.getTime() + 2 * HOUR_MS).toISOString(),
+    answer: 'Yes, the garden room is free those two nights. 1,200 a night, breakfast included.',
+    quoteTHB: 2400,
+  };
+  return {
+    inquiry,
+    booking: {
+      inquiryId: inquiry.id,
+      // Less than the quote: what they settled on is its own fact, and a demo
+      // where the two figures match would hide that they can differ.
+      agreedTHB: 2200,
+      recordedBy: OPERATOR.operatorId,
+      recordedAt: recordedAt.toISOString(),
+      guestConfirmedAt: null,
+      cancelledAt: null,
+      cancelledBy: null,
+    },
+  };
+}
+
 export function createInquiryDesk(opened: Date = new Date()) {
   const listingById = new Map(DEMO_LISTINGS.map((l) => [l.id, l]));
-  const asked: Inquiry[] = [history(opened)];
+  const past = stayed(opened);
+  const asked: Inquiry[] = [history(opened), past.inquiry];
+  /*
+    Beside the inquiries, never inside them - the same shape the real
+    database uses, where an answer the traveller read is never rewritten by
+    what came of it afterwards.
+  */
+  const bookings = new Map<string, Booking>([[past.inquiry.id, past.booking]]);
   let seq = 0;
 
-  /*
-    The demo desk never books anything: it exists to show the inquiry flow
-    with nothing real behind it, and a booking is a record of a stay that
-    actually happened. So `booking` is always null here, stated rather than
-    left out, which is also what keeps this honest if somebody later adds a
-    demo booking by copying this line.
-  */
-  const view = (i: Inquiry, now: Date): InquiryView =>
-    ({ ...i, now: inquiryState(i, now), booking: null });
+  const view = (i: Inquiry, now: Date): InquiryView => {
+    const booking = bookings.get(i.id) ?? null;
+    return { ...i, now: inquiryState(i, now, booking), booking };
+  };
 
   return {
     /** What the real `listingCards` would list: active, and not refused. */
@@ -164,6 +214,40 @@ export function createInquiryDesk(opened: Date = new Date()) {
       if (!inquiry) return refused('No inquiry of yours has that id.');
       if (inquiryState(inquiry, now) !== 'sent') return refused('That inquiry is already closed.');
       inquiry.state = 'withdrawn';
+      return { ok: true, value: view(inquiry, now) };
+    },
+
+    /*
+      The traveller's two answers about a stay, refusing what the real server
+      refuses and for the same reasons. Both are IDEMPOTENT: answering again
+      returns the booking as it stands, because a phone that retried on one
+      bar of signal has not done anything wrong.
+    */
+    confirmStay(id: string, now: Date = new Date()): DeskAnswer<InquiryView> {
+      const inquiry = asked.find((i) => i.id === id);
+      const booking = bookings.get(id);
+      if (!inquiry) return refused('No inquiry of yours has that id.');
+      if (!booking) return refused('There is nothing to confirm on that inquiry yet.');
+      if (booking.cancelledAt) return refused('That booking was cancelled.');
+      if (!booking.guestConfirmedAt) {
+        bookings.set(id, { ...booking, guestConfirmedAt: now.toISOString() });
+      }
+      return { ok: true, value: view(inquiry, now) };
+    },
+
+    cancelBooking(id: string, now: Date = new Date()): DeskAnswer<InquiryView> {
+      const inquiry = asked.find((i) => i.id === id);
+      const booking = bookings.get(id);
+      if (!inquiry) return refused('No inquiry of yours has that id.');
+      if (!booking) return refused('There is no booking on that inquiry.');
+      // A stay cannot have both happened and been cancelled - a CHECK on the
+      // real table, so the demo must not offer a way around it either.
+      if (booking.guestConfirmedAt) {
+        return refused('That stay is already confirmed and cannot be cancelled.');
+      }
+      if (!booking.cancelledAt) {
+        bookings.set(id, { ...booking, cancelledAt: now.toISOString(), cancelledBy: 'traveller' });
+      }
       return { ok: true, value: view(inquiry, now) };
     },
   };

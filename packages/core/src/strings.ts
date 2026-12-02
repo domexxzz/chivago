@@ -1162,6 +1162,53 @@ export const strings = {
     sent: t('Sent — nothing is reserved', 'ส่งแล้ว — ยังไม่มีการจองใดๆ', '已发送 — 未产生任何预订'),
     withdraw: t('Withdraw', 'ถอนคำถาม', '撤回'),
     theirReason: t('Their reason', 'เหตุผลจากผู้ประกอบการ', '商家给出的理由'),
+
+    /*
+      AFTER THE STAY. The operator has written down what the two of them
+      agreed, and the traveller is asked whether it happened.
+
+      EVERY LINE HERE IS PAST TENSE, and none of them calls anything a
+      booking. The thing being confirmed already happened; a word like
+      "confirm your booking" would describe a reservation this platform has
+      never made.
+
+      The traveller is told what their answer is FOR, because they are being
+      asked to settle somebody else's bill and the honest version of that is
+      to say so. They are also told it cannot be taken back - before the tap,
+      where it is still a choice, rather than afterwards where it is news.
+    */
+    recordedStay: (operator: string, baht: string) => t(
+      `${operator} recorded ${baht} THB for this stay`,
+      `${operator} บันทึกการเข้าพักครั้งนี้ไว้ ${baht} บาท`,
+      `${operator} 已记录本次入住：${baht} THB`,
+    ),
+    didItHappen: t(
+      'Did this happen?',
+      'เกิดขึ้นจริงหรือเปล่า',
+      '这是实际发生的吗？',
+    ),
+    itHappened: t('Yes, it happened', 'ใช่ เกิดขึ้นจริง', '是，确实发生了'),
+    itDidNot: t('No, it did not', 'ไม่ ไม่ได้เกิดขึ้น', '没有，并未发生'),
+    whyWeAsk: t(
+      'Your answer is what ChivarGo charges the operator on. No money moves through the app, and this cannot be changed afterwards.',
+      'คำตอบของคุณคือสิ่งที่ ChivarGo ใช้คิดค่าบริการกับผู้ประกอบการ ไม่มีเงินผ่านแอป และแก้ไขย้อนหลังไม่ได้',
+      '你的回答是 ChivarGo 向商家收取服务费的依据。款项不经本应用，且回答后无法更改。',
+    ),
+    youConfirmed: t(
+      'You confirmed this happened',
+      'คุณยืนยันแล้วว่าเกิดขึ้นจริง',
+      '你已确认此事属实',
+    ),
+    youSaidNo: t(
+      'You said this did not happen',
+      'คุณแจ้งว่าไม่ได้เกิดขึ้น',
+      '你表示此事未发生',
+    ),
+    theyCancelled: t(
+      'The operator cancelled this',
+      'ผู้ประกอบการยกเลิกรายการนี้',
+      '商家已取消此记录',
+    ),
     // Only ever on the demo build's made-up operator (ListingCard.example).
     example: t('Example · not a real business', 'ตัวอย่าง · ไม่ใช่ธุรกิจจริง', '示例 · 并非真实商家'),
   },
