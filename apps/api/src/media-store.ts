@@ -21,11 +21,31 @@
 import { blobStore, type BlobStore } from './blob-store.ts';
 import { row, rows, type DB } from './db.ts';
 
-/** Each table and the prefix its objects live under. */
+/**
+ * Each table, the prefix its objects live under, and the two columns it keeps
+ * them in.
+ *
+ * THE COLUMN NAMES ARE HERE BECAUSE THEY DIFFER. The three shop tables were
+ * written together and all say `bytes` / `storage_key`. `community_posts` and
+ * `parties` came from elsewhere and say `media_bytes` / `photo_bytes` beside
+ * `media_mime` / `photo_mime`; renaming them to match would be a migration
+ * that rewrites working rows to make this file shorter, which is the wrong
+ * way round. So the map carries the names and the SQL below reads them.
+ *
+ * Every value in here is a frozen literal in this file. Nothing a request can
+ * reach is ever interpolated into a statement.
+ *
+ * `nullable` marks a table whose bytes column may be NULL because the row is
+ * allowed to have no media at all - a community post that is only text, a
+ * party with no photograph. The move must leave those rows alone rather than
+ * stamp them as moved.
+ */
 export const MEDIA_TABLES = {
-  local_shop_media: 'shop-media',
-  local_guide_profile_photos: 'guide-photos',
-  local_guide_documents: 'guide-documents',
+  local_shop_media: { prefix: 'shop-media', bytes: 'bytes', key: 'storage_key', nullable: false },
+  local_guide_profile_photos: { prefix: 'guide-photos', bytes: 'bytes', key: 'storage_key', nullable: false },
+  local_guide_documents: { prefix: 'guide-documents', bytes: 'bytes', key: 'storage_key', nullable: false },
+  community_posts: { prefix: 'community-media', bytes: 'media_bytes', key: 'media_storage_key', nullable: true },
+  parties: { prefix: 'party-photos', bytes: 'photo_bytes', key: 'photo_storage_key', nullable: true },
 } as const;
 
 export type MediaTable = keyof typeof MEDIA_TABLES;
@@ -59,7 +79,7 @@ export const MEDIA_DELETION_BATCH = 50;
  * UUIDs and are not reused, so a key is never shared by two photographs and a
  * retry of the same move writes the same object again rather than a second one.
  */
-export const mediaKey = (table: MediaTable, id: string): string => `${MEDIA_TABLES[table]}/${id}`;
+export const mediaKey = (table: MediaTable, id: string): string => `${MEDIA_TABLES[table].prefix}/${id}`;
 
 /** Put a new photograph in the store and return the key its row should hold. */
 export async function storeMedia(
@@ -113,34 +133,46 @@ export async function migrateLegacyMedia(
   let bytes = 0;
 
   for (const table of Object.keys(MEDIA_TABLES) as MediaTable[]) {
-    // Served by the partial index on `storage_key IS NULL`: once the move is
-    // finished this reads nothing at all.
+    const { bytes: col, key: keyCol } = MEDIA_TABLES[table];
+    /*
+      A ROW WITH NO MEDIA IS NOT AN UNMOVED ROW. On `community_posts` and
+      `parties` the bytes column is nullable, because a post may be text only
+      and a party may have no photograph. Without the `IS NOT NULL` those rows
+      match `key IS NULL` forever, and this pass would stamp every one of them
+      with an empty blob and a key naming an object that does not exist.
+    */
+    const unmoved = `${keyCol} IS NULL AND ${col} IS NOT NULL`;
+    // Served by the partial index on the key column: once the move is finished
+    // this reads nothing at all.
     const pending = rows<{ id: string }>(
-      db.prepare(`SELECT id FROM ${table} WHERE storage_key IS NULL ORDER BY id LIMIT 50`).all(),
+      db.prepare(`SELECT id FROM ${table} WHERE ${unmoved} ORDER BY id LIMIT 50`).all(),
     );
     for (const { id } of pending) {
       const sized = row<{ size: number }>(
-        db.prepare(`SELECT length(bytes) AS size FROM ${table} WHERE id = ? AND storage_key IS NULL`).get(id),
+        db.prepare(`SELECT length(${col}) AS size FROM ${table} WHERE id = ? AND ${unmoved}`).get(id),
       );
       if (!sized) continue;
       const size = Number(sized.size);
+      // An empty blob is already the shape a moved row has; there is nothing
+      // to put in the store and nothing to gain from writing the row again.
+      if (size === 0) continue;
       if (moved > 0 && bytes + size > budget) return { moved, bytes };
 
       const found = row<{ bytes: Uint8Array }>(
-        db.prepare(`SELECT bytes FROM ${table} WHERE id = ? AND storage_key IS NULL`).get(id),
+        db.prepare(`SELECT ${col} AS bytes FROM ${table} WHERE id = ? AND ${unmoved}`).get(id),
       );
       if (!found) continue;
 
       const key = mediaKey(table, id);
       await store.put(key, found.bytes);
       /*
-        `storage_key IS NULL` again, because the put above was an await: another
+        The unmoved test again, because the put above was an await: another
         request may have deleted or replaced this row while the bytes were in
         flight. If so the object just written belongs to nobody, and is removed
         rather than left for somebody to find.
       */
       const changed = Number(
-        db.prepare(`UPDATE ${table} SET storage_key = ?, bytes = x'' WHERE id = ? AND storage_key IS NULL`)
+        db.prepare(`UPDATE ${table} SET ${keyCol} = ?, ${col} = x'' WHERE id = ? AND ${unmoved}`)
           .run(key, id).changes ?? 0,
       );
       if (changed === 0) {

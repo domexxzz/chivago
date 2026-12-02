@@ -2925,15 +2925,43 @@ export function migrate(db: DB): string[] {
     `);
     applied.push('media_deletions');
   }
-  for (const table of ['local_shop_media', 'local_guide_profile_photos', 'local_guide_documents']) {
+  /*
+    COMMUNITY POSTS AND PARTY PHOTOGRAPHS LEAVE THE DATABASE TOO, and they are
+    the worse half of the problem the note above describes.
+
+    A shop photograph is capped at 5 MB and the island has a fixed number of
+    shops. `community_posts.media_bytes` is capped at 25 MB and is written by
+    TRAVELLERS, of whom there is no fixed number - so at the worst case the
+    whole 10 GB ceiling is 410 posts. Nothing else in this schema can fill the
+    object that fast, and when it fills SQLITE_FULL stops every write on the
+    island: check-ins, quests, points, reviews, and the SOS alert.
+    `parties.photo_bytes` is the same shape, smaller.
+
+    THE KEY COLUMN IS NAMED PER TABLE. The three shop tables were written
+    together and say `storage_key`; these two keep their bytes beside a
+    `media_mime` and a `photo_mime`, so their key columns match their own
+    neighbours instead. The same names live in `MEDIA_TABLES` in
+    media-store.ts, repeated here because a migration may not import a module
+    that could change under it.
+  */
+  for (const [table, keyCol] of [
+    ['local_shop_media', 'storage_key'],
+    ['local_guide_profile_photos', 'storage_key'],
+    ['local_guide_documents', 'storage_key'],
+    ['community_posts', 'media_storage_key'],
+    ['parties', 'photo_storage_key'],
+  ] as const) {
+    if (hasTable(db, table) && addColumn(db, table, keyCol, 'TEXT')) {
+      applied.push(`${table}.${keyCol}`);
+    }
     db.exec(`
       CREATE TRIGGER IF NOT EXISTS ${table}_queues_deleted_media
-        AFTER DELETE ON ${table} WHEN old.storage_key IS NOT NULL
-        BEGIN INSERT OR IGNORE INTO media_deletions(key, queued_at) VALUES (old.storage_key, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
+        AFTER DELETE ON ${table} WHEN old.${keyCol} IS NOT NULL
+        BEGIN INSERT OR IGNORE INTO media_deletions(key, queued_at) VALUES (old.${keyCol}, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
       CREATE TRIGGER IF NOT EXISTS ${table}_queues_replaced_media
-        AFTER UPDATE OF storage_key ON ${table} WHEN old.storage_key IS NOT NULL AND old.storage_key IS NOT new.storage_key
-        BEGIN INSERT OR IGNORE INTO media_deletions(key, queued_at) VALUES (old.storage_key, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
-      CREATE INDEX IF NOT EXISTS idx_${table}_unmoved ON ${table}(id) WHERE storage_key IS NULL;
+        AFTER UPDATE OF ${keyCol} ON ${table} WHEN old.${keyCol} IS NOT NULL AND old.${keyCol} IS NOT new.${keyCol}
+        BEGIN INSERT OR IGNORE INTO media_deletions(key, queued_at) VALUES (old.${keyCol}, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
+      CREATE INDEX IF NOT EXISTS idx_${table}_unmoved ON ${table}(id) WHERE ${keyCol} IS NULL;
     `);
   }
 

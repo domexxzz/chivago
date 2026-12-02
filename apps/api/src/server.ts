@@ -1284,7 +1284,7 @@ app.post('/community/posts', async (c) => {
   const form = await boundedForm(c, COMMUNITY_MEDIA_MAX_BYTES + 128 * 1024);
   const body = form.get('body');
   const file = form.get('file');
-  return ok(c, createCommunityPost(db, userId(c), {
+  return ok(c, await createCommunityPost(db, userId(c), {
     body: typeof body === 'string' ? body : '',
     media: file instanceof File ? Buffer.from(await file.arrayBuffer()) : null,
   }));
@@ -1303,8 +1303,8 @@ app.post('/community/posts/:id/comments', async (c) => {
 app.post('/community/posts/:id/share', (c) =>
   ok(c, { shareCount: recordCommunityShare(db, c.req.param('id')) }));
 
-app.get('/community/media/:id', (c) => {
-  const media = readCommunityMedia(db, c.req.param('id'));
+app.get('/community/media/:id', async (c) => {
+  const media = await readCommunityMedia(db, c.req.param('id'));
   if (!media) return fail(c, 'NOT_FOUND', 'This media is no longer available.', 404);
   c.header('content-type', media.mime);
   c.header('cache-control', 'public, max-age=3600');
@@ -3579,13 +3579,13 @@ app.post('/party/photo', async (c) => {
     if (!(c.req.header('content-type') ?? '').includes('multipart/form-data')) return fail(c, 'MULTIPART_REQUIRED', 'Send multipart/form-data.', 400);
     const form = await boundedForm(c, 4 * 1024 * 1024); const file = form.get('photo');
     if (!(file instanceof File)) return fail(c, 'FILE_REQUIRED', 'Choose a party picture first.', 400);
-    const url = setPartyPhoto(db, userId(c), file.type, new Uint8Array(await file.arrayBuffer()));
+    const url = await setPartyPhoto(db, userId(c), file.type, new Uint8Array(await file.arrayBuffer()));
     return ok(c, { photoUrl: url });
   } catch (err) { return partyLiveFailure(c, err); }
 });
 
-app.get('/party/:id/photo', (c) => {
-  const media = readPartyPhoto(db, c.req.param('id'));
+app.get('/party/:id/photo', async (c) => {
+  const media = await readPartyPhoto(db, c.req.param('id'));
   if (!media) return fail(c, 'PHOTO_NOT_FOUND', 'Party picture not found.', 404);
   const body = new Uint8Array(media.bytes.byteLength);
   body.set(media.bytes);
