@@ -99,7 +99,15 @@ export function createInquiryDesk(opened: Date = new Date()) {
   const asked: Inquiry[] = [history(opened)];
   let seq = 0;
 
-  const view = (i: Inquiry, now: Date): InquiryView => ({ ...i, now: inquiryState(i, now) });
+  /*
+    The demo desk never books anything: it exists to show the inquiry flow
+    with nothing real behind it, and a booking is a record of a stay that
+    actually happened. So `booking` is always null here, stated rather than
+    left out, which is also what keeps this honest if somebody later adds a
+    demo booking by copying this line.
+  */
+  const view = (i: Inquiry, now: Date): InquiryView =>
+    ({ ...i, now: inquiryState(i, now), booking: null });
 
   return {
     /** What the real `listingCards` would list: active, and not refused. */

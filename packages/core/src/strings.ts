@@ -1841,6 +1841,28 @@ export const NOTIFICATIONS = {
       '关于 {listing}。在你与对方直接确认之前，不会产生任何预订。',
     ),
   },
+  /**
+   * An operator wrote down what the two of them agreed, after the stay.
+   *
+   * THE TENSE IS THE WHOLE CARE HERE. `inquiry_answered` above says nothing is
+   * booked until the traveller agrees it directly, and that is still true of
+   * an inquiry. This is sent later and about something that already happened,
+   * so it is past tense throughout and asks the traveller to confirm rather
+   * than telling them a reservation exists. The platform still reserves
+   * nothing; it is writing down an outcome.
+   */
+  booking_recorded: {
+    title: t(
+      '{operator} recorded your stay',
+      '{operator} บันทึกการเข้าพักของคุณแล้ว',
+      '{operator} 已记录你的入住',
+    ),
+    body: t(
+      'About {listing}. Confirm it happened, or say it did not.',
+      'เรื่อง {listingTh} ยืนยันว่าเกิดขึ้นจริง หรือแจ้งว่าไม่ได้เข้าพัก',
+      '关于 {listing}。请确认是否属实。',
+    ),
+  },
   /** An operator could not help. Said plainly, so nobody waits for an answer that is not coming. */
   inquiry_declined: {
     title: t('{operator} can’t help with this one', '{operator} ไม่สามารถรับคำขอนี้ได้', '{operator} 无法处理这项请求'),
