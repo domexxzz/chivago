@@ -249,12 +249,20 @@ export function inquiriesOfTraveller(db: DB, userId: string, now = new Date()): 
 
 /** Everything asked about one operator's listings, newest first. */
 export function inquiriesForOperator(db: DB, operatorId: string, now = new Date()): InquiryView[] {
-  return rows<InquiryRow>(
+  const found = rows<InquiryRow>(
     db.prepare(
       `SELECT i.* FROM inquiries i JOIN listings l ON l.id = i.listing_id
         WHERE l.operator_id = ? ORDER BY i.sent_at DESC, i.id`,
     ).all(operatorId),
-  ).map((r) => withState(toInquiry(r), now));
+  );
+  /*
+    WITH THE BOOKINGS, in one statement for the list. Without them an
+    operator's own desk read every recorded stay as merely "answered" - the
+    one page where the figure they are about to be billed on has to be
+    visible. Caught by the console's page tests, not by the service's.
+  */
+  const booked = bookingsFor(db, found.map((r) => r.id));
+  return found.map((r) => withState(toInquiry(r), now, booked.get(r.id) ?? null));
 }
 
 export function sendInquiry(

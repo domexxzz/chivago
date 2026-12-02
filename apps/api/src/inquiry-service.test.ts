@@ -429,4 +429,16 @@ describe('a quote becomes a booking', () => {
     assert.equal(mine?.now, 'booked');
     assert.equal(mine?.booking?.agreedTHB, 2200);
   });
+
+  test('AND THE OPERATOR SEES IT ON THEIRS, which is where the figure matters most', () => {
+    // This one shipped wrong: `inquiriesForOperator` was the one list that did
+    // not read the bookings, so an operator's own desk showed every recorded
+    // stay as merely "answered" - on the page that offers the form that
+    // records it. Found by the console's page tests.
+    const id = answered();
+    recordBooking(db, { operatorId: 'op-boat', inquiryId: id, agreedTHB: 2200 }, LATER(50));
+    const theirs = inquiriesForOperator(db, 'op-boat', LATER(51)).find((i) => i.id === id);
+    assert.equal(theirs?.now, 'booked');
+    assert.equal(theirs?.booking?.agreedTHB, 2200);
+  });
 });
