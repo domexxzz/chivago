@@ -170,3 +170,80 @@ test('a key the object store has lost answers 404 rather than 500', async () => 
   objects.delete(`shop-media/${id}`);
   assert.equal((await served(url)).status, 404);
 });
+
+/*
+  COMMUNITY POSTS AND PARTY PHOTOGRAPHS ARE IN THE MOVE TOO, and they brought
+  a trap the three shop tables do not have: their bytes column is NULLABLE,
+  because a post may be text only and a party may have no picture. The move
+  tests `key IS NULL`, so without an `IS NOT NULL` beside it every one of
+  those rows looks unmoved forever - and a pass would stamp each with an empty
+  blob and a key naming an object that was never written, turning "this post
+  has no photograph" into "this post's photograph is missing".
+*/
+test('the move carries community posts and party pictures, and leaves the empty ones alone', async () => {
+  const at = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO users(id,display_name,created_at) VALUES(?,?,?)').run('mover', 'Mover', at);
+
+  const photo = png(4);
+  db.prepare(`INSERT INTO community_posts
+    (id,author_id,body,media_mime,media_bytes,share_count,created_at,updated_at)
+    VALUES('post-legacy','mover','',?,?,0,?,?)`).run('image/png', photo, at, at);
+  db.prepare(`INSERT INTO community_posts
+    (id,author_id,body,media_mime,media_bytes,share_count,created_at,updated_at)
+    VALUES('post-words','mover','Just words',NULL,NULL,0,?,?)`).run(at, at);
+  db.prepare(`INSERT INTO parties(id,name,code_hash,created_by,created_at,photo_mime,photo_bytes)
+    VALUES('party-legacy','Island day','hash','mover',?,?,?)`).run(at, 'image/png', photo);
+  db.prepare(`INSERT INTO parties(id,name,code_hash,created_by,created_at)
+    VALUES('party-bare','No picture','hash2','mover',?)`).run(at);
+
+  const result = await migrateLegacyMedia(db);
+  assert.ok(result.moved >= 2, `expected both rows to move, moved ${result.moved}`);
+
+  const post = db.prepare('SELECT media_storage_key AS key, length(media_bytes) AS size FROM community_posts WHERE id=?')
+    .get('post-legacy') as { key: string | null; size: number };
+  assert.equal(post.key, 'community-media/post-legacy');
+  assert.equal(post.size, 0);
+  assert.deepEqual(objects.get('community-media/post-legacy'), photo);
+
+  const party = db.prepare('SELECT photo_storage_key AS key, length(photo_bytes) AS size FROM parties WHERE id=?')
+    .get('party-legacy') as { key: string | null; size: number };
+  assert.equal(party.key, 'party-photos/party-legacy');
+  assert.equal(party.size, 0);
+  assert.deepEqual(objects.get('party-photos/party-legacy'), photo);
+
+  // THE TRAP. Neither row had media, so neither may come out of this looking
+  // like one whose media moved.
+  const words = db.prepare('SELECT media_storage_key AS key, media_bytes AS bytes FROM community_posts WHERE id=?')
+    .get('post-words') as { key: string | null; bytes: Uint8Array | null };
+  assert.equal(words.key, null, 'a text-only post was stamped as moved');
+  assert.equal(words.bytes, null, 'a text-only post was given an empty blob');
+  const bare = db.prepare('SELECT photo_storage_key AS key, photo_bytes AS bytes FROM parties WHERE id=?')
+    .get('party-bare') as { key: string | null; bytes: Uint8Array | null };
+  assert.equal(bare.key, null, 'a party with no picture was stamped as moved');
+  assert.equal(bare.bytes, null);
+  assert.equal(objects.has('community-media/post-words'), false);
+  assert.equal(objects.has('party-photos/party-bare'), false);
+
+  assert.equal((await migrateLegacyMedia(db)).moved, 0, 'a second run finds nothing left to move');
+});
+
+test('deleting a post or a party queues its object for removal', async () => {
+  const at = new Date().toISOString();
+  db.prepare('INSERT OR IGNORE INTO users(id,display_name,created_at) VALUES(?,?,?)').run('queuer', 'Queuer', at);
+  db.prepare(`INSERT INTO community_posts
+    (id,author_id,body,media_mime,media_bytes,media_storage_key,share_count,created_at,updated_at)
+    VALUES('post-gone','queuer','',?,x'',?,0,?,?)`).run('image/png', 'community-media/post-gone', at, at);
+  db.prepare(`INSERT INTO parties(id,name,code_hash,created_by,created_at,photo_mime,photo_bytes,photo_storage_key)
+    VALUES('party-gone','Gone','hash3','queuer',?,?,x'',?)`).run(at, 'image/png', 'party-photos/party-gone');
+  objects.set('community-media/post-gone', png(1));
+  objects.set('party-photos/party-gone', png(1));
+
+  db.prepare('DELETE FROM community_posts WHERE id=?').run('post-gone');
+  db.prepare('DELETE FROM parties WHERE id=?').run('party-gone');
+  assert.deepEqual(queued().filter((k) => k.startsWith('community-media/') || k.startsWith('party-photos/')),
+    ['community-media/post-gone', 'party-photos/party-gone']);
+
+  await drainMediaDeletions(db);
+  assert.equal(objects.has('community-media/post-gone'), false);
+  assert.equal(objects.has('party-photos/party-gone'), false);
+});
