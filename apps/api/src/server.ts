@@ -112,7 +112,8 @@ import {
 } from './repo.ts';
 import { ensureWallet, getWallet, grantOpeningBalance, spendOnVoucher } from './wallet-service.ts';
 import {
-  InvalidInquiry, listingCards, sendInquiry, travellerInquiries, withdrawInquiry,
+  InvalidInquiry, cancelBooking, confirmStay, listingCards, sendInquiry, travellerInquiries,
+  withdrawInquiry,
 } from './inquiry-service.ts';
 import { checkedInToday, checkIn } from './checkin-service.ts';
 import { exploredFor, recordSelfVisit, selfReportedProvincesFor, selfVisitsFor } from './visit-service.ts';
@@ -3339,6 +3340,35 @@ app.get('/inquiries', (c) => {
 app.post('/inquiries/:id/withdraw', (c) => {
   try {
     return ok(c, withdrawInquiry(db, userId(c), c.req.param('id')));
+  } catch (err) {
+    if (err instanceof InvalidInquiry) return fail(c, 'INVALID_INQUIRY', err.message, 400);
+    throw err;
+  }
+});
+
+/*
+  THE TRAVELLER'S HALF OF A BOOKING, and the half a fee hangs on.
+
+  We do not hold the money, so without this an operator could say nobody came
+  and decide their own bill. Both of these are idempotent: confirming an
+  already-confirmed stay and cancelling an already-cancelled one both answer
+  with the booking as it stands rather than an error, because a phone that
+  retried on a bad connection has not done anything wrong.
+*/
+app.post('/inquiries/:id/booking/confirm', (c) => {
+  try {
+    return ok(c, confirmStay(db, userId(c), c.req.param('id')));
+  } catch (err) {
+    if (err instanceof InvalidInquiry) return fail(c, 'INVALID_INQUIRY', err.message, 400);
+    throw err;
+  }
+});
+
+app.post('/inquiries/:id/booking/cancel', (c) => {
+  try {
+    return ok(c, cancelBooking(db, {
+      inquiryId: c.req.param('id'), by: 'traveller', actorId: userId(c),
+    }));
   } catch (err) {
     if (err instanceof InvalidInquiry) return fail(c, 'INVALID_INQUIRY', err.message, 400);
     throw err;
