@@ -1162,6 +1162,53 @@ export const strings = {
     sent: t('Sent — nothing is reserved', 'ส่งแล้ว — ยังไม่มีการจองใดๆ', '已发送 — 未产生任何预订'),
     withdraw: t('Withdraw', 'ถอนคำถาม', '撤回'),
     theirReason: t('Their reason', 'เหตุผลจากผู้ประกอบการ', '商家给出的理由'),
+
+    /*
+      AFTER THE STAY. The operator has written down what the two of them
+      agreed, and the traveller is asked whether it happened.
+
+      EVERY LINE HERE IS PAST TENSE, and none of them calls anything a
+      booking. The thing being confirmed already happened; a word like
+      "confirm your booking" would describe a reservation this platform has
+      never made.
+
+      The traveller is told what their answer is FOR, because they are being
+      asked to settle somebody else's bill and the honest version of that is
+      to say so. They are also told it cannot be taken back - before the tap,
+      where it is still a choice, rather than afterwards where it is news.
+    */
+    recordedStay: (operator: string, baht: string) => t(
+      `${operator} recorded ${baht} THB for this stay`,
+      `${operator} บันทึกการเข้าพักครั้งนี้ไว้ ${baht} บาท`,
+      `${operator} 已记录本次入住：${baht} THB`,
+    ),
+    didItHappen: t(
+      'Did this happen?',
+      'เกิดขึ้นจริงหรือเปล่า',
+      '这是实际发生的吗？',
+    ),
+    itHappened: t('Yes, it happened', 'ใช่ เกิดขึ้นจริง', '是，确实发生了'),
+    itDidNot: t('No, it did not', 'ไม่ ไม่ได้เกิดขึ้น', '没有，并未发生'),
+    whyWeAsk: t(
+      'Your answer is what ChivarGo charges the operator on. No money moves through the app, and this cannot be changed afterwards.',
+      'คำตอบของคุณคือสิ่งที่ ChivarGo ใช้คิดค่าบริการกับผู้ประกอบการ ไม่มีเงินผ่านแอป และแก้ไขย้อนหลังไม่ได้',
+      '你的回答是 ChivarGo 向商家收取服务费的依据。款项不经本应用，且回答后无法更改。',
+    ),
+    youConfirmed: t(
+      'You confirmed this happened',
+      'คุณยืนยันแล้วว่าเกิดขึ้นจริง',
+      '你已确认此事属实',
+    ),
+    youSaidNo: t(
+      'You said this did not happen',
+      'คุณแจ้งว่าไม่ได้เกิดขึ้น',
+      '你表示此事未发生',
+    ),
+    theyCancelled: t(
+      'The operator cancelled this',
+      'ผู้ประกอบการยกเลิกรายการนี้',
+      '商家已取消此记录',
+    ),
     // Only ever on the demo build's made-up operator (ListingCard.example).
     example: t('Example · not a real business', 'ตัวอย่าง · ไม่ใช่ธุรกิจจริง', '示例 · 并非真实商家'),
   },
@@ -1839,6 +1886,28 @@ export const NOTIFICATIONS = {
       'About {listing}. Nothing is booked until you agree it with them directly.',
       'เรื่อง {listingTh} ยังไม่มีการจองจนกว่าคุณจะตกลงกับผู้ประกอบการโดยตรง',
       '关于 {listing}。在你与对方直接确认之前，不会产生任何预订。',
+    ),
+  },
+  /**
+   * An operator wrote down what the two of them agreed, after the stay.
+   *
+   * THE TENSE IS THE WHOLE CARE HERE. `inquiry_answered` above says nothing is
+   * booked until the traveller agrees it directly, and that is still true of
+   * an inquiry. This is sent later and about something that already happened,
+   * so it is past tense throughout and asks the traveller to confirm rather
+   * than telling them a reservation exists. The platform still reserves
+   * nothing; it is writing down an outcome.
+   */
+  booking_recorded: {
+    title: t(
+      '{operator} recorded your stay',
+      '{operator} บันทึกการเข้าพักของคุณแล้ว',
+      '{operator} 已记录你的入住',
+    ),
+    body: t(
+      'About {listing}. Confirm it happened, or say it did not.',
+      'เรื่อง {listingTh} ยืนยันว่าเกิดขึ้นจริง หรือแจ้งว่าไม่ได้เข้าพัก',
+      '关于 {listing}。请确认是否属实。',
     ),
   },
   /** An operator could not help. Said plainly, so nobody waits for an answer that is not coming. */

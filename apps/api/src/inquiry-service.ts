@@ -23,15 +23,16 @@
 
 import { randomUUID } from 'node:crypto';
 import {
-  MAX_MESSAGE, incompleteInquiry, inquiryProblems, inquiryState, isListingKind, listingRefusal,
-  type Inquiry, type InquiryProblem, type InquiryView, type Listing, type ListingCard,
-  type ListingKind, type TravellerInquiry,
+  MAX_MESSAGE, billable, incompleteInquiry, inquiryProblems, inquiryState, isListingKind,
+  listingRefusal,
+  type Booking, type Inquiry, type InquiryProblem, type InquiryView, type Listing,
+  type ListingCard, type ListingKind, type TravellerInquiry,
 } from '@chivago/core';
 import { row, rows, transact, type DB } from './db.ts';
 import { enqueue } from './notification-service.ts';
 
 // Re-exported so the console, which imported them from here, keeps working.
-export type { InquiryView, ListingCard, TravellerInquiry };
+export type { Booking, InquiryView, ListingCard, TravellerInquiry };
 
 export class InvalidInquiry extends Error {
   // Written out rather than as a parameter property: node's strip-only
@@ -189,28 +190,79 @@ const toInquiry = (r: InquiryRow): Inquiry => ({
   quoteTHB: r.quote_thb,
 });
 
-const withState = (i: Inquiry, now: Date): InquiryView => ({ ...i, now: inquiryState(i, now) });
+interface BookingRow {
+  inquiry_id: string;
+  agreed_thb: number;
+  recorded_by: string;
+  recorded_at: string;
+  guest_confirmed_at: string | null;
+  cancelled_at: string | null;
+  cancelled_by: 'operator' | 'traveller' | null;
+}
+
+const toBooking = (r: BookingRow): Booking => ({
+  inquiryId: r.inquiry_id,
+  agreedTHB: r.agreed_thb,
+  recordedBy: r.recorded_by,
+  recordedAt: r.recorded_at,
+  guestConfirmedAt: r.guest_confirmed_at,
+  cancelledAt: r.cancelled_at,
+  cancelledBy: r.cancelled_by,
+});
+
+/** What came of one inquiry, or null while nothing has. */
+export function bookingFor(db: DB, inquiryId: string): Booking | null {
+  const r = row<BookingRow>(db.prepare('SELECT * FROM bookings WHERE inquiry_id = ?').get(inquiryId));
+  return r ? toBooking(r) : null;
+}
+
+/*
+  Read in one statement for a list rather than one per row. The operator desk
+  shows every inquiry it has ever had, and a query per row is how a page that
+  was fine at twenty becomes slow at four hundred.
+*/
+const bookingsFor = (db: DB, ids: readonly string[]): Map<string, Booking> => {
+  if (ids.length === 0) return new Map();
+  const holes = ids.map(() => '?').join(',');
+  return new Map(
+    rows<BookingRow>(db.prepare('SELECT * FROM bookings WHERE inquiry_id IN (' + holes + ')').all(...ids))
+      .map((r) => [r.inquiry_id, toBooking(r)] as const),
+  );
+};
+
+const withState = (i: Inquiry, now: Date, booking: Booking | null = null): InquiryView =>
+  ({ ...i, now: inquiryState(i, now, booking), booking });
 
 export function inquiryById(db: DB, id: string, now = new Date()): InquiryView | null {
   const r = row<InquiryRow>(db.prepare('SELECT * FROM inquiries WHERE id = ?').get(id));
-  return r ? withState(toInquiry(r), now) : null;
+  return r ? withState(toInquiry(r), now, bookingFor(db, id)) : null;
 }
 
 /** Everything one traveller has asked, newest first. */
 export function inquiriesOfTraveller(db: DB, userId: string, now = new Date()): InquiryView[] {
-  return rows<InquiryRow>(
+  const found = rows<InquiryRow>(
     db.prepare('SELECT * FROM inquiries WHERE user_id = ? ORDER BY sent_at DESC, id').all(userId),
-  ).map((r) => withState(toInquiry(r), now));
+  );
+  const booked = bookingsFor(db, found.map((r) => r.id));
+  return found.map((r) => withState(toInquiry(r), now, booked.get(r.id) ?? null));
 }
 
 /** Everything asked about one operator's listings, newest first. */
 export function inquiriesForOperator(db: DB, operatorId: string, now = new Date()): InquiryView[] {
-  return rows<InquiryRow>(
+  const found = rows<InquiryRow>(
     db.prepare(
       `SELECT i.* FROM inquiries i JOIN listings l ON l.id = i.listing_id
         WHERE l.operator_id = ? ORDER BY i.sent_at DESC, i.id`,
     ).all(operatorId),
-  ).map((r) => withState(toInquiry(r), now));
+  );
+  /*
+    WITH THE BOOKINGS, in one statement for the list. Without them an
+    operator's own desk read every recorded stay as merely "answered" - the
+    one page where the figure they are about to be billed on has to be
+    visible. Caught by the console's page tests, not by the service's.
+  */
+  const booked = bookingsFor(db, found.map((r) => r.id));
+  return found.map((r) => withState(toInquiry(r), now, booked.get(r.id) ?? null));
 }
 
 export function sendInquiry(
@@ -408,4 +460,128 @@ export function travellerInquiries(db: DB, userId: string, now = new Date()): Tr
       },
     };
   });
+}
+
+/* ------------------------------------------------------------ bookings -- */
+
+/**
+ * The operator records what was agreed, once the stay has happened.
+ *
+ * NOT A RESERVATION. Nothing here holds a room or a date, and the platform
+ * never stood between them - see the note on `bookings` in migrations.ts. It
+ * writes down an outcome so a fee can be billed on something that happened
+ * rather than on something that was offered.
+ *
+ * Checked against the listing, not taken from the caller, for the reason
+ * `answerInquiry` gives: an operator id in a form is an operator id somebody
+ * can type. Whether the inquiry was answered at all is left to the database,
+ * whose trigger holds that rule for every path into the table including this
+ * one.
+ */
+export function recordBooking(
+  db: DB,
+  args: { operatorId: string; inquiryId: string; agreedTHB: number },
+  now = new Date(),
+): InquiryView {
+  const agreed = args.agreedTHB;
+  if (!Number.isInteger(agreed) || agreed < 0) {
+    throw new InvalidInquiry('What was agreed is whole baht, and a booking needs a figure.');
+  }
+  return transact(db, () => {
+    const i = inquiryById(db, args.inquiryId, now);
+    if (!i) throw new InvalidInquiry('No inquiry has that id.');
+    const listing = listingById(db, i.listingId);
+    if (!listing || listing.operatorId !== args.operatorId) {
+      throw new InvalidInquiry('That inquiry is not about one of your listings.');
+    }
+    if (i.booking) throw new InvalidInquiry('That inquiry already has a booking.');
+    if (i.state !== 'answered') throw new InvalidInquiry('Only an answered inquiry becomes a booking.');
+    db.prepare(
+      'INSERT INTO bookings (inquiry_id, agreed_thb, recorded_by, recorded_at) VALUES (?, ?, ?, ?)',
+    ).run(i.id, agreed, args.operatorId, now.toISOString());
+    enqueue(db, {
+      userId: i.userId,
+      kind: 'booking_recorded',
+      params: { operator: listing.operatorName, listing: listing.title.en, listingTh: listing.title.th },
+      data: { screen: 'inquiry', inquiryId: i.id },
+      dedupeKey: `inquiry:${i.id}:booked`,
+      now,
+    });
+    return inquiryById(db, i.id, now)!;
+  });
+}
+
+/**
+ * The traveller confirms the stay happened.
+ *
+ * THE ONE THAT MAKES IT BILLABLE, because we do not hold the money. Without
+ * this side an operator could say nobody came, and at a ten per cent fee the
+ * incentive to say so is real. Set once: the trigger refuses to let it be
+ * taken back after a fee has been computed from it.
+ */
+export function confirmStay(db: DB, userId: string, inquiryId: string, now = new Date()): InquiryView {
+  const i = inquiryById(db, inquiryId, now);
+  if (!i || i.userId !== userId) throw new InvalidInquiry('No inquiry of yours has that id.');
+  if (!i.booking) throw new InvalidInquiry('There is nothing to confirm on that inquiry yet.');
+  if (i.booking.cancelledAt) throw new InvalidInquiry('That booking was cancelled.');
+  if (i.booking.guestConfirmedAt) return i;
+  db.prepare('UPDATE bookings SET guest_confirmed_at = ? WHERE inquiry_id = ?')
+    .run(now.toISOString(), i.id);
+  return inquiryById(db, i.id, now)!;
+}
+
+/**
+ * Either side cancels, and never after the traveller has confirmed.
+ *
+ * A stay cannot have both happened and been cancelled, which the CHECK on the
+ * table holds whatever calls it. Cancelling is how the commonest outcome in
+ * accommodation gets recorded honestly, rather than left as a booking that
+ * quietly never bills and that nobody can tell from one still waiting.
+ */
+export function cancelBooking(
+  db: DB,
+  args: { inquiryId: string; by: 'operator' | 'traveller'; actorId: string },
+  now = new Date(),
+): InquiryView {
+  return transact(db, () => {
+    const i = inquiryById(db, args.inquiryId, now);
+    if (!i) throw new InvalidInquiry('No inquiry has that id.');
+    if (args.by === 'traveller' && i.userId !== args.actorId) {
+      throw new InvalidInquiry('No inquiry of yours has that id.');
+    }
+    if (args.by === 'operator') {
+      const listing = listingById(db, i.listingId);
+      if (!listing || listing.operatorId !== args.actorId) {
+        throw new InvalidInquiry('That inquiry is not about one of your listings.');
+      }
+    }
+    if (!i.booking) throw new InvalidInquiry('There is no booking on that inquiry.');
+    if (i.booking.cancelledAt) return i;
+    if (i.booking.guestConfirmedAt) {
+      throw new InvalidInquiry('That stay is already confirmed and cannot be cancelled.');
+    }
+    db.prepare('UPDATE bookings SET cancelled_at = ?, cancelled_by = ? WHERE inquiry_id = ?')
+      .run(now.toISOString(), args.by, i.id);
+    return inquiryById(db, i.id, now)!;
+  });
+}
+
+/**
+ * What one operator may be billed on, for a period.
+ *
+ * Only bookings both sides stand behind, dated by when the operator recorded
+ * them. `billable()` in core decides which those are, so this, the console and
+ * any invoice cannot drift apart on the question.
+ */
+export function billableBookings(
+  db: DB, operatorId: string, from: string, to: string,
+): { count: number; agreedTHB: number } {
+  const found = rows<BookingRow>(db.prepare(
+    `SELECT * FROM bookings
+      WHERE recorded_by = ? AND date(recorded_at) >= date(?) AND date(recorded_at) <= date(?)`,
+  ).all(operatorId, from, to)).map(toBooking).filter(billable);
+  return {
+    count: found.length,
+    agreedTHB: found.reduce((sum, b) => sum + b.agreedTHB, 0),
+  };
 }

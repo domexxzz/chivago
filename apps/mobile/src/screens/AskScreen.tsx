@@ -25,6 +25,14 @@
  *   The form checks the SAME `inquiryProblems` the server runs, so every
  *   problem shows beside its field at once and the two can never disagree
  *   about what a valid question is.
+ *
+ * AND ONE THING IT ASKS FOR. Once an operator has written down what the two
+ * of them agreed, the traveller is asked whether it happened - the single
+ * answer a commission is computed from, because ChivarGo holds none of the
+ * money and an operator who simply said nobody came would otherwise decide
+ * their own bill. It is asked in the past tense, it says what the answer is
+ * for, and it says that it cannot be taken back BEFORE the tap, where that is
+ * still a choice rather than news.
  */
 
 import React from 'react';
@@ -109,6 +117,32 @@ export function AskScreen({
     else onToast(res.error);
   };
 
+  /*
+    The traveller's answer about a stay. Both go through the same path as
+    withdrawing: an account is required first, the list is read again on
+    success, and a refusal is said rather than swallowed.
+
+    A GUEST IS STOPPED BEFORE THE CALL, not after. This is the one answer a
+    fee is computed from, and it must be attributable to the person who
+    stayed.
+  */
+  const answerBooking = async (i: TravellerInquiry, happened: boolean) => {
+    if (requireAccount({ en: 'Please sign in or create an account to answer about this stay.', th: 'กรุณาสมัครสมาชิกหรือเข้าสู่ระบบเพื่อตอบเรื่องการเข้าพักนี้', zh: '请登录或注册账号，以回答本次入住。' })) return;
+    const res = happened ? await api.confirmStay(i.id) : await api.cancelBooking(i.id);
+    /*
+      THE LIST IS READ AGAIN EITHER WAY. Both calls are idempotent, so the
+      only refusal a traveller can actually reach is a race - the operator
+      cancelled while this card was on screen, or the stay was already
+      confirmed on another device. The toast for `INVALID_INQUIRY` is the
+      registry's generic sentence and cannot say which, by design
+      (`api-errors.ts`); reloading makes the card itself say it, which is
+      better than a sentence telling somebody to check their enquiry when
+      their enquiry is not the problem.
+    */
+    mine.reload();
+    if (!res.ok) onToast(res.error);
+  };
+
   return (
     <View style={{ flex: 1 }}>
       <PushHeader context={t(strings.ask.context)} onBack={onBack} />
@@ -121,7 +155,14 @@ export function AskScreen({
         {mine.data && mine.data.length > 0 ? (
           <View style={{ paddingHorizontal: gutter, paddingBottom: 8 }}>
             <Heading size={17}>{t(strings.ask.yourQuestions)}</Heading>
-            {mine.data.map((i) => <QuestionRow key={i.id} inquiry={i} onWithdraw={() => withdraw(i)} />)}
+            {mine.data.map((i) => (
+              <QuestionRow
+                key={i.id}
+                inquiry={i}
+                onWithdraw={() => withdraw(i)}
+                onAnswerBooking={(happened) => answerBooking(i, happened)}
+              />
+            ))}
           </View>
         ) : null}
 
@@ -238,9 +279,27 @@ export function ListingRow({ listing, onAsk }: { listing: ListingCard; onAsk: ()
 }
 
 export function QuestionRow({
-  inquiry, onWithdraw,
-}: { inquiry: TravellerInquiry; onWithdraw: () => void }) {
+  inquiry, onWithdraw, onAnswerBooking,
+}: {
+  inquiry: TravellerInquiry;
+  onWithdraw: () => void;
+  /** The traveller's answer about the stay: it happened, or it did not. */
+  onAnswerBooking?: (happened: boolean) => void | Promise<void>;
+}) {
   const { listing } = inquiry;
+  // Locked while either answer is in flight, so a slow connection cannot
+  // produce two taps - and so "it happened" and "it did not" can never be
+  // pressed one after the other on the same stay.
+  const [answering, setAnswering] = React.useState<'yes' | 'no' | null>(null);
+  const answer = async (happened: boolean) => {
+    if (answering) return;
+    setAnswering(happened ? 'yes' : 'no');
+    try {
+      await onAnswerBooking?.(happened);
+    } finally {
+      setAnswering(null);
+    }
+  };
   return (
     <View
       style={[shadow.card, {
@@ -261,13 +320,88 @@ export function QuestionRow({
       {listing.example ? <ExampleMark /> : null}
       <Label size={10} tracking={0.1} style={{ marginTop: 6 }}>{t(STATE_LABEL[inquiry.now])}</Label>
 
+      {/*
+        The reply itself stays on the card after a stay is recorded too: a
+        traveller deciding whether 2,200 baht is right is remembering a
+        conversation, and the words they were answered with are part of it.
+
+        `answerNote` IS NOT. It says nothing is booked until the two of them
+        agree directly and that ChivarGo takes no payment for it - true of an
+        answer, stale once a stay has been written down, and a flat
+        contradiction of the sentence below that says what the traveller's
+        confirmation is charged on.
+      */}
+      {inquiry.answer
+        && (inquiry.now === 'answered' || inquiry.now === 'booked' || inquiry.now === 'cancelled') ? (
+          <Body size={14} style={{ marginTop: 6 }}>{inquiry.answer}</Body>
+        ) : null}
       {inquiry.now === 'answered' ? (
-        <View style={{ marginTop: 6 }}>
-          {inquiry.answer ? <Body size={14}>{inquiry.answer}</Body> : null}
-          <Body size={13} colour={color.neutral700} style={{ marginTop: 6 }}>
-            {t(answerNote(listing.operatorName, inquiry.quoteTHB))}
+        <Body size={13} colour={color.neutral700} style={{ marginTop: 6 }}>
+          {t(answerNote(listing.operatorName, inquiry.quoteTHB))}
+        </Body>
+      ) : null}
+
+      {/*
+        WHAT CAME OF IT. The operator has written down a figure and the
+        traveller is asked the one question a fee is computed from.
+
+        The answer the operator gave stays on the card throughout, because a
+        traveller deciding whether 2,200 baht is right is remembering a
+        conversation, and the quote they were offered is part of it.
+      */}
+      {inquiry.booking && !inquiry.booking.cancelledAt ? (
+        <View style={{ marginTop: 8 }}>
+          <Body size={14}>
+            {t(strings.ask.recordedStay(listing.operatorName, baht(inquiry.booking.agreedTHB)))}
           </Body>
+          {inquiry.booking.guestConfirmedAt ? (
+            <Body size={13} colour={color.neutral700} style={{ marginTop: 6 }}>
+              {t(strings.ask.youConfirmed)}
+            </Body>
+          ) : (
+            <View>
+              <Heading size={14} style={{ marginTop: 10 }}>{t(strings.ask.didItHappen)}</Heading>
+              {/*
+                Said BEFORE the tap. What the answer is for, and that it
+                cannot be changed - afterwards it would be news rather than a
+                choice.
+              */}
+              <Body size={13} colour={color.neutral700} style={{ marginTop: 4 }}>
+                {t(strings.ask.whyWeAsk)}
+              </Body>
+              <Button
+                label={strings.ask.itHappened.en}
+                thai={strings.ask.itHappened.th}
+                chinese={strings.ask.itHappened.zh}
+                onPress={() => { void answer(true); }}
+                busy={answering === 'yes'}
+                disabled={answering === 'no'}
+                height={44}
+                style={{ marginTop: 10 }}
+              />
+              <Pressable
+                onPress={() => { void answer(false); }}
+                disabled={answering !== null}
+                accessibilityRole="button"
+                // Heard in a list of questions, "No, it did not" alone does
+                // not say which stay it answers about.
+                accessibilityLabel={`${t(strings.ask.itDidNot)}: ${t(listing.title)}`}
+                accessibilityState={{ disabled: answering !== null }}
+                hitSlop={8}
+                style={{ marginTop: 10, alignSelf: 'flex-start' }}
+              >
+                <Label size={11} tracking={0.08} colour={color.neutral700}>{t(strings.ask.itDidNot)}</Label>
+              </Pressable>
+            </View>
+          )}
         </View>
+      ) : null}
+
+      {/* Cancelled, by whichever side. Said as what happened, not as a state. */}
+      {inquiry.booking?.cancelledAt ? (
+        <Body size={13} colour={color.neutral700} style={{ marginTop: 8 }}>
+          {t(inquiry.booking.cancelledBy === 'traveller' ? strings.ask.youSaidNo : strings.ask.theyCancelled)}
+        </Body>
       ) : null}
 
       {inquiry.now === 'declined' && inquiry.answer ? (

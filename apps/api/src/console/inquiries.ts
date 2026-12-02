@@ -12,14 +12,21 @@
  * long each has left - computed by `answerBy`, the same instant the rule
  * enforces, so the page cannot promise time the server will refuse.
  *
- * NOTHING HERE SAYS "BOOK" OR "CONFIRM". The operator answers a question. If
- * they and the traveller agree something, that happens between them, and the
- * reply form says so where the operator types.
+ * THE REPLY FORM STILL SAYS NOTHING IS BOOKED, and that is still true where
+ * it is said: answering a question reserves nothing, and what the two of them
+ * agree happens between them.
+ *
+ * WHAT CAME OF IT IS WRITTEN DOWN AFTERWARDS, in its own section, and only
+ * once. "Agreed and stayed" is recorded in the past tense about something that
+ * already happened - which is the only kind of fact a commission may be billed
+ * on, and the reason the two sections are kept apart on the page. An operator
+ * reading top to bottom should never be answering a question and settling a
+ * bill in the same breath.
  */
 
 import {
   INQUIRY_IS_NOT_A_BOOKING, LICENCE_STATED, LISTING_KIND_LABEL, OPERATOR_PRIVACY, STATE_LABEL,
-  answerBy,
+  answerBy, islandDateKey,
   type Listing, type ListingKind,
 } from '@chivago/core';
 import type { InquiryView } from '../inquiry-service.ts';
@@ -88,6 +95,94 @@ function waitingCard(
     </div>`;
 }
 
+/**
+ * What came of one answer, and the single form that writes it down.
+ *
+ * THE FIGURE IS A FIELD AND NOT A PREFILL. What was quoted is shown as the
+ * input's placeholder so an operator can see what they offered, but it is not
+ * submitted for them: prefilling would make "they paid the quote" the lazy
+ * default and quietly lose the answer to "did they negotiate", which is the
+ * reason the two amounts are stored separately at all.
+ *
+ * NO CANCEL BUTTON ONCE THE TRAVELLER HAS CONFIRMED. The route and a CHECK on
+ * the table both refuse it, so a button there would be a button that always
+ * fails - and on the one field a fee hangs on, a failing button reads as a way
+ * out that somebody will keep trying.
+ */
+function bookingCard(
+  i: InquiryView, listing: Listing | undefined, csrf: string, now: Date, th: boolean,
+): Raw {
+  const title = listing ? (th ? listing.title.th : listing.title.en) : '—';
+  const b = i.booking;
+  const head = html`
+    <p style="margin:0">
+      <strong>${esc(title)}</strong>
+      · ${esc(i.forDate)} · ${esc(String(i.partySize))} ${th ? 'คน' : (i.partySize === 1 ? 'person' : 'people')}
+      · ${esc(th ? STATE_LABEL[i.now].th : STATE_LABEL[i.now].en)}
+    </p>
+    ${i.answer ? html`<p class="muted" style="margin:6px 0 0">${th ? 'คุณตอบว่า' : 'You answered'}: ${esc(i.answer)}${
+  i.quoteTHB === null ? '' : html` · ${th ? 'เสนอ' : 'quoted'} ${esc(baht(i.quoteTHB))}`}</p>` : ''}`;
+
+  let rest: Raw | string;
+  if (b === null) {
+    /*
+      Answered, nothing recorded. The stay may also be in the future, which
+      the page SAYS rather than enforces: no rule on the server refuses a
+      booking recorded early, so a disabled form here would be a rule the
+      console invented, and a traveller who came a day sooner would have no
+      path at all.
+    */
+    const ahead = i.forDate > islandDateKey(now);
+    rest = html`
+      ${ahead ? html`<p class="note">${th
+    ? 'วันที่ถามยังไม่มาถึง บันทึกเมื่อเข้าพักแล้วจริง'
+    : 'That date has not come yet. Record it once the stay has actually happened.'}</p>` : ''}
+      <form method="post" action="/console/inquiries/${esc(i.id)}/booking" style="margin-top:10px">
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <p>
+          <label>${th ? 'ยอดที่ตกลงกัน (บาท)' : 'What was agreed, THB'}<br>
+            <input name="agreedTHB" type="number" min="0" step="1" required style="width:140px"
+              placeholder="${i.quoteTHB === null ? '' : esc(String(i.quoteTHB))}"></label>
+        </p>
+        <p class="note">${th
+    ? 'บันทึกหลังการเข้าพักเกิดขึ้นแล้ว ไม่ใช่การจองล่วงหน้า และต้องให้นักท่องเที่ยวยืนยันก่อนจึงจะนับเป็นรายการที่เรียกเก็บได้'
+    : 'Recorded after the stay happened, not reserved in advance — and the traveller confirms before it counts as billable.'}</p>
+        <p class="actions"><button type="submit">${th ? 'บันทึกการเข้าพัก' : 'Record the stay'}</button></p>
+      </form>`;
+  } else if (b.cancelledAt) {
+    const who = b.cancelledBy === 'traveller'
+      ? (th ? 'นักท่องเที่ยว' : 'the traveller')
+      : (th ? 'คุณ' : 'you');
+    rest = html`<p style="margin:10px 0 0">${esc(baht(b.agreedTHB))} ·
+      <span class="muted">${th
+    ? `ยกเลิกโดย${who} ${b.cancelledAt.slice(0, 10)}`
+    : `cancelled by ${who} on ${b.cancelledAt.slice(0, 10)}`}</span></p>`;
+  } else if (b.guestConfirmedAt) {
+    rest = html`
+      <p style="margin:10px 0 0"><strong>${esc(baht(b.agreedTHB))}</strong> ·
+        <span class="badge badge-ok">${th ? 'นักท่องเที่ยวยืนยันแล้ว' : 'confirmed by the traveller'}</span></p>
+      <p class="note">${th
+    ? 'ทั้งสองฝ่ายยืนยันแล้ว รายการนี้อยู่ในยอดที่เรียกเก็บได้ของรอบที่บันทึก และยกเลิกย้อนหลังไม่ได้'
+    : 'Both sides stand behind it, so it counts towards what may be billed for the period it was recorded in. It cannot be cancelled now.'}</p>`;
+  } else {
+    rest = html`
+      <p style="margin:10px 0 0"><strong>${esc(baht(b.agreedTHB))}</strong> ·
+        <span class="muted">${th ? 'รอนักท่องเที่ยวยืนยัน' : 'waiting for the traveller to confirm'}</span></p>
+      <p class="note">${th
+    ? 'ยังไม่นับเป็นรายการที่เรียกเก็บได้จนกว่านักท่องเที่ยวจะยืนยันว่าเข้าพักจริง'
+    : 'Nothing is billable until the traveller confirms the stay happened.'}</p>
+      <form method="post" action="/console/inquiries/${esc(i.id)}/booking/cancel" style="margin-top:8px">
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <button type="submit" class="danger">${th ? 'ยกเลิกรายการนี้' : 'Cancel it'}</button>
+      </form>`;
+  }
+
+  return html`
+    <div style="border-left:6px solid var(--color-text);padding:8px 0 8px 16px;margin:24px 0">
+      ${head}${rest}
+    </div>`;
+}
+
 export function inquiriesPage(args: {
   locale: Locale;
   hostName: string;
@@ -112,7 +207,17 @@ export function inquiriesPage(args: {
   const waiting = inquiries.filter((i) => i.now === 'sent')
     // Soonest deadline first: the one about to expire is the one to answer.
     .sort((a, b) => answerBy(a).getTime() - answerBy(b).getTime());
-  const closed = inquiries.filter((i) => i.now !== 'sent');
+  /*
+    Three lists, not two. An answered inquiry used to sit in "Closed", which
+    was true of the question and wrong about the operator: it is the one state
+    where there is still something for them to do.
+  */
+  const afterAnswer = inquiries
+    .filter((i) => i.now === 'answered' || i.now === 'booked' || i.now === 'cancelled')
+    // Most recent stay date first: what to record is what just happened.
+    .sort((a, b) => (a.forDate < b.forDate ? 1 : a.forDate > b.forDate ? -1 : 0));
+  const closed = inquiries
+    .filter((i) => i.now === 'declined' || i.now === 'expired' || i.now === 'withdrawn');
 
   const body = html`
     <h1>${th ? 'คำสอบถาม' : 'Inquiries'} · ${th ? 'Inquiries' : 'คำสอบถาม'}</h1>
@@ -146,6 +251,15 @@ export function inquiriesPage(args: {
     ? html`<p class="note">${th ? 'ไม่มีคำถามที่รอคำตอบ' : 'Nothing is waiting.'}</p>`
     : waiting.map((i) => waitingCard(i, byId.get(i.listingId), csrf, now, th))}
     </section>
+
+    ${afterAnswer.length === 0 ? '' : html`
+    <section class="panel">
+      <h2>${th ? 'หลังตอบไปแล้ว' : 'After the answer'} · ${afterAnswer.length}</h2>
+      <p class="note">${th
+    ? 'บันทึกเมื่อเข้าพักเกิดขึ้นแล้ว ไม่ใช่การจองล่วงหน้า แพล็ตฟอร์มไม่ได้กันห้องหรือถือเงินแทนคุณ'
+    : 'Recorded once a stay has happened, not reserved in advance. This platform holds neither the room nor the money.'}</p>
+      ${afterAnswer.map((i) => bookingCard(i, byId.get(i.listingId), csrf, now, th))}
+    </section>`}
 
     <section class="panel">
       <h2>${th ? 'รายการของคุณ' : 'Your listings'}</h2>

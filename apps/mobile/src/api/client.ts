@@ -1070,6 +1070,21 @@ export const api = {
     post<InquiryView>(`/listings/${listingId}/inquiries`, body),
   myInquiries: () => get<TravellerInquiry[]>('/inquiries'),
   withdrawInquiry: (id: string) => post<InquiryView>(`/inquiries/${id}/withdraw`),
+  /**
+   * The stay happened. THE ONE CALL A FEE HANGS ON.
+   *
+   * ChivarGo holds none of the money, so without the traveller's own answer an
+   * operator could say nobody came and decide their own bill. Set once and
+   * never taken back - which is why the screen says so before the tap rather
+   * than after.
+   *
+   * Both of these are idempotent on the server: calling again answers with
+   * the booking as it stands. A phone that retried on one bar of signal has
+   * not done anything wrong.
+   */
+  confirmStay: (id: string) => post<InquiryView>(`/inquiries/${id}/booking/confirm`),
+  /** It did not happen. Refused once already confirmed, by the server and by the table. */
+  cancelBooking: (id: string) => post<InquiryView>(`/inquiries/${id}/booking/cancel`),
 
   // -- impact -------------------------------------------------------------
   myImpact: () => get<ImpactStat[]>('/impact/me'),
