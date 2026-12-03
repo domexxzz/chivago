@@ -1,18 +1,37 @@
 /**
- * ChivarGo Login Page - Production-Ready Implementation
+ * The first screen anybody sees.
  *
- * Implements the ChivarGo branded authentication interface based on the
- * design specification:
- * - Upper teal-to-deep-blue ocean gradient background
- * - Centered ChivarGo colorful brand logo & "GO FURTHER TOGETHER" tagline
- * - Welcome Back header & Thai subtitle
- * - Clean white card with rounded pill input fields (User & Lock icons)
- * - Password visibility toggle (Eye / EyeOff)
- * - Remember me checkbox & Forgot password recovery link
- * - Primary vibrant blue gradient login button with ArrowRight
- * - Alternative authentication buttons: Google (official 4-color) & LINE (official green)
- * - Registration link ("ยังไม่มีบัญชี? สมัครสมาชิก")
- * - Decorative landscape wave footer with temple stupas, trees, and scooter rider
+ * `App.tsx` starts at `login` (`useNav('login')`), so this is not a screen
+ * people arrive at having decided to sign in - it is the front door, and most
+ * of the people at it have never heard of ChivarGo. Somebody who has just
+ * scanned a QR at the pier gets this before they get the island.
+ *
+ * SO THE CARD OPENS WITH THE WAY IN THAT COSTS NOTHING. Guest mode used to be
+ * the sixth thing down - below the password field, the sign-in button, Google,
+ * LINE and "create an account" - and on a 390pt phone that put it under the
+ * fold, reachable only by scrolling past four ways of surrendering a password.
+ * It is now the first control in the card and wears `cta`, which the palette
+ * reserves for "start something".
+ *
+ * AND IT NO LONGER WELCOMES A NEWCOMER BACK. "Welcome back · Sign in to
+ * continue your journey" is still here, and still correct - it heads the
+ * SIGN-IN FORM, which is the part of this screen that is for somebody
+ * returning. What it may not be is the first line, addressed to everyone.
+ *
+ * THE LANGUAGE CAN BE CHANGED HERE. It could previously be changed only from
+ * a flag in the app's own header, which is on the other side of this screen:
+ * a traveller who cannot read this screen could not reach the control that
+ * would fix that. Three chips, each naming its language in itself.
+ *
+ * ON COLOUR. This file carried fifty distinct hard-coded hex values against a
+ * single token import, including three near-identical blues (#0077B6 - which
+ * IS the brand token - beside #0077CC and #0077D4) and two Tailwind slates.
+ * The ones with a token now read through it; the Google and LINE marks stay
+ * literal because those colours belong to other companies. `login-screen.
+ * test.ts` holds a ceiling that may only go down.
+ *
+ * Still here and deliberately untouched: the photo hero, the organic curve,
+ * the travel stamp, the responsible-travel badge and the footer illustration.
  */
 
 import React from 'react';
@@ -55,8 +74,8 @@ import authIslandHero from '../../assets/auth-island-hero.png';
 import { api } from '../api/client.ts';
 import { adoptKey, ensureAccount } from '../api/account.ts';
 import { setLoggedIn } from '../state/auth.ts';
-import { color, font, platformShadow, radius, shadow } from '../theme/index.ts';
-import { t } from '../i18n/locale.ts';
+import { color, font, onFill, platformShadow, radius, shadow } from '../theme/index.ts';
+import { LOCALES, LOCALE_NAMES, setLocale, t, useLocale } from '../i18n/locale.ts';
 
 // Vector Google Brand Icon (Official 4-color G mark)
 function GoogleIcon({ size = 20 }: { size?: number }) {
@@ -113,6 +132,8 @@ export function LoginScreen({
   onGuest,
 }: LoginScreenProps) {
   const { width, height } = useWindowDimensions();
+  // Subscribes the screen to the language, so the chips below re-render it.
+  const locale = useLocale();
   const isNarrow = width < 380;
   const isSmallMobile = width < 360;
   const isShort = height < 700;
@@ -267,6 +288,40 @@ export function LoginScreen({
             <Text style={styles.taglineText}>{t({ en: 'GO FURTHER TOGETHER', th: 'เดินทางไปด้วยกันให้ไกลกว่าเดิม', zh: '同行致远' })}</Text>
           </View>
 
+          {/*
+            The language, choosable before anything else on the screen can be
+            read. Each option names itself - "ไทย", never "Thai" - because a
+            switcher written in English is useful to everyone except the
+            people it is for.
+          */}
+          <View
+            style={styles.localeRow}
+            accessibilityRole="radiogroup"
+            accessibilityLabel={t({ en: 'Language', th: 'ภาษา', zh: '语言' })}
+          >
+            {LOCALES.map((l) => {
+              const on = l === locale;
+              return (
+                <Pressable
+                  key={l}
+                  onPress={() => setLocale(l)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={LOCALE_NAMES[l]}
+                  style={({ pressed }) => [
+                    styles.localeChip,
+                    on && styles.localeChipOn,
+                    pressed && { opacity: 0.75 },
+                  ]}
+                >
+                  <Text style={[styles.localeChipText, on && styles.localeChipTextOn]}>
+                    {LOCALE_NAMES[l]}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
         </View>
 
         {/* Center Login Form Card */}
@@ -293,21 +348,69 @@ export function LoginScreen({
             </Svg> : null}
             <View style={styles.cardHeadingContainer}>
               <Text style={[styles.cardWelcomeHeading, isSmallMobile && styles.welcomeHeadingSmall]}>
-                {t({ en: 'Welcome back', th: 'ยินดีต้อนรับกลับ', zh: '欢迎回来' })}
+                {t({ en: 'Start by looking around', th: 'เริ่มจากดูเกาะก่อนก็ได้', zh: '先四处看看' })}
               </Text>
               <Text style={[styles.cardWelcomeSubtitle, isSmallMobile && styles.welcomeSubtitleSmall]}>
-                {t({ en: 'Sign in to continue your journey', th: 'เข้าสู่ระบบเพื่อเดินทางต่อ', zh: '登录以继续旅程' })}
+                {t({
+                  en: 'Places, local people and safer journeys. No account needed to explore.',
+                  th: 'สถานที่ ผู้คนท้องถิ่น และการเดินทางที่ปลอดภัย เข้าดูได้โดยไม่ต้องสมัคร',
+                  zh: '地点、当地人与更安全的旅程。无需账户即可浏览。',
+                })}
               </Text>
               <View style={styles.travelStamp} pointerEvents="none">
-                <Compass size={24} color="#397A8D" strokeWidth={1.8} />
+                <Compass size={24} color={color.brandDeep} strokeWidth={1.8} />
                 <Text style={styles.travelStampText}>{t({ en: 'THAILAND\nTRAVEL', th: 'เที่ยว\nไทย', zh: '泰国\n旅行' })}</Text>
               </View>
               <View style={styles.coralSpark} pointerEvents="none"><View style={styles.coralRayTall} /><View style={styles.coralRayShort} /><View style={styles.coralDot} /></View>
             </View>
+
+            {/*
+              Guest mode, as the first control in the card.
+
+              `cta` with an ink label and an opaque bottom edge: the palette
+              reserves that orange for starting something, and this is the only
+              thing on the screen that starts anything without a password.
+              White on `cta` is 3.16:1 and fails, which is why `onFill` maps it
+              to ink - see the tokens file.
+            */}
+            {onGuest ? (
+              <Pressable
+                onPress={onGuest}
+                accessibilityRole="button"
+                accessibilityLabel={t({ en: 'Browse as a guest', th: 'เข้าชมแบบผู้เยี่ยมชม', zh: '以访客身份浏览' })}
+                style={({ pressed }) => [styles.guestButton, pressed && styles.guestButtonPressed]}
+              >
+                <Text style={styles.guestButtonText}>
+                  {t({ en: 'Continue as a guest', th: 'เข้าชมแบบผู้เยี่ยมชม', zh: '以访客身份继续' })}
+                </Text>
+                <ArrowRight size={19} color={onFill.cta} strokeWidth={2.4} />
+              </Pressable>
+            ) : null}
+
+            {/*
+              The sign-in form keeps the welcome it always had, because down
+              here it is true: this half of the screen is for somebody coming
+              back.
+            */}
+            <View style={styles.signInDivider}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>
+                {t({ en: 'Already have an account?', th: 'มีบัญชีอยู่แล้ว?', zh: '已有账户？' })}
+              </Text>
+              <View style={styles.dividerLine} />
+            </View>
+            <View style={styles.signInHeadingWrap}>
+              <Text style={styles.signInHeading}>
+                {t({ en: 'Welcome back', th: 'ยินดีต้อนรับกลับ', zh: '欢迎回来' })}
+              </Text>
+              <Text style={styles.signInSubtitle}>
+                {t({ en: 'Sign in to continue your journey', th: 'เข้าสู่ระบบเพื่อเดินทางต่อ', zh: '登录以继续旅程' })}
+              </Text>
+            </View>
             {/* Error Message Notice */}
             {errorMessage ? (
               <View style={styles.errorNotice} accessibilityLiveRegion="polite">
-                <AlertCircle size={16} color="#DC2626" strokeWidth={2.2} />
+                <AlertCircle size={16} color={color.coral} strokeWidth={2.2} />
                 <Text style={styles.errorText}>{errorMessage}</Text>
               </View>
             ) : null}
@@ -320,11 +423,11 @@ export function LoginScreen({
                 focusedField === 'identifier' && styles.inputPillFocused,
               ]}
             >
-              <Mail size={19} color="#31536A" strokeWidth={2} />
+              <Mail size={19} color={color.neutral800} strokeWidth={2} />
               <TextInput
                 style={[styles.textInput, isSmallMobile && styles.textInputSmall]}
                 placeholder={t({ en: 'Email or phone number', th: 'อีเมลหรือเบอร์โทรศัพท์', zh: '邮箱或手机号' })}
-                placeholderTextColor="#8E9CA8"
+                placeholderTextColor={color.neutral500}
                 keyboardType="default"
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -348,11 +451,11 @@ export function LoginScreen({
                 focusedField === 'password' && styles.inputPillFocused,
               ]}
             >
-              <Lock size={19} color="#718292" strokeWidth={2} />
+              <Lock size={19} color={color.neutral600} strokeWidth={2} />
               <TextInput
                 style={[styles.textInput, isSmallMobile && styles.textInputSmall]}
                 placeholder={t({ en: 'Password', th: 'รหัสผ่าน', zh: '密码' })}
-                placeholderTextColor="#8E9CA8"
+                placeholderTextColor={color.neutral500}
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
                 value={password}
@@ -371,9 +474,9 @@ export function LoginScreen({
                 style={styles.eyeButton}
               >
                 {showPassword ? (
-                  <EyeOff size={19} color="#718292" strokeWidth={2} />
+                  <EyeOff size={19} color={color.neutral600} strokeWidth={2} />
                 ) : (
-                  <Eye size={19} color="#718292" strokeWidth={2} />
+                  <Eye size={19} color={color.neutral600} strokeWidth={2} />
                 )}
               </Pressable>
             </View>
@@ -469,6 +572,13 @@ export function LoginScreen({
           </View>
 
           {/* Registration Link Footer */}
+          <Text style={styles.accountPurpose}>
+            {t({
+              en: 'An account is for keeping points, messaging stays and shops, and using SOS.',
+              th: 'สมัครเมื่ออยากเก็บแต้ม ทักหาที่พักและร้าน หรือใช้ SOS',
+              zh: '注册用于累积积分、联系住宿与店家，以及使用 SOS。',
+            })}
+          </Text>
           <View style={styles.registerRow}>
             <Text style={styles.registerPrompt}>{t({ en: 'New to ChivarGo? ', th: 'ยังไม่มีบัญชี? ', zh: '还没有 ChivarGo 账户？' })}</Text>
             <Pressable
@@ -479,25 +589,6 @@ export function LoginScreen({
               <Text style={styles.registerLink}>{t({ en: 'Create an account', th: 'สมัครสมาชิก', zh: '创建账户' })}</Text>
             </Pressable>
           </View>
-
-          {/* Guest mode: look around without an account */}
-          {onGuest ? (
-            <Pressable
-              onPress={onGuest}
-              accessibilityRole="button"
-              accessibilityLabel={t({ en: 'Browse as a guest', th: 'เข้าชมแบบผู้เยี่ยมชม', zh: '以访客身份浏览' })}
-              style={({ pressed }) => [styles.guestButton, pressed && { opacity: 0.6 }]}
-            >
-              <View style={styles.guestIconWrap}>
-                <Compass size={20} color="#0077B6" strokeWidth={2.2} />
-              </View>
-              <View style={styles.guestTextWrap}>
-                <Text style={styles.guestButtonText}>{t({ en: 'Continue as a guest', th: 'เข้าชมแบบผู้เยี่ยมชม', zh: '以访客身份继续' })}</Text>
-                <Text style={styles.guestButtonHint}>{t({ en: 'Explore before creating an account', th: 'ลองสำรวจแอปก่อนสมัครสมาชิก', zh: '先体验，再创建账户' })}</Text>
-              </View>
-              <ArrowRight size={18} color="#0077B6" strokeWidth={2.2} />
-            </Pressable>
-          ) : null}
         </View>
 
         <View style={[styles.responsibleBadge, isDesktop && styles.desktopDecorationHidden]} pointerEvents="none">
@@ -538,7 +629,7 @@ export function LoginScreen({
                 accessibilityRole="button"
                 accessibilityLabel={t({ en: 'Close', th: 'ปิด', zh: '关闭' })}
               >
-                <X size={20} color="#64748B" />
+                <X size={20} color={color.neutral700} />
               </Pressable>
             </View>
             <Text style={styles.modalBody}>
@@ -570,7 +661,7 @@ export function LoginScreen({
                 accessibilityRole="button"
                 accessibilityLabel={t({ en: 'Close', th: 'ปิด', zh: '关闭' })}
               >
-                <X size={20} color="#64748B" />
+                <X size={20} color={color.neutral700} />
               </Pressable>
             </View>
             <Text style={styles.modalBody}>
@@ -707,12 +798,12 @@ const styles = StyleSheet.create({
     fontSize: 30,
     lineHeight: 38,
     fontWeight: '800',
-    color: '#123B64',
+    color: color.text,
     letterSpacing: -0.5,
   },
   cardWelcomeSubtitle: {
     fontSize: 15,
-    color: '#446476',
+    color: color.neutral700,
     marginTop: 2,
   },
   travelStamp: {
@@ -730,7 +821,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FFFF',
   },
   travelStampText: {
-    color: '#397A8D',
+    color: color.brandDeep,
     fontSize: 8,
     lineHeight: 9,
     fontWeight: '800',
@@ -788,7 +879,7 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   responsibleBadgeText: {
-    color: '#123B64',
+    color: color.text,
     fontSize: 14,
     fontWeight: '800',
   },
@@ -803,16 +894,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#FEF2F2',
+    backgroundColor: color.coralSoft,
     borderWidth: 1,
-    borderColor: '#FCA5A5',
+    borderColor: color.coral,
     borderRadius: 14,
     paddingVertical: 9,
     paddingHorizontal: 12,
     marginBottom: 14,
   },
   errorText: {
-    color: '#B91C1C',
+    color: color.coralDeep,
     fontSize: 12.5,
     fontWeight: '600',
     flex: 1,
@@ -824,19 +915,19 @@ const styles = StyleSheet.create({
     borderRadius: 26,
     backgroundColor: '#F5FBFC',
     borderWidth: 1,
-    borderColor: '#D5E9EE',
+    borderColor: color.neutral300,
     paddingHorizontal: 16,
   },
   inputPillFocused: {
-    borderColor: '#0077D4',
+    borderColor: color.brand,
     backgroundColor: '#FFFFFF',
-    ...platformShadow('0 0 5px rgba(0, 119, 212, 0.18)', { shadowColor: '#0077D4', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.18, shadowRadius: 5, elevation: 2 }),
+    ...platformShadow('0 0 5px rgba(0, 119, 212, 0.18)', { shadowColor: color.brand, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.18, shadowRadius: 5, elevation: 2 }),
   },
   textInput: {
     flex: 1,
     marginLeft: 10,
     fontSize: 14,
-    color: '#1E293B',
+    color: color.text,
     height: '100%',
   },
   eyeButton: {
@@ -860,33 +951,33 @@ const styles = StyleSheet.create({
     height: 20,
     borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: '#94A3B8',
+    borderColor: color.neutral500,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
   checkboxCircleChecked: {
-    borderColor: '#0077CC',
-    backgroundColor: '#0077CC',
+    borderColor: color.brand,
+    backgroundColor: color.brand,
   },
   rememberMeText: {
     fontSize: 13,
-    color: '#475569',
+    color: color.neutral700,
     fontWeight: '500',
   },
   forgotPasswordLink: {
     fontSize: 13,
-    color: '#0072C6',
+    color: color.brand,
     fontWeight: '600',
   },
   primaryLoginButton: {
     marginTop: 20,
     height: 50,
     borderRadius: 25,
-    backgroundColor: '#079B98',
+    backgroundColor: color.brand,
     alignItems: 'center',
     justifyContent: 'center',
-    ...platformShadow('0 3px 8px rgba(7, 155, 152, 0.28)', { shadowColor: '#079B98', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.28, shadowRadius: 8, elevation: 3 }),
+    ...platformShadow('0 3px 8px rgba(7, 155, 152, 0.28)', { shadowColor: color.brand, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.28, shadowRadius: 8, elevation: 3 }),
   },
   primaryLoginButtonPressed: {
     opacity: 0.9,
@@ -915,10 +1006,10 @@ const styles = StyleSheet.create({
   dividerLine: {
     flex: 1,
     height: 1,
-    backgroundColor: '#E4ECF2',
+    backgroundColor: color.divider,
   },
   dividerText: {
-    color: '#7B8E9E',
+    color: color.neutral600,
     fontSize: 12.5,
     fontWeight: '500',
     marginHorizontal: 12,
@@ -927,7 +1018,7 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: '#D5E9EE',
+    borderColor: color.neutral300,
     backgroundColor: '#FFFFFF',
     flexDirection: 'row',
     alignItems: 'center',
@@ -936,11 +1027,11 @@ const styles = StyleSheet.create({
     ...platformShadow('0 1px 3px rgba(0, 44, 72, 0.04)', { shadowColor: '#002C48', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 3, elevation: 1 }),
   },
   oauthButtonPressed: {
-    backgroundColor: '#F8FAFC',
-    borderColor: '#CBD5E1',
+    backgroundColor: color.neutral100,
+    borderColor: color.neutral400,
   },
   oauthButtonText: {
-    color: '#243746',
+    color: color.text,
     fontSize: 14,
     fontWeight: '600',
   },
@@ -952,48 +1043,93 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   registerPrompt: {
-    color: '#475569',
+    color: color.neutral700,
     fontSize: 13.5,
     fontWeight: '500',
   },
   registerLink: {
-    color: '#078F8C',
+    color: color.brand,
     fontSize: 13.5,
     fontWeight: '700',
   },
+  localeRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 7,
+    marginTop: 14,
+  },
+  localeChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.5)',
+    backgroundColor: 'rgba(255,255,255,0.2)',
+  },
+  localeChipOn: {
+    backgroundColor: color.surface,
+    borderColor: color.surface,
+  },
+  localeChipText: {
+    color: color.surface,
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  localeChipTextOn: {
+    color: color.brandDeep,
+  },
+  /*
+    The primary control on the screen. The opaque bottom edge is the tokens
+    file's own device for making a control look pressable: React Native has no
+    box-shadow, so the edge is a real border.
+  */
   guestButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    marginTop: 16,
-    minHeight: 68,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    backgroundColor: '#F0FAFD',
-    borderWidth: 1.5,
-    borderColor: '#81D4E5',
-    borderRadius: 18,
+    justifyContent: 'center',
+    gap: 9,
+    height: 54,
+    borderRadius: radius.lg,
+    backgroundColor: color.cta,
+    borderBottomWidth: 4,
+    borderBottomColor: color.ctaDeep,
+  },
+  guestButtonPressed: {
+    opacity: 0.92,
+    transform: [{ translateY: 2 }],
+    borderBottomWidth: 2,
+  },
+  signInDivider: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 22,
+    marginBottom: 14,
+  },
+  signInHeadingWrap: {
+    marginBottom: 14,
+  },
+  signInHeading: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: color.text,
+    letterSpacing: -0.3,
+  },
+  signInSubtitle: {
+    fontSize: 13.5,
+    color: color.neutral700,
+    marginTop: 1,
+  },
+  accountPurpose: {
+    marginTop: 18,
+    textAlign: 'center',
+    fontSize: 11.5,
+    lineHeight: 17,
+    color: color.neutral700,
   },
   guestButtonText: {
-    color: '#075985',
-    fontSize: 15,
+    color: onFill.cta,
+    fontSize: 17,
     fontWeight: '700',
-  },
-  guestTextWrap: {
-    flex: 1,
-    gap: 3,
-  },
-  guestButtonHint: {
-    color: '#52748A',
-    fontSize: 11.5,
-  },
-  guestIconWrap: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#D9F3FA',
   },
   footerIllustrationWrapper: {
     width: '100%',
@@ -1028,18 +1164,18 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0F172A',
+    color: color.text,
   },
   modalBody: {
     fontSize: 13.5,
     lineHeight: 20,
-    color: '#475569',
+    color: color.neutral700,
     marginTop: 8,
     marginBottom: 18,
     textAlign: 'center',
   },
   modalButton: {
-    backgroundColor: '#0075D3',
+    backgroundColor: color.brand,
     borderRadius: 15,
     height: 48,
     alignItems: 'center',
