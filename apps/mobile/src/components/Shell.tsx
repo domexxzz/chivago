@@ -11,7 +11,8 @@ import { strings } from '@chivago/core';
 import { color, gutter, headerGutter, layout, motion, onFill, platformShadow, radius, ruleStrong, ruleStrongTop, shadow } from '../theme/index.ts';
 import { Body, Heading, Label, Thai } from './Type.tsx';
 import { IconButton } from './Button.tsx';
-import { constrainLauncherPoint, snapLauncherPoint } from './launcher-position.ts';
+import { restingLauncherPoint, snapLauncherPoint } from './launcher-position.ts';
+import { useKeepClear } from '../state/keep-clear.ts';
 
 /**
  * Declared in state/store.tsx and re-exported here rather than written twice.
@@ -76,13 +77,14 @@ const RAIL_MENU_ICONS: Record<PrimaryTabKey, MenuIconKey> = {
  * leaves 164 of that link tappable: a wide control losing its right quarter,
  * in exchange for a 59-wide door that had nothing left at all.
  *
- * WHAT THIS IS NOT: a rule. Home is dense from y 550 down and a fixed button
- * over a scrolling screen covers SOMETHING at every height - raising it
- * further only trades the link for the search field. The number is right for
- * the content Home has today, and a screen test cannot hold it there: this
- * harness renders what a screen says, never where it is. If the row above
- * the doors changes height, re-measure. `wide` is untouched: on the
- * dashboard layout the door row is at y 429 and this at 666, far apart.
+ * THE NUMBER DID NOT HOLD, and could not. It counts up from the bottom of the
+ * window while the doors are laid out down from the top, so a taller phone
+ * put the button back on them: Deals at 412x915 and 430x932, Community at
+ * 628x915. The number is now only where it rests when nothing is in the
+ * way. A screen with something it must not cover names those bands
+ * (`state/keep-clear.ts`; Home names its doors and the link over them), and
+ * the button rests just above or below them - see `restingLauncherPoint`.
+ * A place the traveller dragged it to is theirs, and is never moved for them.
  */
 export function AiGuideButton({ onPress, wide = false }: { onPress: () => void; wide?: boolean }) {
   const { width, height } = useWindowDimensions();
@@ -90,10 +92,7 @@ export function AiGuideButton({ onPress, wide = false }: { onPress: () => void; 
   const point = React.useRef({ x: 0, y: 0 });
   const dragged = React.useRef(false);
   const storageKey = 'chivago.chivarBotLauncherPosition';
-  const clamp = React.useCallback(
-    (p: { x: number; y: number }) => constrainLauncherPoint(p, width, height),
-    [width, height],
-  );
+  const keepClear = useKeepClear();
   const persist = React.useCallback(async (p: { x: number; y: number }) => {
     try {
       if (Platform.OS === 'web') globalThis.localStorage?.setItem(storageKey, JSON.stringify(p));
@@ -105,13 +104,15 @@ export function AiGuideButton({ onPress, wide = false }: { onPress: () => void; 
     void (async () => {
       let raw: string | null = null;
       try { raw = Platform.OS === 'web' ? globalThis.localStorage?.getItem(storageKey) ?? null : await SecureStore.getItemAsync(storageKey); } catch {}
-      const fallback = { x: width - 86, y: height - (wide ? 110 : 206) };
-      let next = fallback;
-      if (raw) { try { const saved = JSON.parse(raw) as { x?: unknown; y?: unknown }; if (typeof saved.x === 'number' && typeof saved.y === 'number') next = { x: saved.x, y: saved.y }; } catch {} }
-      if (!live) return; point.current = clamp(next); position.setValue(point.current);
+      let saved: { x: number; y: number } | null = null;
+      if (raw) { try { const parsed = JSON.parse(raw) as { x?: unknown; y?: unknown }; if (typeof parsed.x === 'number' && typeof parsed.y === 'number') saved = { x: parsed.x, y: parsed.y }; } catch {} }
+      // Not mid-drag: a band measured while a finger is on the button must not pull it away.
+      if (!live || dragged.current) return;
+      point.current = restingLauncherPoint(width, height, { wide, keepClear, saved });
+      position.setValue(point.current);
     })();
     return () => { live = false; };
-  }, [width, height, wide, clamp, position]);
+  }, [width, height, wide, keepClear, position]);
   const responder = React.useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
     onMoveShouldSetPanResponder: (_event, gesture) => Math.abs(gesture.dx) + Math.abs(gesture.dy) > 6,
@@ -130,7 +131,7 @@ export function AiGuideButton({ onPress, wide = false }: { onPress: () => void; 
       setTimeout(() => { dragged.current = false; }, 80);
     },
     onPanResponderTerminate: () => { position.flattenOffset(); dragged.current = false; },
-  }), [clamp, persist, position, width]);
+  }), [persist, position, width, height]);
   return (
     <Animated.View
       {...responder.panHandlers}

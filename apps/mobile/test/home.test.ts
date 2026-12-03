@@ -11,6 +11,9 @@ import { mountScreen, server, offline } from './interact.ts';
 import { control, resetControl } from './stubs/native.mjs';
 import * as fx from './fixtures.ts';
 import { __setAreaForTests } from '../src/state/area.ts';
+import { getKeepClear, setKeepClear } from '../src/state/keep-clear.ts';
+import { HOME_DOORS, HOME_PLACES_LINK, useKeepClearBands } from '../src/screens/home/keep-clear-bands.ts';
+import { Conditions } from '../src/screens/home/conditions.tsx';
 
 /**
  * Home.
@@ -799,6 +802,46 @@ describe('see all leads where the list is pointing', () => {
     await ui.press(/^See all/);
     assert.equal(picks, 1, 'see all over services should open Local Picks');
     assert.equal(map, 1, 'services sent the reader to the map');
+    ui.unmount();
+  });
+});
+
+describe('the floating Chivar Bot and Home', () => {
+  test('HOME LETS GO OF ITS DOORS AND THE LINK OVER THEM WHEN IT LEAVES', async () => {
+    /*
+      Home tells the launcher where its door row and the "See every place"
+      link are, so the launcher does not come to rest on either. Those bands
+      mean nothing on any other screen, and a launcher still dodging them
+      there would be sitting somewhere chosen for a page no longer on screen.
+    */
+    const s = server(routes()); restore = s.restore;
+    const ui = await mountScreen(h(HomeScreen, props));
+    setKeepClear(HOME_PLACES_LINK, { top: 603, bottom: 647 });
+    setKeepClear(HOME_DOORS, { top: 681, bottom: 901 });
+    assert.equal(getKeepClear().length, 2);
+    ui.unmount();
+    assert.deepEqual(getKeepClear(), []);
+  });
+
+  test('A LINK THAT GOES TAKES ITS BAND WITH IT, WHILE HOME STAYS', async () => {
+    /*
+      "See every place" is only there once the places have loaded. When a
+      reload fails it goes, and a band left behind would keep the launcher
+      off a link that is no longer on screen.
+    */
+    type Places = Parameters<typeof Conditions>[0]['places'];
+    const loaded: Places = { data: [fx.place()], loading: false, error: null, reload: () => {} };
+    const failed: Places = { ...loaded, data: null, error: 'NETWORK' };
+    function Card({ places }: { places: Places }) {
+      const kept = useKeepClearBands();
+      return h(Conditions, { places, onOpenMap: () => {}, keptClear: kept.placesLink });
+    }
+    const ui = await mountScreen(h(Card, { places: loaded }));
+    assert.ok(ui.find(/See every place|ดูทุกสถานที่/));
+    setKeepClear(HOME_PLACES_LINK, { top: 603, bottom: 647 });
+    act(() => { ui.renderer.update(h(Card, { places: failed })); });
+    assert.equal(ui.find(/See every place|ดูทุกสถานที่/), undefined);
+    assert.deepEqual(getKeepClear(), []);
     ui.unmount();
   });
 });
