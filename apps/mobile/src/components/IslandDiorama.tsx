@@ -37,6 +37,7 @@ import { color, space } from '@chivago/tokens';
 
 import { API_BASE } from '../api/client.ts';
 import { Body } from './Type.tsx';
+import { coastalDriftExpired, coastalDriftExpiresIn } from './coastal-drift.ts';
 import { t } from '../i18n/locale.ts';
 
 /**
@@ -109,6 +110,61 @@ export interface DriftFile {
   seeding: string | null;
   max: number;
   segments: { id: number; count: number; path: [number, number][] }[];
+}
+
+export interface DriftMessage {
+  type: 'drift';
+  max: number;
+  segments: { count: number; path: [number, number][] }[];
+  title: string;
+  note: string;
+}
+
+/**
+ * What the island page is told about the drift band.
+ *
+ * AN EXPIRED RUN DRAWS NOTHING, here as on the Map screen: a run is a
+ * statement about one tide and one wind, and past its window it describes a
+ * different sea. An empty band is how the page is told to drop the mesh and
+ * hide the button, so the same message also takes back a run that was
+ * current when it was sent.
+ */
+export function dioramaDriftMessage(
+  drift: DriftFile | null, island: string, now: number = Date.now(),
+): DriftMessage {
+  if (!drift?.segments?.length || coastalDriftExpired(drift, now)) {
+    return { type: 'drift', max: 0, segments: [], title: '', note: '' };
+  }
+  const segments = drift.segments
+    .map((seg) => ({
+      count: seg.count,
+      path: seg.path
+        .map(([lng, lat]) => toIsland(island, lng, lat))
+        .filter((q): q is [number, number] => q !== null),
+    }))
+    .filter((seg) => seg.path.length > 1);
+  /*
+    THE SENTENCE IS PART OF THE DATA, not a caption somebody may forget to
+    update. "calibrated: false" and a uniform seeding with no observed
+    debris are carried in the file, and they are what makes the honest
+    wording the only wording available here.
+  */
+  const issued = (drift.issued ?? '').slice(0, 16).replace('T', ' ');
+  return {
+    type: 'drift',
+    max: drift.max,
+    segments,
+    title: t({
+      en: `Where drifting things land first · ${drift.window}h`,
+      th: `ฝั่งที่ของลอยจะถึงก่อน · ${drift.window} ชม.`,
+      zh: `漂流物最先靠岸处 · ${drift.window}小时`,
+    }),
+    note: t({
+      en: `Model, not a litter count. Uncalibrated. Issued ${issued}`,
+      th: `เป็นแบบจำลอง ไม่ใช่การนับขยะ ยังไม่สอบเทียบ · ออก ${issued}`,
+      zh: `模型推算，非垃圾计数，未经校准 · ${issued}`,
+    }),
+  };
 }
 
 export interface IslandDioramaProps {
@@ -1017,38 +1073,19 @@ export function IslandDiorama({ island = 'koh-sichang', height, here, route, onS
     return () => { alive = false; };
   }, [island]);
 
+  /*
+    Sent once, then taken back on time. The page keeps whatever band it was
+    last given, so a run that was current when the island opened would stay
+    drawn after its window closed; the timer re-sends the message at the
+    deadline, when it comes out empty.
+  */
   React.useEffect(() => {
-    if (!ready || !drift?.segments?.length) return;
-    const segments = drift.segments
-      .map((seg) => ({
-        count: seg.count,
-        path: seg.path
-          .map(([lng, lat]) => toIsland(island, lng, lat))
-          .filter((q): q is [number, number] => q !== null),
-      }))
-      .filter((seg) => seg.path.length > 1);
-    /*
-      THE SENTENCE IS PART OF THE DATA, not a caption somebody may forget to
-      update. "calibrated: false" and a uniform seeding with no observed
-      debris are carried in the file, and they are what makes the honest
-      wording the only wording available here.
-    */
-    const issued = (drift.issued ?? '').slice(0, 16).replace('T', ' ');
-    send({
-      type: 'drift',
-      max: drift.max,
-      segments,
-      title: t({
-        en: `Where drifting things land first · ${drift.window}h`,
-        th: `ฝั่งที่ของลอยจะถึงก่อน · ${drift.window} ชม.`,
-        zh: `漂流物最先靠岸处 · ${drift.window}小时`,
-      }),
-      note: t({
-        en: `Model, not a litter count. Uncalibrated. Issued ${issued}`,
-        th: `เป็นแบบจำลอง ไม่ใช่การนับขยะ ยังไม่สอบเทียบ · ออก ${issued}`,
-        zh: `模型推算，非垃圾计数，未经校准 · ${issued}`,
-      }),
-    });
+    if (!ready || !drift) return;
+    send({ ...dioramaDriftMessage(drift, island) });
+    const left = coastalDriftExpiresIn(drift);
+    if (left === null) return;
+    const timer = setTimeout(() => send({ ...dioramaDriftMessage(drift, island) }), left + 1);
+    return () => clearTimeout(timer);
   }, [ready, drift, island, send]);
 
   const openKey = (openable ?? []).join(',');
