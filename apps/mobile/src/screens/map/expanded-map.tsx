@@ -12,6 +12,7 @@ import type { LayerKey } from '../../state/store.tsx';
 import { LayerChips } from '../../components/SamuiMap.tsx';
 import type { MapHandle } from '../../components/WebTerrainMap.tsx';
 import { t } from '../../i18n/locale.ts';
+import { color } from '../../theme/index.ts';
 import { MapSelectionCard } from './selection-cards.tsx';
 
 export function ExpandedMap({
@@ -82,9 +83,9 @@ export function ExpandedMap({
         onPress={closeExpandedMap}
         accessibilityRole="button"
         accessibilityLabel={t({ en: 'Back to map', th: 'กลับไปหน้าแผนที่', zh: '返回地图' })}
-        style={{ position: 'absolute', top: fullMapControlTop, left: 14, width: 56, height: 56, borderRadius: 28, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#E2EEF4', elevation: 5, shadowColor: '#123B64', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }}
-      ><ArrowLeft size={26} color="#0077B6" strokeWidth={2.8} /></Pressable>
-      {expandedLayers ? <View style={{ position: 'absolute', left: 82, bottom: Platform.OS === 'web' ? 100 : 118, width: Math.min(330, Math.max(200, windowWidth - 100)), backgroundColor: '#FFFFFF', borderRadius: 18, overflow: 'hidden', elevation: 8, shadowColor: '#123B64', shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } }}>
+        style={{ position: 'absolute', top: fullMapControlTop, left: 14, width: 56, height: 56, borderRadius: 28, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#E2EEF4', elevation: 5, shadowColor: '#123B64', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }}
+      ><ArrowLeft size={26} color={color.brand} strokeWidth={2.8} /></Pressable>
+      {expandedLayers ? <View style={{ position: 'absolute', left: 82, bottom: Platform.OS === 'web' ? 100 : 118, width: Math.min(330, Math.max(200, windowWidth - 100)), backgroundColor: color.surface, borderRadius: 18, overflow: 'hidden', elevation: 8, shadowColor: '#123B64', shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } }}>
         <LayerChips layers={layers} onToggle={(key) => onToggleLayer(key as LayerKey)} />
       </View> : null}
       {/*
@@ -98,21 +99,21 @@ export function ExpandedMap({
             onPress={() => expandedZoom.current?.zoomIn()}
             accessibilityRole="button"
             accessibilityLabel={t({ en: 'Zoom in', th: 'ขยายแผนที่', zh: '放大' })}
-            style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#E2EEF4', elevation: 5, shadowColor: '#123B64', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }}
+            style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#E2EEF4', elevation: 5, shadowColor: '#123B64', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }}
           ><Plus size={26} color="#12283D" strokeWidth={2.8} /></Pressable>
           <Pressable
             onPress={() => expandedZoom.current?.zoomOut()}
             accessibilityRole="button"
             accessibilityLabel={t({ en: 'Zoom out', th: 'ย่อแผนที่', zh: '缩小' })}
-            style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#E2EEF4', elevation: 5, shadowColor: '#123B64', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }}
+            style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#E2EEF4', elevation: 5, shadowColor: '#123B64', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }}
           ><Minus size={26} color="#12283D" strokeWidth={2.8} /></Pressable>
           <Pressable
             onPress={() => { expandedZoom.current?.toggleSatellite(); setExpandedSat((on) => !on); }}
             accessibilityRole="button"
             accessibilityState={{ selected: expandedSat }}
             accessibilityLabel={t({ en: 'Satellite imagery', th: 'ภาพถ่ายดาวเทียม', zh: '卫星影像' })}
-            style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: expandedSat ? '#0077B6' : '#FFFFFF', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: expandedSat ? '#0077B6' : '#E2EEF4', elevation: 5, shadowColor: '#123B64', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }}
-          ><Satellite size={25} color={expandedSat ? '#FFFFFF' : '#12283D'} strokeWidth={2.5} /></Pressable>
+            style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: expandedSat ? color.brand : color.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: expandedSat ? color.brand : '#E2EEF4', elevation: 5, shadowColor: '#123B64', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }}
+          ><Satellite size={25} color={expandedSat ? color.surface : '#12283D'} strokeWidth={2.5} /></Pressable>
         </View>
       ) : null}
       <View style={{ position: 'absolute', left: 16, bottom: selectedPlace || selectedShop ? 156 : Platform.OS === 'web' ? 24 : 42, gap: 12 }}>
@@ -120,7 +121,7 @@ export function ExpandedMap({
           onPress={() => setExpandedLayers((open) => !open)}
           accessibilityRole="button"
           accessibilityLabel={t({ en: 'Map layers', th: 'ชั้นข้อมูลแผนที่', zh: '地图图层' })}
-          style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#E2EEF4', elevation: 5, shadowColor: '#123B64', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }}
+          style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#E2EEF4', elevation: 5, shadowColor: '#123B64', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }}
         ><Layers3 size={25} color="#12283D" strokeWidth={2.5} /></Pressable>
         <Pressable
           onPress={() => {
@@ -133,7 +134,7 @@ export function ExpandedMap({
           accessibilityRole="button"
           accessibilityLabel={t({ en: 'Reset map view', th: 'จัดมุมมองแผนที่ใหม่', zh: '重置地图视图' })}
           style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: 'rgba(7, 36, 61, 0.78)', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' }}
-        ><MapIcon size={26} color="#FFFFFF" strokeWidth={2.2} /></Pressable>
+        ><MapIcon size={26} color={color.surface} strokeWidth={2.2} /></Pressable>
       </View>
     </View>
     </Modal>

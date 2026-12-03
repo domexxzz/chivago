@@ -48,7 +48,8 @@ import type { Here } from '../state/here.ts';
 import { Label } from './Type.tsx';
 import { MapLegend } from './map-parts.tsx';
 import { shopMarkerSvg, shopMarkerVisual } from './shop-map-marker.tsx';
-import { placeMarkerHtml, placeMarkerVisual } from './place-map-marker.tsx';
+import { PLACE_SCORE_CSS, placeMarkerHtml, placeMarkerVisual, placeScoreHtml } from './place-map-marker.tsx';
+import { fitPoseToPlaces, type FitCamera, type ScreenBox } from './camera-fit.ts';
 import { chivarIconUri } from './ChivarIcon.tsx';
 import type { CoastalDriftPoint } from './coastal-drift.ts';
 import { t } from '../i18n/locale.ts';
@@ -253,6 +254,32 @@ function foldAttribution(m: MapLibreMap): void {
   NEXT animation off the marker root, so it stays written down.
 */
 const CSS_ID = 'chivago-map-marks';
+/** Air between a pin and whatever it would otherwise touch, when fitting the first view. */
+const FIT_AIR = 8;
+/**
+ * The part of the map nothing sits over, as margins in from each edge: under
+ * the floating bar, above the sheet and the legend, left of the buttons.
+ * Measured rather than assumed: which buttons stand on the right, and where,
+ * depends on the mode and the width.
+ */
+function clearArea(holder: HTMLElement, inset?: { top: number; bottom: number }): ScreenBox {
+  const box = holder.getBoundingClientRect();
+  let right = FIT_AIR;
+  for (const el of Array.from(holder.querySelectorAll<HTMLElement>('.maplibregl-ctrl-top-right, .cg-compass'))) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.left > box.left + box.width / 2) right = Math.max(right, box.right - r.left + FIT_AIR);
+  }
+  let bottom = (inset?.bottom ?? 0) + FIT_AIR;
+  const legend = holder.parentElement?.querySelector('#cg-legend')?.getBoundingClientRect();
+  if (legend && legend.height > 0) bottom = Math.max(bottom, box.bottom - legend.top + FIT_AIR);
+  return { left: FIT_AIR, top: (inset?.top ?? 0) + FIT_AIR, right, bottom };
+}
+const fitCamera = (m: MapLibreMap): FitCamera => ({
+  jumpTo: (pose) => m.jumpTo(pose),
+  project: (lngLat) => m.project(lngLat),
+  unproject: (point) => m.unproject(point),
+  size: () => ({ width: m.getContainer().clientWidth, height: m.getContainer().clientHeight }),
+});
 /** The accuracy halo's source and fill. Named so the effect can find them again. */
 const HERE_SOURCE = 'chivago-here';
 const HERE_LAYER = 'chivago-here-fill';
@@ -438,7 +465,7 @@ function ensureMarkCss(): void {
   if (document.getElementById(CSS_ID)) return;
   const style = document.createElement('style');
   style.id = CSS_ID;
-  style.textContent = MARK_CSS;
+  style.textContent = MARK_CSS + PLACE_SCORE_CSS;
   document.head.appendChild(style);
 }
 
@@ -629,6 +656,12 @@ export function TerrainMap({
   const map = React.useRef<MapLibreMap | null>(null);
   const hereRef = React.useRef(here);
   hereRef.current = here;
+  // Read by the first-view fit, which is set up once but runs when the map loads.
+  const placesRef = React.useRef(places);
+  placesRef.current = places;
+  const insetRef = React.useRef(inset);
+  insetRef.current = inset;
+  const refitRef = React.useRef<(() => void) | null>(null);
   const pickCoordinateRef = React.useRef(onPickCoordinate);
   pickCoordinateRef.current = onPickCoordinate;
   const pickerMarker = React.useRef<Marker | null>(null);
@@ -972,7 +1005,7 @@ export function TerrainMap({
       so the buildings read as buildings, and an intro that turns in place
       rather than approaching from the sea it does not have.
     */
-    const settled: Pose = campusFrame && area
+    let settled: Pose = campusFrame && area
       // Sixty rather than fifty-five: the buildings still read as buildings,
       // and the ridge behind them now has somewhere to be. Bearing from the
       // south-west, which is the side the campus climbs from. The zoom is
@@ -985,6 +1018,36 @@ export function TerrainMap({
     settledBearing.current = settled.bearing;
     // A map opened for a fair lot has no intro to play: it starts settled and flies from there.
     m.jumpTo(still || focusRef.current ? settled : intro);
+
+    /*
+      THE FIRST VIEW HOLDS EVERY PLACE - see camera-fit.ts. The pose above is
+      the area's; this moves it the least it takes for every pin to land
+      clear of the bar, the sheet, the legend and the buttons, through the
+      whole of the drift. Fitted when the map can measure itself, and again
+      if the places arrive later, until somebody moves the map by hand:
+      after that the view is theirs.
+    */
+    const hero = settled;
+    let handled = false;
+    const byHand = (e: { originalEvent?: unknown }) => { if (e.originalEvent) handled = true; };
+    for (const type of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'] as const) m.on(type, byHand);
+    const fitToPlaces = (): boolean => {
+      if (!holder.current) return false;
+      const c = m.getCenter();
+      const was: Pose = { center: [c.lng, c.lat], zoom: m.getZoom(), pitch: m.getPitch(), bearing: m.getBearing() };
+      const next = fitPoseToPlaces(fitCamera(m), hero, placesRef.current, clearArea(holder.current, insetRef.current), {
+        turns: still ? [] : [DRIFT.degrees],
+      });
+      m.jumpTo(was);
+      const moved = next.zoom !== settled.zoom || next.center.some((v, i) => v !== settled.center[i]);
+      settled = next;
+      return moved;
+    };
+    refitRef.current = () => {
+      if (!loaded.current || handled || focusRef.current || !fitToPlaces()) return;
+      m.easeTo({ ...settled, duration: still ? 0 : 900, easing: settleEasing, essential: true });
+      if (!still) m.once('moveend', drift);
+    };
 
     /*
       The camera: a rise and a swing into the settled pose, then a slow turn
@@ -1146,7 +1209,9 @@ export function TerrainMap({
       raiseBuildings();
       layFog();
       // A lot to fly to takes the camera: the focus effect moves it, not the intro.
-      if (still || focusRef.current) return;
+      if (focusRef.current) return;
+      fitToPlaces();
+      if (still) { m.jumpTo(settled); return; }
       m.once('moveend', drift);
       m.easeTo({ ...settled, duration: HERO.introMs, easing: settleEasing, essential: true });
     });
@@ -1329,6 +1394,10 @@ export function TerrainMap({
     // mount and a fresh map, not a map of the island asked to show the campus.
   }, []);
 
+  // Places that arrive after the map has loaded get the first view fitted to them too.
+  const placeKey = places.map((place) => place.id).join('|');
+  React.useEffect(() => { refitRef.current?.(); }, [placeKey]);
+
   const recommendedKey = [...(highlightedPlaceIds ?? [])].sort().join('|');
   React.useEffect(() => {
     const m = map.current;
@@ -1402,7 +1471,7 @@ export function TerrainMap({
       */
       const tale = tales?.get(place.id);
       const visual = placeMarkerVisual(place);
-      el.innerHTML = `<span class="cg-top">${tale ? `<button type="button" class="cg-tale" aria-label="${esc(t(strings.place.stories))}: ${esc(t(place.name))}"><img src="${esc(API_BASE)}${esc(tale)}" alt=""></button>` : ''}<span class="cg-place-pin" style="--cg-place-colour:${visual.colour}"><span class="cg-place-pin-tail"></span><span class="cg-place-pin-core">${placeMarkerHtml(place)}</span></span></span>`;
+      el.innerHTML = `<span class="cg-top">${tale ? `<button type="button" class="cg-tale" aria-label="${esc(t(strings.place.stories))}: ${esc(t(place.name))}"><img src="${esc(API_BASE)}${esc(tale)}" alt=""></button>` : ''}<span class="cg-place-pin" style="--cg-place-colour:${visual.colour}"><span class="cg-place-pin-tail"></span><span class="cg-place-pin-core">${placeMarkerHtml(place)}</span>${placeScoreHtml(place)}</span></span>`;
       el.addEventListener('click', () => onSelect(place));
       /*
         The poster answers first and keeps the tap. Without stopping it here

@@ -36,8 +36,14 @@ describe('MapScreen and the design system', () => {
   const SOURCE = strip(PIECES.map(read).join('\n'));
   const hexes = () => new Set((SOURCE.match(/#[0-9A-Fa-f]{6}\b/g) ?? []).map((x) => x.toUpperCase()));
 
-  /** A RATCHET, and it may only go down. 62 is where this started. */
-  const CEILING = 62;
+  /*
+    A RATCHET, and it may only go down. 62 is where this started; the new
+    layout took the points card and its colours off the tab (52), and the
+    three that were a token already under another spelling - white, the
+    brand blue, neutral800 - now say so (49). What is left has no exact
+    token, so each one is a design decision, not a find-and-replace.
+  */
+  const CEILING = 49;
 
   it('HARD-CODED COLOURS MAY ONLY DECREASE', () => {
     const found = hexes();

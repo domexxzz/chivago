@@ -5,7 +5,7 @@
 
 import { Pressable, ScrollView, View } from 'react-native';
 import { Waves } from 'lucide-react-native';
-import { gutter } from '../../theme/index.ts';
+import { color, gutter } from '../../theme/index.ts';
 import { Body, Heading } from '../../components/Type.tsx';
 import { t } from '../../i18n/locale.ts';
 import { formatDateTime, formatInteger } from '../../i18n/format.ts';
@@ -31,7 +31,7 @@ export function DriftPanel({
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <View style={{ width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0F6177' }}><Waves size={22} color="#8DE8EA" /></View>
             <View style={{ flex: 1 }}>
-              <Heading size={18} colour="#FFFFFF">{t({ en: 'Where the current lands · Ko Sichang', th: 'ลมและกระแสน้ำพัดเข้าฝั่งไหน · เกาะสีชัง', zh: '风与洋流推向哪片海岸 · 锡昌岛' })}</Heading>
+              <Heading size={18} colour={color.surface}>{t({ en: 'Where the current lands · Ko Sichang', th: 'ลมและกระแสน้ำพัดเข้าฝั่งไหน · เกาะสีชัง', zh: '风与洋流推向哪片海岸 · 锡昌岛' })}</Heading>
               <Body size={13} colour="#C9EEF2" style={{ marginTop: 3 }}>{driftExpired
                 ? t({ en: 'No run is current for this island right now.', th: 'ยังไม่มีผลจำลองที่ยังไม่หมดอายุสำหรับเกาะนี้', zh: '目前该岛没有有效的模拟结果。' })
                 : t({ en: 'Modelled from this window’s wind and current: the shorelines floating things drift toward. Tap a numbered point.', th: 'คำนวณจากลมและกระแสน้ำช่วงเวลานี้ ว่าของที่ลอยน้ำจะถูกพัดเข้าฝั่งไหน แตะจุดตัวเลขเพื่อดู', zh: '依据此时段的风与洋流推算漂浮物会被推向哪片海岸。点击编号查看。' })}</Body>
@@ -49,7 +49,7 @@ export function DriftPanel({
               ['east', { en: 'East', th: 'ตะวันออก', zh: '东' }],
               ['south', { en: 'South', th: 'ใต้', zh: '南' }],
               ['west', { en: 'West', th: 'ตะวันตก', zh: '西' }],
-            ] as const).map(([side, label]) => <Pressable key={side} onPress={() => { setDriftSide(side); setSelectedDriftPoint(null); }} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: driftSide === side ? '#FFFFFF' : '#155D72', borderWidth: 1, borderColor: driftSide === side ? '#FFFFFF' : '#4A8798' }}><Body size={13} colour={driftSide === side ? '#073E59' : '#E5F8FA'}>{t(label)}</Body></Pressable>)}
+            ] as const).map(([side, label]) => <Pressable key={side} onPress={() => { setDriftSide(side); setSelectedDriftPoint(null); }} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: driftSide === side ? color.surface : '#155D72', borderWidth: 1, borderColor: driftSide === side ? color.surface : '#4A8798' }}><Body size={13} colour={driftSide === side ? '#073E59' : '#E5F8FA'}>{t(label)}</Body></Pressable>)}
           </ScrollView>
           )}
         </View>
