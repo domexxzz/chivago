@@ -6,6 +6,8 @@ import { RegisterScreen } from '../src/screens/RegisterScreen.tsx';
 import { clearLoggedIn, hasLoggedIn } from '../src/state/auth.ts';
 import { mountScreen, server, settle } from './interact.ts';
 import { __setLocaleForTests } from '../src/i18n/locale.ts';
+import { readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 // These screens follow the app language; the assertions below are the Thai copy.
 beforeEach(() => { __setLocaleForTests('th'); });
@@ -328,5 +330,171 @@ describe('ChivarGo RegisterScreen', () => {
     } finally {
       s.restore();
     }
+  });
+});
+
+/**
+ * RegisterScreen against the design system.
+ *
+ * This screen did something worse than drift: it OPENED BY DECLARING A RIVAL
+ * PALETTE. Its doc comment read
+ *
+ *   "Brand palette: Deep teal (#006A83), Primary teal (#009DB7),
+ *    Cyan accent (#26B6D8), Action blue (#168BE0)"
+ *
+ * and not one of those four is a value in `packages/tokens/src/index.ts`,
+ * whose own header says "Never hard-code a hex, a font name or a px value
+ * that a token already carries". A file that drifts can be pulled back; a
+ * file that documents its drift teaches the next person to drift too, and
+ * this one is the screen somebody reads first when they want to know what a
+ * ChivarGo form looks like.
+ *
+ * The behaviour of this screen is covered above. These assertions are only
+ * about where its colours come from.
+ */
+describe('RegisterScreen and the design system', () => {
+  /*
+    THE WHOLE REGISTRATION SURFACE, not just the screen file.
+
+    This used to read `RegisterScreen.tsx` alone, which was the whole screen.
+    Once it was split into `src/screens/register/*`, reading only the screen
+    would have made every assertion below pass for the wrong reason: the
+    colours did not go away, they moved into the stylesheet next door. A
+    ratchet you can satisfy by moving code is not a ratchet.
+
+    So the count is over the screen AND everything it was broken into. The
+    number is a property of the registration screen, however many files it
+    happens to be spread across today.
+
+    The brand marks are counted too. They left `register/` for
+    `components/brand-marks.tsx` when the sign-in screen started sharing
+    them, and for a while that took them out of this count without anyone
+    noticing - the test below exists so a move cannot do that again. The
+    colours Google and LINE specify are exactly the exceptions the ceiling
+    allows, so they must sit inside what it counts, not quietly outside it.
+  */
+  const PIECES = [
+    '../src/screens/RegisterScreen.tsx',
+    '../src/components/brand-marks.tsx',
+    ...readdirSync(fileURLToPath(new URL('../src/screens/register', import.meta.url)))
+      .map((name) => `../src/screens/register/${name}`),
+  ];
+
+  const FILE = PIECES
+    .map((rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8'))
+    .join('\n');
+
+  /*
+    Comments come off before counting: the ratchet measures colours in CODE.
+    The files are allowed to say in prose which palette they used to carry.
+  */
+  const SOURCE = FILE.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*/g, '');
+
+  /**
+   * A RATCHET, and it may only go down. 40 distinct hex literals against a
+   * single token import line is where this started.
+   *
+   * It does not demand zero. Google's four marks and LINE's green are owned
+   * by other companies and specified by them; white, the drop shadow and the
+   * decorative illustration have no token to carry them. It demands that the
+   * number never climbs back.
+   */
+  const CEILING = 8;
+
+  it('HARD-CODED COLOURS MAY ONLY DECREASE', () => {
+    const hexes = new Set((SOURCE.match(/#[0-9A-Fa-f]{6}\b/g) ?? []).map((x) => x.toUpperCase()));
+    assert.ok(
+      hexes.size <= CEILING,
+      `the registration screen has ${hexes.size} distinct hard-coded colours `
+      + `across ${PIECES.length} files; the ceiling is ${CEILING}. `
+      + `Found: ${[...hexes].sort().join(' ')}`,
+    );
+  });
+
+  it('THE COUNT REACHES EVERY FILE THE SCREEN TAKES A COLOUR FROM', () => {
+    /*
+      The ceiling above is only as good as the list of files it reads.
+
+      When the Google and LINE marks moved out of `register/` into
+      `components/brand-marks.tsx`, to be shared with the sign-in screen, they
+      left that list. The count fell from 8 to 3 with nothing changed on
+      screen, and a ceiling of 8 quietly gave five colours of room back. Nobody
+      had to do anything wrong for that to happen; a file only had to move.
+
+      So the list is checked against what its files actually import. Any
+      module they draw from that carries a hard-coded colour has to be inside
+      the count. The theme is exempt - that is where colours are meant to
+      come from.
+    */
+    const counted = new Set(PIECES.map((rel) => new URL(rel, import.meta.url).href));
+    const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*/g, '');
+    const missed = new Set<string>();
+
+    for (const rel of PIECES) {
+      const here = new URL(rel, import.meta.url);
+      for (const found of readFileSync(fileURLToPath(here), 'utf8').matchAll(/from '(\.[^']+\.tsx?)'/g)) {
+        const dep = new URL(found[1] ?? '', here);
+        if (counted.has(dep.href) || dep.pathname.includes('/src/theme/')) continue;
+        if (/#[0-9A-Fa-f]{6}\b/.test(strip(readFileSync(fileURLToPath(dep), 'utf8')))) {
+          missed.add(dep.pathname.slice(dep.pathname.indexOf('/src/') + 1));
+        }
+      }
+    }
+
+    assert.deepEqual(
+      [...missed],
+      [],
+      'these carry hard-coded colours the registration screen draws with, and the ceiling does not count them',
+    );
+  });
+
+  it('THE FILE NO LONGER DECLARES A BRAND PALETTE OF ITS OWN', () => {
+    // The whole file, comments included - this one is ABOUT the comment.
+    assert.doesNotMatch(
+      FILE,
+      /Brand palette:/,
+      'the doc comment still announces a palette; the palette lives in @chivago/tokens',
+    );
+  });
+
+  it('THE FOUR DECLARED COLOURS ARE GONE FROM THE CODE', () => {
+    for (const hex of ['#006A83', '#009DB7', '#26B6D8', '#168BE0']) {
+      assert.ok(
+        !SOURCE.toUpperCase().includes(hex),
+        `${hex} was one of the four this file invented for itself`,
+      );
+    }
+  });
+
+  it('the placeholder and label greys come from the neutral ramp', () => {
+    // #8AA3B5 was every placeholder in the form, #66869D every inactive icon.
+    for (const grey of ['#8AA3B5', '#66869D', '#183B56']) {
+      assert.ok(!SOURCE.toUpperCase().includes(grey), `${grey} is not a ChivarGo token`);
+    }
+  });
+
+  it('THE STYLESHEET IS WHERE THE COLOURS LIVE, NOT THE SCREEN', () => {
+    /*
+      The point of the split, stated as a measurement. A colour reappearing in
+      the screen file means a style was written inline at a call site - which
+      is how the one inline style object this screen used to carry came to
+      have a border grey that matched nothing else on the form.
+    */
+    const screen = readFileSync(
+      fileURLToPath(new URL('../src/screens/RegisterScreen.tsx', import.meta.url)), 'utf8',
+    ).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*/g, '');
+    const inScreen = new Set(
+      (screen.match(/#[0-9A-Fa-f]{6}\b/g) ?? []).map((x) => x.toUpperCase()),
+    );
+    assert.ok(
+      inScreen.size <= 1,
+      `${inScreen.size} colours written into the screen itself: `
+      + `${[...inScreen].sort().join(' ')}`,
+    );
+  });
+
+  it('the one token import line has grown into real use', () => {
+    const uses = (SOURCE.match(/\bcolor\.\w+/g) ?? []).length;
+    assert.ok(uses >= 60, `only ${uses} token references; this screen has ~40 colours to carry`);
   });
 });

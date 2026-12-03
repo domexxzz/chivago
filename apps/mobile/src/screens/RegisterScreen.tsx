@@ -1,22 +1,47 @@
 /**
- * ChivarGo Registration Screen
+ * ChivarGo registration.
  *
- * Designed to reproduce the visual identity of the ChivarGo mobile design reference:
- * - Brand palette: Deep teal (#006A83), Primary teal (#009DB7), Cyan accent (#26B6D8), Action blue (#168BE0)
- * - Header with back button, official ChivarGo logo, tagline "GO FURTHER TOGETHER",
- *   heading "สมัครสมาชิก", and subtitle "เริ่มต้นการเดินทางไปด้วยกันกับ ChivarGo"
- * - Five input fields with two-line layout:
- *     1. ชื่อ-นามสกุล (Full Name)
- *     2. อีเมล (Email)
- *     3. เบอร์โทรศัพท์ (Phone Number)
- *     4. รหัสผ่าน (Password, min 8 chars, independent eye toggle)
- *     5. ยืนยันรหัสผ่าน (Confirm Password, independent eye toggle)
- * - Terms & Privacy Policy consent checkbox with clickable links
- * - Full-width action button "สมัครสมาชิก" with trailing arrow icon
- * - Social registration with official Google and LINE branding
- * - Navigation link "มีบัญชีอยู่แล้ว? เข้าสู่ระบบ"
- * - Responsive layout supporting viewports from 320px to desktop width
- * - Decorative landscape wave footer matching ChivarGo visual identity
+ * WHAT IS IN THIS FILE, since it used to be everything.
+ *
+ * This screen was 1,777 lines against a project limit of 800 that nobody had
+ * ever enforced on it. It held the form's validation rules, six hand-copied
+ * field rows, two hand-copied account-type tabs, three modal dialogs, two
+ * companies' brand marks, and 650 lines of stylesheet - all below a component
+ * that the test suite cannot mount, so none of it could be asked a question.
+ *
+ * It is now the screen and nothing else: what state there is, what happens on
+ * submit, and how the pieces are arranged. The pieces live beside it:
+ *
+ *   register/form.ts            the rules - what a form must contain, and in
+ *                               what order it complains. Pure, and the only
+ *                               part with tests of its own.
+ *   register/FormField.tsx      one field row, used six times. Owns its own
+ *                               eye toggle, so the two password fields are
+ *                               independent by construction.
+ *   register/AccountTypeChooser the traveller/business tabs and their notice
+ *   register/legal-modals.tsx   Terms, Privacy, and the social sign-up notice
+ *   components/brand-marks.tsx  Google's four colours and LINE's green, now
+ *                               shared with LoginScreen, which drew its own
+ *                               byte-identical copy
+ *   register/styles.ts          the stylesheet
+ *
+ * WHERE THE COLOURS COME FROM, since this file used to answer that itself.
+ *
+ * It opened by declaring a palette - "Deep teal, Primary teal, Cyan accent,
+ * Action blue" - and not one of those four was a value in
+ * `packages/tokens/src/index.ts`, whose own header says never to hard-code a
+ * hex that a token already carries. A file that drifts can be pulled back; a
+ * file that DOCUMENTS its drift teaches the next person to drift as well, and
+ * this is the screen somebody opens to learn what a ChivarGo form looks like.
+ *
+ * The colours are tokens now, mapped by what each one was doing rather than
+ * by which token it sat nearest to: field icons and the submit gradient to
+ * `brand`/`brandDeep`, copy to `text` and the neutral ramp, borders to
+ * `neutral300`, the error notice to the `coral` family. What stays literal is
+ * white, the drop shadow, and the brand marks' own colours.
+ *
+ * `test/register-screen.test.ts` holds a ceiling on the hex count and on this
+ * file's length, both of which may only go down.
  */
 
 import React from 'react';
@@ -24,13 +49,11 @@ import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -42,16 +65,11 @@ import {
   ChevronDown,
   ChevronLeft,
   Compass,
-  Eye,
-  EyeOff,
-  FileText,
   Lock,
   Mail,
-  Shield,
   Smartphone,
   Store,
   UserRound,
-  X,
 } from 'lucide-react-native';
 
 import chivagoColorLogo from '../../assets/chivago-color-logo.png';
@@ -60,13 +78,13 @@ import authIslandHero from '../../assets/auth-island-hero.png';
 import { api } from '../api/client.ts';
 import { finishLineSignIn, lineSignInAvailable, startLineSignIn } from '../api/line-signin.ts';
 import {
-  GOOGLE_IN_APP_NOTICE, GOOGLE_WEB_ONLY_NOTICE, finishGoogleSignIn, googleFailureMessage,
-  googleSignInAvailable, insideAppBrowser, startGoogleSignIn,
+  finishGoogleSignIn, googleFailureMessage, googleSignInAvailable, insideAppBrowser,
+  startGoogleSignIn,
 } from '../api/google-signin.ts';
-import { adoptKey, ensureAccount } from '../api/account.ts';
+import { adoptKey } from '../api/account.ts';
 import { setLoggedIn } from '../state/auth.ts';
 import { CONSENT_VERSION } from '../state/store.tsx';
-import { color, font, radius, shadow } from '../theme/index.ts';
+import { color } from '../theme/index.ts';
 import { t } from '../i18n/locale.ts';
 
 type BusinessType = 'accommodation' | 'restaurant' | 'tour' | 'transport' | 'retail' | 'activity' | 'other';
@@ -122,10 +140,10 @@ function LineIcon({ size = 22 }: { size?: number }) {
 }
 
 export interface RegisterScreenProps {
-  onRegisterSuccess?: (accountType?: 'traveller' | 'operator') => void;
-  onLogin?: (accountType?: 'traveller' | 'operator') => void;
+  onRegisterSuccess?: (accountType?: AccountType) => void;
+  onLogin?: (accountType?: AccountType) => void;
   onBack?: () => void;
-  initialAccountType?: 'traveller' | 'operator';
+  initialAccountType?: AccountType;
 }
 
 export function RegisterScreen({
@@ -142,15 +160,9 @@ export function RegisterScreen({
   const isWide = width >= 768 && !isLandscape;
   const isDesktop = width >= 1024;
 
-  // Role / Account Type (นักท่องเที่ยว หรือ ผู้ประกอบการ)
-  const [accountType, setAccountType] = React.useState<'traveller' | 'operator'>(
-    initialAccountType,
-  );
-
+  const [accountType, setAccountType] = React.useState<AccountType>(initialAccountType);
   React.useEffect(() => {
-    if (initialAccountType) {
-      setAccountType(initialAccountType);
-    }
+    if (initialAccountType) setAccountType(initialAccountType);
   }, [initialAccountType]);
 
   const [businessName, setBusinessName] = React.useState('');
@@ -163,20 +175,12 @@ export function RegisterScreen({
   const [phone, setPhone] = React.useState('');
   const [password, setPassword] = React.useState('');
   const [confirmPassword, setConfirmPassword] = React.useState('');
-
-  // Password visibility controls
-  const [showPassword, setShowPassword] = React.useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = React.useState(false);
-
-  // Consent checkbox
   const [consentAgreed, setConsentAgreed] = React.useState(false);
 
-  // Form states
   const [loading, setLoading] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [focusedField, setFocusedField] = React.useState<string | null>(null);
 
-  // Modals
   const [termsModalOpen, setTermsModalOpen] = React.useState(false);
   const [privacyModalOpen, setPrivacyModalOpen] = React.useState(false);
   const [oauthModalOpen, setOauthModalOpen] = React.useState(false);
@@ -303,9 +307,12 @@ export function RegisterScreen({
 
   const registerLock = React.useRef(false);
   const handleRegister = async () => {
-    if (registerLock.current || !validate() || loading) return;
-    registerLock.current = true;
+    if (registerLock.current || loading) return;
 
+    const complaint = firstComplaint(form);
+    if (complaint) { setErrorMessage(t(complaint)); return; }
+
+    registerLock.current = true;
     setLoading(true);
     setErrorMessage(null);
 
@@ -349,6 +356,24 @@ export function RegisterScreen({
     } finally { registerLock.current = false; }
   };
 
+  /** Google and LINE create traveller accounts only, and not inside a webview. */
+  const startSocial = (provider: 'Google' | 'LINE') => {
+    if (accountType === 'traveller') {
+      if (provider === 'LINE' && lineSignInAvailable()) { startLineSignIn(); return; }
+      if (provider === 'Google' && googleSignInAvailable() && !insideAppBrowser()) {
+        startGoogleSignIn();
+        return;
+      }
+    }
+    setGoogleInApp(provider === 'Google' && googleSignInAvailable() && insideAppBrowser());
+    setOauthProvider(provider);
+    setOauthModalOpen(true);
+  };
+
+  const signInLabel = accountType === 'operator'
+    ? { en: 'Sign in as a business', th: 'เข้าสู่ระบบผู้ประกอบการ', zh: '以商家身份登录' }
+    : { en: 'Sign in as a traveller', th: 'เข้าสู่ระบบนักท่องเที่ยว', zh: '以旅行者身份登录' };
+
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -364,7 +389,6 @@ export function RegisterScreen({
           <Image source={authIslandHero} resizeMode="cover" style={styles.heroImage} />
           <View style={styles.heroShade} />
 
-          {/* Top Bar with Back Button */}
           <View style={styles.topBar}>
             {onBack ? (
               <Pressable
@@ -381,7 +405,6 @@ export function RegisterScreen({
             )}
           </View>
 
-          {/* Brand Logo & Tagline */}
           <View style={styles.brandingContainer}>
             <Image
               source={chivagoColorLogo}
@@ -396,10 +419,8 @@ export function RegisterScreen({
             />
             <Text style={styles.taglineText}>{t({ en: 'GO FURTHER TOGETHER', th: 'เดินทางไปด้วยกันให้ไกลกว่าเดิม', zh: '同行致远' })}</Text>
           </View>
-
         </View>
 
-        {/* Center Registration Card */}
         <View
           style={[
             styles.cardWrapper,
@@ -418,9 +439,12 @@ export function RegisterScreen({
               isDesktop && styles.cardDesktop,
             ]}
           >
-            {!isDesktop ? <Svg style={styles.organicCurve} width="100%" height="64" viewBox="0 0 400 64" preserveAspectRatio="none" pointerEvents="none">
-              <Path d="M0 43 C72 67 252 5 400 17 L400 64 L0 64 Z" fill="#FFFFFF" />
-            </Svg> : null}
+            {!isDesktop ? (
+              <Svg style={styles.organicCurve} width="100%" height="64" viewBox="0 0 400 64" preserveAspectRatio="none" pointerEvents="none">
+                <Path d="M0 43 C72 67 252 5 400 17 L400 64 L0 64 Z" fill="#FFFFFF" />
+              </Svg>
+            ) : null}
+
             <View style={styles.cardHeadingContainer}>
               <Text style={[styles.cardHeadingTitle, isSmallMobile && styles.headingTitleSmall]}>
                 {t({ en: 'Create a ChivarGo account', th: 'สร้างบัญชี ChivarGo', zh: '创建 ChivarGo 账户' })}
@@ -429,126 +453,27 @@ export function RegisterScreen({
                 {t({ en: 'Start collecting experiences across Thailand', th: 'เริ่มสะสมประสบการณ์ทั่วไทย', zh: '开始收集泰国各地的体验' })}
               </Text>
               <View style={styles.travelStamp} pointerEvents="none">
-                <Compass size={24} color="#397A8D" strokeWidth={1.8} />
+                <Compass size={24} color={color.brandDeep} strokeWidth={1.8} />
                 <Text style={styles.travelStampText}>{t({ en: 'THAILAND\nTRAVEL', th: 'เที่ยว\nไทย', zh: '泰国\n旅行' })}</Text>
               </View>
               <View style={styles.coralSpark} pointerEvents="none"><View style={styles.coralRayTall} /><View style={styles.coralRayShort} /><View style={styles.coralDot} /></View>
-              <View style={styles.stepPill}><Text style={styles.stepPillText}>{`${completedFields} / ${requiredFields}`}</Text></View>
-              <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${completionPercent}%` }]} /></View>
+              <View style={styles.stepPill}><Text style={styles.stepPillText}>{`${completed} / ${required}`}</Text></View>
+              <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${percent}%` }]} /></View>
             </View>
-            {/* Error Message Notice */}
+
             {errorMessage ? (
               <View style={styles.errorNotice} accessibilityLiveRegion="polite">
-                <AlertCircle size={16} color="#DC2626" strokeWidth={2.2} />
+                <AlertCircle size={16} color={color.coral} strokeWidth={2.2} />
                 <Text style={styles.errorText}>{errorMessage}</Text>
               </View>
             ) : null}
 
-            {/* Account Type Selector (นักท่องเที่ยว vs ผู้ประกอบการ) */}
-            <View style={styles.roleSelectorContainer}>
-              <View
-                style={{
-                  marginBottom: 10,
-                  padding: 10,
-                  borderRadius: 12,
-                  backgroundColor: '#ECFAFA',
-                  borderWidth: 1,
-                  borderColor: '#BCE7E5',
-                }}
-              >
-                <Text
-                  style={{
-                    fontFamily: font.heading,
-                    fontSize: 11.5,
-                    color: '#087F7C',
-                    fontWeight: '700',
-                    marginBottom: 2,
-                  }}
-                >
-                  {t({ en: 'Choose your account type', th: 'เลือกประเภทบัญชีของคุณ', zh: '选择您的账户类型' })}
-                </Text>
-                <Text
-                  style={{
-                    fontFamily: font.thai,
-                    fontSize: 11,
-                    color: '#426B72',
-                    lineHeight: 16,
-                  }}
-                >
-                  {t({ en: 'Traveller and business accounts have different features and cannot be switched later.', th: 'บัญชีนักท่องเที่ยวและผู้ประกอบการมีฟังก์ชันและหน้าตาการใช้งานแยกจากกันอย่างสิ้นเชิง และไม่สามารถสลับเปลี่ยนประเภทได้ในภายหลัง', zh: '旅行者账户与商家账户的功能不同，注册之后无法再切换类型。' })}
-                </Text>
-              </View>
+            <AccountTypeChooser
+              value={accountType}
+              onChange={(next) => { setAccountType(next); clearError(); }}
+              isSmallMobile={isSmallMobile}
+            />
 
-              <Text style={styles.roleSectionLabel}>{t({ en: 'Register as', th: 'ลงทะเบียนในฐานะ', zh: '注册身份' })}</Text>
-              <View style={styles.roleTabs}>
-                <Pressable
-                  onPress={() => {
-                    setAccountType('traveller');
-                    if (errorMessage) setErrorMessage(null);
-                  }}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: accountType === 'traveller' }}
-                  accessibilityLabel={t({ en: 'Traveller', th: 'นักท่องเที่ยว คนเข้ามาเที่ยว', zh: '旅行者' })}
-                  style={[
-                    styles.roleTab,
-                    isSmallMobile && styles.roleTabSmall,
-                    accountType === 'traveller' && styles.roleTabActive,
-                  ]}
-                >
-                  <Compass
-                    size={isSmallMobile ? 16 : 18}
-                    color={accountType === 'traveller' ? '#009DB7' : '#66869D'}
-                    strokeWidth={accountType === 'traveller' ? 2.4 : 2}
-                  />
-                  <Text
-                    style={[
-                      styles.roleTabText,
-                      isSmallMobile && styles.roleTabTextSmall,
-                      accountType === 'traveller' && styles.roleTabTextActive,
-                    ]}
-                  >
-                    {t({ en: 'Traveller', th: 'นักท่องเที่ยว', zh: '旅行者' })}
-                  </Text>
-                </Pressable>
-
-                <Pressable
-                  onPress={() => {
-                    setAccountType('operator');
-                    if (errorMessage) setErrorMessage(null);
-                  }}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: accountType === 'operator' }}
-                  accessibilityLabel={t({ en: 'Business operator', th: 'ผู้ประกอบการ ร้านค้า ที่พัก ทัวร์', zh: '商家' })}
-                  style={[
-                    styles.roleTab,
-                    isSmallMobile && styles.roleTabSmall,
-                    accountType === 'operator' && styles.roleTabActive,
-                  ]}
-                >
-                  <Store
-                    size={isSmallMobile ? 16 : 18}
-                    color={accountType === 'operator' ? '#009DB7' : '#66869D'}
-                    strokeWidth={accountType === 'operator' ? 2.4 : 2}
-                  />
-                  <Text
-                    style={[
-                      styles.roleTabText,
-                      isSmallMobile && styles.roleTabTextSmall,
-                      accountType === 'operator' && styles.roleTabTextActive,
-                    ]}
-                  >
-                    {t({ en: 'Business operator', th: 'ผู้ประกอบการ', zh: '商家' })}
-                  </Text>
-                </Pressable>
-              </View>
-              <Text style={styles.roleHintText}>
-                {accountType === 'traveller'
-                  ? t({ en: 'Explore, join community activities, track your trips, and earn wellness points.', th: 'สัมผัสการเดินทาง กิจกรรมชุมชน บันทึกการเดินทาง และรับคะแนนสุขภาพ', zh: '探索海岛、参与社区活动、记录您的行程，并赚取健康积分。' })
-                  : t({ en: 'For accommodation, restaurants, car rental, tours, and other island services.', th: 'สำหรับเจ้าของที่พัก ร้านอาหาร รถเช่า เรือนำเที่ยว หรือบริการบนเกาะ', zh: '适用于住宿、餐厅、租车、旅游团以及其他岛上服务。' })}
-              </Text>
-            </View>
-
-            {/* Field ผู้ประกอบการ: ชื่อธุรกิจ / สถานประกอบการ (แสดงเฉพาะเมื่อเลือกผู้ประกอบการ) */}
             {accountType === 'operator' ? (
               <View style={styles.businessFieldsGroup}>
                 <View
@@ -678,125 +603,41 @@ export function RegisterScreen({
               </View>
             </View> : null}
 
-            {/* Field 2: อีเมล */}
-            <View
-              style={[
-                styles.fieldContainer,
-                isSmallMobile && styles.fieldContainerSmall,
-                isWide && styles.fieldContainerWide,
-                { marginTop: 12 },
-                focusedField === 'email' && styles.fieldContainerFocused,
-              ]}
-            >
-              <View style={styles.leadingIconSlot}>
-                <Mail size={20} color="#009DB7" strokeWidth={2} />
-              </View>
-              <View style={styles.inputStack}>
-                <Text style={[styles.fieldLabel, isSmallMobile && styles.fieldLabelSmall]}>
-                  {t({ en: 'Email', th: 'อีเมล', zh: '邮箱' })}
-                </Text>
-                <TextInput
-                  style={[styles.textInput, isSmallMobile && styles.textInputSmall]}
-                  placeholder={t({ en: 'Enter your email address', th: 'กรอกอีเมลของคุณ', zh: '输入您的邮箱地址' })}
-                  placeholderTextColor="#8AA3B5"
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  value={email}
-                  onChangeText={(text) => {
-                    setEmail(text);
-                    if (errorMessage) setErrorMessage(null);
-                  }}
-                  onFocus={() => setFocusedField('email')}
-                  onBlur={() => setFocusedField(null)}
-                  accessibilityLabel={t({ en: 'Email', th: 'อีเมล', zh: '邮箱' })}
-                />
-              </View>
-            </View>
+            <FormField
+              {...fieldProps}
+              {...focus('email')}
+              icon={Mail}
+              label={{ en: 'Email', th: 'อีเมล', zh: '邮箱' }}
+              placeholder={{ en: 'Enter your email address', th: 'กรอกอีเมลของคุณ', zh: '输入您的邮箱地址' }}
+              value={email}
+              onChangeText={edit(setEmail)}
+              keyboardType="email-address"
+              marginTop={12}
+            />
 
-            {/* Field 3: เบอร์โทรศัพท์ */}
-            <View
-              style={[
-                styles.fieldContainer,
-                isSmallMobile && styles.fieldContainerSmall,
-                isWide && styles.fieldContainerWide,
-                { marginTop: 12 },
-                focusedField === 'phone' && styles.fieldContainerFocused,
-              ]}
-            >
-              <View style={styles.leadingIconSlot}>
-                <Smartphone size={20} color="#009DB7" strokeWidth={2} />
-              </View>
-              <View style={styles.inputStack}>
-                <Text style={[styles.fieldLabel, isSmallMobile && styles.fieldLabelSmall]}>
-                  {t({ en: 'Phone number', th: 'เบอร์โทรศัพท์', zh: '手机号' })}
-                </Text>
-                <TextInput
-                  style={[styles.textInput, isSmallMobile && styles.textInputSmall]}
-                  placeholder={t({ en: 'Enter your phone number', th: 'กรอกเบอร์โทรศัพท์ของคุณ', zh: '输入您的手机号' })}
-                  placeholderTextColor="#8AA3B5"
-                  keyboardType="phone-pad"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  value={phone}
-                  onChangeText={(text) => {
-                    setPhone(text);
-                    if (errorMessage) setErrorMessage(null);
-                  }}
-                  onFocus={() => setFocusedField('phone')}
-                  onBlur={() => setFocusedField(null)}
-                  accessibilityLabel={t({ en: 'Phone number', th: 'เบอร์โทรศัพท์', zh: '手机号' })}
-                />
-              </View>
-            </View>
+            <FormField
+              {...fieldProps}
+              {...focus('phone')}
+              icon={Smartphone}
+              label={{ en: 'Phone number', th: 'เบอร์โทรศัพท์', zh: '手机号' }}
+              placeholder={{ en: 'Enter your phone number', th: 'กรอกเบอร์โทรศัพท์ของคุณ', zh: '输入您的手机号' }}
+              value={phone}
+              onChangeText={edit(setPhone)}
+              keyboardType="phone-pad"
+              marginTop={12}
+            />
 
-            {/* Field 4: รหัสผ่าน */}
-            <View
-              style={[
-                styles.fieldContainer,
-                isSmallMobile && styles.fieldContainerSmall,
-                isWide && styles.fieldContainerWide,
-                { marginTop: 12 },
-                focusedField === 'password' && styles.fieldContainerFocused,
-              ]}
-            >
-              <View style={styles.leadingIconSlot}>
-                <Lock size={20} color="#009DB7" strokeWidth={2} />
-              </View>
-              <View style={styles.inputStack}>
-                <Text style={[styles.fieldLabel, isSmallMobile && styles.fieldLabelSmall]}>
-                  {t({ en: 'Password', th: 'รหัสผ่าน', zh: '密码' })}
-                </Text>
-                <TextInput
-                  style={[styles.textInput, isSmallMobile && styles.textInputSmall]}
-                  placeholder={t({ en: 'At least 8 characters', th: 'อย่างน้อย 8 ตัวอักษร', zh: '至少 8 个字符' })}
-                  placeholderTextColor="#8AA3B5"
-                  secureTextEntry={!showPassword}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  value={password}
-                  onChangeText={(text) => {
-                    setPassword(text);
-                    if (errorMessage) setErrorMessage(null);
-                  }}
-                  onFocus={() => setFocusedField('password')}
-                  onBlur={() => setFocusedField(null)}
-                  accessibilityLabel={t({ en: 'Password', th: 'รหัสผ่าน', zh: '密码' })}
-                />
-              </View>
-              <Pressable
-                onPress={() => setShowPassword((prev) => !prev)}
-                accessibilityRole="button"
-                accessibilityLabel={showPassword ? t({ en: 'Hide password', th: 'ซ่อนรหัสผ่าน', zh: '隐藏密码' }) : t({ en: 'Show password', th: 'แสดงรหัสผ่าน', zh: '显示密码' })}
-                style={styles.eyeButton}
-              >
-                {showPassword ? (
-                  <EyeOff size={19} color="#66869D" strokeWidth={2} />
-                ) : (
-                  <Eye size={19} color="#66869D" strokeWidth={2} />
-                )}
-              </Pressable>
-            </View>
+            <FormField
+              {...fieldProps}
+              {...focus('password')}
+              icon={Lock}
+              label={{ en: 'Password', th: 'รหัสผ่าน', zh: '密码' }}
+              placeholder={{ en: 'At least 8 characters', th: 'อย่างน้อย 8 ตัวอักษร', zh: '至少 8 个字符' }}
+              value={password}
+              onChangeText={edit(setPassword)}
+              secure
+              marginTop={12}
+            />
 
             {/* Field 5: ยืนยันรหัสผ่าน */}
             {accountType === 'traveller' ? <View
@@ -849,21 +690,13 @@ export function RegisterScreen({
             {/* Terms and Privacy Consent */}
             {accountType === 'traveller' ? <View style={styles.consentRow}>
               <Pressable
-                onPress={() => {
-                  setConsentAgreed((prev) => !prev);
-                  if (errorMessage) setErrorMessage(null);
-                }}
+                onPress={() => { setConsentAgreed((prev) => !prev); clearError(); }}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: consentAgreed }}
                 accessibilityLabel={t({ en: 'I accept the Terms of Service and Privacy Policy', th: 'ฉันยอมรับ ข้อตกลงการให้บริการ และ นโยบายความเป็นส่วนตัว', zh: '我接受服务条款和隐私政策' })}
                 style={styles.checkboxTouch}
               >
-                <View
-                  style={[
-                    styles.checkboxCircle,
-                    consentAgreed && styles.checkboxCircleChecked,
-                  ]}
-                >
+                <View style={[styles.checkboxCircle, consentAgreed && styles.checkboxCircleChecked]}>
                   {consentAgreed ? <Check size={11} color="#FFFFFF" strokeWidth={3} /> : null}
                 </View>
               </Pressable>
@@ -895,7 +728,6 @@ export function RegisterScreen({
               </Text>
             )}
 
-            {/* Primary Submit Button */}
             <Pressable
               onPress={handleRegister}
               disabled={loading}
@@ -910,8 +742,8 @@ export function RegisterScreen({
               <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
                 <Defs>
                   <LinearGradient id="btnGrad" x1="0" y1="0" x2="1" y2="0">
-                    <Stop offset="0%" stopColor="#168BE0" />
-                    <Stop offset="100%" stopColor="#009DB7" />
+                    <Stop offset="0%" stopColor={color.brand} />
+                    <Stop offset="100%" stopColor={color.brandDeep} />
                   </LinearGradient>
                 </Defs>
                 <Path d="M0 0 H1000 V100 H0 Z" fill="url(#btnGrad)" />
@@ -940,83 +772,46 @@ export function RegisterScreen({
               <View style={styles.dividerLine} />
             </View>
 
-            {/* Social Registration Buttons */}
-            <View
-              style={[
-                styles.socialButtonsContainer,
-                isNarrow && { flexDirection: 'column' },
-              ]}
-            >
-              <Pressable
-                onPress={() => {
-                  // Same rule as LINE: Google creates traveller accounts only,
-                  // and never from inside another app's browser.
-                  if (accountType === 'traveller' && googleSignInAvailable() && !insideAppBrowser()) { startGoogleSignIn(); return; }
-                  setGoogleInApp(googleSignInAvailable() && insideAppBrowser());
-                  setOauthProvider('Google');
-                  setOauthModalOpen(true);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={t({ en: 'Sign up with Google', th: 'สมัครด้วย Google', zh: '使用 Google 注册' })}
-                style={({ pressed }) => [
-                  styles.socialButton,
-                  isNarrow && { minWidth: '100%' },
-                  isSmallMobile && styles.socialButtonSmall,
-                  pressed && styles.socialButtonPressed,
-                ]}
-              >
-                <GoogleIcon size={19} />
-                <Text style={[styles.socialButtonText, isSmallMobile && { fontSize: 12 }]}>
-                  {t({ en: 'Sign up with Google', th: 'สมัครด้วย Google', zh: '使用 Google 注册' })}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => {
-                  if (accountType === 'traveller' && lineSignInAvailable()) startLineSignIn();
-                  else { setOauthProvider('LINE'); setOauthModalOpen(true); }
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={t({ en: 'Sign up with LINE', th: 'สมัครด้วย LINE', zh: '使用 LINE 注册' })}
-                style={({ pressed }) => [
-                  styles.socialButton,
-                  isNarrow && { minWidth: '100%' },
-                  isSmallMobile && styles.socialButtonSmall,
-                  pressed && styles.socialButtonPressed,
-                ]}
-              >
-                <LineIcon size={20} />
-                <Text style={[styles.socialButtonText, isSmallMobile && { fontSize: 12 }]}>
-                  {t({ en: 'Sign up with LINE', th: 'สมัครด้วย LINE', zh: '使用 LINE 注册' })}
-                </Text>
-              </Pressable>
+            <View style={[styles.socialButtonsContainer, isNarrow && { flexDirection: 'column' }]}>
+              {([
+                { provider: 'Google' as const, mark: <GoogleIcon size={19} />, label: { en: 'Sign up with Google', th: 'สมัครด้วย Google', zh: '使用 Google 注册' } },
+                { provider: 'LINE' as const, mark: <LineIcon size={20} />, label: { en: 'Sign up with LINE', th: 'สมัครด้วย LINE', zh: '使用 LINE 注册' } },
+              ]).map(({ provider, mark, label }) => (
+                <Pressable
+                  key={provider}
+                  onPress={() => startSocial(provider)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t(label)}
+                  style={({ pressed }) => [
+                    styles.socialButton,
+                    isNarrow && { minWidth: '100%' },
+                    isSmallMobile && styles.socialButtonSmall,
+                    pressed && styles.socialButtonPressed,
+                  ]}
+                >
+                  {mark}
+                  <Text style={[styles.socialButtonText, isSmallMobile && { fontSize: 12 }]}>
+                    {t(label)}
+                  </Text>
+                </Pressable>
+              ))}
             </View>
             </> : null}
 
-            {/* Login Navigation Link */}
             <View style={styles.loginRow}>
               <Text style={styles.loginNoticeText}>{t({ en: 'Already have an account? ', th: 'มีบัญชีอยู่แล้ว? ', zh: '已有账户？' })}</Text>
               <Pressable
                 onPress={() => onLogin?.(accountType)}
                 accessibilityRole="link"
-                accessibilityLabel={
-                  accountType === 'operator'
-                    ? t({ en: 'Sign in as a business', th: 'เข้าสู่ระบบผู้ประกอบการ', zh: '以商家身份登录' })
-                    : t({ en: 'Sign in as a traveller', th: 'เข้าสู่ระบบนักท่องเที่ยว', zh: '以旅行者身份登录' })
-                }
+                accessibilityLabel={t(signInLabel)}
                 hitSlop={10}
               >
-                <Text style={styles.loginLinkText}>
-                  {accountType === 'operator'
-                    ? t({ en: 'Sign in as a business', th: 'เข้าสู่ระบบผู้ประกอบการ', zh: '以商家身份登录' })
-                    : t({ en: 'Sign in as a traveller', th: 'เข้าสู่ระบบนักท่องเที่ยว', zh: '以旅行者身份登录' })}
-                </Text>
+                <Text style={styles.loginLinkText}>{t(signInLabel)}</Text>
               </Pressable>
             </View>
           </View>
         </View>
 
-        {/* Decorative Wave Footer with Silhouettes */}
         <View
           style={[
             styles.footerSection,
@@ -1039,148 +834,15 @@ export function RegisterScreen({
         </View>
       </ScrollView>
 
-      {/* Terms of Service Modal */}
-      <Modal
-        visible={termsModalOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setTermsModalOpen(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <FileText size={22} color="#009DB7" strokeWidth={2.2} />
-                <Text style={styles.modalTitle}>{t({ en: 'Terms of Service', th: 'ข้อตกลงการให้บริการ', zh: '服务条款' })}</Text>
-              </View>
-              <Pressable
-                onPress={() => setTermsModalOpen(false)}
-                accessibilityRole="button"
-                accessibilityLabel={t({ en: 'Close', th: 'ปิด', zh: '关闭' })}
-                style={styles.closeModalButton}
-              >
-                <X size={20} color="#66869D" />
-              </Pressable>
-            </View>
-
-            <ScrollView style={styles.modalScrollView} showsVerticalScrollIndicator>
-              <Text style={styles.modalParagraph}>
-                {t({ en: 'Welcome to ', th: 'ยินดีต้อนรับสู่ ', zh: '欢迎使用 ' })}<Text style={{ fontFamily: font.heading, color: '#009DB7' }}>ChivarGo</Text>{t({ en: ', a travel and activities platform supporting wellness and local communities.', th: ' แพลตฟอร์มการเดินทางและกิจกรรมเพื่อการดูแลสุขภาวะและชุมชน', zh: '，这是一个支持健康生活与本地社区的旅行与活动平台。' })}
-              </Text>
-              <Text style={styles.modalSubheading}>{t({ en: '1. Accounts and navigation', th: '1. การใช้งานบัญชีและระบบนำทาง', zh: '1. 账户与导航' })}</Text>
-              <Text style={styles.modalParagraph}>
-                {t({ en: 'You agree to provide accurate registration details and keep your device credentials secure. Participation in quests must follow safety rules and support constructive community engagement.', th: 'ผู้ใช้บริการตกลงให้ข้อมูลที่ถูกต้องในการลงทะเบียน และรักษาข้อมูลประจำเครื่องอย่างปลอดภัย การเข้าร่วมกิจกรรมภารกิจ (Quests) จะต้องปฏิบัติตามกฎความปลอดภัยและการมีส่วนร่วมอย่างสร้างสรรค์', zh: '您同意提供准确的注册信息，并妥善保管设备凭证。参与任务时必须遵守安全规则，并以建设性的方式参与社区。' })}
-              </Text>
-              <Text style={styles.modalSubheading}>{t({ en: '2. Wellness scores and safety', th: '2. คะแนนสุขภาพและความปลอดภัย', zh: '2. 健康评分与安全' })}</Text>
-              <Text style={styles.modalParagraph}>
-                {t({ en: 'Healthy Scores and air or environmental indicators are based on measured data to support travel decisions. Always assess your own condition and follow safety advisories.', th: 'คะแนน Healthy Score และดัชนีอากาศ/สิ่งแวดล้อมประมวลผลจากข้อมูลการตรวจวัดจริงเพื่อสนับสนุนการตัดสินใจในการเดินทาง ผู้ใช้งานควรประเมินสภาพร่างกายและปฏิบัติตามคำเตือนด้านความปลอดภัยเสมอ', zh: '健康评分以及空气或环境指标均基于实测数据，用于辅助您的出行决策。请始终评估自身状况，并遵守安全提示。' })}
-              </Text>
-            </ScrollView>
-
-            <Pressable
-              onPress={() => setTermsModalOpen(false)}
-              style={styles.modalPrimaryButton}
-            >
-              <Text style={styles.modalPrimaryButtonText}>{t({ en: 'I understand and agree', th: 'เข้าใจและยอมรับ', zh: '我已了解并同意' })}</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Privacy Policy Modal */}
-      <Modal
-        visible={privacyModalOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPrivacyModalOpen(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Shield size={22} color="#009DB7" strokeWidth={2.2} />
-                <Text style={styles.modalTitle}>{t({ en: 'Privacy Policy', th: 'นโยบายความเป็นส่วนตัว', zh: '隐私政策' })}</Text>
-              </View>
-              <Pressable
-                onPress={() => setPrivacyModalOpen(false)}
-                accessibilityRole="button"
-                accessibilityLabel={t({ en: 'Close', th: 'ปิด', zh: '关闭' })}
-                style={styles.closeModalButton}
-              >
-                <X size={20} color="#66869D" />
-              </Pressable>
-            </View>
-
-            <ScrollView style={styles.modalScrollView} showsVerticalScrollIndicator>
-              <Text style={styles.modalParagraph}>
-                {t({ en: 'ChivarGo values your privacy and handles personal data in accordance with applicable data protection law (PDPA).', th: 'ChivarGo ให้ความสำคัญสูงสุดกับความเป็นส่วนตัวตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล (PDPA)', zh: 'ChivarGo 重视您的隐私，并依照适用的个人资料保护法（PDPA）处理个人数据。' })}
-              </Text>
-              <Text style={styles.modalSubheading}>{t({ en: 'Storage and security (SecureStore)', th: 'การจัดเก็บและรักษาความปลอดภัย (SecureStore)', zh: '存储与安全（SecureStore）' })}</Text>
-              <Text style={styles.modalParagraph}>
-                {t({ en: 'Credentials and device keys are stored securely in the device Keychain/Keystore. Passwords are not stored as plain text.', th: 'ข้อมูลประจำตัวและกุญแจอุปกรณ์ (Device Key) ถูกจัดเก็บอย่างปลอดภัยในฮาร์ดแวร์ Keychain/Keystore ของอุปกรณ์ ไม่มีการจัดเก็บรหัสผ่านในลักษณะข้อความธรรมดา (Plaintext)', zh: '凭证和设备密钥安全地存储在设备的 Keychain/Keystore 中。密码不会以明文形式保存。' })}
-              </Text>
-              <Text style={styles.modalSubheading}>{t({ en: 'Location use and your data rights', th: 'การใช้ตำแหน่งและสิทธิของเจ้าของข้อมูล', zh: '位置信息的使用与您的数据权利' })}</Text>
-              <Text style={styles.modalParagraph}>
-                {t({ en: 'Location data helps show nearby quests and wellness scores. You can request access, correction, or deletion of your account data under your PDPA rights.', th: 'ข้อมูลพิกัดถูกใช้เพื่อระบุตำแหน่งภารกิจและคะแนนสุขภาวะรอบตัวท่านเท่านั้น ท่านมีสิทธิในการเข้าถึง แก้ไข หรือขอลบข้อมูลบัญชีของตนเองได้ตลอดเวลาตามสิทธิ PDPA', zh: '位置数据用于显示附近的任务和健康评分。根据 PDPA 赋予您的权利，您可以随时要求访问、更正或删除您的账户数据。' })}
-              </Text>
-            </ScrollView>
-
-            <Pressable
-              onPress={() => setPrivacyModalOpen(false)}
-              style={styles.modalPrimaryButton}
-            >
-              <Text style={styles.modalPrimaryButtonText}>{t({ en: 'Got it', th: 'รับทราบ', zh: '知道了' })}</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
-
-      {/* OAuth Notice Modal */}
-      <Modal
+      <TermsModal visible={termsModalOpen} onClose={() => setTermsModalOpen(false)} />
+      <PrivacyModal visible={privacyModalOpen} onClose={() => setPrivacyModalOpen(false)} />
+      <OAuthNoticeModal
         visible={oauthModalOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setOauthModalOpen(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                {oauthProvider === 'Google' ? <GoogleIcon size={22} /> : <LineIcon size={24} />}
-                <Text style={styles.modalTitle}>{t({ en: `Sign up with ${oauthProvider}`, th: `สมัครด้วย ${oauthProvider}`, zh: `使用 ${oauthProvider} 注册` })}</Text>
-              </View>
-              <Pressable
-                onPress={() => setOauthModalOpen(false)}
-                accessibilityRole="button"
-                accessibilityLabel={t({ en: 'Close', th: 'ปิด', zh: '关闭' })}
-                style={styles.closeModalButton}
-              >
-                <X size={20} color="#66869D" />
-              </Pressable>
-            </View>
-
-            <Text style={styles.modalParagraph}>
-              {oauthProvider === 'Google'
-                ? (accountType === 'operator'
-                  ? t({ en: 'Google registration creates traveller accounts only. Use the form above to create a business account.', th: 'การสมัครด้วย Google รองรับบัญชีนักท่องเที่ยวเท่านั้น กรุณาใช้แบบฟอร์มด้านบนเพื่อสร้างบัญชีผู้ประกอบการ', zh: 'Google 注册仅支持旅行者账户。请使用上方表单创建商家账户。' })
-                  : t(googleInApp ? GOOGLE_IN_APP_NOTICE : GOOGLE_WEB_ONLY_NOTICE))
-                : accountType === 'operator'
-                  ? t({ en: 'LINE registration currently creates traveller accounts only. Use the form above to create a business account.', th: 'การสมัครด้วย LINE รองรับบัญชีนักท่องเที่ยวเท่านั้น กรุณาใช้แบบฟอร์มด้านบนเพื่อสร้างบัญชีผู้ประกอบการ', zh: 'LINE 注册目前仅支持旅行者账户。请使用上方表单创建商家账户。' })
-                  : t({ en: 'LINE registration is available on the web version when LINE OAuth is configured on the server.', th: 'การสมัครด้วย LINE ใช้งานได้บนเว็บเมื่อเซิร์ฟเวอร์ตั้งค่า LINE OAuth แล้ว', zh: '服务器配置 LINE OAuth 后，可在网页版使用 LINE 注册。' })}
-            </Text>
-            <Text style={[styles.modalParagraph, { marginTop: 8 }]}>
-              {t({ en: 'You can register securely using the form above.', th: 'ท่านสามารถสมัครสมาชิกได้อย่างปลอดภัยโดยใช้แบบฟอร์มลงทะเบียนด้านบนได้ทันที', zh: '您可以使用上方的表单安全地完成注册。' })}
-            </Text>
-
-            <Pressable
-              onPress={() => setOauthModalOpen(false)}
-              style={styles.modalPrimaryButton}
-            >
-              <Text style={styles.modalPrimaryButtonText}>{t({ en: 'OK', th: 'ตกลง', zh: '确定' })}</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+        onClose={() => setOauthModalOpen(false)}
+        provider={oauthProvider}
+        accountType={accountType}
+        googleInApp={googleInApp}
+      />
     </KeyboardAvoidingView>
   );
 }

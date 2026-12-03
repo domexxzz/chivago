@@ -69,6 +69,7 @@ import { GameScreen } from './src/screens/GameScreen.tsx';
 import { AdventureScreen } from './src/screens/AdventureScreen.tsx';
 import { TravelJournalScreen } from './src/screens/TravelJournalScreen.tsx';
 import { SeasonScreen } from './src/screens/SeasonScreen.tsx';
+import { DebrisReportScreen } from './src/screens/DebrisReportScreen.tsx';
 import { SafetyScreen } from './src/screens/SafetyScreen.tsx';
 import { TripScreen, type TripState } from './src/screens/TripScreen.tsx';
 import { ConciergeScreen } from './src/screens/ConciergeScreen.tsx';
@@ -79,6 +80,7 @@ import { loadLocale, t, useLocale } from './src/i18n/locale.ts';
 import { formatDate } from './src/i18n/format.ts';
 import { loadArea, placeFromUrl } from './src/state/area.ts';
 import { clearGuest, clearLoggedIn, hasLoggedIn, isGuest, setGuest, setLoggedIn } from './src/state/auth.ts';
+import { afterOnboarding, entryAfterGuest } from './src/state/first-run.ts';
 import { GuestBand } from './src/components/GuestGate.tsx';
 import { GuestActionProvider } from './src/components/GuestActionGate.tsx';
 import { setGuestSandboxActive } from './src/demo/mode.ts';
@@ -375,13 +377,24 @@ export default function App() {
           <OnboardingScreen
             onFinish={async (answers) => {
               await save(answers);
-              await setLoggedIn(true);
-              setLoggedInState(true);
+              /*
+                Two things this used to do unconditionally, which was right
+                while registering was the only way to reach this screen and is
+                wrong now a guest can: becoming a member (setLoggedIn also
+                CLEARS guest mode, so it would leave a device signed in with
+                no account behind it) and spending the one push ask the OS
+                allows. See src/state/first-run.ts.
+              */
+              const outcome = afterOnboarding({ guest });
+              if (outcome.becomeMember) {
+                await setLoggedIn(true);
+                setLoggedInState(true);
+              }
               // Ask for push AFTER onboarding, never before. The OS only lets
               // you ask once, and asking before the user knows what the app
               // does is how you get a permanent no. By here they have just told
               // us what they want watched.
-              void notifications.enablePush(locale);
+              if (outcome.askForPush) void notifications.enablePush(locale);
               nav.selectTab('home');
               // A first-time visitor who scanned a QR at a pin has just
               // answered three questions to get here; the place they scanned
@@ -653,9 +666,13 @@ export default function App() {
             onOpenProfile={() => nav.push('profile')}
             onOpenPlace={(id) => nav.push('place', { placeId: id })}
             onOpenShop={(id) => nav.push('shop', { shopId: id })}
+            onOpenDebrisReport={() => nav.push('debrisReport')}
             onToast={toast.show}
           />
         );
+
+      case 'debrisReport':
+        return <DebrisReportScreen onBack={nav.pop} onToast={toast.show} />;
 
       case 'localPicks':
         return (
@@ -782,7 +799,15 @@ export default function App() {
                 th: 'โหมดเดโม: ทดลองได้ทุกอย่าง ข้อมูลจะรีเซ็ตเมื่อรีโหลด',
                 zh: '演示模式：可体验全部功能，重新加载后数据会重置。',
               }));
-              nav.selectTab('home');
+              /*
+                A visitor gets the same three questions a member gets. They
+                are skippable in one tap, and they are what the Healthy Score
+                and the quest feed are weighted from - so skipping this screen
+                for guests meant the people most likely to be browsing for the
+                first time got the least useful version of the app.
+              */
+              if (entryAfterGuest({ onboarded }) === 'onboarding') nav.push('onboarding');
+              else nav.selectTab('home');
             }}
             onBack={nav.stack.length > 0 ? () => {
               if (guest) setGuestSandboxActive(true);

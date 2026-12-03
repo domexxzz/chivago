@@ -26,6 +26,8 @@ import { esgPage } from './esg.ts';
 import { coastalPage } from './coastal.ts';
 import { questsPage } from './quests.ts';
 import { mountQuestDesk } from './quest-desk-routes.ts';
+import { mountDebrisDesk } from './debris-desk-routes.ts';
+import { debrisDeskScope } from '../debris-desk-service.ts';
 import { reviewDeclaredPage } from './review-declared.ts';
 import {
   InvalidCountersignature, countersignaturesFor, recordCountersignature, withdrawCountersignature,
@@ -751,7 +753,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     return c.html(
       queuePage(
         localeFor(c), session.hostName, session.reviewer, items, stats,
-        canModerate(session),
+        canModerate(session), debrisDeskScope(db, session).length > 0,
       ),
     );
   });
