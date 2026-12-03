@@ -20,7 +20,7 @@ describe('ChivarGo LoginScreen', () => {
     const ui = await mountScreen(h(LoginScreen, {}));
     const out = ui.text();
     assert.match(out, /欢迎回来/);
-    assert.match(out, /登录以继续旅程/);
+    assert.match(out, /旅行者与商家登录/);
     assert.match(out, /使用 Google 登录/);
     assert.match(out, /使用 LINE 登录/);
     assert.match(out, /创建账户/);
@@ -34,7 +34,7 @@ describe('ChivarGo LoginScreen', () => {
 
     assert.match(text, /เดินทางไปด้วยกันให้ไกลกว่าเดิม/);
     assert.match(text, /ยินดีต้อนรับกลับ/);
-    assert.match(text, /เข้าสู่ระบบเพื่อเดินทางต่อ/);
+    assert.match(text, /เข้าสู่ระบบสำหรับนักท่องเที่ยวและผู้ประกอบการ/);
     assert.match(text, /ลืมรหัสผ่าน\?/);
     assert.match(text, /เข้าสู่ระบบ/);
     assert.match(text, /หรือ/);
@@ -168,6 +168,27 @@ describe('ChivarGo LoginScreen', () => {
     }
   });
 
+  it('signs a business operator in directly with email and password', async () => {
+    const s = server({
+      'POST /auth/login': {
+        userId: 'u_operator', deviceKey: 'operator_device_key', name: 'โนโวเทล เกาะสีชัง',
+        email: 'operator@example.com', phone: '0812345678', accountType: 'operator',
+        businessName: 'โนโวเทล เกาะสีชัง', businessType: 'accommodation',
+      },
+    });
+    try {
+      let signedInAs: string | undefined;
+      const ui = await mountScreen(h(LoginScreen, { onLoginSuccess: (accountType) => { signedInAs = accountType; } }));
+      await ui.type('operator@example.com', /อีเมลหรือเบอร์โทรศัพท์/);
+      await ui.type('password123', /รหัสผ่าน/);
+      await ui.press(/เข้าสู่ระบบ/);
+      await settle();
+      assert.equal(signedInAs, 'operator');
+      assert.equal(s.calls.some((call) => call.path === '/auth/login'), true);
+      ui.unmount();
+    } finally { s.restore(); }
+  });
+
   it('displays server error message when login fails', async () => {
     const s = server({
       'POST /auth/login': {
@@ -200,6 +221,43 @@ describe('ChivarGo LoginScreen', () => {
     }
   });
 
+  it('recognises an operator id and access key without sending them to traveller login', async () => {
+    const s = server({});
+    try {
+      const ui = await mountScreen(h(LoginScreen, {}));
+      await ui.type('op-novotel-koh-sichang', /อีเมลหรือเบอร์โทรศัพท์/);
+      await ui.type('chv_AAAAA-BBBBB-CCCCC-DDDDD', /รหัสผ่าน/);
+      await ui.press(/เข้าสู่ระบบ/);
+      await settle();
+
+      assert.equal(s.calls.some((call) => call.path === '/auth/login'), false);
+      assert.match(ui.text(), /Partner Console บนเว็บ/);
+      ui.unmount();
+    } finally {
+      s.restore();
+    }
+  });
+
+  it('accepts the local 1 / 1 operator walkthrough without weakening normal password validation', async () => {
+    const s = server({});
+    try {
+      const ui = await mountScreen(h(LoginScreen, {}));
+      await ui.type('1', /อีเมลหรือเบอร์โทรศัพท์/);
+      await ui.type('1', /รหัสผ่าน/);
+      await ui.press(/เข้าสู่ระบบ/);
+      await settle();
+
+      assert.doesNotMatch(ui.text(), /รหัสผ่านต้องมีความยาวอย่างน้อย 6 ตัวอักษร/);
+      assert.equal(s.calls.some((call) => call.path === '/auth/login'), false);
+      // There is no DOM in this component harness, so the browser form cannot
+      // submit here; production web continues through openOperatorConsole.
+      assert.match(ui.text(), /Partner Console บนเว็บ/);
+      ui.unmount();
+    } finally {
+      s.restore();
+    }
+  });
+
   it('does not expose the legacy device-transfer flow', async () => {
     const ui = await mountScreen(h(LoginScreen, {}));
     assert.doesNotMatch(ui.text(), /ย้ายบัญชีจากเครื่องเดิม|รหัสเชื่อมต่อ/);
@@ -213,8 +271,8 @@ describe('ChivarGo LoginScreen', () => {
       }),
     );
 
-    assert.doesNotMatch(ui.text(), /เข้าสู่ระบบในฐานะ|นักท่องเที่ยว|ผู้ประกอบการ/);
-    assert.match(ui.text(), /เข้าสู่ระบบเพื่อเดินทางต่อ/);
+    assert.doesNotMatch(ui.text(), /เข้าสู่ระบบในฐานะ/);
+    assert.match(ui.text(), /เข้าสู่ระบบสำหรับนักท่องเที่ยวและผู้ประกอบการ/);
     await ui.press(/สมัครสมาชิก/);
 
     ui.unmount();

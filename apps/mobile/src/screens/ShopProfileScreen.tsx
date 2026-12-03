@@ -15,6 +15,7 @@ import { ratingMeaning } from '../components/review-copy.ts';
 import { t } from '../i18n/locale.ts';
 import { formatDate, formatDateTime } from '../i18n/format.ts';
 import { GuideLanguageFlag, guideLanguageLabel } from '../components/GuideLanguageFlag.tsx';
+import { AccommodationDetailScreen } from './AccommodationDetailScreen.tsx';
 
 const shopCategoryText = (category: string) => {
   const values: Record<string, { en: string; th: string; zh: string }> = {
@@ -51,9 +52,10 @@ function ShopPhoto({ url, height, hero = false, guide = false }: { url: string |
     : <View style={{ width: '100%', height, backgroundColor: guide ? '#D8F1F4' : '#DDF4FA', borderRadius: hero ? 0 : 16, marginBottom: hero ? 0 : 12, alignItems: 'center', justifyContent: 'center' }}>{guide ? <UserRound size={64} color={blue} /> : <Store size={54} color={blue} />}</View>;
 }
 
-export function ShopProfileScreen({ shopId, guest = false, onSignIn, onBack, onEdit, onNavigate, scrollState }: {
+export function ShopProfileScreen({ shopId, guest = false, onSignIn, onBack, onEdit, onNavigate, scrollState, initialStay }: {
   scrollState?: DetailScrollState; shopId: string; guest?: boolean; onSignIn?: () => void;
   onBack: () => void; onEdit: () => void;
+  initialStay?: { checkIn:string;checkOut:string;adults:number };
   /**
    * Take the traveller to this business on the app's own map.
    *
@@ -154,6 +156,24 @@ export function ShopProfileScreen({ shopId, guest = false, onSignIn, onBack, onE
   const reviewLabel = shop.data?.serviceType === 'guide'
     ? t({ en: 'Review this guide', th: 'รีวิวไกด์คนนี้', zh: '评价此导游' })
     : t({ en: 'Review this service', th: 'รีวิวบริการนี้', zh: '评价此服务' });
+
+  /*
+    A hotel with an explicitly linked room catalogue is no longer a generic
+    shop page.  The map, Home and Local Picks all arrive here through the same
+    shop id, so this one branch fixes every entry point without matching a
+    hotel name in the client or duplicating its room data.
+  */
+  if (shop.data?.category === 'ที่พัก' && shop.data.accommodationCatalog) {
+    return <AccommodationDetailScreen
+      shopId={shopId}
+      onBack={onBack}
+      initialStay={initialStay}
+      shopSummary={{
+        rating:shop.data.rating,reviewCount:shop.data.reviewCount,
+        phone:shop.data.phone,email:shop.data.email,
+      }}
+    />;
+  }
 
   return <ScrollView {...scroll} style={{ flex: 1, backgroundColor: '#EAF7FB' }} contentContainerStyle={{ paddingBottom: 80 }}>
     {offlineStamp ? <Text style={{ padding: 12, backgroundColor: '#FFF3D6', color: '#684B12' }}>{t({ en: 'Offline snapshot · ratings and hours may have changed. Last updated: ', th: 'ข้อมูลออฟไลน์ · คะแนนและเวลาเปิดร้านอาจเปลี่ยนแล้ว อัปเดตล่าสุด: ', zh: '离线资料 · 评分和营业时间可能已变化。上次更新：' })}{formatDateTime(offlineStamp)}</Text> : null}

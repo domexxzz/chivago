@@ -28,6 +28,9 @@ import { API_BASE } from './client.ts';
 
 export function photoUri(url: string, os: string = Platform.OS): string {
   if (!url.startsWith('/')) return url;
+  // Operator-uploaded accommodation photos are served by the API even on
+  // web; unlike bundled `/media/*` assets they do not exist on Metro/Vercel.
+  if (url.startsWith('/accommodation-media/')) return `${API_BASE.replace(/\/$/, '')}${url}`;
   if (os === 'web') return url;
   return `${API_BASE.replace(/\/$/, '')}${url}`;
 }

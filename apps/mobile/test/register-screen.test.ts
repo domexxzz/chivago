@@ -131,6 +131,10 @@ describe('ChivarGo RegisterScreen', () => {
     await ui.press(/สมัครสมาชิก/);
     assert.match(ui.text(), /ชื่อธุรกิจหรือสถานประกอบการต้องมีความยาวอย่างน้อย 2 ตัวอักษร/);
 
+    await ui.type('สีชัง ซันเซ็ท วิลล่า', /ชื่อธุรกิจหรือสถานประกอบการ/);
+    await ui.press(/สมัครสมาชิก/);
+    assert.match(ui.text(), /กรุณาเลือกประเภทสถานประกอบการ/);
+
     ui.unmount();
   });
 
@@ -147,6 +151,7 @@ describe('ChivarGo RegisterScreen', () => {
           phone: '0829998877',
           accountType: 'operator',
           businessName: 'สีชัง ซันเซ็ท วิลล่า',
+          businessType: 'accommodation',
         };
       },
       'PUT /profile': {
@@ -170,18 +175,20 @@ describe('ChivarGo RegisterScreen', () => {
       // Select operator role
       await ui.press(/ผู้ประกอบการ/);
       await ui.type('สีชัง ซันเซ็ท วิลล่า', /ชื่อธุรกิจหรือสถานประกอบการ/);
-      await ui.type('สมคิด เจ้าของรีสอร์ท', /ชื่อ-นามสกุล/);
+      await ui.press(/ประเภทสถานประกอบการ/);
+      await ui.press(/ที่พัก \/ โรงแรม/);
       await ui.type('somkid@resort.com', /อีเมล/);
       await ui.type('0829998877', /เบอร์โทรศัพท์/);
       await ui.type('securePass123', /รหัสผ่าน/);
-      await ui.type('securePass123', /ยืนยันรหัสผ่าน/);
-      await ui.press(/ฉันยอมรับ/);
       await ui.press(/สมัครสมาชิก/);
       await settle();
 
       assert.equal(registered, true);
       assert.equal(capturedBody?.accountType, 'operator');
       assert.equal(capturedBody?.businessName, 'สีชัง ซันเซ็ท วิลล่า');
+      assert.equal(capturedBody?.businessType, 'accommodation');
+      assert.equal(capturedBody?.fullName, 'สีชัง ซันเซ็ท วิลล่า');
+      assert.doesNotMatch(ui.text(), /ชื่อ-นามสกุล|ยืนยันรหัสผ่าน|สมัครด้วย Google|สมัครด้วย LINE/);
       ui.unmount();
     } finally {
       s.restore();

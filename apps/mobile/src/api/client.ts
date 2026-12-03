@@ -26,7 +26,7 @@ import type {
   PartyQuestInstance, PartyQuestMode, PartyQuestType,
   PartyQuestProgressSummary, CoastalIntelligence, AdventureOverview,
   ActivityQrVerification, AdventureEvidence, PetMemory, TravelCycleResult, TravelEvent, TravelJournalEntry,
-  PetGesture, PetProgression, SeasonOverview, TravelTrip,
+  PetGesture, PetProgression, SeasonOverview, TravelTrip, AccommodationPublicDetail,
 } from '@chivago/core';
 import type {
   AirHistory, AreaWeather, BoardEntry, Explored, Fix, Headway, MedalsView, PlaceCourts, PlaceStalls, SelfVisitResult, SelfVisitSummary, TransitRoute,
@@ -690,6 +690,7 @@ export const api = {
     password: string;
     accountType?: 'traveller' | 'operator';
     businessName?: string;
+    businessType?: 'accommodation' | 'restaurant' | 'tour' | 'transport' | 'retail' | 'activity' | 'other';
     locale?: string;
   }) =>
     post<{
@@ -700,6 +701,7 @@ export const api = {
       phone: string;
       accountType: 'traveller' | 'operator';
       businessName: string | null;
+      businessType: 'accommodation' | 'restaurant' | 'tour' | 'transport' | 'retail' | 'activity' | 'other' | null;
     }>('/auth/register', body),
 
   /** Real database user login with email/phone and password. */
@@ -717,6 +719,7 @@ export const api = {
       phone: string;
       accountType: 'traveller' | 'operator';
       businessName: string | null;
+      businessType: 'accommodation' | 'restaurant' | 'tour' | 'transport' | 'retail' | 'activity' | 'other' | null;
     }>('/auth/login', body),
 
   account: () =>
@@ -1089,6 +1092,18 @@ export const api = {
 
   // -- listings and inquiries (docs/61) - a question, never a booking ------
   listings: () => get<ListingCard[]>('/listings'),
+  accommodation: (listingId: string, stay?: { checkIn: string; checkOut: string }) => {
+    const query = stay
+      ? `?checkIn=${encodeURIComponent(stay.checkIn)}&checkOut=${encodeURIComponent(stay.checkOut)}`
+      : '';
+    return get<AccommodationPublicDetail>(`/listings/${encodeURIComponent(listingId)}/accommodation${query}`);
+  },
+  shopAccommodation: (shopId: string, stay?: { checkIn: string; checkOut: string }) => {
+    const query = stay
+      ? `?checkIn=${encodeURIComponent(stay.checkIn)}&checkOut=${encodeURIComponent(stay.checkOut)}`
+      : '';
+    return get<AccommodationPublicDetail>(`/shops/${encodeURIComponent(shopId)}/accommodation${query}`);
+  },
   /**
    * Ask an operator. The form checks the same `inquiryProblems` the server
    * does before calling this, so a refusal here is the network, or the server

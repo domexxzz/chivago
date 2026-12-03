@@ -70,7 +70,8 @@ import chivagoColorLogo from '../../assets/chivago-color-logo.png';
 import authTropicalFooter from '../../assets/auth-tropical-footer-v1.png';
 import authIslandHero from '../../assets/auth-island-hero.png';
 import { api } from '../api/client.ts';
-import { adoptKey } from '../api/account.ts';
+import { looksLikeOperatorCredentials, openOperatorConsole } from '../api/operator-console.ts';
+import { adoptKey, ensureAccount } from '../api/account.ts';
 import { setLoggedIn } from '../state/auth.ts';
 import { color, onFill } from '../theme/index.ts';
 import { LOCALES, LOCALE_NAMES, setLocale, t, useLocale } from '../i18n/locale.ts';
@@ -164,6 +165,31 @@ export function LoginScreen({
     return () => { live = false; };
   }, []);
 
+  const validate = (): boolean => {
+    const trimmedId = identifier.trim();
+    if (!trimmedId) {
+      setErrorMessage(t({ en: 'Enter your username, email or phone number.', th: 'กรุณากรอกชื่อผู้ใช้ อีเมล หรือเบอร์โทรศัพท์', zh: '请输入用户名、邮箱或手机号。' }));
+      return false;
+    }
+
+    if (!password) {
+      setErrorMessage(t({ en: 'Enter your password.', th: 'กรุณากรอกรหัสผ่าน', zh: '请输入您的密码。' }));
+      return false;
+    }
+
+    // The local Novotel walkthrough intentionally uses 1 / 1.  It is routed
+    // to the host console, which validates the stored key and creates its
+    // HttpOnly session.  Every normal account keeps the six-character UI
+    // floor (and the API's stronger registration rule).
+    if (password.length < 6 && !looksLikeOperatorCredentials(trimmedId, password)) {
+      setErrorMessage(t({ en: 'Password must be at least 6 characters.', th: 'รหัสผ่านต้องมีความยาวอย่างน้อย 6 ตัวอักษร', zh: '密码至少需要 6 个字符。' }));
+      return false;
+    }
+
+    setErrorMessage(null);
+    return true;
+  };
+
   const loginLock = React.useRef(false);
   const handleLogin = async () => {
     if (loginLock.current || loading) return;
@@ -178,6 +204,19 @@ export function LoginScreen({
 
     try {
       const trimmedId = identifier.trim();
+      // Partner credentials use the existing host access-key system. Submit
+      // them to the console as a browser form so its session remains HttpOnly;
+      // never turn an organisation key into a traveller device key.
+      if (looksLikeOperatorCredentials(trimmedId, password)) {
+        if (openOperatorConsole(trimmedId, password)) return;
+        setErrorMessage(t({
+          en: 'Partner access keys open in the web Partner Console. Please sign in from ChivarGo on the web.',
+          th: 'Access Key ของผู้ประกอบการใช้ผ่าน Partner Console บนเว็บ กรุณาเข้าสู่ระบบจาก ChivarGo เวอร์ชันเว็บ',
+          zh: '合作伙伴访问密钥需通过网页版合作伙伴控制台登录。',
+        }));
+        setLoading(false);
+        return;
+      }
       // The server identifies the account role from the credentials.
       const loginRes = await api.loginAccount({
         identifier: trimmedId,
@@ -306,11 +345,7 @@ export function LoginScreen({
                 {t({ en: 'Start by looking around', th: 'เริ่มจากดูเกาะก่อนก็ได้', zh: '先四处看看' })}
               </Text>
               <Text style={[styles.cardWelcomeSubtitle, isSmallMobile && styles.welcomeSubtitleSmall]}>
-                {t({
-                  en: 'Places, local people and safer journeys. No account needed to explore.',
-                  th: 'สถานที่ ผู้คนท้องถิ่น และการเดินทางที่ปลอดภัย เข้าดูได้โดยไม่ต้องสมัคร',
-                  zh: '地点、当地人与更安全的旅程。无需账户即可浏览。',
-                })}
+                {t({ en: 'Traveller and business sign-in', th: 'เข้าสู่ระบบสำหรับนักท่องเที่ยวและผู้ประกอบการ', zh: '旅行者与商家登录' })}
               </Text>
               <View style={styles.travelStamp} pointerEvents="none">
                 <Compass size={24} color={color.brandDeep} strokeWidth={1.8} />

@@ -19,6 +19,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { submitStory } from '../story-service.ts';
+import { addRoomType, roomTypesOf } from '../accommodation-service.ts';
 
 let db: DB;
 let app: ReturnType<typeof consoleRoutes>;
@@ -160,6 +161,37 @@ describe('authentication gate', () => {
     assert.match(cookie, /HttpOnly/);
     assert.match(cookie, /SameSite=Strict/);
     assert.match(cookie, /Path=\/console/);
+  });
+
+  test('the shared app login may land an operator directly in accommodation management', async () => {
+    const res = await app.request('/login', {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ key: MUNI_KEY, reviewer: 'Nok', next: '/console/accommodations' }),
+    });
+    assert.equal(res.status, 303);
+    assert.equal(res.headers.get('location'), '/console/accommodations');
+    assert.match(res.headers.get('set-cookie') ?? '', /HttpOnly/);
+  });
+
+  test('a named console account signs in with only username and password', async () => {
+    db.prepare('UPDATE hosts SET console_username=? WHERE id=?').run('operator-one', 'h-muni');
+    const res = await app.request('/login', {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ username: 'operator-one', key: MUNI_KEY, next: '/console/accommodations' }),
+    });
+    assert.equal(res.status, 303);
+    assert.equal(res.headers.get('location'), '/console/accommodations');
+    const token = /chivago_host=([^;]+)/.exec(res.headers.get('set-cookie') ?? '')?.[1];
+    assert.ok(token);
+    assert.equal(resolveSession(db, token)?.reviewer, 'operator-one');
+  });
+
+  test('the post-login destination cannot redirect outside the console', async () => {
+    const res = await app.request('/login', {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ key: MUNI_KEY, reviewer: 'Nok', next: 'https://evil.example/' }),
+    });
+    assert.equal(res.headers.get('location'), '/console');
   });
 
   /*
@@ -432,7 +464,7 @@ describe('language', () => {
     const en = await (await app.request('/login', {
       headers: { cookie: 'chivago_lang=en' },
     })).text();
-    assert.match(en, /Review submissions/);
+    assert.match(en, /Welcome back/);
   });
 
   test('rejection reasons are offered in the reviewer language, valued by key', async () => {
@@ -2650,7 +2682,7 @@ describe('an operator answering inquiries', () => {
     await addBoat(lab);
     inquire(listingId('h-lab'));
     const html = await page(lab);
-    assert.match(html, /รอคุณตอบ · 1/);
+    assert.match(html, /คำถามที่รอตอบ · 1/);
     assert.match(html, /เหลืออีก/);
     assert.match(html, /การตอบไม่ใช่การยืนยันการจอง/);
   });
@@ -2663,7 +2695,7 @@ describe('an operator answering inquiries', () => {
     assert.equal(res.status, 303);
     assert.doesNotMatch(res.headers.get('location') ?? '', /error=/);
     const html = await page(lab);
-    assert.match(html, /รอคุณตอบ · 0/);
+    assert.doesNotMatch(html, /คำถามที่รอตอบ/);
     assert.match(html, /2,400 THB/);
     const n = db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE user_id = 'u-ana'").get() as
       unknown as { n: number };
@@ -2874,17 +2906,177 @@ describe('an operator account (docs/62)', () => {
     assert.equal((db.prepare('SELECT COUNT(*) AS n FROM statements').get() as { n: number }).n, 0);
   });
 
-  test('its console is its questions: the nav names nothing else, and the badge counts questions', async () => {
+  test('its console exposes only its marketplace work, and the badge counts questions', async () => {
     addOperator();
     const op = await signIn(OP_KEY);
     const res = await app.request('/inquiries', { headers: withCookie(op) });
     assert.equal(res.status, 200);
     const page = await res.text();
     const nav = /<nav class="nav">([\s\S]*?)<\/nav>/.exec(page)?.[1] ?? '';
-    assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ['/console/inquiries', '/console/logout']);
+    assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), [
+      '/console/inquiries', '/console/accommodations', '/console/logout',
+    ]);
     assert.match(page, /\/console\/inquiries\/waiting/);
     assert.doesNotMatch(page, /\/console\/pending/, 'it polls a queue it cannot open');
     assert.match(page, /id="notify-me"/);
+  });
+
+  test('creates an unpublished accommodation draft in the simple room workspace', async () => {
+    addOperator();
+    const op = await signIn(OP_KEY);
+    const workspace = await app.request('/accommodations', { headers: withCookie(op) });
+    assert.equal(workspace.status, 200);
+    const workspacePage = await workspace.text();
+    assert.match(workspacePage, /จัดการที่พัก/);
+    assert.match(workspacePage, /แก้ไขข้อมูลที่พัก/);
+    assert.doesNotMatch(workspacePage, /เพิ่มที่พักใหม่|สร้างฉบับร่างและไปต่อ/);
+
+    const created = await post(op, '/accommodations', {
+      nameTh: 'บ้านพักสีชัง', nameEn: 'Sichang House', propertyType: 'guesthouse',
+      descriptionTh: 'บ้านพักชุมชน', descriptionEn: 'A local guesthouse.',
+    });
+    assert.equal(created.status, 303);
+    assert.match(created.headers.get('location') ?? '', /\/console\/accommodations\?id=[^&]+&step=2/);
+    const dashboard = await app.request('/accommodations', { headers: withCookie(op) });
+    const dashboardPage = await dashboard.text();
+    assert.match(dashboardPage, /แก้ไขข้อมูลที่พัก/);
+    assert.match(dashboardPage, /step=1/);
+    assert.match(dashboardPage, /ประเภทห้อง/);
+    const id = new URL(created.headers.get('location') ?? '', 'http://local').searchParams.get('id');
+    assert.ok(id);
+    const editorPages = [
+      [1, 'ข้อมูลที่พัก'],
+      [2, 'ทำเลและช่องทางติดต่อ'],
+      [3, 'สิ่งอำนวยความสะดวก'],
+      [4, 'ข้อมูลต้นทาง · หลังบ้าน'],
+      [5, 'แพ็กเกจราคาที่มีอยู่'],
+      [6, 'ตรวจความพร้อมก่อนเผยแพร่'],
+    ] as const;
+    for (const [step, marker] of editorPages) {
+      const editor = await app.request(`/accommodations?id=${id}&step=${step}`, { headers: withCookie(op) });
+      assert.equal(editor.status, 200, `accommodation editor step ${step} should remain reachable`);
+      assert.match(await editor.text(), new RegExp(marker), `accommodation editor step ${step} should render its workspace`);
+    }
+    const validationPage = await app.request(
+      `/accommodations?id=${id}&step=5&error=${encodeURIComponent('Confirm the physical room count before opening availability.')}`,
+      { headers: withCookie(op) },
+    );
+    assert.equal(validationPage.status, 200, 'a recovered validation page is not a failed resource');
+    assert.match(await validationPage.text(), /Confirm the physical room count/);
+    const roomId = addRoomType(db, 'op-boat', id, {
+      name: 'Imported room', totalRooms: 1, roomCountPending: '1', maxAdults: 2,
+      maxChildren: 0, freeChildren: 0, maxExtraBeds: 0, bathrooms: 1,
+      bedType: 'King', bedCount: 1, photoUrl: 'https://example.com/room.webp',
+    });
+    const confirmed = await post(op, `/accommodations/${id}/room-types/${roomId}/confirm-count`, {
+      totalRooms: '3',
+    });
+    assert.equal(confirmed.status, 303, 'the operator allowlist must admit the confirmation route');
+    assert.equal(roomTypesOf(db, 'op-boat', id)[0]?.roomCountVerified, true);
+    assert.equal(roomTypesOf(db, 'op-boat', id)[0]?.totalRooms, 3);
+    const simpleEditor = await app.request(`/accommodations?id=${id}&step=4`, { headers: withCookie(op) });
+    const simplePage = await simpleEditor.text();
+    assert.match(simplePage, /ข้อมูลต้นทาง · หลังบ้าน/);
+    assert.match(simplePage, /ชื่อประเภทห้อง/);
+    assert.match(simplePage, /สิ่งอำนวยความสะดวก/);
+    assert.match(simplePage, /ผู้ใหญ่สูงสุด/);
+    assert.match(simplePage, /ประเภทเตียง/);
+    assert.match(simplePage, /ตัวอย่างที่ลูกค้าเห็น/);
+    assert.match(simplePage, /type="file" name="photoFile"/);
+    assert.match(simplePage, /image\/jpeg,image\/png,image\/webp/);
+    assert.doesNotMatch(simplePage, /รหัส Channel Manager|ราคาต่ำสุด/);
+    const property = db.prepare("SELECT status FROM accommodation_properties WHERE operator_id='op-boat'").get() as { status: string };
+    assert.equal(property.status, 'draft');
+    assert.equal((db.prepare("SELECT COUNT(*) n FROM listings WHERE operator_id='op-boat'").get() as { n: number }).n, 0);
+  });
+
+  test('records, separates and cancels real guest stays in the room calendar', async () => {
+    addOperator();
+    const op = await signIn(OP_KEY);
+    const created = await post(op, '/accommodations', {
+      nameTh: 'บ้านพักสีชัง', nameEn: 'Sichang House', propertyType: 'guesthouse',
+      descriptionTh: 'บ้านพักชุมชน', descriptionEn: 'A local guesthouse.',
+    });
+    const propertyId = new URL(created.headers.get('location') ?? '', 'http://local').searchParams.get('id');
+    assert.ok(propertyId);
+    const roomId = addRoomType(db, 'op-boat', propertyId, {
+      name: 'Deluxe Sea View', totalRooms: 4, maxAdults: 2, maxChildren: 1,
+      freeChildren: 1, maxExtraBeds: 0, bathrooms: 1, bedType: 'King', bedCount: 1,
+    });
+
+    const saved = await post(op, `/accommodations/${propertyId}/reservations`, {
+      guestName: 'Real Guest', guestPhone: '0812345678', roomTypeId: roomId,
+      roomNumber: 'D-204', checkInDate: '2026-12-10', checkOutDate: '2026-12-12', rooms: '1', adults: '2', children: '0',
+    });
+    assert.equal(saved.status, 303);
+
+    const reservation = db.prepare(`SELECT id,status,room_number FROM accommodation_reservations
+      WHERE property_id=?`).get(propertyId) as { id: string; status: string; room_number: string };
+    assert.equal(reservation.status, 'confirmed');
+    assert.equal(reservation.room_number, 'D-204');
+    const page = await app.request('/accommodations?calendarStart=2026-12-10&guestDate=2026-12-10', { headers: withCookie(op) });
+    assert.equal(page.status, 200);
+    const body = await page.text();
+    assert.match(body, /Real Guest/);
+    assert.match(body, /Deluxe Sea View/);
+    assert.match(body, /D-204/);
+    assert.match(body, /เช็กอินวันนี้/);
+    assert.match(body, /สมุดผู้เข้าพักรายวัน/);
+    assert.match(body, /รวมทุกประเภทห้อง/);
+    assert.match(body, /data-guest-date/);
+    assert.match(body, /guest-book\?date=/);
+    const daily = await app.request(`/accommodations/${propertyId}/guest-book?date=2026-12-10`, { headers: withCookie(op) });
+    assert.equal(daily.status, 200);
+    const dailyBook = await daily.json() as {
+      stats:{inHouse:number;arrivals:number;departures:number};
+      guests:Array<{id:string;guestName:string;guestPhone:string;roomNumber:string;roomTypeName:string;checkInDate:string;checkOutDate:string;adults:number;children:number;state:string}>;
+    };
+    assert.deepEqual(dailyBook.stats,{inHouse:1,arrivals:1,departures:0});
+    assert.deepEqual(dailyBook.guests[0],{
+      id:dailyBook.guests[0]?.id,guestName:'Real Guest',roomNumber:'D-204',
+      roomTypeName:'Deluxe Sea View',guestPhone:'0812345678',checkInDate:'2026-12-10',
+      checkOutDate:'2026-12-12',adults:2,children:0,state:'arrival',
+    });
+    const invalidDate = await app.request(`/accommodations/${propertyId}/guest-book?date=2026-02-31`, { headers: withCookie(op) });
+    assert.equal(invalidDate.status, 400);
+    const inquiryDashboard = await app.request('/inquiries', { headers: withCookie(op) });
+    assert.equal(inquiryDashboard.status, 200);
+    const inquiryDashboardBody = await inquiryDashboard.text();
+    assert.match(inquiryDashboardBody, /กำหนดการเข้าพัก · 1/);
+    assert.match(inquiryDashboardBody, /Real Guest/);
+    assert.match(inquiryDashboardBody, /2026-12-10/);
+    assert.match(inquiryDashboardBody, /Deluxe Sea View/);
+
+    const cancelled = await post(op, `/accommodations/reservations/${reservation.id}/cancel`, {});
+    assert.equal(cancelled.status, 303);
+    assert.equal((db.prepare('SELECT status FROM accommodation_reservations WHERE id=?').get(reservation.id) as { status: string }).status, 'cancelled');
+    const cancelledDashboard = await app.request('/inquiries', { headers: withCookie(op) });
+    const cancelledBody = await cancelledDashboard.text();
+    assert.match(cancelledBody, /กำหนดการเข้าพัก · 0/);
+    assert.match(cancelledBody, /ยกเลิกแล้ว/);
+  });
+
+  test('cannot open or update another operator’s accommodation', async () => {
+    addOperator();
+    const op = await signIn(OP_KEY);
+    const created = await post(op, '/accommodations', {
+      nameTh: 'บ้านพักสีชัง', nameEn: 'Sichang House', propertyType: 'guesthouse',
+      descriptionTh: 'บ้านพักชุมชน', descriptionEn: 'A local guesthouse.',
+    });
+    const id = new URL(created.headers.get('location') ?? '', 'http://local').searchParams.get('id');
+    assert.ok(id);
+
+    const lab = await signIn(LAB_KEY, 'Nok');
+    const read = await app.request(`/accommodations?id=${id}&step=1`, { headers: withCookie(lab) });
+    assert.equal(read.status, 303);
+    assert.doesNotMatch(read.headers.get('location') ?? '', /id=/);
+
+    const write = await post(lab, `/accommodations/${id}/info`, {
+      nameTh: 'ขโมยชื่อ', nameEn: 'Taken over', propertyType: 'hotel',
+    });
+    assert.equal(write.status, 303);
+    const owner = db.prepare('SELECT operator_id,name_en FROM accommodation_properties WHERE id=?').get(id) as { operator_id: string; name_en: string };
+    assert.deepEqual([owner.operator_id, owner.name_en], ['op-boat', 'Sichang House']);
   });
 
   test('an operator lists, and the count it polls is the questions waiting on it', async () => {

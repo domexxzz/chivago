@@ -56,21 +56,25 @@ describe('user account authentication service', () => {
 
   it('registers a business operator with accountType and businessName', () => {
     const res = registerUser(db, {
-      fullName: 'สมคิด เจ้าของรีสอร์ท',
+      fullName: '',
       email: 'somkid@resort.com',
       phone: '082-999-8877',
       password: 'operatorPassword123',
       accountType: 'operator',
       businessName: 'สีชัง ซันเซ็ท วิลล่า',
+      businessType: 'accommodation',
     });
 
     assert.equal(res.accountType, 'operator');
     assert.equal(res.businessName, 'สีชัง ซันเซ็ท วิลล่า');
+    assert.equal(res.businessType, 'accommodation');
+    assert.equal(res.name, 'สีชัง ซันเซ็ท วิลล่า');
 
     // Verify row in database
-    const row = db.prepare('SELECT account_type, business_name FROM user_accounts WHERE id = ?').get(res.userId) as { account_type: string; business_name: string };
+    const row = db.prepare('SELECT account_type, business_name, business_type FROM user_accounts WHERE id = ?').get(res.userId) as { account_type: string; business_name: string; business_type: string };
     assert.equal(row.account_type, 'operator');
     assert.equal(row.business_name, 'สีชัง ซันเซ็ท วิลล่า');
+    assert.equal(row.business_type, 'accommodation');
 
     // Verify login returns operator data
     const login = loginUser(db, {
@@ -79,6 +83,7 @@ describe('user account authentication service', () => {
     });
     assert.equal(login.accountType, 'operator');
     assert.equal(login.businessName, 'สีชัง ซันเซ็ท วิลล่า');
+    assert.equal(login.businessType, 'accommodation');
   });
 
   it('refuses registration when email or phone is already taken', () => {

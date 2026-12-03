@@ -137,7 +137,8 @@ export function login(
   for (const host of candidates) {
     const usernameMatches = username === null
       ? host.role !== 'admin'
-      : host.console_username?.toLocaleLowerCase('en-US') === username.toLocaleLowerCase('en-US');
+      : host.console_username?.toLocaleLowerCase('en-US') === username.toLocaleLowerCase('en-US')
+        || host.id.toLocaleLowerCase('en-US') === username.toLocaleLowerCase('en-US');
     if (verifyApiKey(apiKey, host.api_key_hash) && usernameMatches && !matched) {
       matched = { id: host.id, name: host.name, role: host.role, type: host.type };
     }
