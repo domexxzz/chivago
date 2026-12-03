@@ -6,6 +6,8 @@ import { RegisterScreen } from '../src/screens/RegisterScreen.tsx';
 import { clearLoggedIn, hasLoggedIn } from '../src/state/auth.ts';
 import { mountScreen, server, settle } from './interact.ts';
 import { __setLocaleForTests } from '../src/i18n/locale.ts';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 // These screens follow the app language; the assertions below are the Thai copy.
 beforeEach(() => { __setLocaleForTests('th'); });
@@ -321,5 +323,87 @@ describe('ChivarGo RegisterScreen', () => {
     } finally {
       s.restore();
     }
+  });
+});
+
+/**
+ * RegisterScreen against the design system.
+ *
+ * This screen did something worse than drift: it OPENED BY DECLARING A RIVAL
+ * PALETTE. Its doc comment read
+ *
+ *   "Brand palette: Deep teal (#006A83), Primary teal (#009DB7),
+ *    Cyan accent (#26B6D8), Action blue (#168BE0)"
+ *
+ * and not one of those four is a value in `packages/tokens/src/index.ts`,
+ * whose own header says "Never hard-code a hex, a font name or a px value
+ * that a token already carries". A file that drifts can be pulled back; a
+ * file that documents its drift teaches the next person to drift too, and
+ * this one is the screen somebody reads first when they want to know what a
+ * ChivarGo form looks like.
+ *
+ * The behaviour of this screen is covered above. These assertions are only
+ * about where its colours come from.
+ */
+describe('RegisterScreen and the design system', () => {
+  const FILE = readFileSync(
+    fileURLToPath(new URL('../src/screens/RegisterScreen.tsx', import.meta.url)),
+    'utf8',
+  );
+
+  /*
+    Comments come off before counting: the ratchet measures colours in CODE.
+    The file is allowed to say in prose which palette it used to carry.
+  */
+  const SOURCE = FILE.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*/g, '');
+
+  /**
+   * A RATCHET, and it may only go down. 40 distinct hex literals against a
+   * single token import line is where this started.
+   *
+   * It does not demand zero. Google's four marks and LINE's green are owned
+   * by other companies and specified by them; white, the drop shadow and the
+   * decorative illustration have no token to carry them. It demands that the
+   * number never climbs back.
+   */
+  const CEILING = 8;
+
+  it('HARD-CODED COLOURS MAY ONLY DECREASE', () => {
+    const hexes = new Set((SOURCE.match(/#[0-9A-Fa-f]{6}\b/g) ?? []).map((x) => x.toUpperCase()));
+    assert.ok(
+      hexes.size <= CEILING,
+      `RegisterScreen.tsx has ${hexes.size} distinct hard-coded colours; the ceiling is ${CEILING}. `
+      + `Found: ${[...hexes].sort().join(' ')}`,
+    );
+  });
+
+  it('THE FILE NO LONGER DECLARES A BRAND PALETTE OF ITS OWN', () => {
+    // The whole file, comments included - this one is ABOUT the comment.
+    assert.doesNotMatch(
+      FILE,
+      /Brand palette:/,
+      'the doc comment still announces a palette; the palette lives in @chivago/tokens',
+    );
+  });
+
+  it('THE FOUR DECLARED COLOURS ARE GONE FROM THE CODE', () => {
+    for (const hex of ['#006A83', '#009DB7', '#26B6D8', '#168BE0']) {
+      assert.ok(
+        !SOURCE.toUpperCase().includes(hex),
+        `${hex} was one of the four this file invented for itself`,
+      );
+    }
+  });
+
+  it('the placeholder and label greys come from the neutral ramp', () => {
+    // #8AA3B5 was every placeholder in the form, #66869D every inactive icon.
+    for (const grey of ['#8AA3B5', '#66869D', '#183B56']) {
+      assert.ok(!SOURCE.toUpperCase().includes(grey), `${grey} is not a ChivarGo token`);
+    }
+  });
+
+  it('the one token import line has grown into real use', () => {
+    const uses = (SOURCE.match(/\bcolor\.\w+/g) ?? []).length;
+    assert.ok(uses >= 60, `only ${uses} token references; this screen has ~40 colours to carry`);
   });
 });
