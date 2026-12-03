@@ -41,7 +41,6 @@ import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { areaOfPlace, buildingsIn, campusServicesFor, fairsIn, stallPlacesIn } from '@chivago/core';
 import { setArea, useArea } from '../state/area.ts';
 import { GreeterCard } from '../components/GreeterCard.tsx';
-import { SeaAndSkyCard } from '../components/SeaAndSky.tsx';
 import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, gutter } from '../theme/index.ts';
@@ -50,7 +49,7 @@ import { Hero } from './home/hero.tsx';
 import { Conditions } from './home/conditions.tsx';
 import { Doors } from './home/doors.tsx';
 import { useKeepClearBands } from './home/keep-clear-bands.ts';
-import { MarketPromoCard, Bus, Board } from './home/sections.tsx';
+import { MarketPromoCard, Bus, Board, SeaAndShore } from './home/sections.tsx';
 import { Places } from './home/places.tsx';
 import { MascotHeroCard, Carrying } from './home/carrying.tsx';
 import { TopCards } from './home/top-cards.tsx';
@@ -66,7 +65,7 @@ export { DOOR_MIN } from './home/doors.tsx';
 export function HomeScreen({
   onOpenMap, onOpenQuests, onOpenQuest, onOpenWallet, onOpenMarket, onOpenFair, onOpenCampus, onOpenBuildings, onOpenPassport,
   onOpenImpact, onOpenConcierge, onOpenSafety, onOpenParty, onOpenProfile, onOpenPlace, onOpenShop, onOpenMascots, onOpenStays, onOpenSummon, onOpenLocalPicks, onOpenCommunity,
-  onToast, now = new Date(),
+  onOpenDebrisReport, onToast, now = new Date(),
 }: {
   onOpenMap: () => void;
   onOpenQuests: () => void;
@@ -112,6 +111,8 @@ export function HomeScreen({
   onOpenCampus?: () => void;
   /** The campus's mapped buildings. Optional, and offered only where some are. */
   onOpenBuildings?: () => void;
+  /** Photographing washed-up rubbish. The card draws itself only where somebody reads the reports. */
+  onOpenDebrisReport?: () => void;
   /** A one-line acknowledgement, for actions that finish without leaving the screen. */
   onToast?: (message: string) => void;
   /** Injected so the greeting is testable rather than whatever the clock says. */
@@ -234,9 +235,7 @@ export function HomeScreen({
             onOpenMarket={onOpenMarket ?? onOpenWallet}
             keptClear={keptClear.doors}
           />
-          <View style={{ paddingHorizontal: gutter }}>
-            <SeaAndSkyCard area={area.key} />
-          </View>
+          <SeaAndShore areaKey={area.key} onOpenDebrisReport={onOpenDebrisReport} />
         </View>
       </View>
       {/*

@@ -10,6 +10,8 @@ import { useArea } from '../../state/area.ts';
 import { areaWords } from '../../i18n/area-words.ts';
 import { BoardFeed } from '../../components/BoardFeed.tsx';
 import { BusStrip } from '../../components/BusStrip.tsx';
+import { SeaAndSkyCard } from '../../components/SeaAndSky.tsx';
+import { DebrisReportCard } from '../../components/DebrisReportCard.tsx';
 import { ChevronRight, Ticket } from 'lucide-react-native';
 import { api } from '../../api/client.ts';
 import { useAsync } from '../../state/store.tsx';
@@ -115,6 +117,20 @@ export function SectionHead({
           <Label size={11} tracking={0.08} colour={color.brand} style={{ fontWeight: '600' }}>{t({ en: 'See all', th: 'ดูทั้งหมด', zh: '查看全部' })}</Label>
         </Pressable>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * The sea and the sky, then the rubbish report beneath them. The report card
+ * draws itself only where somebody reads the reports, so it comes with its
+ * opener or not at all.
+ */
+export function SeaAndShore({ areaKey, onOpenDebrisReport }: { areaKey: AreaKey; onOpenDebrisReport?: () => void }) {
+  return (
+    <View style={{ paddingHorizontal: gutter }}>
+      <SeaAndSkyCard area={areaKey} />
+      {onOpenDebrisReport ? <DebrisReportCard onOpen={onOpenDebrisReport} /> : null}
     </View>
   );
 }
