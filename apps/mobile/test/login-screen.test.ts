@@ -6,6 +6,8 @@ import { LoginScreen } from '../src/screens/LoginScreen.tsx';
 import { clearLoggedIn, hasLoggedIn } from '../src/state/auth.ts';
 import { mountScreen, server, settle } from './interact.ts';
 import { __setLocaleForTests } from '../src/i18n/locale.ts';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 // These screens follow the app language; the assertions below are the Thai copy.
 beforeEach(() => { __setLocaleForTests('th'); });
@@ -215,5 +217,139 @@ describe('ChivarGo LoginScreen', () => {
     await ui.press(/สมัครสมาชิก/);
 
     ui.unmount();
+  });
+});
+
+/**
+ * The screen a first-time visitor actually lands on.
+ *
+ * `App.tsx` starts at `login` (`useNav('login')`), so this is the first thing
+ * anybody sees - including somebody who has just scanned a QR at the pier and
+ * has never heard of ChivarGo. It greeted them with "Welcome back" and put the
+ * one way in that costs nothing BELOW the password field, the sign-in button,
+ * Google, LINE and "create an account" - six things down, past the fold.
+ *
+ * These assertions are about ORDER and ADDRESSEE, not about styling, because
+ * those are the two things that were wrong.
+ */
+describe('the login screen as a first-time visitor meets it', () => {
+  it('THE WAY IN THAT COSTS NOTHING COMES FIRST', async () => {
+    const ui = await mountScreen(h(LoginScreen, { onGuest: () => {} }));
+    const out = ui.text();
+
+    const guest = out.indexOf('เข้าชมแบบผู้เยี่ยมชม');
+    const password = out.indexOf('รหัสผ่าน');
+    const google = out.indexOf('เข้าสู่ระบบด้วย Google');
+    const register = out.indexOf('สมัครสมาชิก');
+
+    assert.ok(guest >= 0, 'guest mode was not offered at all');
+    // Every one of these used to come before it.
+    assert.ok(guest < password, 'the password field still comes before looking around');
+    assert.ok(guest < google, 'Google sign-in still comes before looking around');
+    assert.ok(guest < register, 'create-an-account still comes before looking around');
+    ui.unmount();
+  });
+
+  it('A FIRST-TIME VISITOR IS NOT GREETED AS A RETURNING ONE', async () => {
+    /*
+      "Welcome back" is not deleted - it is TRUE of the form it now heads, and
+      a returning traveller should still read it. What may not happen is the
+      card OPENING with it, because the first line on the first screen is
+      addressed to somebody who has never been here.
+    */
+    const ui = await mountScreen(h(LoginScreen, { onGuest: () => {} }));
+    const out = ui.text();
+
+    assert.match(out, /ยินดีต้อนรับกลับ/);
+    // indexOf returns -1 for a string that is absent, which would make the
+    // ordering assertion below pass for a heading that was never rendered.
+    const opener = out.indexOf('เริ่มจากดูเกาะก่อนก็ได้');
+    assert.ok(opener >= 0, 'the card has no heading addressed to a newcomer');
+    assert.ok(opener < out.indexOf('ยินดีต้อนรับกลับ'),
+      'the card still opens by welcoming a newcomer back');
+    ui.unmount();
+  });
+
+  it('IT SAYS WHAT AN ACCOUNT IS FOR, RATHER THAN ASSUMING ONE IS WANTED', async () => {
+    const ui = await mountScreen(h(LoginScreen, { onGuest: () => {} }));
+    assert.match(ui.text(), /เก็บแต้ม/);
+    assert.match(ui.text(), /SOS/);
+    ui.unmount();
+  });
+
+  it('THE LANGUAGE CAN BE CHANGED BEFORE SIGNING IN', async () => {
+    /*
+      The only language control used to be a flag inside the app's header,
+      which is on the other side of this screen. A traveller who cannot read
+      the screen cannot get past it to the control that would fix that.
+    */
+    const ui = await mountScreen(h(LoginScreen, {}));
+    assert.match(ui.text(), /ไทย/);
+    assert.match(ui.text(), /English/);
+    assert.match(ui.text(), /中文/);
+
+    await ui.press(/中文/);
+    assert.match(ui.text(), /欢迎回来/);
+    ui.unmount();
+  });
+
+  it('GUEST MODE IS STILL OFFERED ONLY WHEN THE APP WIRES IT', async () => {
+    // Moving it to the top must not make it appear where it cannot work.
+    const ui = await mountScreen(h(LoginScreen, {}));
+    assert.doesNotMatch(ui.text(), /เข้าชมแบบผู้เยี่ยมชม/);
+    ui.unmount();
+  });
+});
+
+describe('LoginScreen and the design system', () => {
+  const FILE = readFileSync(
+    fileURLToPath(new URL('../src/screens/LoginScreen.tsx', import.meta.url)),
+    'utf8',
+  );
+
+  /*
+    The ratchet below measures COLOURS IN CODE, so the comments come off first.
+    The file's own doc comment names the colours it got rid of (that is what a
+    doc comment is for), and a test that cannot tell prose from a style rule
+    would forbid the file from explaining itself.
+  */
+  const SOURCE = FILE.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*/g, '');
+
+  /**
+   * A RATCHET, and it may only go down.
+   *
+   * `packages/tokens/src/index.ts` opens with "Never hard-code a hex, a font
+   * name or a px value that a token already carries", and this screen - the
+   * FIRST one anybody sees - carried 50 distinct hex literals against a single
+   * token import. Three of them were near-identical blues (#0077B6, which IS
+   * the brand token, plus #0077CC and #0077D4) and two were Tailwind slate,
+   * from a design system this app does not use.
+   *
+   * This does not demand zero: the Google and LINE marks are owned by other
+   * companies and their colours are specified by them, so they stay literal.
+   * It demands that the number never climbs back.
+   */
+  const CEILING = 18;
+
+  it('HARD-CODED COLOURS MAY ONLY DECREASE', () => {
+    const hexes = new Set((SOURCE.match(/#[0-9A-Fa-f]{6}\b/g) ?? []).map((h) => h.toUpperCase()));
+    assert.ok(
+      hexes.size <= CEILING,
+      `LoginScreen.tsx has ${hexes.size} distinct hard-coded colours; the ceiling is ${CEILING}. `
+      + 'Use a token from @chivago/tokens, or lower the ceiling in this test if you removed some.',
+    );
+  });
+
+  it('THE THREE NEAR-IDENTICAL BLUES ARE GONE', () => {
+    // #0077B6 is the brand token's own value and is allowed to appear via the
+    // token; the two look-alikes beside it were never anything but a slip.
+    assert.doesNotMatch(SOURCE, /#0077CC/i);
+    assert.doesNotMatch(SOURCE, /#0077D4/i);
+  });
+
+  it('NO TAILWIND SLATE', () => {
+    for (const slate of ['#475569', '#64748B', '#F8FAFC']) {
+      assert.ok(!SOURCE.toUpperCase().includes(slate), `${slate} is Tailwind, not a ChivarGo token`);
+    }
   });
 });
