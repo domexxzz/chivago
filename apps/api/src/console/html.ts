@@ -83,7 +83,7 @@ interface LayoutOptions {
   signedIn?: boolean;
   activeNav?: 'queue' | 'history' | 'moderation' | 'guides' | 'sponsor' | 'esg' | 'statement' | 'stories'
     | 'coastal'
-    | 'organisations' | 'quests' | 'questDesk' | 'reviewDeclared' | 'inquiries' | 'accommodations' | 'applications' | 'admin';
+    | 'organisations' | 'quests' | 'questDesk' | 'reviewDeclared' | 'inquiries' | 'accommodations' | 'applications' | 'admin' | 'debris';
   pendingCount?: number;
   /** Shows the Reviews tab. Moderators only - see place-review-service.ts. */
   canModerate?: boolean;

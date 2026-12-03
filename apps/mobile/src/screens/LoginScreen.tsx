@@ -71,7 +71,7 @@ import authTropicalFooter from '../../assets/auth-tropical-footer-v1.png';
 import authIslandHero from '../../assets/auth-island-hero.png';
 import { api } from '../api/client.ts';
 import { looksLikeOperatorCredentials, openOperatorConsole } from '../api/operator-console.ts';
-import { adoptKey, ensureAccount } from '../api/account.ts';
+import { adoptKey } from '../api/account.ts';
 import { setLoggedIn } from '../state/auth.ts';
 import { color, onFill } from '../theme/index.ts';
 import { LOCALES, LOCALE_NAMES, setLocale, t, useLocale } from '../i18n/locale.ts';
@@ -165,36 +165,15 @@ export function LoginScreen({
     return () => { live = false; };
   }, []);
 
-  const validate = (): boolean => {
-    const trimmedId = identifier.trim();
-    if (!trimmedId) {
-      setErrorMessage(t({ en: 'Enter your username, email or phone number.', th: 'กรุณากรอกชื่อผู้ใช้ อีเมล หรือเบอร์โทรศัพท์', zh: '请输入用户名、邮箱或手机号。' }));
-      return false;
-    }
-
-    if (!password) {
-      setErrorMessage(t({ en: 'Enter your password.', th: 'กรุณากรอกรหัสผ่าน', zh: '请输入您的密码。' }));
-      return false;
-    }
-
-    // The local Novotel walkthrough intentionally uses 1 / 1.  It is routed
-    // to the host console, which validates the stored key and creates its
-    // HttpOnly session.  Every normal account keeps the six-character UI
-    // floor (and the API's stronger registration rule).
-    if (password.length < 6 && !looksLikeOperatorCredentials(trimmedId, password)) {
-      setErrorMessage(t({ en: 'Password must be at least 6 characters.', th: 'รหัสผ่านต้องมีความยาวอย่างน้อย 6 ตัวอักษร', zh: '密码至少需要 6 个字符。' }));
-      return false;
-    }
-
-    setErrorMessage(null);
-    return true;
-  };
-
   const loginLock = React.useRef(false);
   const handleLogin = async () => {
     if (loginLock.current || loading) return;
 
-    const complaint = firstComplaint({ identifier, password });
+    // Partner access keys (and the local 1 / 1 walkthrough) go to the console,
+    // which checks the stored key itself; the traveller password floor is not theirs.
+    const complaint = looksLikeOperatorCredentials(identifier.trim(), password)
+      ? null
+      : firstComplaint({ identifier, password });
     if (complaint) { setErrorMessage(t(complaint)); return; }
 
     loginLock.current = true;
