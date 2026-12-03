@@ -14,7 +14,7 @@
  *
  * What is still a literal here: white, the drop shadow, and the colours of
  * the decorative illustration. Google's four marks and LINE's green live in
- * `brand-marks.tsx`, which is where those companies' own specifications
+ * `components/brand-marks.tsx`, which is where those companies' own rules
  * belong.
  */
 

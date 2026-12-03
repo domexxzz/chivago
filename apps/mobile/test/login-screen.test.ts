@@ -6,7 +6,7 @@ import { LoginScreen } from '../src/screens/LoginScreen.tsx';
 import { clearLoggedIn, hasLoggedIn } from '../src/state/auth.ts';
 import { mountScreen, server, settle } from './interact.ts';
 import { __setLocaleForTests } from '../src/i18n/locale.ts';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // These screens follow the app language; the assertions below are the Thai copy.
@@ -302,10 +302,31 @@ describe('the login screen as a first-time visitor meets it', () => {
 });
 
 describe('LoginScreen and the design system', () => {
-  const FILE = readFileSync(
-    fileURLToPath(new URL('../src/screens/LoginScreen.tsx', import.meta.url)),
-    'utf8',
-  );
+  /*
+    THE WHOLE SIGN-IN SURFACE, not just the screen file.
+
+    This read `LoginScreen.tsx` alone, back when that file was the whole
+    screen. Once it was split into `src/screens/login/*`, reading only the
+    screen would have made every assertion below pass for the wrong reason:
+    the colours did not go away, they moved into the stylesheet next door. A
+    ratchet you can satisfy by moving code is not a ratchet.
+
+    The brand marks are counted too. They left this screen for
+    `components/brand-marks.tsx` because RegisterScreen carried a
+    byte-identical copy, and the five colours Google and LINE specify are
+    exactly the exceptions the ceiling below exists to allow - so they must
+    still be inside what it counts, not quietly outside it.
+  */
+  const PIECES = [
+    '../src/screens/LoginScreen.tsx',
+    '../src/components/brand-marks.tsx',
+    ...readdirSync(fileURLToPath(new URL('../src/screens/login', import.meta.url)))
+      .map((name) => `../src/screens/login/${name}`),
+  ];
+
+  const FILE = PIECES
+    .map((rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8'))
+    .join('\n');
 
   /*
     The ratchet below measures COLOURS IN CODE, so the comments come off first.
@@ -335,8 +356,29 @@ describe('LoginScreen and the design system', () => {
     const hexes = new Set((SOURCE.match(/#[0-9A-Fa-f]{6}\b/g) ?? []).map((h) => h.toUpperCase()));
     assert.ok(
       hexes.size <= CEILING,
-      `LoginScreen.tsx has ${hexes.size} distinct hard-coded colours; the ceiling is ${CEILING}. `
+      `the sign-in screen has ${hexes.size} distinct hard-coded colours across `
+      + `${PIECES.length} files; the ceiling is ${CEILING}. `
       + 'Use a token from @chivago/tokens, or lower the ceiling in this test if you removed some.',
+    );
+  });
+
+  it('THE STYLESHEET IS WHERE THE COLOURS LIVE, NOT THE SCREEN', () => {
+    /*
+      The point of the split, as a measurement. A colour reappearing in the
+      screen file means a style was written inline at a call site, which is
+      how two copies of the same input row came to use two different greys
+      for their icon.
+    */
+    const screen = readFileSync(
+      fileURLToPath(new URL('../src/screens/LoginScreen.tsx', import.meta.url)), 'utf8',
+    ).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*/g, '');
+    const inScreen = new Set(
+      (screen.match(/#[0-9A-Fa-f]{6}\b/g) ?? []).map((h) => h.toUpperCase()),
+    );
+    assert.ok(
+      inScreen.size <= 2,
+      `${inScreen.size} colours written into the screen itself: `
+      + `${[...inScreen].sort().join(' ')}`,
     );
   });
 
