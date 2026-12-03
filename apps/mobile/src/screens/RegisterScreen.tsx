@@ -1,8 +1,35 @@
 /**
  * ChivarGo Registration Screen
  *
- * Designed to reproduce the visual identity of the ChivarGo mobile design reference:
- * - Brand palette: Deep teal (#006A83), Primary teal (#009DB7), Cyan accent (#26B6D8), Action blue (#168BE0)
+ * WHERE THE COLOURS COME FROM, since this file used to answer that itself.
+ *
+ * It opened by declaring a palette - "Deep teal, Primary teal, Cyan accent,
+ * Action blue" - and not one of those four was a value in
+ * `packages/tokens/src/index.ts`, whose own header says never to hard-code a
+ * hex that a token already carries. Forty distinct literals hung off that
+ * declaration against a single token import line.
+ *
+ * A file that drifts can be pulled back. A file that DOCUMENTS its drift
+ * teaches the next person to drift as well, and this is the screen somebody
+ * opens to learn what a ChivarGo form looks like.
+ *
+ * So the colours are tokens now, mapped by what each one was doing rather
+ * than by which token it sat nearest to:
+ *
+ *   field icons, the chosen account type, links, the submit gradient
+ *                                          -> `brand` / `brandDeep`
+ *   headings and body copy                 -> `text`, `neutral700/800`
+ *   placeholders and inactive icons        -> `neutral500`, `neutral600`
+ *   field borders and the progress track   -> `neutral300`
+ *   pale fills                             -> `neutral100`, `brandSoft`
+ *   the error notice                       -> the `coral` family
+ *
+ * What stays literal: Google's four brand colours and LINE's green, which
+ * those companies specify; white; the drop shadow; and the decorative
+ * illustration. `test/register-screen.test.ts` holds a ceiling on the count
+ * that may only go down.
+ *
+ * The rest of the screen:
  * - Header with back button, official ChivarGo logo, tagline "GO FURTHER TOGETHER",
  *   heading "สมัครสมาชิก", and subtitle "เริ่มต้นการเดินทางไปด้วยกันกับ ChivarGo"
  * - Five input fields with two-line layout:
@@ -405,7 +432,7 @@ export function RegisterScreen({
                 {t({ en: 'Start collecting experiences across Thailand', th: 'เริ่มสะสมประสบการณ์ทั่วไทย', zh: '开始收集泰国各地的体验' })}
               </Text>
               <View style={styles.travelStamp} pointerEvents="none">
-                <Compass size={24} color="#397A8D" strokeWidth={1.8} />
+                <Compass size={24} color={color.brandDeep} strokeWidth={1.8} />
                 <Text style={styles.travelStampText}>{t({ en: 'THAILAND\nTRAVEL', th: 'เที่ยว\nไทย', zh: '泰国\n旅行' })}</Text>
               </View>
               <View style={styles.coralSpark} pointerEvents="none"><View style={styles.coralRayTall} /><View style={styles.coralRayShort} /><View style={styles.coralDot} /></View>
@@ -415,7 +442,7 @@ export function RegisterScreen({
             {/* Error Message Notice */}
             {errorMessage ? (
               <View style={styles.errorNotice} accessibilityLiveRegion="polite">
-                <AlertCircle size={16} color="#DC2626" strokeWidth={2.2} />
+                <AlertCircle size={16} color={color.coral} strokeWidth={2.2} />
                 <Text style={styles.errorText}>{errorMessage}</Text>
               </View>
             ) : null}
@@ -427,16 +454,16 @@ export function RegisterScreen({
                   marginBottom: 10,
                   padding: 10,
                   borderRadius: 12,
-                  backgroundColor: '#ECFAFA',
+                  backgroundColor: color.brandSoft,
                   borderWidth: 1,
-                  borderColor: '#BCE7E5',
+                  borderColor: color.neutral300,
                 }}
               >
                 <Text
                   style={{
                     fontFamily: font.heading,
                     fontSize: 11.5,
-                    color: '#087F7C',
+                    color: color.brandDeep,
                     fontWeight: '700',
                     marginBottom: 2,
                   }}
@@ -447,7 +474,7 @@ export function RegisterScreen({
                   style={{
                     fontFamily: font.thai,
                     fontSize: 11,
-                    color: '#426B72',
+                    color: color.neutral700,
                     lineHeight: 16,
                   }}
                 >
@@ -473,7 +500,7 @@ export function RegisterScreen({
                 >
                   <Compass
                     size={isSmallMobile ? 16 : 18}
-                    color={accountType === 'traveller' ? '#009DB7' : '#66869D'}
+                    color={accountType === 'traveller' ? color.brand : color.neutral600}
                     strokeWidth={accountType === 'traveller' ? 2.4 : 2}
                   />
                   <Text
@@ -503,7 +530,7 @@ export function RegisterScreen({
                 >
                   <Store
                     size={isSmallMobile ? 16 : 18}
-                    color={accountType === 'operator' ? '#009DB7' : '#66869D'}
+                    color={accountType === 'operator' ? color.brand : color.neutral600}
                     strokeWidth={accountType === 'operator' ? 2.4 : 2}
                   />
                   <Text
@@ -536,7 +563,7 @@ export function RegisterScreen({
                 ]}
               >
                 <View style={styles.leadingIconSlot}>
-                  <Store size={20} color="#009DB7" strokeWidth={2} />
+                  <Store size={20} color={color.brand} strokeWidth={2} />
                 </View>
                 <View style={styles.inputStack}>
                   <Text style={[styles.fieldLabel, isSmallMobile && styles.fieldLabelSmall]}>
@@ -545,7 +572,7 @@ export function RegisterScreen({
                   <TextInput
                     style={[styles.textInput, isSmallMobile && styles.textInputSmall]}
                     placeholder={t({ en: 'e.g. Baan Suan Sichang, Sichang Speedboat Tours', th: 'เช่น บ้านสวนสีชัง, สีชัง สปีดโบ๊ท ทัวร์', zh: '例如：Baan Suan Sichang、Sichang Speedboat Tours' })}
-                    placeholderTextColor="#8AA3B5"
+                    placeholderTextColor={color.neutral500}
                     autoCapitalize="words"
                     autoCorrect={false}
                     value={businessName}
@@ -571,7 +598,7 @@ export function RegisterScreen({
               ]}
             >
               <View style={styles.leadingIconSlot}>
-                <UserRound size={20} color="#009DB7" strokeWidth={2} />
+                <UserRound size={20} color={color.brand} strokeWidth={2} />
               </View>
               <View style={styles.inputStack}>
                 <Text style={[styles.fieldLabel, isSmallMobile && styles.fieldLabelSmall]}>
@@ -580,7 +607,7 @@ export function RegisterScreen({
                 <TextInput
                   style={[styles.textInput, isSmallMobile && styles.textInputSmall]}
                   placeholder={t({ en: 'Enter your full name', th: 'กรอกชื่อ-นามสกุลของคุณ', zh: '输入您的姓名' })}
-                  placeholderTextColor="#8AA3B5"
+                  placeholderTextColor={color.neutral500}
                   autoCapitalize="words"
                   autoCorrect={false}
                   value={fullName}
@@ -606,7 +633,7 @@ export function RegisterScreen({
               ]}
             >
               <View style={styles.leadingIconSlot}>
-                <Mail size={20} color="#009DB7" strokeWidth={2} />
+                <Mail size={20} color={color.brand} strokeWidth={2} />
               </View>
               <View style={styles.inputStack}>
                 <Text style={[styles.fieldLabel, isSmallMobile && styles.fieldLabelSmall]}>
@@ -615,7 +642,7 @@ export function RegisterScreen({
                 <TextInput
                   style={[styles.textInput, isSmallMobile && styles.textInputSmall]}
                   placeholder={t({ en: 'Enter your email address', th: 'กรอกอีเมลของคุณ', zh: '输入您的邮箱地址' })}
-                  placeholderTextColor="#8AA3B5"
+                  placeholderTextColor={color.neutral500}
                   keyboardType="email-address"
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -642,7 +669,7 @@ export function RegisterScreen({
               ]}
             >
               <View style={styles.leadingIconSlot}>
-                <Smartphone size={20} color="#009DB7" strokeWidth={2} />
+                <Smartphone size={20} color={color.brand} strokeWidth={2} />
               </View>
               <View style={styles.inputStack}>
                 <Text style={[styles.fieldLabel, isSmallMobile && styles.fieldLabelSmall]}>
@@ -651,7 +678,7 @@ export function RegisterScreen({
                 <TextInput
                   style={[styles.textInput, isSmallMobile && styles.textInputSmall]}
                   placeholder={t({ en: 'Enter your phone number', th: 'กรอกเบอร์โทรศัพท์ของคุณ', zh: '输入您的手机号' })}
-                  placeholderTextColor="#8AA3B5"
+                  placeholderTextColor={color.neutral500}
                   keyboardType="phone-pad"
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -678,7 +705,7 @@ export function RegisterScreen({
               ]}
             >
               <View style={styles.leadingIconSlot}>
-                <Lock size={20} color="#009DB7" strokeWidth={2} />
+                <Lock size={20} color={color.brand} strokeWidth={2} />
               </View>
               <View style={styles.inputStack}>
                 <Text style={[styles.fieldLabel, isSmallMobile && styles.fieldLabelSmall]}>
@@ -687,7 +714,7 @@ export function RegisterScreen({
                 <TextInput
                   style={[styles.textInput, isSmallMobile && styles.textInputSmall]}
                   placeholder={t({ en: 'At least 8 characters', th: 'อย่างน้อย 8 ตัวอักษร', zh: '至少 8 个字符' })}
-                  placeholderTextColor="#8AA3B5"
+                  placeholderTextColor={color.neutral500}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -708,9 +735,9 @@ export function RegisterScreen({
                 style={styles.eyeButton}
               >
                 {showPassword ? (
-                  <EyeOff size={19} color="#66869D" strokeWidth={2} />
+                  <EyeOff size={19} color={color.neutral600} strokeWidth={2} />
                 ) : (
-                  <Eye size={19} color="#66869D" strokeWidth={2} />
+                  <Eye size={19} color={color.neutral600} strokeWidth={2} />
                 )}
               </Pressable>
             </View>
@@ -726,7 +753,7 @@ export function RegisterScreen({
               ]}
             >
               <View style={styles.leadingIconSlot}>
-                <Lock size={20} color="#009DB7" strokeWidth={2} />
+                <Lock size={20} color={color.brand} strokeWidth={2} />
               </View>
               <View style={styles.inputStack}>
                 <Text style={[styles.fieldLabel, isSmallMobile && styles.fieldLabelSmall]}>
@@ -735,7 +762,7 @@ export function RegisterScreen({
                 <TextInput
                   style={[styles.textInput, isSmallMobile && styles.textInputSmall]}
                   placeholder={t({ en: 'Enter your password again', th: 'กรอกยืนยันรหัสผ่านอีกครั้ง', zh: '再次输入您的密码' })}
-                  placeholderTextColor="#8AA3B5"
+                  placeholderTextColor={color.neutral500}
                   secureTextEntry={!showConfirmPassword}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -756,9 +783,9 @@ export function RegisterScreen({
                 style={styles.eyeButton}
               >
                 {showConfirmPassword ? (
-                  <EyeOff size={19} color="#66869D" strokeWidth={2} />
+                  <EyeOff size={19} color={color.neutral600} strokeWidth={2} />
                 ) : (
-                  <Eye size={19} color="#66869D" strokeWidth={2} />
+                  <Eye size={19} color={color.neutral600} strokeWidth={2} />
                 )}
               </Pressable>
             </View>
@@ -819,8 +846,8 @@ export function RegisterScreen({
               <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
                 <Defs>
                   <LinearGradient id="btnGrad" x1="0" y1="0" x2="1" y2="0">
-                    <Stop offset="0%" stopColor="#168BE0" />
-                    <Stop offset="100%" stopColor="#009DB7" />
+                    <Stop offset="0%" stopColor={color.brand} />
+                    <Stop offset="100%" stopColor={color.brandDeep} />
                   </LinearGradient>
                 </Defs>
                 <Path d="M0 0 H1000 V100 H0 Z" fill="url(#btnGrad)" />
@@ -958,7 +985,7 @@ export function RegisterScreen({
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <FileText size={22} color="#009DB7" strokeWidth={2.2} />
+                <FileText size={22} color={color.brand} strokeWidth={2.2} />
                 <Text style={styles.modalTitle}>{t({ en: 'Terms of Service', th: 'ข้อตกลงการให้บริการ', zh: '服务条款' })}</Text>
               </View>
               <Pressable
@@ -967,13 +994,13 @@ export function RegisterScreen({
                 accessibilityLabel={t({ en: 'Close', th: 'ปิด', zh: '关闭' })}
                 style={styles.closeModalButton}
               >
-                <X size={20} color="#66869D" />
+                <X size={20} color={color.neutral600} />
               </Pressable>
             </View>
 
             <ScrollView style={styles.modalScrollView} showsVerticalScrollIndicator>
               <Text style={styles.modalParagraph}>
-                {t({ en: 'Welcome to ', th: 'ยินดีต้อนรับสู่ ', zh: '欢迎使用 ' })}<Text style={{ fontFamily: font.heading, color: '#009DB7' }}>ChivarGo</Text>{t({ en: ', a travel and activities platform supporting wellness and local communities.', th: ' แพลตฟอร์มการเดินทางและกิจกรรมเพื่อการดูแลสุขภาวะและชุมชน', zh: '，这是一个支持健康生活与本地社区的旅行与活动平台。' })}
+                {t({ en: 'Welcome to ', th: 'ยินดีต้อนรับสู่ ', zh: '欢迎使用 ' })}<Text style={{ fontFamily: font.heading, color: color.brand }}>ChivarGo</Text>{t({ en: ', a travel and activities platform supporting wellness and local communities.', th: ' แพลตฟอร์มการเดินทางและกิจกรรมเพื่อการดูแลสุขภาวะและชุมชน', zh: '，这是一个支持健康生活与本地社区的旅行与活动平台。' })}
               </Text>
               <Text style={styles.modalSubheading}>{t({ en: '1. Accounts and navigation', th: '1. การใช้งานบัญชีและระบบนำทาง', zh: '1. 账户与导航' })}</Text>
               <Text style={styles.modalParagraph}>
@@ -1006,7 +1033,7 @@ export function RegisterScreen({
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Shield size={22} color="#009DB7" strokeWidth={2.2} />
+                <Shield size={22} color={color.brand} strokeWidth={2.2} />
                 <Text style={styles.modalTitle}>{t({ en: 'Privacy Policy', th: 'นโยบายความเป็นส่วนตัว', zh: '隐私政策' })}</Text>
               </View>
               <Pressable
@@ -1015,7 +1042,7 @@ export function RegisterScreen({
                 accessibilityLabel={t({ en: 'Close', th: 'ปิด', zh: '关闭' })}
                 style={styles.closeModalButton}
               >
-                <X size={20} color="#66869D" />
+                <X size={20} color={color.neutral600} />
               </Pressable>
             </View>
 
@@ -1063,7 +1090,7 @@ export function RegisterScreen({
                 accessibilityLabel={t({ en: 'Close', th: 'ปิด', zh: '关闭' })}
                 style={styles.closeModalButton}
               >
-                <X size={20} color="#66869D" />
+                <X size={20} color={color.neutral600} />
               </Pressable>
             </View>
 
@@ -1096,7 +1123,7 @@ export function RegisterScreen({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#E6F4FA',
+    backgroundColor: color.bg,
   },
   scrollContent: {
     flexGrow: 1,
@@ -1106,7 +1133,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'stretch',
     minHeight: '100%',
-    backgroundColor: '#F3F9FC',
+    backgroundColor: color.neutral100,
   },
   topSection: {
     position: 'relative',
@@ -1178,7 +1205,7 @@ const styles = StyleSheet.create({
   headingSubtitle: {
     fontFamily: font.thai,
     fontSize: 13.5,
-    color: '#C7EEF9',
+    color: color.brandSoft,
     textAlign: 'center',
     marginTop: 4,
   },
@@ -1217,13 +1244,13 @@ const styles = StyleSheet.create({
     fontFamily: font.heading,
     fontSize: 28,
     lineHeight: 36,
-    color: '#123B64',
+    color: color.text,
     letterSpacing: -0.45,
   },
   cardHeadingSubtitle: {
     fontFamily: font.thai,
     fontSize: 14.5,
-    color: '#446476',
+    color: color.neutral700,
     marginTop: 2,
   },
   travelStamp: {
@@ -1233,16 +1260,16 @@ const styles = StyleSheet.create({
     width: 76,
     height: 76,
     borderWidth: 2,
-    borderColor: '#70AEBB',
+    borderColor: color.neutral400,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
     transform: [{ rotate: '8deg' }],
-    backgroundColor: '#F8FFFF',
+    backgroundColor: color.neutral100,
   },
   travelStampText: {
     fontFamily: font.mono,
-    color: '#397A8D',
+    color: color.brandDeep,
     fontSize: 8,
     lineHeight: 9,
     fontWeight: '800',
@@ -1274,18 +1301,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: '#E4F6F5',
+    backgroundColor: color.brandSoft,
   },
   stepPillText: {
     fontFamily: font.heading,
-    color: '#123B64',
+    color: color.text,
     fontSize: 13,
   },
   progressTrack: {
     width: '100%',
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#D8EEEF',
+    backgroundColor: color.neutral300,
     marginTop: 12,
     overflow: 'hidden',
   },
@@ -1293,14 +1320,14 @@ const styles = StyleSheet.create({
     width: '50%',
     height: '100%',
     borderRadius: 4,
-    backgroundColor: '#21ADA7',
+    backgroundColor: color.brand,
   },
   errorNotice: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FEF2F2',
+    backgroundColor: color.coralSoft,
     borderWidth: 1,
-    borderColor: '#FCA5A5',
+    borderColor: color.coral,
     borderRadius: radius.md,
     paddingHorizontal: 12,
     paddingVertical: 9,
@@ -1310,7 +1337,7 @@ const styles = StyleSheet.create({
   errorText: {
     fontFamily: font.thai,
     fontSize: 12.5,
-    color: '#B91C1C',
+    color: color.coralDeep,
     flex: 1,
   },
   roleSelectorContainer: {
@@ -1320,7 +1347,7 @@ const styles = StyleSheet.create({
     fontFamily: font.thai,
     fontSize: 13,
     fontWeight: '700',
-    color: '#183B56',
+    color: color.text,
     marginBottom: 8,
     letterSpacing: 0.2,
   },
@@ -1337,14 +1364,14 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     paddingHorizontal: 10,
     borderRadius: 20,
-    backgroundColor: '#F5FBFC',
+    backgroundColor: color.neutral100,
     borderWidth: 1.5,
-    borderColor: '#D8EDF7',
+    borderColor: color.neutral300,
   },
   roleTabActive: {
-    backgroundColor: '#E5F8F6',
-    borderColor: '#079B98',
-    shadowColor: '#079B98',
+    backgroundColor: color.brandSoft,
+    borderColor: color.brand,
+    shadowColor: color.brand,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.12,
     shadowRadius: 4,
@@ -1354,16 +1381,16 @@ const styles = StyleSheet.create({
     fontFamily: font.thai,
     fontSize: 13.5,
     fontWeight: '600',
-    color: '#66869D',
+    color: color.neutral600,
   },
   roleTabTextActive: {
-    color: '#006A83',
+    color: color.brandDeep,
     fontWeight: '700',
   },
   roleHintText: {
     fontFamily: font.thai,
     fontSize: 11.5,
-    color: '#66869D',
+    color: color.neutral600,
     marginTop: 6,
     lineHeight: 16,
     paddingHorizontal: 2,
@@ -1372,16 +1399,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     height: 68,
-    backgroundColor: '#F5FBFC',
+    backgroundColor: color.neutral100,
     borderWidth: 1,
-    borderColor: '#D8EDF7',
+    borderColor: color.neutral300,
     borderRadius: 22,
     paddingHorizontal: 15,
   },
   fieldContainerFocused: {
-    borderColor: '#009DB7',
+    borderColor: color.brand,
     backgroundColor: '#FFFFFF',
-    shadowColor: '#009DB7',
+    shadowColor: color.brand,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.12,
     shadowRadius: 4,
@@ -1400,13 +1427,13 @@ const styles = StyleSheet.create({
   fieldLabel: {
     fontFamily: font.heading,
     fontSize: 11,
-    color: '#266282',
+    color: color.neutral800,
     marginBottom: 2,
   },
   textInput: {
     fontFamily: font.thai,
     fontSize: 14.5,
-    color: '#183B56',
+    color: color.text,
     padding: 0,
     margin: 0,
     height: 24,
@@ -1432,25 +1459,25 @@ const styles = StyleSheet.create({
     height: 19,
     borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: '#66869D',
+    borderColor: color.neutral600,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
   checkboxCircleChecked: {
-    backgroundColor: '#009DB7',
-    borderColor: '#009DB7',
+    backgroundColor: color.brand,
+    borderColor: color.brand,
   },
   consentText: {
     flex: 1,
     fontFamily: font.thai,
     fontSize: 12.5,
-    color: '#183B56',
+    color: color.text,
     lineHeight: 19,
   },
   consentLink: {
     fontFamily: font.thaiSemi,
-    color: '#168BE0',
+    color: color.brand,
     textDecorationLine: 'underline',
   },
   registerButton: {
@@ -1460,7 +1487,7 @@ const styles = StyleSheet.create({
     marginTop: 20,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#168BE0',
+    shadowColor: color.brand,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.28,
     shadowRadius: 8,
@@ -1487,12 +1514,12 @@ const styles = StyleSheet.create({
   dividerLine: {
     flex: 1,
     height: 1,
-    backgroundColor: '#D8EDF7',
+    backgroundColor: color.neutral300,
   },
   dividerText: {
     fontFamily: font.thai,
     fontSize: 12,
-    color: '#8AA3B5',
+    color: color.neutral500,
     marginHorizontal: 12,
   },
   socialButtonsContainer: {
@@ -1507,7 +1534,7 @@ const styles = StyleSheet.create({
     borderRadius: 23,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#D8EDF7',
+    borderColor: color.neutral300,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1515,13 +1542,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   socialButtonPressed: {
-    backgroundColor: '#F0F9FD',
-    borderColor: '#009DB7',
+    backgroundColor: color.neutral100,
+    borderColor: color.brand,
   },
   socialButtonText: {
     fontFamily: font.thaiSemi,
     fontSize: 12.5,
-    color: '#183B56',
+    color: color.text,
   },
   loginRow: {
     flexDirection: 'row',
@@ -1532,12 +1559,12 @@ const styles = StyleSheet.create({
   loginNoticeText: {
     fontFamily: font.thai,
     fontSize: 13,
-    color: '#66869D',
+    color: color.neutral600,
   },
   loginLinkText: {
     fontFamily: font.heading,
     fontSize: 13.5,
-    color: '#168BE0',
+    color: color.brand,
   },
   footerSection: {
     width: '100%',
@@ -1575,12 +1602,12 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontFamily: font.heading,
     fontSize: 17,
-    color: '#183B56',
+    color: color.text,
   },
   closeModalButton: {
     padding: 6,
     borderRadius: 14,
-    backgroundColor: '#F0F9FD',
+    backgroundColor: color.neutral100,
   },
   modalScrollView: {
     maxHeight: 280,
@@ -1589,20 +1616,20 @@ const styles = StyleSheet.create({
   modalSubheading: {
     fontFamily: font.heading,
     fontSize: 13,
-    color: '#183B56',
+    color: color.text,
     marginTop: 10,
     marginBottom: 3,
   },
   modalParagraph: {
     fontFamily: font.thai,
     fontSize: 12.5,
-    color: '#486581',
+    color: color.neutral700,
     lineHeight: 18,
   },
   modalPrimaryButton: {
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#009DB7',
+    backgroundColor: color.brand,
     alignItems: 'center',
     justifyContent: 'center',
   },
