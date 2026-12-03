@@ -21,6 +21,7 @@ import { MapScreen } from '../src/screens/MapScreen.tsx';
 import { mountScreen, raw, server } from './interact.ts';
 import { __setAreaForTests } from '../src/state/area.ts';
 import { coastalDriftExpired, parseCoastalDrift } from '../src/components/coastal-drift.ts';
+import { dioramaDriftMessage } from '../src/components/IslandDiorama.tsx';
 
 const noop = () => {};
 
@@ -191,5 +192,45 @@ describe('it is named for what it actually models', () => {
     assert.doesNotMatch(ui.text(), /worth walking first/,
       'it recommended shorelines from a run that has expired');
     ui.unmount();
+  });
+});
+
+/*
+  THE ISLAND STILL DREW IT. The fix above took the expired run off the 2D map
+  on 28 November, and the 3D island - the default view on Ko Sichang, so the
+  first thing anybody sees there - went on drawing the 17 November band with
+  its own button, "Where drifting things land first · 6h", and a note giving
+  the issue date as if that settled it. The island fetches the same file and
+  never compared `issued` with the clock.
+
+  What the island is told is a message, built here and posted to its page;
+  an empty band is how the page is told to draw nothing and hide the button.
+*/
+describe('the 3D island does not draw an expired run either', () => {
+  const found = Date.parse('2026-11-28T12:00+07:00');
+
+  test('the published run reaches the island as an empty band', () => {
+    const message = dioramaDriftMessage(published as never, 'koh-sichang', found);
+    assert.equal(message.type, 'drift');
+    assert.deepEqual(message.segments, [], 'the island was handed an expired run to draw');
+  });
+
+  test('a run inside its window still reaches the island, with its caveat', () => {
+    const now = Date.now();
+    const message = dioramaDriftMessage(
+      { ...published, issued: new Date(now).toISOString() } as never, 'koh-sichang', now,
+    );
+    assert.ok(message.segments.length > 0, 'a current run lost its band');
+    assert.match(message.title, /Where drifting things land first · 6h/);
+    assert.match(message.note, /Model, not a litter count\. Uncalibrated/);
+  });
+
+  test('a run that will not say when it was computed draws nothing', () => {
+    const message = dioramaDriftMessage({ ...published, issued: null } as never, 'koh-sichang');
+    assert.deepEqual(message.segments, []);
+  });
+
+  test('no drift file at all draws nothing, and costs nobody the island', () => {
+    assert.deepEqual(dioramaDriftMessage(null, 'koh-sichang').segments, []);
   });
 });
