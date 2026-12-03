@@ -38,7 +38,7 @@ export function MapFeed({ visible, visibleShops, onOpenPlace, onOpenShop }: {
         .map((p) => (
           <PlaceFeedRow key={p.id} place={p} onPress={() => onOpenPlace(p.id)} />
         ))}
-      {visibleShops.map((shop) => <Pressable key={`shop-${shop.id}`} onPress={() => onOpenShop?.(shop.id)} style={{ marginHorizontal: gutter, marginBottom: 8, borderRadius: 14, backgroundColor: '#fff', padding: 12, flexDirection: 'row', gap: 10, alignItems: 'center' }}><Store color="#F77F00" /><View><Heading size={15}>{shop.name}</Heading><Body size={13}>{mapShopCategory(shop.category)} · {shop.rating === null ? t({ en: 'No reviews yet', th: 'ยังไม่มีรีวิว', zh: '还没有评价' }) : `★ ${shop.rating}`}</Body></View></Pressable>)}
+      {visibleShops.map((shop) => <Pressable key={`shop-${shop.id}`} onPress={() => onOpenShop?.(shop.id)} style={{ marginHorizontal: gutter, marginBottom: 8, borderRadius: 14, backgroundColor: color.surface, padding: 12, flexDirection: 'row', gap: 10, alignItems: 'center' }}><Store color="#F77F00" /><View><Heading size={15}>{shop.name}</Heading><Body size={13}>{mapShopCategory(shop.category)} · {shop.rating === null ? t({ en: 'No reviews yet', th: 'ยังไม่มีรีวิว', zh: '还没有评价' }) : `★ ${shop.rating}`}</Body></View></Pressable>)}
     </View>
   );
 }

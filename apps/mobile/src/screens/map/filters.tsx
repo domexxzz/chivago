@@ -10,7 +10,7 @@ import type { Async, LayerKey } from '../../state/store.tsx';
 import type { Shop } from '../../api/shops.ts';
 import { AreaSwitch } from '../../components/AreaSwitch.tsx';
 import { LayerChips } from '../../components/SamuiMap.tsx';
-import { gutter } from '../../theme/index.ts';
+import { color, gutter, onFill } from '../../theme/index.ts';
 import { Body } from '../../components/Type.tsx';
 import { t } from '../../i18n/locale.ts';
 import { mapShopCategory } from './shop-category.ts';
@@ -43,7 +43,7 @@ export function MapFilters({
           marginTop: 12,
           marginBottom: 4,
           padding: 8,
-          backgroundColor: '#FFFFFF',
+          backgroundColor: color.surface,
           borderRadius: 20,
           borderWidth: 1,
           borderColor: '#DCECEF',
@@ -60,12 +60,12 @@ export function MapFilters({
       <View style={{ paddingTop: 4, paddingBottom: 8 }}>
         <LayerChips layers={layers} onToggle={(k) => onToggleLayer(k as LayerKey)} />
       </View>
-      <View style={{ marginHorizontal: gutter, marginBottom: 10, backgroundColor: '#fff', borderRadius: 18, padding: 10 }}>
+      <View style={{ marginHorizontal: gutter, marginBottom: 10, backgroundColor: onFill.brand, borderRadius: 18, padding: 10 }}>
         <TextInput value={shopSearch} onChangeText={setShopSearch} placeholder={t({ en: 'Search places, services or categories', th: 'ค้นหาสถานที่ บริการ หรือประเภท', zh: '搜索地点、服务或类别' })} style={{ borderWidth: 1, borderColor: '#DCECEF', borderRadius: 12, padding: 9, color: '#123B64' }} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingTop: 8 }}>
-          {['', ...shopCategories].map((category) => <Pressable key={category || 'all'} onPress={() => setShopCategory(category)} style={{ borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: shopCategory === category ? '#0077B6' : '#EAF7FB' }}><Text style={{ color: shopCategory === category ? '#fff' : '#123B64', fontSize: 12 }}>{category ? mapShopCategory(category) : t({ en: 'All businesses', th: 'ร้านค้าทั้งหมด', zh: '全部商家' })}</Text></Pressable>)}
-          <Pressable onPress={() => setShopMinRating(shopMinRating ? 0 : 4)} style={{ padding: 6, backgroundColor: shopMinRating ? '#0077B6' : '#EAF7FB', borderRadius: 14 }}><Text style={{ color: shopMinRating ? '#fff' : '#123B64', fontSize: 12 }}>★ 4+</Text></Pressable>
-          <Pressable onPress={() => setShopsOpenOnly(!shopsOpenOnly)} style={{ padding: 6, backgroundColor: shopsOpenOnly ? '#0077B6' : '#EAF7FB', borderRadius: 14 }}><Text style={{ color: shopsOpenOnly ? '#fff' : '#123B64', fontSize: 12 }}>{t({ en: 'Open now', th: 'เปิดอยู่', zh: '正在营业' })}</Text></Pressable>
+          {['', ...shopCategories].map((category) => <Pressable key={category || 'all'} onPress={() => setShopCategory(category)} style={{ borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: shopCategory === category ? color.brand : '#EAF7FB' }}><Text style={{ color: shopCategory === category ? onFill.brand : '#123B64', fontSize: 12 }}>{category ? mapShopCategory(category) : t({ en: 'All businesses', th: 'ร้านค้าทั้งหมด', zh: '全部商家' })}</Text></Pressable>)}
+          <Pressable onPress={() => setShopMinRating(shopMinRating ? 0 : 4)} style={{ padding: 6, backgroundColor: shopMinRating ? color.brand : '#EAF7FB', borderRadius: 14 }}><Text style={{ color: shopMinRating ? onFill.brand : '#123B64', fontSize: 12 }}>★ 4+</Text></Pressable>
+          <Pressable onPress={() => setShopsOpenOnly(!shopsOpenOnly)} style={{ padding: 6, backgroundColor: shopsOpenOnly ? color.brand : '#EAF7FB', borderRadius: 14 }}><Text style={{ color: shopsOpenOnly ? onFill.brand : '#123B64', fontSize: 12 }}>{t({ en: 'Open now', th: 'เปิดอยู่', zh: '正在营业' })}</Text></Pressable>
         </ScrollView>
         {shops.loading && !shops.data ? <Body size={13}>{t({ en: 'Loading businesses…', th: 'กำลังโหลดร้านค้า...', zh: '正在加载商家…' })}</Body> : null}
         {/*

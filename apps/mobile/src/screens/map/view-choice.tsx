@@ -5,7 +5,7 @@
 
 import { Pressable, View } from 'react-native';
 import { Waves } from 'lucide-react-native';
-import { gutter } from '../../theme/index.ts';
+import { color, gutter } from '../../theme/index.ts';
 import { Body } from '../../components/Type.tsx';
 import { t } from '../../i18n/locale.ts';
 import type { CoastalDriftPoint } from '../../components/coastal-drift.ts';
@@ -43,12 +43,12 @@ export function ViewChoice({ activeMapChoice, setMapChoice, setSelectedDriftPoin
           style={{
             minHeight: 38, paddingVertical: 7, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1,
             flexDirection: 'row', alignItems: 'center', gap: 6,
-            borderColor: activeMapChoice === value ? '#0077B6' : '#D1E8EE',
-            backgroundColor: activeMapChoice === value ? '#0077B6' : '#FFFFFF',
+            borderColor: activeMapChoice === value ? color.brand : '#D1E8EE',
+            backgroundColor: activeMapChoice === value ? color.brand : color.surface,
           }}
         >
-          {value === 'drift' ? <Waves size={15} color={activeMapChoice === value ? '#FFFFFF' : '#0077B6'} /> : null}
-          <Body size={13} colour={activeMapChoice === value ? '#FFFFFF' : '#31485A'}>{label}</Body>
+          {value === 'drift' ? <Waves size={15} color={activeMapChoice === value ? color.surface : color.brand} /> : null}
+          <Body size={13} colour={activeMapChoice === value ? color.surface : color.neutral800}>{label}</Body>
         </Pressable>
       ))}
     </View>

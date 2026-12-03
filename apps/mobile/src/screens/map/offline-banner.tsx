@@ -6,7 +6,7 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { AreaKey } from '@chivago/core';
-import { gutter } from '../../theme/index.ts';
+import { color, gutter } from '../../theme/index.ts';
 import { t } from '../../i18n/locale.ts';
 import { formatDate, formatDateTime, formatInteger } from '../../i18n/format.ts';
 import { clearPublicCache, deleteAreaCache, inspectAreaCache, storageInfo } from '../../offline/public-cache.ts';
@@ -54,7 +54,7 @@ export function OfflineBanner({
         {storageSummary ? <Text style={{ color: '#435E70', fontSize: 12 }}>{t({ en: 'Saved data', th: 'ข้อมูลที่บันทึก', zh: '已保存数据' })}: {storageSummary.records.length} · {storageSummary.areas.length} {t({ en: 'areas', th: 'พื้นที่', zh: '区域' })} · {(storageSummary.totalBytes / 1024).toFixed(1)} KB</Text> : null}
         {(['places', 'shops'] as const).map((kind) => <Text key={kind} style={{ color: '#435E70', fontSize: 12 }}>{kind === 'places' ? t({ en: 'Places', th: 'สถานที่', zh: '地点' }) : t({ en: 'Services', th: 'สถานบริการ', zh: '服务' })}: {cacheInfo?.[kind] ? `${formatInteger(cacheInfo[kind].data.length)} · ${t({ en: 'saved', th: 'บันทึก', zh: '保存' })} ${formatDateTime(cacheInfo[kind].downloadedAt)} · ${t({ en: 'expires', th: 'หมดอายุ', zh: '过期' })} ${formatDate(cacheInfo[kind].expiresAt)}` : t({ en: 'No saved data', th: 'ไม่มีข้อมูลที่บันทึก', zh: '无缓存数据' })}</Text>)}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginTop: 5 }}>
-          <Pressable onPress={() => { places.reload(); shops.reload(); }} accessibilityRole="button"><Text style={{ color: '#0077B6' }}>{t({ en: 'Refresh area', th: 'อัปเดตพื้นที่นี้', zh: '刷新区域' })}</Text></Pressable>
+          <Pressable onPress={() => { places.reload(); shops.reload(); }} accessibilityRole="button"><Text style={{ color: color.brand }}>{t({ en: 'Refresh area', th: 'อัปเดตพื้นที่นี้', zh: '刷新区域' })}</Text></Pressable>
           <Pressable onPress={() => { void deleteAreaCache(area.key).then(() => setCacheRevision((v) => v + 1)).catch(() => onToast(t({ en: 'Could not delete saved data', th: 'ลบข้อมูลที่บันทึกไม่สำเร็จ', zh: '无法删除缓存数据' }))); }} accessibilityRole="button"><Text style={{ color: '#B91C1C' }}>{t({ en: 'Delete area cache', th: 'ลบแคชพื้นที่นี้', zh: '删除区域缓存' })}</Text></Pressable>
           <Pressable onPress={() => { if (!confirmClear) { setConfirmClear(true); return; } void Promise.all([clearPublicCache(), clearCachedImages()]).then(() => { setConfirmClear(false); setCacheRevision((v) => v + 1); }).catch(() => onToast(t({ en: 'Could not delete saved data', th: 'ลบข้อมูลที่บันทึกไม่สำเร็จ', zh: '无法删除缓存数据' }))); }} accessibilityRole="button"><Text style={{ color: '#B91C1C' }}>{confirmClear ? t({ en: 'Confirm delete all', th: 'ยืนยันลบทั้งหมด', zh: '确认全部删除' }) : t({ en: 'Delete all saved data', th: 'ลบข้อมูลทั้งหมด', zh: '删除全部缓存' })}</Text></Pressable>
         </View>

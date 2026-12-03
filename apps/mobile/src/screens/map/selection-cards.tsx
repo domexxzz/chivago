@@ -83,15 +83,15 @@ export function MapSelectionCard({
             borderRadius: 23,
             backgroundColor: pressed ? '#006A94' : '#008FB5',
             borderWidth: 2,
-            borderColor: '#FFFFFF',
+            borderColor: color.surface,
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'center',
             gap: 8,
           }]}
         >
-          <Navigation size={20} color="#FFFFFF" fill="rgba(255,255,255,0.18)" strokeWidth={2.6} />
-          <Text style={{ color: '#FFFFFF', fontSize: 15, lineHeight: 20, fontWeight: '800' }}>
+          <Navigation size={20} color={color.surface} fill="rgba(255,255,255,0.18)" strokeWidth={2.6} />
+          <Text style={{ color: color.surface, fontSize: 15, lineHeight: 20, fontWeight: '800' }}>
             {t({ en: 'Navigate', th: 'นำทาง', zh: '导航' })}
           </Text>
         </Pressable>
@@ -104,7 +104,7 @@ export function MapSelectionCard({
         minHeight: 104,
         padding: 10,
         borderRadius: 22,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: color.surface,
         borderWidth: 1,
         borderColor: '#D4E9EF',
         flexDirection: 'row',
@@ -114,7 +114,7 @@ export function MapSelectionCard({
       }]}
     >
       <View style={{ width: 88, height: 82, borderRadius: 16, overflow: 'hidden', backgroundColor: '#DDF4FA', alignItems: 'center', justifyContent: 'center' }}>
-        {image ? <Image source={{ uri: image }} style={{ width: '100%', height: '100%' }} resizeMode="cover" /> : place ? <MapIcon size={32} color="#0077B6" /> : <Store size={32} color="#F77F00" />}
+        {image ? <Image source={{ uri: image }} style={{ width: '100%', height: '100%' }} resizeMode="cover" /> : place ? <MapIcon size={32} color={color.brand} /> : <Store size={32} color="#F77F00" />}
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Label size={9} tracking={0.12} colour={place ? color.accent700 : color.brand}>{eyebrow}</Label>
@@ -138,15 +138,15 @@ export function CoastalDriftSelectionCard({ point, file }: { point: CoastalDrift
     ? t({ en: 'No first-contact time in this model run', th: 'ไม่มีเวลาแตะฝั่งครั้งแรกในผลจำลองชุดนี้', zh: '本次模型运行无首次触岸时间' })
     : t({ en: `First modelled contact around ${point.firstHours} hours`, th: `แบบจำลองเริ่มแตะฝั่งราว ${point.firstHours} ชม.`, zh: `模型约在 ${point.firstHours} 小时后首次触岸` });
   return (
-    <View style={[shadow.md, { padding: 14, borderRadius: 20, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CFE4EA' }]}>
+    <View style={[shadow.md, { padding: 14, borderRadius: 20, backgroundColor: color.surface, borderWidth: 1, borderColor: '#CFE4EA' }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <View style={{ width: 38, height: 38, borderRadius: 11, backgroundColor: fill, borderWidth: 3, borderColor: '#FFF', alignItems: 'center', justifyContent: 'center' }}><Heading size={13} colour="#102A3A">{point.rank}</Heading></View>
+        <View style={{ width: 38, height: 38, borderRadius: 11, backgroundColor: fill, borderWidth: 3, borderColor: color.surface, alignItems: 'center', justifyContent: 'center' }}><Heading size={13} colour="#102A3A">{point.rank}</Heading></View>
         <View style={{ flex: 1 }}>
           <Label size={9} tracking={0.1} colour="#0B6D83">{t(point.attentionLabel).toUpperCase()}</Label>
           <Heading size={16}>{t(point.sideLabel)} · {t(point.locationLabel)}</Heading>
         </View>
       </View>
-      <Body size={13} colour="#31485A" style={{ marginTop: 9 }}>{arrival}</Body>
+      <Body size={13} colour={color.neutral800} style={{ marginTop: 9 }}>{arrival}</Body>
       <Body size={13} colour="#5A6E79" style={{ marginTop: 5 }}>{t({
         en: `The ${file?.window ?? 6}-hour research run recorded ${formatInteger(point.count)} simulated shoreline contacts here. This number is not pieces of rubbish.`,
         th: `ผลจำลอง ${file?.window ?? 6} ชั่วโมงมีอนุภาคสมมติแตะชายฝั่งตรงนี้ ${formatInteger(point.count)} ครั้ง ตัวเลขนี้ไม่ใช่จำนวนชิ้นขยะ`,

@@ -30,7 +30,7 @@
 import React from 'react';
 import { View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
-import type { Area, ExploredPlace, ScoredPlace } from '@chivago/core';
+import { strings, type Area, type ExploredPlace, type ScoredPlace } from '@chivago/core';
 import { MapLegend } from './map-parts.tsx';
 import { chivagoStyle } from './terrain-style.ts';
 import type { CoastalDriftPoint } from './coastal-drift.ts';
@@ -38,7 +38,7 @@ import { color } from '../theme/index.ts';
 import { t } from '../i18n/locale.ts';
 import type { Shop } from '../api/shops.ts';
 import { shopMarkerSvg, shopMarkerVisual } from './shop-map-marker.tsx';
-import { placeMarkerHtml, placeMarkerVisual } from './place-map-marker.tsx';
+import { PLACE_SCORE_CSS, placeMarkerHtml, placeMarkerVisual, placeScoreHtml } from './place-map-marker.tsx';
 import { UNPINNED_NOTE, mappable, servicePoints } from './map-geometry.ts';
 
 /**
@@ -121,7 +121,7 @@ export interface WebTerrainMapProps {
  * Built as a string rather than a file so there is nothing to bundle, nothing
  * to serve, and no second place for the style to drift out of sync.
  */
-function page(style: unknown, pins: { id: string; lat: number; lng: number; label: string; colour: string; html: string; highlighted: boolean }[],
+function page(style: unknown, pins: { id: string; lat: number; lng: number; label: string; colour: string; html: string; badge: string; highlighted: boolean }[],
   shopPins: { id: string; lat: number; lng: number; name: string; category: string; colour: string; svg: string; approximate: boolean; note: string }[],
   centre: [number, number], here: { lat: number; lng: number } | null,
   box: { minLat: number; maxLat: number; minLng: number; maxLng: number },
@@ -143,6 +143,7 @@ function page(style: unknown, pins: { id: string; lat: number; lng: number; labe
   .pin.recommended .pin-core{box-shadow:0 0 0 4px #F2B84B,0 0 0 7px rgba(255,255,255,.9),0 7px 14px rgba(8,26,48,.5)}
   .pin-tail{position:absolute;top:31px;width:13px;height:13px;transform:rotate(45deg);background:var(--marker-colour);
     border-right:2.5px solid #fff;border-bottom:2.5px solid #fff;border-radius:2px;box-shadow:3px 3px 5px rgba(8,26,48,.32)}
+  ${PLACE_SCORE_CSS}
   .shop-pin{position:relative;display:flex;align-items:center;justify-content:center;width:42px;height:48px;
     padding:0;border:0;background:transparent;color:#fff}
   .shop-pin-core{position:absolute;top:0;z-index:1;display:flex;align-items:center;justify-content:center;width:38px;height:38px;
@@ -346,7 +347,7 @@ function start(){
       el.className='pin'+(p.highlighted?' recommended':'');
       el.setAttribute('aria-label',p.label);
       el.style.setProperty('--marker-colour',p.colour);
-      el.innerHTML='<span class="pin-tail"></span><span class="pin-core">'+p.html+'</span>';
+      el.innerHTML='<span class="pin-tail"></span><span class="pin-core">'+p.html+'</span>'+p.badge;
       el.addEventListener('click',function(){ post({type:'select',id:p.id}); });
       new maplibregl.Marker({element:el}).setLngLat([p.lng,p.lat]).addTo(map);
     });
@@ -443,9 +444,10 @@ export function WebTerrainMap({
       chivagoStyle(hour, { flat: area.flatGround }),
       places.map((p) => ({
         id: p.id, lat: p.lat, lng: p.lng,
-        label: `${t(p.name)}, ${t({ en: 'category pin', th: 'หมุดแยกตามประเภท', zh: '分类图钉' })}`,
+        label: `${t(p.name)}, ${t(strings.place.healthyScore)} ${p.healthyScore}`,
         colour: placeMarkerVisual(p).colour,
         html: placeMarkerHtml(p),
+        badge: placeScoreHtml(p),
         highlighted: highlightedPlaceIds?.has(p.id) ?? false,
       })),
       // Every service, one pin: `servicePoints` stands the unpinned ones on
