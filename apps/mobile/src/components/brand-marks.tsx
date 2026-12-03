@@ -9,10 +9,12 @@
  * wrong against their rules, and wrong for a reader, who recognises a sign-in
  * button by its mark before reading a word of it.
  *
- * They live in their own file so that the screen's own palette discipline can
- * be read without these five exceptions sitting in the middle of it, and so
- * that `LoginScreen.tsx`, which draws the same two marks, has somewhere to
- * take them from when it is next touched.
+ * They live here, outside either screen, because BOTH auth screens draw them
+ * and each used to carry its own byte-for-byte copy. That is the kind of
+ * duplication that goes wrong quietly: somebody corrects one path and not the
+ * other, and the app ships two slightly different Google logos without a
+ * single test noticing. There is one copy now, and
+ * `test/login-credentials.test.ts` asserts that neither screen grows another.
  */
 
 import React from 'react';

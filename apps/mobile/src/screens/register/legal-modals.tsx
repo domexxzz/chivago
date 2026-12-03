@@ -26,7 +26,7 @@ import type { Localised } from '@chivago/core';
 import { GOOGLE_IN_APP_NOTICE, GOOGLE_WEB_ONLY_NOTICE } from '../../api/google-signin.ts';
 import { color, font } from '../../theme/index.ts';
 import { t } from '../../i18n/locale.ts';
-import { GoogleIcon, LineIcon } from './brand-marks.tsx';
+import { GoogleIcon, LineIcon } from '../../components/brand-marks.tsx';
 import { styles } from './styles.ts';
 
 interface ModalShellProps {

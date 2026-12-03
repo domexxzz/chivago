@@ -20,7 +20,9 @@
  *                               independent by construction.
  *   register/AccountTypeChooser the traveller/business tabs and their notice
  *   register/legal-modals.tsx   Terms, Privacy, and the social sign-up notice
- *   register/brand-marks.tsx    Google's four colours and LINE's green
+ *   components/brand-marks.tsx  Google's four colours and LINE's green, now
+ *                               shared with LoginScreen, which drew its own
+ *                               byte-identical copy
  *   register/styles.ts          the stylesheet
  *
  * WHERE THE COLOURS COME FROM, since this file used to answer that itself.
@@ -84,7 +86,7 @@ import { CONSENT_VERSION } from '../state/store.tsx';
 import { color } from '../theme/index.ts';
 import { t } from '../i18n/locale.ts';
 import { AccountTypeChooser } from './register/AccountTypeChooser.tsx';
-import { GoogleIcon, LineIcon } from './register/brand-marks.tsx';
+import { GoogleIcon, LineIcon } from '../components/brand-marks.tsx';
 import { FormField } from './register/FormField.tsx';
 import { completionOf, firstComplaint } from './register/form.ts';
 import type { AccountType, RegisterForm } from './register/form.ts';
