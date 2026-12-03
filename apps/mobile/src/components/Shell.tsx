@@ -11,7 +11,7 @@ import { strings } from '@chivago/core';
 import { color, gutter, headerGutter, layout, motion, onFill, platformShadow, radius, ruleStrong, ruleStrongTop, shadow } from '../theme/index.ts';
 import { Body, Heading, Label, Thai } from './Type.tsx';
 import { IconButton } from './Button.tsx';
-import { restingLauncherPoint, snapLauncherPoint } from './launcher-position.ts';
+import { LAUNCHER_WIDTH, dockedLauncherPoint, restingLauncherPoint, snapLauncherPoint } from './launcher-position.ts';
 import { useKeepClear } from '../state/keep-clear.ts';
 
 /**
@@ -85,12 +85,51 @@ const RAIL_MENU_ICONS: Record<PrimaryTabKey, MenuIconKey> = {
  * (`state/keep-clear.ts`; Home names its doors and the link over them), and
  * the button rests just above or below them - see `restingLauncherPoint`.
  * A place the traveller dragged it to is theirs, and is never moved for them.
+ *
+ * AND ON A PHONE IT RESTS AGAINST THE EDGE (UX review item 2). Kept off the
+ * bands it still covered something on four of five tabs at 390x844: the
+ * conditions card on Home, the score box and the map credit on Map, two quest
+ * cards on Game, a shop's Details on Local Picks. Game and Local Picks are
+ * stacked cards with no gap 78 tall, so no band could have helped. Docked,
+ * DOCK_PEEK of it shows and it covers the outer edge of a card, not its text.
+ * The first tap brings it out, the second opens Chivar Bot, and left alone it
+ * tucks back in. The bands still choose its height. A wide screen has room
+ * beside the content and never docks.
  */
+/** How long it stays out after a tap brings it from the edge, before it tucks back in. */
+const REDOCK_AFTER_MS = 4000;
+
 export function AiGuideButton({ onPress, wide = false }: { onPress: () => void; wide?: boolean }) {
   const { width, height } = useWindowDimensions();
   const position = React.useRef(new Animated.ValueXY()).current;
+  /** Where it sits when it is out. Docked, it is drawn past this point's side. */
   const point = React.useRef({ x: 0, y: 0 });
   const dragged = React.useRef(false);
+  const grabbedAt = React.useRef({ x: 0, y: 0 });
+  // Phones only: a wide screen has room beside the content, and nothing to dock away from.
+  const [docked, setDocked] = React.useState(!wide);
+  const redock = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const drawnAt = React.useCallback((isDocked: boolean) => (
+    isDocked ? dockedLauncherPoint(point.current, width) : point.current
+  ), [width]);
+  const slide = React.useCallback((isDocked: boolean) => {
+    Animated.spring(position, { toValue: drawnAt(isDocked), useNativeDriver: false, damping: 18, stiffness: 180 }).start();
+  }, [drawnAt, position]);
+  const dock = React.useCallback(() => {
+    if (redock.current) clearTimeout(redock.current);
+    redock.current = null;
+    if (wide) return;
+    setDocked(true);
+    slide(true);
+  }, [slide, wide]);
+  const bringOut = React.useCallback(() => {
+    setDocked(false);
+    slide(false);
+    if (redock.current) clearTimeout(redock.current);
+    redock.current = setTimeout(dock, REDOCK_AFTER_MS);
+  }, [dock, slide]);
+  React.useEffect(() => () => { if (redock.current) clearTimeout(redock.current); }, []);
+  React.useEffect(() => { if (wide) setDocked(false); }, [wide]);
   const storageKey = 'chivago.chivarBotLauncherPosition';
   const keepClear = useKeepClear();
   const persist = React.useCallback(async (p: { x: number; y: number }) => {
@@ -109,38 +148,60 @@ export function AiGuideButton({ onPress, wide = false }: { onPress: () => void; 
       // Not mid-drag: a band measured while a finger is on the button must not pull it away.
       if (!live || dragged.current) return;
       point.current = restingLauncherPoint(width, height, { wide, keepClear, saved });
-      position.setValue(point.current);
+      position.setValue(drawnAt(docked));
     })();
     return () => { live = false; };
-  }, [width, height, wide, keepClear, position]);
+    // `docked` is read for where to draw it now; a change of it slides on its own.
+  }, [width, height, wide, keepClear, position, drawnAt]);
   const responder = React.useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
     onMoveShouldSetPanResponder: (_event, gesture) => Math.abs(gesture.dx) + Math.abs(gesture.dy) > 6,
-    onPanResponderGrant: () => { dragged.current = true; position.setOffset(point.current); position.setValue({ x: 0, y: 0 }); },
+    onPanResponderGrant: () => {
+      dragged.current = true;
+      if (redock.current) clearTimeout(redock.current);
+      // Picked up from wherever it is drawn, docked or out.
+      const from = drawnAt(docked);
+      position.stopAnimation();
+      position.setOffset(from);
+      position.setValue({ x: 0, y: 0 });
+      grabbedAt.current = from;
+    },
     onPanResponderMove: Animated.event([null, { dx: position.x, dy: position.y }], { useNativeDriver: false }),
     onPanResponderRelease: (_event, gesture) => {
       position.flattenOffset();
       const snapped = snapLauncherPoint(
-        { x: point.current.x + gesture.dx, y: point.current.y + gesture.dy },
+        { x: grabbedAt.current.x + gesture.dx, y: grabbedAt.current.y + gesture.dy },
         width,
         height,
       );
       point.current = snapped;
-      Animated.spring(position, { toValue: snapped, useNativeDriver: false, damping: 18, stiffness: 180 }).start();
+      // Put down, it goes back against the edge it was dropped nearest.
+      if (wide) slide(false);
+      else dock();
       void persist(snapped);
       setTimeout(() => { dragged.current = false; }, 80);
     },
     onPanResponderTerminate: () => { position.flattenOffset(); dragged.current = false; },
-  }), [persist, position, width, height]);
+  }), [persist, position, width, height, wide, docked, drawnAt, dock, slide]);
   return (
+    // A frame the size of the window that clips: docked, half of the launcher
+    // is past the edge, and on the web that half widened the page by 36.
+    <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { overflow: 'hidden', zIndex: 50 }]}>
     <Animated.View
       {...responder.panHandlers}
-      style={[shadow.md, { position: 'absolute', left: position.x, top: position.y, zIndex: 50, width: 70, height: 78, borderRadius: 35 }]}
+      testID="chivar-bot-launcher"
+      style={[shadow.md, { position: 'absolute', left: position.x, top: position.y, zIndex: 50, width: LAUNCHER_WIDTH, height: 78, borderRadius: 35 }]}
     >
     <Pressable
-      onPress={() => { if (!dragged.current) onPress(); }}
+      onPress={() => {
+        if (dragged.current) return;
+        if (docked) bringOut();
+        else { dock(); onPress(); }
+      }}
       accessibilityRole="button"
-      accessibilityLabel={t({ en: 'Open or drag Chivar Bot', th: 'เปิดหรือลาก Chivar Bot', zh: '打开或拖动 Chivar Bot' })}
+      accessibilityLabel={docked
+        ? t({ en: 'Show Chivar Bot', th: 'แสดง Chivar Bot', zh: '显示 Chivar Bot' })
+        : t({ en: 'Open or drag Chivar Bot', th: 'เปิดหรือลาก Chivar Bot', zh: '打开或拖动 Chivar Bot' })}
       style={({ pressed }) => [
         {
           width: 70,
@@ -187,6 +248,7 @@ export function AiGuideButton({ onPress, wide = false }: { onPress: () => void; 
       </View>
     </Pressable>
     </Animated.View>
+    </View>
   );
 }
 

@@ -14,6 +14,28 @@ export function snapLauncherPoint(point: LauncherPoint, width: number, height: n
   return { x: safe.x + 35 < width / 2 ? 8 : Math.max(8, width - 78), y: safe.y };
 }
 
+/** How wide the launcher is drawn. */
+export const LAUNCHER_WIDTH = 70;
+
+/**
+ * How much of the launcher shows while it rests against the edge of a phone.
+ *
+ * Enough of the mascot to be found and tapped, under half of it, so that what
+ * it covers is the outer edge of a card rather than the card's text.
+ */
+export const DOCK_PEEK = 34;
+
+/**
+ * Where the launcher is drawn while it rests against the edge: the same
+ * height, pushed out past the side it was snapped to until DOCK_PEEK shows.
+ * `point` is where it sits when it is out, so the side is the one it was
+ * snapped or dragged to, not a guess from where it happens to be drawn.
+ */
+export function dockedLauncherPoint(point: LauncherPoint, width: number): LauncherPoint {
+  const onLeft = point.x + LAUNCHER_WIDTH / 2 < width / 2;
+  return { x: onLeft ? DOCK_PEEK - LAUNCHER_WIDTH : width - DOCK_PEEK, y: point.y };
+}
+
 /** A band of the window, top to bottom, that a screen asks the launcher not to rest on. */
 export interface KeepClear { top: number; bottom: number }
 

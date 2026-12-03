@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { constrainLauncherPoint, restingLauncherPoint, snapLauncherPoint } from './launcher-position.ts';
+import {
+  DOCK_PEEK, LAUNCHER_WIDTH, constrainLauncherPoint, dockedLauncherPoint, restingLauncherPoint, snapLauncherPoint,
+} from './launcher-position.ts';
 
 describe('the movable Chivar Bot launcher', () => {
   test('cannot be dragged outside the visible frame', () => {
@@ -93,5 +95,42 @@ describe('where the Chivar Bot launcher rests', () => {
     assert.deepEqual(restingLauncherPoint(412, 915, { keepClear, saved: { x: 8, y: 720 } }), { x: 8, y: 720 });
     // Still kept inside the window, as a drag is.
     assert.deepEqual(restingLauncherPoint(412, 915, { saved: { x: -50, y: 5000 } }), { x: 8, y: 773 });
+  });
+});
+
+/**
+ * Resting against the edge, half of it showing.
+ *
+ * Kept off named bands it still covered something on four of five tabs at
+ * 390x844: the conditions card on Home, the score box and the map credit on
+ * Map, two quest cards on Game, a shop's Details on Local Picks. On a list of
+ * stacked cards there is no 78-tall gap for it to rest in, so no band could
+ * help. Tucked into the edge it covers the outer DOCK_PEEK points of a card
+ * instead of a card's middle.
+ */
+describe('the Chivar Bot launcher docked at the edge', () => {
+  test('on the right it shows DOCK_PEEK of itself and keeps its height', () => {
+    const docked = dockedLauncherPoint({ x: 312, y: 600 }, 390);
+    assert.deepEqual(docked, { x: 390 - DOCK_PEEK, y: 600 });
+  });
+
+  test('on the left it shows the same amount, from the other side', () => {
+    const docked = dockedLauncherPoint({ x: 8, y: 420 }, 390);
+    assert.deepEqual(docked, { x: DOCK_PEEK - LAUNCHER_WIDTH, y: 420 });
+    assert.equal(docked.x + LAUNCHER_WIDTH, DOCK_PEEK);
+  });
+
+  test('the side is the one it was snapped to, not a guess from where it is drawn', () => {
+    // Every point `snapLauncherPoint` can return docks back to its own side.
+    for (const x of [0, 100, 194, 196, 300, 390]) {
+      const snapped = snapLauncherPoint({ x, y: 300 }, 390, 844);
+      const docked = dockedLauncherPoint(snapped, 390);
+      assert.equal(docked.x < 0, snapped.x === 8, `x ${x} docked to the wrong side`);
+    }
+  });
+
+  test('shows less than half of itself, and enough to be seen and tapped', () => {
+    assert.ok(DOCK_PEEK < LAUNCHER_WIDTH / 2 + 1);
+    assert.ok(DOCK_PEEK >= 24, 'too little left on screen to find or tap');
   });
 });
