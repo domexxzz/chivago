@@ -12,6 +12,7 @@ import { Body, Heading, Label } from '../../components/Type.tsx';
 import { Button } from '../../components/Button.tsx';
 import { t } from '../../i18n/locale.ts';
 import { islandAverage, weakestProvenance, type Async } from './summary.ts';
+import type { KeptClear } from './keep-clear-bands.ts';
 
 /** Native SVG keeps the ocean gradient and waves identical on web and phones. */
 function OceanBackdrop({ subtle = false }: { subtle?: boolean }) {
@@ -34,11 +35,13 @@ function OceanBackdrop({ subtle = false }: { subtle?: boolean }) {
 }
 
 export function Conditions({
-  places, onOpenMap, overHero = true,
+  places, onOpenMap, overHero = true, keptClear,
 }: {
   places: Async<ScoredPlace[]>;
   onOpenMap: () => void;
   overHero?: boolean;
+  /** Measures "See every place" for the floating Chivar Bot to keep off. See `keep-clear-bands.ts`. */
+  keptClear?: KeptClear;
 }) {
   const list = places.data ?? [];
   const avg = islandAverage(list);
@@ -108,6 +111,8 @@ export function Conditions({
               cheaper than defending an aggregate nobody can interrogate.
             */}
             <Pressable
+              ref={keptClear?.ref}
+              onLayout={keptClear?.onLayout}
               onPress={onOpenMap}
               accessibilityRole="button"
               accessibilityLabel={t({

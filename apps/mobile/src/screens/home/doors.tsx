@@ -11,6 +11,7 @@ import { type LucideIcon } from 'lucide-react-native';
 import { color, gutter } from '../../theme/index.ts';
 import { t } from '../../i18n/locale.ts';
 import { WIDE_TABS_AT } from '../../components/Shell.tsx';
+import type { KeptClear } from './keep-clear-bands.ts';
 /*
   THE MAIN DOORS ARE DRAWINGS, NOT GLYPHS.
 
@@ -37,11 +38,13 @@ import menuCommunityArt from '../../../assets/menu-community-v1.png';
 
 export function Doors({
   onOpenMap, onOpenQuests, onOpenWallet, onOpenConcierge, onOpenImpact, onOpenSafety, onOpenParty,
-  onOpenStays, onOpenMarket, onOpenSummon, onOpenCommunity,
+  onOpenStays, onOpenMarket, onOpenSummon, onOpenCommunity, keptClear,
 }: {
   onOpenMap: () => void; onOpenQuests: () => void; onOpenWallet: () => void; onOpenConcierge: () => void;
   onOpenImpact: () => void; onOpenSafety: () => void; onOpenParty: () => void; onOpenStays?: () => void;
   onOpenMarket: () => void; onOpenSummon?: () => void; onOpenCommunity?: () => void;
+  /** Measures the row for the floating Chivar Bot to keep off. See `keep-clear-bands.ts`. */
+  keptClear?: KeptClear;
 }) {
   type Door = {
     art?: ImageSourcePropType;
@@ -157,7 +160,8 @@ export function Doors({
   const wrapped = perRow < doors.length;
   return (
     <View
-      onLayout={(e) => setRow(e.nativeEvent.layout.width - 2 * Math.max(8, gutter - 8))}
+      ref={keptClear?.ref}
+      onLayout={(e) => { setRow(e.nativeEvent.layout.width - 2 * Math.max(8, gutter - 8)); keptClear?.onLayout(); }}
       style={{
         flexDirection: 'row',
         flexWrap: wrapped ? 'wrap' : 'nowrap',

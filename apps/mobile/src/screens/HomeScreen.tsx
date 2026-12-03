@@ -49,6 +49,7 @@ import { type MobileHeaderPanel, MobileHomeHeader } from './home/header.tsx';
 import { Hero } from './home/hero.tsx';
 import { Conditions } from './home/conditions.tsx';
 import { Doors } from './home/doors.tsx';
+import { useKeepClearBands } from './home/keep-clear-bands.ts';
 import { MarketPromoCard, Bus, Board } from './home/sections.tsx';
 import { Places } from './home/places.tsx';
 import { MascotHeroCard, Carrying } from './home/carrying.tsx';
@@ -128,6 +129,7 @@ export function HomeScreen({
   const [headerPanel, setHeaderPanel] = React.useState<MobileHeaderPanel>(null);
   const dashboard = viewportWidth >= 980;
   const mobileHeader = viewportWidth < 700;
+  const keptClear = useKeepClearBands();
   const places = useAsync(() => api.places(), []);
   const wallet = useAsync(() => api.wallet(), []);
   /*
@@ -152,7 +154,7 @@ export function HomeScreen({
 
 
   return (
-    <ScrollView
+    <ScrollView {...keptClear.scroll}
       style={{ flex: 1, backgroundColor: color.bg }}
       showsVerticalScrollIndicator={false}
       stickyHeaderIndices={mobileHeader ? [0] : undefined}
@@ -215,7 +217,7 @@ export function HomeScreen({
       />
       <View style={dashboard ? { flexDirection: 'row', alignItems: 'flex-start', gap: 18, paddingHorizontal: gutter, marginTop: -42 } : undefined}>
         <View style={dashboard ? { flex: 0.9, minWidth: 0 } : undefined}>
-          <Conditions places={here} onOpenMap={onOpenMap} overHero={!dashboard && courts.length === 0 && fair === null} />
+          <Conditions places={here} onOpenMap={onOpenMap} overHero={!dashboard && courts.length === 0 && fair === null} keptClear={keptClear.placesLink} />
         </View>
         <View style={dashboard ? { flex: 1.1, minWidth: 0, paddingTop: 38 } : undefined}>
           <Doors
@@ -230,6 +232,7 @@ export function HomeScreen({
             onOpenSummon={onOpenSummon}
             onOpenCommunity={onOpenCommunity}
             onOpenMarket={onOpenMarket ?? onOpenWallet}
+            keptClear={keptClear.doors}
           />
           <View style={{ paddingHorizontal: gutter }}>
             <SeaAndSkyCard area={area.key} />
