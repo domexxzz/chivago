@@ -15,16 +15,30 @@
 
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
+const path = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
+const read = (rel: string) => readFileSync(path(rel), 'utf8');
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*/g, '');
 
 describe('HomeScreen and the design system', () => {
-  const FILE = read('../src/screens/HomeScreen.tsx');
+  /*
+    THE WHOLE HOME SURFACE, not just the screen file.
+
+    This read `HomeScreen.tsx` alone, back when that file was all of Home.
+    Once the sections moved into `src/screens/home/`, reading only the screen
+    would have made every assertion below pass for the wrong reason: the
+    colours would not have gone anywhere, they would have moved next door. A
+    ratchet you can satisfy by moving code is not a ratchet.
+  */
+  const DIR = '../src/screens/home/';
+  const PIECES = [
+    '../src/screens/HomeScreen.tsx',
+    ...(existsSync(path(DIR)) ? readdirSync(path(DIR)).map((name) => `${DIR}${name}`) : []),
+  ];
   /* Comments come off: the ratchet measures colours in code, not in prose. */
-  const SOURCE = strip(FILE);
+  const SOURCE = strip(PIECES.map(read).join('\n'));
   const UPPER = SOURCE.toUpperCase();
   const hexes = () => new Set((SOURCE.match(/#[0-9A-Fa-f]{6}\b/g) ?? []).map((x) => x.toUpperCase()));
 
@@ -47,9 +61,36 @@ describe('HomeScreen and the design system', () => {
     const found = hexes();
     assert.ok(
       found.size <= CEILING,
-      `HomeScreen.tsx has ${found.size} distinct hard-coded colours; the ceiling is ${CEILING}. `
+      `Home has ${found.size} distinct hard-coded colours; the ceiling is ${CEILING}. `
       + `Found: ${[...found].sort().join(' ')}`,
     );
+  });
+
+  it('THE COUNT REACHES EVERY PIECE OF HOME', () => {
+    /*
+      The ceiling above is only as good as the list of files it reads, and
+      that list is "the screen, and everything in home/". A piece put
+      anywhere else under `src/screens/` would draw on Home without being
+      counted, so none may be: whatever the pieces import from the screens
+      folder has to be one of them.
+
+      Shared components are not counted here on purpose. `SeaAndSky`,
+      `ShopCategory`, the shell's backdrop and the guide's language flags are
+      drawn on other screens too, and their colours are theirs to answer for,
+      not Home's.
+    */
+    const counted = new Set(PIECES.map((rel) => new URL(rel, import.meta.url).href));
+    const outside = new Set<string>();
+    for (const rel of PIECES) {
+      const here = new URL(rel, import.meta.url);
+      for (const found of read(rel).matchAll(/from '(\.[^']+\.tsx?)'/g)) {
+        const dep = new URL(found[1] ?? '', here);
+        if (dep.pathname.includes('/src/screens/') && !counted.has(dep.href)) {
+          outside.add(dep.pathname.slice(dep.pathname.indexOf('/src/') + 1));
+        }
+      }
+    }
+    assert.deepEqual([...outside], [], 'Home draws on these, and the ceiling does not count them');
   });
 
   it('THE BRAND BLUE IS THE TOKEN, NOT A COPY OF IT', () => {
