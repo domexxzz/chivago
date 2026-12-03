@@ -103,9 +103,92 @@ describe('what is already on screen', () => {
     assert.equal(desk.mine(hoursLater(1))[0]!.id, sent.value.id);
   });
 
-  test('NOTHING THE DESK SAYS READS AS CONFIRMED', () => {
+  test('NOTHING IS CONFIRMED WHEN THE VISITOR ARRIVES', () => {
+    /*
+      This used to grep the whole desk for the word "confirm". It cannot any
+      more: a booking's own field is called `guestConfirmedAt`, and null is
+      how it says nobody has confirmed. So the claim is checked where it
+      lives - no stay arrives already answered for the visitor, because the
+      state worth showing is the question being ASKED of them.
+    */
     const desk = createInquiryDesk(opened);
     desk.ask('demo-listing-room', question(), opened);
-    assert.doesNotMatch(JSON.stringify([desk.listings(), desk.mine(opened)]), /confirm/i);
+    for (const i of desk.mine(opened)) {
+      assert.equal(i.booking?.guestConfirmedAt ?? null, null, i.id);
+      assert.notEqual(i.now, 'cancelled', i.id);
+    }
+  });
+});
+
+/*
+  THE RECORDED STAY, and the one answer a commission is computed from.
+
+  The demo seeds a stay in the past with a figure the example operator wrote
+  down and no confirmation, because a button nobody can reach is a button
+  nobody can judge. The rules below are the real server's, and the demo must
+  not offer a way round any of them.
+*/
+describe('the stay the visitor is asked about', () => {
+  const stayed = (desk: ReturnType<typeof createInquiryDesk>) =>
+    desk.mine(opened).find((i) => i.now === 'booked')!;
+
+  test('ONE STAY IS SEEDED, IN THE PAST, UNCONFIRMED, AND MARKED AN EXAMPLE', () => {
+    const one = stayed(createInquiryDesk(opened));
+    assert.ok(one, 'nothing the visitor can answer about');
+    assert.equal(one.listing.example, true);
+    assert.ok(one.forDate < islandDateKey(opened), 'a stay that has not happened cannot have happened');
+    assert.equal(one.booking?.guestConfirmedAt, null);
+    // The agreed figure is its own fact. Equal to the quote, the demo would
+    // hide that the two can differ at all.
+    assert.notEqual(one.booking?.agreedTHB, one.quoteTHB);
+  });
+
+  test('the answer the operator gave is still exactly what it was', () => {
+    const one = stayed(createInquiryDesk(opened));
+    assert.equal(one.state, 'answered', 'the inquiry row was rewritten by what came of it');
+    assert.ok(one.answer);
+  });
+
+  test('CONFIRMING MAKES IT CONFIRMED, AND CONFIRMING AGAIN IS NOT AN ERROR', () => {
+    const desk = createInquiryDesk(opened);
+    const id = stayed(desk).id;
+    const first = desk.confirmStay(id, hoursLater(1));
+    assert.ok(first.ok);
+    assert.equal(first.value.now, 'booked');
+    assert.equal(first.value.booking?.guestConfirmedAt, hoursLater(1).toISOString());
+
+    const again = desk.confirmStay(id, hoursLater(2));
+    assert.ok(again.ok, 'a retry on one bar of signal read as a failure');
+    assert.equal(again.value.booking?.guestConfirmedAt, hoursLater(1).toISOString(), 'the time was rewritten');
+  });
+
+  test('A CONFIRMED STAY CANNOT BE CANCELLED, HERE EITHER', () => {
+    const desk = createInquiryDesk(opened);
+    const id = stayed(desk).id;
+    desk.confirmStay(id, hoursLater(1));
+    const no = desk.cancelBooking(id, hoursLater(2));
+    assert.equal(no.ok, false);
+    assert.equal(desk.mine(hoursLater(2)).find((i) => i.id === id)?.booking?.cancelledAt, null);
+  });
+
+  test('saying it did not happen cancels it, names the traveller, and is idempotent', () => {
+    const desk = createInquiryDesk(opened);
+    const id = stayed(desk).id;
+    const first = desk.cancelBooking(id, hoursLater(1));
+    assert.ok(first.ok);
+    assert.equal(first.value.now, 'cancelled');
+    assert.equal(first.value.booking?.cancelledBy, 'traveller');
+    assert.ok(desk.cancelBooking(id, hoursLater(2)).ok);
+    // And it cannot then be confirmed after all.
+    assert.equal(desk.confirmStay(id, hoursLater(3)).ok, false);
+  });
+
+  test('there is nothing to confirm on a question nobody recorded a stay for', () => {
+    const desk = createInquiryDesk(opened);
+    const sent = desk.ask('demo-listing-boat', question(), hoursLater(1));
+    assert.ok(sent.ok);
+    assert.equal(desk.confirmStay(sent.value.id, hoursLater(2)).ok, false);
+    assert.equal(desk.cancelBooking(sent.value.id, hoursLater(2)).ok, false);
+    assert.equal(desk.confirmStay('demo-inquiry-nobody', hoursLater(2)).ok, false);
   });
 });

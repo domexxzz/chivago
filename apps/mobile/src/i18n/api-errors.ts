@@ -358,6 +358,8 @@ const EXACT: Readonly<Record<string, Localised>> = {
   QR_NOT_CONFIGURED: message('No QR code is configured for this activity.', 'กิจกรรมนี้ยังไม่ได้ตั้งค่า QR', '此活动尚未配置二维码。'),
   JOURNAL_CONFLICT: message('This journal changed on another device. Reload before saving.', 'สมุดทริปถูกแก้จากอุปกรณ์อื่น โหลดใหม่ก่อนบันทึก', '旅行日志已在其他设备更改，请重新加载后保存。'),
   HOST_SECRET_UNSAFE: message('Host verification is not safely configured.', 'ระบบยืนยันของผู้ดูแลยังตั้งค่าไม่ปลอดภัย', '主办方验证尚未安全配置。'),
+  MARKET_SECRET_UNSAFE: message('The market connection is not safely configured.', 'การเชื่อมต่อกับตลาดยังตั้งค่าไม่ปลอดภัย', '市场连接尚未安全配置。'),
+  UNKNOWN_DEVICE: message('This device is not signed in.', 'อุปกรณ์นี้ยังไม่ได้ลงชื่อเข้าใช้', '此设备尚未登录。'),
   PROOF_NOT_FOUND: message('This proof was not found.', 'ไม่พบหลักฐานนี้', '未找到此证明。'),
   PROOF_MISMATCH: message('This proof does not belong to this traveller or quest.', 'หลักฐานนี้ไม่ตรงกับผู้เดินทางหรือภารกิจ', '此证明与旅行者或任务不匹配。'),
   TRIP_NOT_FOUND: message('This trip was not found.', 'ไม่พบทริปนี้', '未找到此行程。'),

@@ -100,6 +100,20 @@ export const TRAVELLER_TABLES = [
   'statements',
   // Stories are the traveller's too (docs/44).
   'stories',
+  /*
+    A booking is what came of one of those questions, and it goes with it.
+
+    Cleared BEFORE `inquiries`, like every other child in this list. The
+    foreign key is ON DELETE CASCADE, so leaving it out would still empty the
+    table - but a reset that relies on a cascade is a reset that silently
+    stops working the day somebody changes the key, and this list is read as
+    the statement of what a reset does.
+
+    It is not the operator's record to keep. Half of it is the traveller's
+    confirmation, and a booking whose traveller is gone describes a stay
+    nobody can stand behind.
+  */
+  'bookings',
   // An inquiry is the traveller's question to an operator (docs/61): theirs,
   // like a story. The listing it was about is content, and stays.
   'inquiries',

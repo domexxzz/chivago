@@ -14,7 +14,7 @@ import { verifyPage } from './statement.ts';
 import { digestOf, readStatement } from '../statement-service.ts';
 import { countersignaturesFor } from '../countersign-service.ts';
 import { usesOf } from '../statement-use-service.ts';
-import { sendInquiry } from '../inquiry-service.ts';
+import { bookingFor, confirmStay, sendInquiry } from '../inquiry-service.ts';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -2712,7 +2712,114 @@ describe('an operator answering inquiries', () => {
     const i = inquire(listingId('h-lab'));
     await post(lab, `/inquiries/${i.id}/answer`, { answer: 'Yes' });
     const html = (await page(lab)).toLowerCase();
+    // Answered and nothing recorded: there is a form to record a stay, but
+    // the page must not say one happened. The wording below only appears
+    // once a booking exists - the tests after this one pin that.
     assert.doesNotMatch(html, /confirmed|ยืนยันแล้ว|จองแล้ว/);
+  });
+
+  /*
+    WHAT CAME OF THE ANSWER, on the page an operator actually uses.
+
+    The routes were already pinned over the wire in `inquiry-routes.test.ts`
+    and the rules in `inquiry-service.test.ts`. What is left to get wrong is
+    the page: a form on a stay nobody can record, a figure filled in for
+    somebody, or a cancel button on a stay the database will refuse to cancel.
+  */
+  const answered = async (token: string, quote = '2400') => {
+    await addBoat(token);
+    const i = inquire(listingId('h-lab'));
+    await post(token, `/inquiries/${i.id}/answer`, { answer: 'Yes, 8am.', quoteTHB: quote });
+    return i.id;
+  };
+
+  test('AN ANSWERED INQUIRY LEAVES "CLOSED" AND GETS THE FORM', async () => {
+    const lab = await signIn(LAB_KEY, 'Nok');
+    await answered(lab);
+    const html = await page(lab);
+    assert.match(html, /หลังตอบไปแล้ว · 1/);
+    assert.doesNotMatch(html, /ที่ปิดไปแล้ว/, 'an answered inquiry was filed as closed');
+    assert.match(html, /name="agreedTHB"/);
+  });
+
+  test('THE QUOTE IS A PLACEHOLDER AND NOT A VALUE', async () => {
+    // Prefilling would make "they paid what I offered" the lazy default and
+    // lose the answer to "did they negotiate", which is the whole reason the
+    // agreed figure is stored apart from the quote.
+    const lab = await signIn(LAB_KEY, 'Nok');
+    await answered(lab);
+    const field = (await page(lab)).match(/<input name="agreedTHB"[^>]*>/)![0];
+    assert.match(field, /placeholder="2400"/);
+    assert.doesNotMatch(field, /value="/);
+    assert.match(field, /required/, 'a booking with no figure bills nothing');
+  });
+
+  test('a stay still in the future is flagged, and the form is left usable anyway', async () => {
+    // `inquire` asks about a date five days out. No rule on the server
+    // refuses a booking recorded early, so the page must not invent one.
+    const lab = await signIn(LAB_KEY, 'Nok');
+    await answered(lab);
+    const html = await page(lab);
+    assert.match(html, /วันที่ถามยังไม่มาถึง/);
+    assert.match(html, /name="agreedTHB"/);
+  });
+
+  test('RECORDING THE STAY SHOWS THE FIGURE, SAYS IT WAITS ON THE TRAVELLER, AND OFFERS A CANCEL', async () => {
+    const lab = await signIn(LAB_KEY, 'Nok');
+    const id = await answered(lab);
+    const res = await post(lab, `/inquiries/${id}/booking`, { agreedTHB: '2200' });
+    assert.equal(res.status, 303);
+    assert.doesNotMatch(res.headers.get('location') ?? '', /error=/);
+    const html = await page(lab);
+    assert.match(html, /2,200 THB/);
+    assert.match(html, /รอนักท่องเที่ยวยืนยัน/);
+    assert.match(html, new RegExp(`/console/inquiries/${id}/booking/cancel`));
+    // And the quote it was negotiated down from is still on the page.
+    assert.match(html, /2,400 THB/);
+  });
+
+  test('A BOOKING WITH NO FIGURE IS REFUSED AND NOTHING IS RECORDED', async () => {
+    const lab = await signIn(LAB_KEY, 'Nok');
+    const id = await answered(lab);
+    const res = await post(lab, `/inquiries/${id}/booking`, { agreedTHB: '' });
+    assert.match(decodeURIComponent(res.headers.get('location') ?? ''), /needs a figure/);
+    assert.equal(bookingFor(db, id), null);
+  });
+
+  test('ONCE THE TRAVELLER CONFIRMS, THE CANCEL BUTTON IS GONE', async () => {
+    // The route and a CHECK on the table both refuse it, so a button there
+    // would be one that always fails - on the one field a fee hangs on.
+    const lab = await signIn(LAB_KEY, 'Nok');
+    const id = await answered(lab);
+    await post(lab, `/inquiries/${id}/booking`, { agreedTHB: '2200' });
+    confirmStay(db, 'u-ana', id);
+    const html = await page(lab);
+    assert.match(html, /นักท่องเที่ยวยืนยันแล้ว/);
+    assert.match(html, /เรียกเก็บได้/);
+    assert.doesNotMatch(html, new RegExp(`/console/inquiries/${id}/booking/cancel`));
+  });
+
+  test('a cancelled booking says who cancelled it and offers nothing further', async () => {
+    const lab = await signIn(LAB_KEY, 'Nok');
+    const id = await answered(lab);
+    await post(lab, `/inquiries/${id}/booking`, { agreedTHB: '2200' });
+    const res = await post(lab, `/inquiries/${id}/booking/cancel`, {});
+    assert.equal(res.status, 303);
+    const html = await page(lab);
+    assert.match(html, /ยกเลิกโดยคุณ/);
+    assert.doesNotMatch(html, new RegExp(`/console/inquiries/${id}/booking/cancel`));
+    assert.doesNotMatch(html, /name="agreedTHB"/, 'a cancelled booking offered the form again');
+  });
+
+  test('ANOTHER OPERATOR CANNOT RECORD OR CANCEL A BOOKING ON SOMEBODY ELSE’S LISTING', async () => {
+    const lab = await signIn(LAB_KEY, 'Nok');
+    const id = await answered(lab);
+    const muni = await signIn(MUNI_KEY, 'Somsak');
+    await post(muni, `/inquiries/${id}/booking`, { agreedTHB: '9999' });
+    assert.equal(bookingFor(db, id), null, 'another operator recorded this booking');
+    await post(lab, `/inquiries/${id}/booking`, { agreedTHB: '2200' });
+    await post(muni, `/inquiries/${id}/booking/cancel`, {});
+    assert.equal(bookingFor(db, id)?.cancelledAt, null, 'another operator cancelled this booking');
   });
 });
 

@@ -2086,6 +2086,81 @@ export function migrate(db: DB): string[] {
   `);
   applied.push('listings', 'inquiries');
 
+  /*
+    What the two of them agreed, after the fact.
+
+    WHY A SECOND TABLE AND NOT A FIFTH STATE. `inquiries` leaves `sent` exactly
+    once and never changes again, and the trigger above exists so an operator
+    cannot rewrite an answer the traveller has already read. Adding `booked` to
+    that column would have meant relaxing the one rule the table was built
+    around. So the answer stays where it is and what happened next is written
+    beside it - the same shape as a statement and its countersignature.
+
+    STILL NOT A RESERVATION, which is the part of docs/61 that has not changed.
+    No row here holds a date, reserves a room, or carries a price this platform
+    set. It records an outcome: they agreed, and the stay happened. That is the
+    only kind of fact a commission may be billed on, and it is why both of the
+    rules below are in the database rather than in a service.
+
+    ONLY AN ANSWERED INQUIRY BECOMES A BOOKING. A declined, withdrawn or
+    unanswered question did not end in a stay, and a booking against one would
+    be an invoice with nothing behind it.
+
+    NOTHING HERE IS EDITED. The amount, who recorded it and when are written
+    once. The traveller's confirmation and a cancellation are each set once and
+    cannot be unset, so nobody can take back a confirmation after a fee has
+    been computed from it, and a cancelled booking cannot be revived into a
+    billable one.
+
+    `guest_confirmed_at` IS THE FIELD A FEE HANGS ON. We do not hold the money,
+    so without the traveller's side an operator could simply say nobody came -
+    and at a ten per cent fee the incentive to say so is real. `billable()` in
+    core answers it in one place for the invoice, the console and any report.
+
+    Bookings go with the traveller: ON DELETE CASCADE through the inquiry,
+    because erasing an account that leaves its stays behind has not erased it.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS bookings (
+      inquiry_id         TEXT PRIMARY KEY REFERENCES inquiries(id) ON DELETE CASCADE,
+      agreed_thb         INTEGER NOT NULL CHECK (agreed_thb >= 0),
+      recorded_by        TEXT NOT NULL REFERENCES hosts(id),
+      recorded_at        TEXT NOT NULL,
+      guest_confirmed_at TEXT,
+      cancelled_at       TEXT,
+      cancelled_by       TEXT CHECK (cancelled_by IS NULL OR cancelled_by IN ('operator','traveller')),
+      -- A cancellation has a time and a side, or neither.
+      CHECK ((cancelled_at IS NULL) = (cancelled_by IS NULL)),
+      -- A stay cannot have both happened and been cancelled.
+      CHECK (cancelled_at IS NULL OR guest_confirmed_at IS NULL)
+    );
+    CREATE INDEX IF NOT EXISTS idx_bookings_operator ON bookings(recorded_by, recorded_at);
+
+    CREATE TRIGGER IF NOT EXISTS bookings_only_from_an_answer
+      BEFORE INSERT ON bookings
+      WHEN (SELECT state FROM inquiries WHERE id = NEW.inquiry_id) <> 'answered'
+      BEGIN SELECT RAISE(ABORT, 'only an answered inquiry becomes a booking'); END;
+
+    CREATE TRIGGER IF NOT EXISTS bookings_record_is_written_once
+      BEFORE UPDATE ON bookings
+      WHEN OLD.agreed_thb IS NOT NEW.agreed_thb
+        OR OLD.recorded_by IS NOT NEW.recorded_by
+        OR OLD.recorded_at IS NOT NEW.recorded_at
+        OR OLD.inquiry_id IS NOT NEW.inquiry_id
+      BEGIN SELECT RAISE(ABORT, 'what was agreed is written once'); END;
+
+    CREATE TRIGGER IF NOT EXISTS bookings_confirmation_is_set_once
+      BEFORE UPDATE OF guest_confirmed_at ON bookings
+      WHEN OLD.guest_confirmed_at IS NOT NULL AND OLD.guest_confirmed_at IS NOT NEW.guest_confirmed_at
+      BEGIN SELECT RAISE(ABORT, 'a confirmation cannot be taken back'); END;
+
+    CREATE TRIGGER IF NOT EXISTS bookings_cancellation_is_set_once
+      BEFORE UPDATE OF cancelled_at ON bookings
+      WHEN OLD.cancelled_at IS NOT NULL AND OLD.cancelled_at IS NOT NEW.cancelled_at
+      BEGIN SELECT RAISE(ABORT, 'a cancellation cannot be taken back'); END;
+  `);
+  applied.push('bookings');
+
   // -- A second pair of eyes: the AI's opinion on a proof (docs/64) --------
   //
   // One row per proof. `result_json` only ever holds what survived
@@ -2925,15 +3000,43 @@ export function migrate(db: DB): string[] {
     `);
     applied.push('media_deletions');
   }
-  for (const table of ['local_shop_media', 'local_guide_profile_photos', 'local_guide_documents']) {
+  /*
+    COMMUNITY POSTS AND PARTY PHOTOGRAPHS LEAVE THE DATABASE TOO, and they are
+    the worse half of the problem the note above describes.
+
+    A shop photograph is capped at 5 MB and the island has a fixed number of
+    shops. `community_posts.media_bytes` is capped at 25 MB and is written by
+    TRAVELLERS, of whom there is no fixed number - so at the worst case the
+    whole 10 GB ceiling is 410 posts. Nothing else in this schema can fill the
+    object that fast, and when it fills SQLITE_FULL stops every write on the
+    island: check-ins, quests, points, reviews, and the SOS alert.
+    `parties.photo_bytes` is the same shape, smaller.
+
+    THE KEY COLUMN IS NAMED PER TABLE. The three shop tables were written
+    together and say `storage_key`; these two keep their bytes beside a
+    `media_mime` and a `photo_mime`, so their key columns match their own
+    neighbours instead. The same names live in `MEDIA_TABLES` in
+    media-store.ts, repeated here because a migration may not import a module
+    that could change under it.
+  */
+  for (const [table, keyCol] of [
+    ['local_shop_media', 'storage_key'],
+    ['local_guide_profile_photos', 'storage_key'],
+    ['local_guide_documents', 'storage_key'],
+    ['community_posts', 'media_storage_key'],
+    ['parties', 'photo_storage_key'],
+  ] as const) {
+    if (hasTable(db, table) && addColumn(db, table, keyCol, 'TEXT')) {
+      applied.push(`${table}.${keyCol}`);
+    }
     db.exec(`
       CREATE TRIGGER IF NOT EXISTS ${table}_queues_deleted_media
-        AFTER DELETE ON ${table} WHEN old.storage_key IS NOT NULL
-        BEGIN INSERT OR IGNORE INTO media_deletions(key, queued_at) VALUES (old.storage_key, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
+        AFTER DELETE ON ${table} WHEN old.${keyCol} IS NOT NULL
+        BEGIN INSERT OR IGNORE INTO media_deletions(key, queued_at) VALUES (old.${keyCol}, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
       CREATE TRIGGER IF NOT EXISTS ${table}_queues_replaced_media
-        AFTER UPDATE OF storage_key ON ${table} WHEN old.storage_key IS NOT NULL AND old.storage_key IS NOT new.storage_key
-        BEGIN INSERT OR IGNORE INTO media_deletions(key, queued_at) VALUES (old.storage_key, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
-      CREATE INDEX IF NOT EXISTS idx_${table}_unmoved ON ${table}(id) WHERE storage_key IS NULL;
+        AFTER UPDATE OF ${keyCol} ON ${table} WHEN old.${keyCol} IS NOT NULL AND old.${keyCol} IS NOT new.${keyCol}
+        BEGIN INSERT OR IGNORE INTO media_deletions(key, queued_at) VALUES (old.${keyCol}, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
+      CREATE INDEX IF NOT EXISTS idx_${table}_unmoved ON ${table}(id) WHERE ${keyCol} IS NULL;
     `);
   }
 

@@ -101,6 +101,7 @@ import {
   ForbiddenIncidentKind, IncidentAlreadyStored, InvalidIncident, receiveCameraIncident,
 } from './camera-incident-service.ts';
 import { MIN_SECRET_LENGTH, verifyIncidentSignature } from './incident-signature.ts';
+import { deviceKeyFrom, marketSecretAccepted, marketSecretUsable } from './market-identity.ts';
 import { getCourts } from './courts.ts';
 import { getStalls } from './stalls.ts';
 import { getWeather } from './weather.ts';
@@ -111,7 +112,8 @@ import {
 } from './repo.ts';
 import { ensureWallet, getWallet, grantOpeningBalance, spendOnVoucher } from './wallet-service.ts';
 import {
-  InvalidInquiry, listingCards, sendInquiry, travellerInquiries, withdrawInquiry,
+  InvalidInquiry, cancelBooking, confirmStay, listingCards, sendInquiry, travellerInquiries,
+  withdrawInquiry,
 } from './inquiry-service.ts';
 import { checkedInToday, checkIn } from './checkin-service.ts';
 import { exploredFor, recordSelfVisit, selfReportedProvincesFor, selfVisitsFor } from './visit-service.ts';
@@ -397,6 +399,18 @@ const groqConcierge = () => {
 };
 
 const conciergeRateLimit = createConciergeRateLimiter();
+/*
+  The market's identity lookups, throttled with the limiter this API already
+  has. Keyed on the CALLING ADDRESS: one machine is meant to be here, and 240
+  a minute is generous for it, because MarketVerse caches a positive answer
+  for sixty seconds per device key - so this is 240 distinct people a minute
+  walking into the market from one POP, not 240 page loads.
+
+  Like every limiter here it is a Map in the isolate's memory: a nuisance, not
+  a wall. A ceiling that survives a restart belongs at Cloudflare, in front of
+  this Worker.
+*/
+const marketLookupRateLimit = createConciergeRateLimiter(240, 60_000);
 
 
 const oncall = webhookTransport();
@@ -1274,7 +1288,7 @@ app.post('/community/posts', async (c) => {
   const form = await boundedForm(c, COMMUNITY_MEDIA_MAX_BYTES + 128 * 1024);
   const body = form.get('body');
   const file = form.get('file');
-  return ok(c, createCommunityPost(db, userId(c), {
+  return ok(c, await createCommunityPost(db, userId(c), {
     body: typeof body === 'string' ? body : '',
     media: file instanceof File ? Buffer.from(await file.arrayBuffer()) : null,
   }));
@@ -1293,8 +1307,8 @@ app.post('/community/posts/:id/comments', async (c) => {
 app.post('/community/posts/:id/share', (c) =>
   ok(c, { shareCount: recordCommunityShare(db, c.req.param('id')) }));
 
-app.get('/community/media/:id', (c) => {
-  const media = readCommunityMedia(db, c.req.param('id'));
+app.get('/community/media/:id', async (c) => {
+  const media = await readCommunityMedia(db, c.req.param('id'));
   if (!media) return fail(c, 'NOT_FOUND', 'This media is no longer available.', 404);
   c.header('content-type', media.mime);
   c.header('cache-control', 'public, max-age=3600');
@@ -3121,6 +3135,68 @@ app.post('/internal/open-area', async (c) => {
   });
 });
 
+/*
+  WHO A DEVICE KEY BELONGS TO, FOR THE MARKET AND NOBODY ELSE.
+
+  MarketVerse is a separate product with its own database, and it borrows
+  identity from here rather than keeping its own buyers: it hands over the
+  key the browser already holds and gets back the user id, so points can
+  follow one person across both products. It gets nothing else - no name, no
+  email, no phone, no position. A market that never holds those cannot lose
+  them.
+
+  ITS OWN SECRET, NOT THE HOST SECRET. CHIVAGO_HOST_SECRET approves quest
+  proofs; a credential that can approve proofs has no business answering
+  "who is this", and one that answers "who is this" must not be able to
+  approve anything. Separate secrets also rotate separately, so a leak on the
+  market's side is fixed without touching the team's tooling.
+
+  ONE REFUSAL FOR EVERY WAY OF NOT BEING THE MARKET. Unset, too short and
+  simply wrong all answer the same 403 after the same constant-time compare.
+  The first version returned early for the first two, which made them
+  measurably faster than a wrong guess, and answered 503 for a short secret -
+  telling an unauthenticated caller that this deployment's market credential
+  is weak. A weak value still has to be NOTICED, so it is logged by its
+  length where an operator will see it, which is where that belongs.
+
+  AN UNKNOWN KEY IS A NEGATIVE ANSWER, NOT AN ERROR. Missing, malformed,
+  revoked and never-issued all answer 200 with `userId: null`. This was a 404
+  on the argument that the caller has already proved it holds the secret -
+  fair as far as it goes, but a status code that distinguishes "no such key"
+  from "nothing was asked" answers "does this key exist?" for anybody who ever
+  gets hold of that secret, and it keeps answering after the leak is fixed.
+  Null also lets the market tell "I asked, and it is nobody" apart from "I
+  could not ask", which every non-2xx here collapses into one.
+
+  THROTTLED ON THE CALLING ADDRESS, before the secret is checked, so a guesser
+  works against a ceiling rather than against the clock.
+*/
+app.post('/internal/market/whois', async (c) => {
+  if (!marketLookupRateLimit.take(clientAddress(c))) {
+    return fail(c, 'RATE_LIMITED', 'Too many identity lookups. Try again in a minute.', 429);
+  }
+  const secret = process.env.CHIVAGO_MARKET_SECRET;
+  if (!marketSecretAccepted(secret, c.req.header('x-market-secret'))) {
+    // Logged with its LENGTH, never its value - the rule in handoff section 2.
+    // Only about THIS deployment's configuration; the answer below is
+    // identical whether the secret is unusable or the caller simply wrong.
+    if (!marketSecretUsable(secret)) {
+      console.error(
+        `[chivago] CHIVAGO_MARKET_SECRET is ${secret === undefined ? 'unset' : `${secret.length} characters`}; `
+        + 'the market cannot ask who anybody is.',
+      );
+    }
+    return fail(c, 'FORBIDDEN', 'Market credentials required', 403);
+  }
+  // Somebody's identity is nobody's to cache, least of all a proxy's.
+  c.header('cache-control', 'no-store, private');
+  c.header('x-content-type-options', 'nosniff');
+  // `.catch` because a body that is not JSON is one more way of asking about
+  // nobody, not a 500. The first version let that throw.
+  const key = deviceKeyFrom(await boundedJson(c, 1024).catch(() => null));
+  return ok(c, { userId: key === null ? null : resolveDevice(db, key) });
+});
+
 app.post('/internal/verify', async (c) => {
   const secret = process.env.CHIVAGO_HOST_SECRET;
   if (!secret) {
@@ -3312,6 +3388,35 @@ app.get('/inquiries', (c) => {
 app.post('/inquiries/:id/withdraw', (c) => {
   try {
     return ok(c, withdrawInquiry(db, userId(c), c.req.param('id')));
+  } catch (err) {
+    if (err instanceof InvalidInquiry) return fail(c, 'INVALID_INQUIRY', err.message, 400);
+    throw err;
+  }
+});
+
+/*
+  THE TRAVELLER'S HALF OF A BOOKING, and the half a fee hangs on.
+
+  We do not hold the money, so without this an operator could say nobody came
+  and decide their own bill. Both of these are idempotent: confirming an
+  already-confirmed stay and cancelling an already-cancelled one both answer
+  with the booking as it stands rather than an error, because a phone that
+  retried on a bad connection has not done anything wrong.
+*/
+app.post('/inquiries/:id/booking/confirm', (c) => {
+  try {
+    return ok(c, confirmStay(db, userId(c), c.req.param('id')));
+  } catch (err) {
+    if (err instanceof InvalidInquiry) return fail(c, 'INVALID_INQUIRY', err.message, 400);
+    throw err;
+  }
+});
+
+app.post('/inquiries/:id/booking/cancel', (c) => {
+  try {
+    return ok(c, cancelBooking(db, {
+      inquiryId: c.req.param('id'), by: 'traveller', actorId: userId(c),
+    }));
   } catch (err) {
     if (err instanceof InvalidInquiry) return fail(c, 'INVALID_INQUIRY', err.message, 400);
     throw err;
@@ -3552,13 +3657,13 @@ app.post('/party/photo', async (c) => {
     if (!(c.req.header('content-type') ?? '').includes('multipart/form-data')) return fail(c, 'MULTIPART_REQUIRED', 'Send multipart/form-data.', 400);
     const form = await boundedForm(c, 4 * 1024 * 1024); const file = form.get('photo');
     if (!(file instanceof File)) return fail(c, 'FILE_REQUIRED', 'Choose a party picture first.', 400);
-    const url = setPartyPhoto(db, userId(c), file.type, new Uint8Array(await file.arrayBuffer()));
+    const url = await setPartyPhoto(db, userId(c), file.type, new Uint8Array(await file.arrayBuffer()));
     return ok(c, { photoUrl: url });
   } catch (err) { return partyLiveFailure(c, err); }
 });
 
-app.get('/party/:id/photo', (c) => {
-  const media = readPartyPhoto(db, c.req.param('id'));
+app.get('/party/:id/photo', async (c) => {
+  const media = await readPartyPhoto(db, c.req.param('id'));
   if (!media) return fail(c, 'PHOTO_NOT_FOUND', 'Party picture not found.', 404);
   const body = new Uint8Array(media.bytes.byteLength);
   body.set(media.bytes);

@@ -184,6 +184,42 @@ function addStoryPetMemory(
  * The caller may safely invoke this on a retry; every write has a natural
  * unique key and returns the original record.
  */
+/**
+ * The area of the published arc this place belongs to.
+ *
+ * `adventureOverviewFor` defaults to the island, which was the only arc when
+ * this was written. A check-in anywhere else was read against the island's
+ * story and so unlocked nothing, silently, the moment a second area shipped.
+ * Undefined when no published arc uses this place - and then there is no
+ * story to unlock, because the loop matches on the place too.
+ */
+function arcAreaFor(db: DB, placeId: string): string | undefined {
+  return row<{ area_key: string }>(db.prepare(
+    `SELECT a.area_key
+     FROM adventure_arcs a
+     JOIN adventure_chapters c ON c.arc_id = a.id
+     JOIN adventure_nodes n ON n.chapter_id = c.id
+     WHERE n.place_id = ? AND a.status = 'published'
+     ORDER BY a.published_at DESC, a.created_at DESC
+     LIMIT 1`,
+  ).get(placeId))?.area_key;
+}
+
+/**
+ * The source ref of this stop's story, if it has already been told.
+ *
+ * Matched on the `node:<id>:` prefix with `instr` and not LIKE: a node id
+ * carrying `_` is a LIKE wildcard, and would match a sibling stop.
+ */
+function storyRefFor(db: DB, userId: string, nodeId: string): string | undefined {
+  return row<{ source_ref: string }>(db.prepare(
+    `SELECT source_ref FROM travel_events
+     WHERE user_id = ? AND type = 'STORY_UNLOCKED' AND source_kind = 'adventure'
+       AND instr(source_ref, ?) = 1 AND invalidated_at IS NULL
+     LIMIT 1`,
+  ).get(userId, `node:${nodeId}:`))?.source_ref;
+}
+
 export function recordCheckinTravelCycle(
   db: DB,
   args: { userId: string; placeId: string; ledgerSourceRef: string },
@@ -233,16 +269,35 @@ export function recordCheckinTravelCycle(
       occurredAt,
     }));
 
-    // Only the node whose evidence first completed it at this exact moment is
-    // unlocked. adventureOverviewFor also enforces preceding clue order.
-    const overview = adventureOverviewFor(db, args.userId).adventure;
+    /*
+      Every completed stop at this place whose story has not been told yet.
+
+      It used to be "the stop this very check-in completed", compared by
+      timestamp. That reads as the careful answer and is not: a stop completed
+      by an older check-in - one from before this cycle existed, or from
+      before the arc was published - never matched, so its story, journal
+      entry and pet memory were never written, and returning to the place
+      could not earn them either, because the completion timestamp does not
+      move. Ordering is still enforced, by adventureOverviewFor; what is
+      dropped is the requirement that the stop became complete this instant.
+    */
+    const overview = adventureOverviewFor(db, args.userId, arcAreaFor(db, place.id)).adventure;
     for (const node of overview?.chapters.flatMap((chapter) => chapter.nodes) ?? []) {
-      if (node.place.id !== place.id || node.state !== 'completed' || node.completedAt !== occurredAt) continue;
+      if (node.place.id !== place.id || node.state !== 'completed') continue;
+      // A QR, host or quest stop tells its story from its own cycle, under a
+      // ref of its own (`...:node:<id>`), and needs GPS at this same place -
+      // so a check-in here is routine, and must not tell that story again.
+      if (node.verification !== 'checkin') continue;
+      const ref = `node:${node.id}:${args.ledgerSourceRef}`;
+      // Told already, under another check-in. Retrying THIS one is idempotent
+      // and must still answer with the same event, so its own ref passes.
+      const told = storyRefFor(db, args.userId, node.id);
+      if (told !== undefined && told !== ref) continue;
       const story = recordTravelEvent(db, {
         userId: args.userId,
         type: 'STORY_UNLOCKED',
         sourceKind: 'adventure',
-        sourceRef: `node:${node.id}:${args.ledgerSourceRef}`,
+        sourceRef: ref,
         placeId: place.id,
         occurredAt,
         metadata: { nodeId: node.id, chapterId: node.chapterId },

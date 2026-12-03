@@ -27,10 +27,23 @@ const inq = (over: Partial<Inquiry> = {}): Pick<Inquiry, 'state' | 'sentAt' | 'f
 
 describe('what an inquiry is', () => {
   test('THERE IS NO CONFIRMED STATE', () => {
-    // An answered inquiry is not a contract, and the state machine does not
-    // pretend it is.
+    /*
+      An answered inquiry is not a contract, and the state machine does not
+      pretend it is.
+
+      `booked` and `cancelled` JOINED THIS LIST and the claim did not change.
+      Neither is a reservation: `booked` reads "Agreed and stayed", about a
+      stay that already happened and that both sides stand behind, which is
+      the only kind of fact a commission may be billed on. Nothing here
+      reserves a room or holds a date, and there is still no state that says a
+      question was confirmed into a booking.
+
+      The second assertion is the one doing the work, and it is unchanged:
+      whatever states exist, no LABEL may tell a traveller something was
+      confirmed or booked.
+    */
     assert.deepEqual(Object.keys(STATE_LABEL).sort(),
-      ['answered', 'declined', 'expired', 'sent', 'withdrawn']);
+      ['answered', 'booked', 'cancelled', 'declined', 'expired', 'sent', 'withdrawn']);
     for (const label of Object.values(STATE_LABEL)) {
       assert.doesNotMatch(label.en, /confirm|book(ed|ing)?\b(?!.*not)/i, label.en);
     }

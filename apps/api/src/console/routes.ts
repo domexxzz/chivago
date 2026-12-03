@@ -44,7 +44,8 @@ import {
 import { InvalidIntent, preflightFor, setIntent } from '../indicator-service.ts';
 import {
   InvalidInquiry, InvalidListing, MIN_ANSWERS_FOR_RESPONSE_TIME, addListing, answerInquiry,
-  declineInquiry, inquiriesForOperator, isExampleOperator, listingsOf, medianResponseHours, setListingActive,
+  cancelBooking, declineInquiry, inquiriesForOperator, isExampleOperator, listingsOf,
+  medianResponseHours, recordBooking, setListingActive,
 } from '../inquiry-service.ts';
 import { inquiriesPage } from './inquiries.ts';
 import { kpiReading } from '../kpi-service.ts';
@@ -1695,6 +1696,59 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     try {
       declineInquiry(db, {
         operatorId: session.hostId, inquiryId: c.req.param('id'), reason: String(form.reason ?? ''),
+      });
+    } catch (err) {
+      if (err instanceof InvalidInquiry) return back(c, err.message);
+      throw err;
+    }
+    return back(c);
+  });
+
+  /*
+    The operator writes down what the two of them agreed, once the stay has
+    happened. NOT a reservation and not a price we set - see the note on
+    `bookings` in migrations.ts.
+
+    The figure is REQUIRED here, unlike the quote on an answer. A quote may be
+    left empty because "ask me" is a real answer; a booking with no figure
+    bills nothing and is only a row that looks like progress.
+  */
+  app.post('/inquiries/:id/booking', async (c) => {
+    const session = currentSession(c)!;
+    const form = await c.req.parseBody();
+    if (!csrfValid(session, form.csrf)) {
+      return c.html(messagePage(localeFor(c), 'sessionExpired', 'signInAgain', '/console/inquiries'), 403);
+    }
+    const agreed = optionalWholeNumber(form.agreedTHB);
+    if (agreed === 'bad' || agreed === null) {
+      return back(c, 'What was agreed is whole baht, and a booking needs a figure.');
+    }
+    try {
+      recordBooking(db, {
+        operatorId: session.hostId, inquiryId: c.req.param('id'), agreedTHB: agreed,
+      });
+    } catch (err) {
+      if (err instanceof InvalidInquiry) return back(c, err.message);
+      throw err;
+    }
+    return back(c);
+  });
+
+  /*
+    The operator cancels. Refused once the traveller has confirmed, by the
+    service and by a CHECK on the table: a stay cannot have both happened and
+    been cancelled, and a fee already computed from a confirmation cannot be
+    undone from this side.
+  */
+  app.post('/inquiries/:id/booking/cancel', async (c) => {
+    const session = currentSession(c)!;
+    const form = await c.req.parseBody();
+    if (!csrfValid(session, form.csrf)) {
+      return c.html(messagePage(localeFor(c), 'sessionExpired', 'signInAgain', '/console/inquiries'), 403);
+    }
+    try {
+      cancelBooking(db, {
+        inquiryId: c.req.param('id'), by: 'operator', actorId: session.hostId,
       });
     } catch (err) {
       if (err instanceof InvalidInquiry) return back(c, err.message);

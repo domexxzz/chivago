@@ -107,8 +107,20 @@ export function adventureOverviewFor(
   ).all(areaKey));
   if (content.length === 0) return { adventure: null };
 
+  /*
+    EVERY standing visit, not the earliest one.
+
+    A check-in only completes a stop if it happened after the stop before it
+    (the ordering loop below), and the pilot has months of history from before
+    this narrative existed - so a traveller's visits do not arrive in story
+    order. Taking MIN(occurred_at) per stop pinned each one to its earliest
+    visit ever, a timestamp that never moves: once a stop's only visit fell
+    before its clue, walking back to it could not repair the order, and the
+    rest of the arc was unreachable for good. The loop picks the first visit
+    that qualifies instead, which is why it needs all of them.
+  */
   const checkins = rows<CompletionRow>(db.prepare(
-    `SELECT n.id AS node_id, MIN(l.occurred_at) AS completed_at, 'checkin' AS source
+    `SELECT n.id AS node_id, l.occurred_at AS completed_at, 'checkin' AS source
      FROM adventure_nodes n
      JOIN adventure_chapters c ON c.id = n.chapter_id
      JOIN adventure_arcs a ON a.id = c.arc_id
@@ -118,7 +130,7 @@ export function adventureOverviewFor(
       AND l.source_ref LIKE 'checkin:' || n.place_id || ':user:%'
       AND ${notReversed('l')}
      WHERE a.id = ? AND n.verification_kind = 'checkin'
-     GROUP BY n.id`,
+     ORDER BY l.occurred_at`,
   ).all(userId, content[0].arc_id));
   const unlocks = rows<CompletionRow>(db.prepare(
     `SELECT u.node_id, u.unlocked_at AS completed_at, 'unlock' AS source
@@ -127,12 +139,18 @@ export function adventureOverviewFor(
      JOIN adventure_chapters c ON c.id = n.chapter_id
      WHERE u.user_id = ? AND c.arc_id = ? AND u.invalidated_at IS NULL`,
   ).all(userId, content[0].arc_id));
-  const completions = new Map(
-    [...checkins, ...unlocks].map((completion) => [completion.node_id, completion]),
-  );
+  /** Every piece of standing evidence per stop, earliest first. */
+  const completions = new Map<string, CompletionRow[]>();
+  for (const completion of [...checkins, ...unlocks]) {
+    const found = completions.get(completion.node_id);
+    if (found) found.push(completion);
+    else completions.set(completion.node_id, [completion]);
+  }
+  for (const list of completions.values()) {
+    list.sort((a, b) => (a.completed_at < b.completed_at ? -1 : a.completed_at > b.completed_at ? 1 : 0));
+  }
 
   const flatNodes: AdventureNode[] = content.map((item) => {
-    const completion = completions.get(item.node_id);
     return {
       id: item.node_id,
       chapterId: item.chapter_id,
@@ -178,10 +196,12 @@ export function adventureOverviewFor(
   let storyBlocked = false;
   let previousRequiredAt: string | null = null;
   for (const node of flatNodes) {
-    const completion = completions.get(node.id);
-    const afterPrevious = !previousRequiredAt
-      || (completion !== undefined && completion.completed_at >= previousRequiredAt);
-    if (!storyBlocked && completion && afterPrevious) {
+    // The first visit that came after the stop before it. A visit from before
+    // that is a real visit, but it is not this stop's place in the story.
+    const completion = (completions.get(node.id) ?? []).find(
+      (candidate) => previousRequiredAt === null || candidate.completed_at >= previousRequiredAt,
+    );
+    if (!storyBlocked && completion) {
       node.state = 'completed';
       node.completedAt = completion.completed_at;
       node.completionSource = completion.source;

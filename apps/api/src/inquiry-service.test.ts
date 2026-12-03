@@ -7,6 +7,7 @@ import {
   addListing, answerInquiry, declineInquiry, inquiriesForOperator, inquiriesOfTraveller,
   inquiryById, listingsOf, medianResponseHours, publicListings, sendInquiry, setListingActive,
   withdrawInquiry,
+  billableBookings, bookingFor, cancelBooking, confirmStay, recordBooking,
 } from './inquiry-service.ts';
 import { inbox } from './notification-service.ts';
 
@@ -275,5 +276,169 @@ describe('how fast an operator answers', () => {
     const w = ask(l.id, { forDate: '2026-10-20' });
     withdrawInquiry(db, 'ana', w.id, LATER(10));
     assert.equal(medianResponseHours(db, 'op-boat'), 3);
+  });
+});
+
+/*
+  A QUOTE IS NOT A BOOKING, AND A BOOKING IS NOT A RESERVATION.
+
+  docs/61 decided this platform asks questions and reserves nothing, and that
+  has not changed: a `bookings` row holds no date, no room and no price we
+  set. It records that the two of them agreed and the stay happened - the only
+  kind of fact a commission may be billed on.
+
+  Three rules carry the weight, and two of them are the database's: only an
+  answered inquiry becomes a booking; nothing written is ever edited; and a fee
+  hangs on the TRAVELLER's confirmation, because we do not hold the money and
+  an operator who simply says nobody came would otherwise decide their own bill.
+*/
+describe('a quote becomes a booking', () => {
+  const answered = () => {
+    const i = ask(boat().id);
+    answerInquiry(db, { operatorId: 'op-boat', inquiryId: i.id, answer: 'Yes, 8am.', quoteTHB: 2400 }, LATER(1));
+    return i.id;
+  };
+
+  test('the operator records what was agreed, and the quote is kept beside it', () => {
+    const id = answered();
+    const view = recordBooking(db, { operatorId: 'op-boat', inquiryId: id, agreedTHB: 2200 }, LATER(50));
+    assert.equal(view.now, 'booked');
+    assert.equal(view.booking?.agreedTHB, 2200);
+    assert.equal(view.booking?.recordedBy, 'op-boat');
+    // The negotiated figure and the offered one are different facts, and the
+    // answer the traveller read is still exactly as they read it.
+    assert.equal(view.quoteTHB, 2400);
+    assert.equal(view.state, 'answered', 'the inquiry row was rewritten');
+    assert.equal(view.answer, 'Yes, 8am.');
+  });
+
+  test('the traveller is told, in the past tense', () => {
+    const id = answered();
+    recordBooking(db, { operatorId: 'op-boat', inquiryId: id, agreedTHB: 2200 }, LATER(50));
+    assert.ok(inbox(db, 'ana').some((n) => n.kind === 'booking_recorded'), 'the traveller was never told');
+  });
+
+  test('ONLY AN ANSWERED INQUIRY BECOMES ONE, and the database holds that too', () => {
+    const open = ask(boat().id);
+    assert.throws(
+      () => recordBooking(db, { operatorId: 'op-boat', inquiryId: open.id, agreedTHB: 1000 }, LATER(2)),
+      InvalidInquiry,
+    );
+    // And by a path that skips the service entirely.
+    assert.throws(() => db.prepare(
+      'INSERT INTO bookings (inquiry_id, agreed_thb, recorded_by, recorded_at) VALUES (?,1000,?,?)',
+    ).run(open.id, 'op-boat', NOW.toISOString()));
+
+    const declined = ask(boat().id);
+    declineInquiry(db, { operatorId: 'op-boat', inquiryId: declined.id }, LATER(1));
+    assert.throws(
+      () => recordBooking(db, { operatorId: 'op-boat', inquiryId: declined.id, agreedTHB: 1000 }, LATER(2)),
+      InvalidInquiry,
+    );
+  });
+
+  test('only the listing owner records it, and only once', () => {
+    const id = answered();
+    assert.throws(
+      () => recordBooking(db, { operatorId: 'op-other', inquiryId: id, agreedTHB: 1000 }, LATER(50)),
+      InvalidInquiry,
+    );
+    recordBooking(db, { operatorId: 'op-boat', inquiryId: id, agreedTHB: 2200 }, LATER(50));
+    assert.throws(
+      () => recordBooking(db, { operatorId: 'op-boat', inquiryId: id, agreedTHB: 9999 }, LATER(51)),
+      InvalidInquiry,
+    );
+  });
+
+  test('a booking needs a figure, in whole baht', () => {
+    const id = answered();
+    for (const bad of [-1, 12.5, Number.NaN]) {
+      assert.throws(
+        () => recordBooking(db, { operatorId: 'op-boat', inquiryId: id, agreedTHB: bad }, LATER(50)),
+        InvalidInquiry,
+      );
+    }
+  });
+
+  test('NOTHING RECORDED IS EDITED, by any path', () => {
+    const id = answered();
+    recordBooking(db, { operatorId: 'op-boat', inquiryId: id, agreedTHB: 2200 }, LATER(50));
+    assert.throws(() => db.prepare('UPDATE bookings SET agreed_thb = 1 WHERE inquiry_id = ?').run(id));
+    assert.throws(() => db.prepare('UPDATE bookings SET recorded_by = ? WHERE inquiry_id = ?').run('op-other', id));
+    assert.equal(bookingFor(db, id)?.agreedTHB, 2200);
+  });
+
+  test('THE FEE HANGS ON THE TRAVELLER, and a confirmation cannot be taken back', () => {
+    const id = answered();
+    recordBooking(db, { operatorId: 'op-boat', inquiryId: id, agreedTHB: 2200 }, LATER(50));
+
+    // Recorded but unconfirmed bills nothing, and waiting does not change that.
+    assert.deepEqual(billableBookings(db, 'op-boat', '2026-10-01', '2026-10-31'), { count: 0, agreedTHB: 0 });
+
+    confirmStay(db, 'ana', id, LATER(60));
+    assert.ok(bookingFor(db, id)?.guestConfirmedAt);
+    assert.deepEqual(billableBookings(db, 'op-boat', '2026-10-01', '2026-10-31'), { count: 1, agreedTHB: 2200 });
+
+    assert.throws(() => db.prepare('UPDATE bookings SET guest_confirmed_at = NULL WHERE inquiry_id = ?').run(id));
+  });
+
+  test('nobody else can confirm a stay for the traveller', () => {
+    const id = answered();
+    recordBooking(db, { operatorId: 'op-boat', inquiryId: id, agreedTHB: 2200 }, LATER(50));
+    assert.throws(() => confirmStay(db, 'bo', id, LATER(60)), InvalidInquiry);
+    assert.equal(bookingFor(db, id)?.guestConfirmedAt, null);
+  });
+
+  test('either side cancels, and a cancelled stay never bills', () => {
+    const id = answered();
+    recordBooking(db, { operatorId: 'op-boat', inquiryId: id, agreedTHB: 2200 }, LATER(50));
+    const view = cancelBooking(db, { inquiryId: id, by: 'traveller', actorId: 'ana' }, LATER(55));
+    assert.equal(view.now, 'cancelled');
+    assert.equal(view.booking?.cancelledBy, 'traveller');
+    assert.deepEqual(billableBookings(db, 'op-boat', '2026-10-01', '2026-10-31'), { count: 0, agreedTHB: 0 });
+    assert.throws(() => confirmStay(db, 'ana', id, LATER(60)), InvalidInquiry);
+  });
+
+  test('a confirmed stay cannot be cancelled, by either side or by hand', () => {
+    const id = answered();
+    recordBooking(db, { operatorId: 'op-boat', inquiryId: id, agreedTHB: 2200 }, LATER(50));
+    confirmStay(db, 'ana', id, LATER(60));
+    assert.throws(
+      () => cancelBooking(db, { inquiryId: id, by: 'operator', actorId: 'op-boat' }, LATER(70)),
+      InvalidInquiry,
+    );
+    // The CHECK, for a path that skips the service: it cannot have both
+    // happened and been cancelled.
+    assert.throws(() => db.prepare(
+      "UPDATE bookings SET cancelled_at = ?, cancelled_by = 'operator' WHERE inquiry_id = ?",
+    ).run(LATER(70).toISOString(), id));
+  });
+
+  test('the period is the period the operator recorded in', () => {
+    const id = answered();
+    recordBooking(db, { operatorId: 'op-boat', inquiryId: id, agreedTHB: 2200 }, LATER(50));
+    confirmStay(db, 'ana', id, LATER(60));
+    assert.deepEqual(billableBookings(db, 'op-boat', '2026-11-01', '2026-11-30'), { count: 0, agreedTHB: 0 });
+    assert.deepEqual(billableBookings(db, 'op-other', '2026-10-01', '2026-10-31'), { count: 0, agreedTHB: 0 });
+  });
+
+  test('a traveller sees it on their own list, read in one statement', () => {
+    const id = answered();
+    recordBooking(db, { operatorId: 'op-boat', inquiryId: id, agreedTHB: 2200 }, LATER(50));
+    const mine = inquiriesOfTraveller(db, 'ana', LATER(51)).find((i) => i.id === id);
+    assert.equal(mine?.now, 'booked');
+    assert.equal(mine?.booking?.agreedTHB, 2200);
+  });
+
+  test('AND THE OPERATOR SEES IT ON THEIRS, which is where the figure matters most', () => {
+    // This one shipped wrong: `inquiriesForOperator` was the one list that did
+    // not read the bookings, so an operator's own desk showed every recorded
+    // stay as merely "answered" - on the page that offers the form that
+    // records it. Found by the console's page tests.
+    const id = answered();
+    recordBooking(db, { operatorId: 'op-boat', inquiryId: id, agreedTHB: 2200 }, LATER(50));
+    const theirs = inquiriesForOperator(db, 'op-boat', LATER(51)).find((i) => i.id === id);
+    assert.equal(theirs?.now, 'booked');
+    assert.equal(theirs?.booking?.agreedTHB, 2200);
   });
 });

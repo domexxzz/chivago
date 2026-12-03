@@ -112,8 +112,22 @@ export const LICENCE_STATED: Bilingual = {
  */
 export type StoredInquiryState = 'sent' | 'answered' | 'declined' | 'withdrawn';
 
-/** What the traveller and the operator are shown. There is no `confirmed`. */
-export type InquiryState = StoredInquiryState | 'expired';
+/**
+ * What the traveller and the operator are shown.
+ *
+ * `expired`, `booked` and `cancelled` are all DERIVED and none of them is
+ * stored on the inquiry. The inquiry still leaves `sent` exactly once and
+ * never changes again - see the trigger in migrations.ts - so an operator
+ * cannot rewrite an answer the traveller has already read.
+ *
+ * STILL NOT A RESERVATION, which is the part of docs/61 that has not changed.
+ * A `bookings` row says the two of them agreed and the stay happened; it does
+ * not hold a date, reserve a room, or set a price. The platform never stands
+ * between them. What is new is only that an outcome both sides confirm can
+ * now be written down, because a commission has to be billed on something
+ * that happened rather than on something that was offered.
+ */
+export type InquiryState = StoredInquiryState | 'expired' | 'booked' | 'cancelled';
 
 export interface Inquiry {
   id: string;
@@ -132,6 +146,50 @@ export interface Inquiry {
   quoteTHB: number | null;
 }
 
+/**
+ * What the two of them agreed, after the fact.
+ *
+ * NOT A RESERVATION AND NOT A PRICE THIS PLATFORM SET. The operator records
+ * what was agreed once an answered inquiry turned into a stay, and the
+ * traveller confirms that it happened. Neither is a promise about the future:
+ * both are statements about the past, which is the only kind of thing a
+ * commission may be billed on.
+ *
+ * `agreedTHB` IS A DIFFERENT FACT FROM `quoteTHB`. The quote is what the
+ * operator offered; the agreed amount is what they settled on, and they
+ * differ often enough that overwriting one with the other would lose the
+ * answer to "did they negotiate". Both are kept.
+ */
+export interface Booking {
+  inquiryId: string;
+  /** What was agreed, in baht. Required: a booking with no figure bills nothing. */
+  agreedTHB: number;
+  /** The operator host that recorded it. Checked against the listing, never taken from a form. */
+  recordedBy: string;
+  recordedAt: string;
+  /**
+   * When the traveller confirmed the stay happened. Set once.
+   *
+   * THIS IS THE FIELD A COMMISSION HANGS ON. We do not hold the money, so
+   * without the traveller's side an operator could simply say nobody came -
+   * and at a ten per cent fee the incentive to say so is real. Two sides
+   * agreeing is the only version of this we can bill honestly.
+   */
+  guestConfirmedAt: string | null;
+  cancelledAt: string | null;
+  cancelledBy: 'operator' | 'traveller' | null;
+}
+
+/**
+ * Whether this booking may be billed: both sides agreed, nobody cancelled.
+ *
+ * One function so the invoice, the console and any report all answer the
+ * question the same way. A booking the traveller never confirmed is not
+ * billable and never becomes billable by waiting.
+ */
+export const billable = (booking: Pick<Booking, 'guestConfirmedAt' | 'cancelledAt'>): boolean =>
+  booking.guestConfirmedAt !== null && booking.cancelledAt === null;
+
 /* ------------------------------------------------ what crosses the wire -- */
 
 /**
@@ -144,6 +202,14 @@ export interface Inquiry {
 export interface InquiryView extends Inquiry {
   /** The DERIVED state. `state` is what is stored; this is what is true now. */
   now: InquiryState;
+  /**
+   * What came of it, or null while nothing has.
+   *
+   * Carried beside the inquiry rather than folded into it, because the two are
+   * separate facts written at separate times by separate people - and the
+   * inquiry's own row is never rewritten.
+   */
+  booking: Booking | null;
 }
 
 /** A listing as the app lists it. */
@@ -198,8 +264,17 @@ const DAY_MS = 86_400_000;
  * or withdrawn one already ended, and relabelling it expired would lose why.
  */
 export function inquiryState(
-  inquiry: Pick<Inquiry, 'state' | 'sentAt' | 'forDate'>, now: Date = new Date(),
+  inquiry: Pick<Inquiry, 'state' | 'sentAt' | 'forDate'>,
+  now: Date = new Date(),
+  booking: Pick<Booking, 'cancelledAt'> | null = null,
 ): InquiryState {
+  /*
+    A booking outranks the stored state, because it is the later fact. The
+    inquiry itself still reads `answered` in the database - nothing rewrote
+    it - and that is the point: the answer the traveller read is still there,
+    with what happened next recorded beside it rather than over it.
+  */
+  if (booking) return booking.cancelledAt ? 'cancelled' : 'booked';
   if (inquiry.state !== 'sent') return inquiry.state;
   // One deadline, computed once, so the page that shows it and the rule that
   // enforces it cannot drift apart. The day asked about ends at the end of
@@ -227,6 +302,8 @@ export const STATE_LABEL: Record<InquiryState, Bilingual> = {
   declined: { en: 'Declined by the operator', th: 'ผู้ประกอบการปฏิเสธ', zh: '经营者已婉拒' },
   withdrawn: { en: 'Withdrawn', th: 'ถอนคำถามแล้ว', zh: '已撤回' },
   expired: { en: 'No answer in time', th: 'ไม่ได้รับคำตอบทันเวลา', zh: '未在期限内收到回复' },
+  booked: { en: 'Agreed and stayed', th: 'ตกลงและเข้าพักแล้ว', zh: '已达成并入住' },
+  cancelled: { en: 'Cancelled', th: 'ยกเลิกแล้ว', zh: '已取消' },
 };
 
 /* -------------------------------------------------------------- limits -- */
