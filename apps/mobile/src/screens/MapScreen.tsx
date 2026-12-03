@@ -12,7 +12,7 @@ import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from
 import { Expand } from 'lucide-react-native';
 import {
   strings,
-  type Balances, type ExploredPlace, type Quest, type QuestProgress, type RouteMode, type ScoredPlace,
+  type ExploredPlace, type Quest, type QuestProgress, type RouteMode, type ScoredPlace,
 } from '@chivago/core';
 import { api } from '../api/client.ts';
 import { SHOP_CATEGORIES, shopOpenNow, type Shop } from '../api/shops.ts';
@@ -26,7 +26,7 @@ import { FairBanner } from '../components/FairBanner.tsx';
 import { DropOffLayer } from '../components/DropOffLayer.tsx';
 import { dropOffForPin, dropOffPins, dropOffPointsIn } from '../components/drop-off-pins.ts';
 import { useAsync, type LayerKey } from '../state/store.tsx';
-import { color, gutter } from '../theme/index.ts';
+import { color, gutter, shadow } from '../theme/index.ts';
 import { Body } from '../components/Type.tsx';
 import { SamuiMap, drawsFairLots, type MapMode } from '../components/SamuiMap.tsx';
 import { NearYou } from '../components/map-parts.tsx';
@@ -51,16 +51,16 @@ import { PlanningDoors } from './map/planning-doors.tsx';
 import { ExpandedMap } from './map/expanded-map.tsx';
 import { MomentBar, useMoment } from './map/moment-bar.tsx';
 import { RecommendedPlaces } from './map/recommended.tsx';
+import { MapSheet, type SheetStop } from './map/sheet.tsx';
 
-// Stable empties, so the map's marker effect is not re-run by a fresh `[]`
-// on every render while the quests are still loading.
+// Stable empties: a fresh `[]` each render re-ran the map's marker effect.
 const NO_QUESTS: Quest[] = [];
 const NO_PROGRESS: Record<string, QuestProgress> = {};
 const NO_EXPLORED: ExploredPlace[] = [];
 export function MapScreen({
-  layers, onToggleLayer, onPlanDay, onOpenPlace, onOpenQuest, onSeeAllQuests, balances,
+  layers, onToggleLayer, onPlanDay, onOpenPlace, onOpenQuest, onSeeAllQuests,
   onAskConcierge, onOpenStays, onOpenShop, onNavigateShop, onNavigateDropOff, onToast,
-  onOpenWallet, onOpenProfile, wayTo = null, onClearWay, onNavigate, recommendedPlaces = [], onClearRecommendations, fairFocus = null, onClearFair, onOpenFair, onBackToFair,
+  onOpenProfile, wayTo = null, onClearWay, onNavigate, recommendedPlaces = [], onClearRecommendations, fairFocus = null, onClearFair, onOpenFair, onBackToFair,
   buildingFocus = null, onOpenBuildings, onClearBuilding,
 }: {
   layers: Record<LayerKey, boolean>;
@@ -79,8 +79,6 @@ export function MapScreen({
   onOpenStays?: () => void;
   /** Said out loud when a clip is posted from the bar, or refused. */
   onToast: (msg: string) => void;
-  balances: Balances;
-  onOpenWallet: () => void;
   onOpenProfile?: () => void;
   /**
    * The place the traveller asked to be shown the way to, chosen on the
@@ -127,20 +125,12 @@ export function MapScreen({
   /*
     OFFLINE NO LONGER MEANS "DRAW THE ISLAND INSTEAD".
 
-    `offlineMap` was invented when the phone had no real map and the browser
-    had no cached tiles, so losing the network meant falling back to the SVG
-    decagon - a shape with no roads, no scale and no north, which is the
-    least useful thing to hand somebody who cannot see where they are.
-
-    Both halves of that have changed. The phone runs MapLibre in a WebView
-    with its own tile cache, and the browser keeps its tiles in the HTTP
-    cache it already had. So offline is now when the real map is worth MORE,
-    not less, and neither platform is pushed off it. Each falls back on its
-    own terms if the map genuinely cannot start: the WebView to the drawing,
-    the browser to the message it has always shown.
-
-    The flag is kept, because it is still what the BANNER reads to say the
-    data came from a snapshot. It no longer decides which map is drawn.
+    `offlineMap` dates from when losing the network meant falling back to
+    the SVG decagon - no roads, no scale, no north. The phone's MapLibre
+    WebView and the browser now both keep their own tiles, so offline is
+    when the real map is worth MORE; each falls back on its own terms only
+    if it genuinely cannot start. The flag stays for the BANNER, which says
+    the data came from a snapshot. It no longer decides which map is drawn.
   */
   const offlineMap = offlineStamp !== null || !online;
   const places = useAsync(() => placesWithFallback(area.key, async () => {
@@ -174,21 +164,19 @@ export function MapScreen({
     The island, drawn rather than tiled. Only Ko Sichang has an asset built
     for it (docs/76).
 
-    IT IS THE DEFAULT THERE NOW. It was opt-in at first, behind a chip, on
-    the reasoning that the vector map is the one that navigates. What came
-    back was "the Ko Sichang map is still the old one" - which is what a
-    chip nobody presses amounts to. The island now carries what it owed a
-    person on the ground (position, north, scale, the route), so it can be
-    what opens; the vector map is one tap away and keeps everything it had.
+    THE REAL MAP OPENS FIRST, the island one tap away. The island was the
+    default for a while, because a chip nobody pressed was how it went
+    unseen; but now the map fills the tab, and the map is the one with
+    roads, scale and the pan somebody needs to find their way. The island
+    keeps everything it had behind the first chip.
 
-    The state is three-valued on purpose: not-chosen, map, island. That is
-    what lets the default differ by area while an explicit choice still
-    wins, and it resets with the area - a choice about Ko Sichang says
-    nothing about Samui.
+    The state is three-valued on purpose: not-chosen, map, island. An
+    explicit choice wins, and it resets with the area - a choice about Ko
+    Sichang says nothing about Samui.
   */
   const [mapChoice, setMapChoice] = React.useState<MapChoice | null>(null);
   const hasDiorama = area.key === 'koh-sichang';
-  const activeMapChoice = hasDiorama ? (mapChoice ?? 'island') : 'map';
+  const activeMapChoice = hasDiorama ? (mapChoice ?? 'map') : 'map';
   const diorama = hasDiorama && activeMapChoice === 'island';
   const driftMode = hasDiorama && activeMapChoice === 'drift';
   React.useEffect(() => { setMapChoice(null); }, [area.key]);
@@ -346,12 +334,8 @@ export function MapScreen({
   /*
     A BUILDING ASKED FOR OPENS THE MAP FULL SCREEN.
 
-    Because that is the map that flies. The inline one cannot be panned
-    (interactive={false}) and does not fly for a focus - the same terms the
-    fair's lots are on - so landing there leaves the building as one dot
-    among twenty-six, named but no closer than before.
-
-    `buildingFocus` is a fresh object per ask, so asking for the same
+    The tab's map flies to it too now, but the full screen is the one with a
+    way back that lets go of the ask. `buildingFocus` is a fresh object per ask, so asking for the same
     building twice opens it twice, and closing lets go of it (see
     closeExpandedMap) so nothing re-opens on a later visit.
   */
@@ -407,14 +391,6 @@ export function MapScreen({
   }, [route, here, wayTo]);
 
   /*
-    THE FULL-SCREEN MAP GETS THE SAME CHOICE.
-
-    The chips were only on the inline map at first, and the one screenshot
-    that came back was of the expanded view - where the island simply was not
-    on offer. A view somebody opens to look at the island is the last place to
-    hide the drawing of it.
-  */
-  /*
     WHICH NAMES ON THE ISLAND MAY BE TAPPED.
 
     The island is labelled from a sidecar of anchors built at render time;
@@ -433,7 +409,13 @@ export function MapScreen({
     [places.data],
   );
 
-  const expandedMapContent = (height: number) => (hasDiorama && diorama
+  /*
+    ONE MAP, TWO FRAMES. The Map tab draws it under the sheet; the expand
+    button draws it again full screen, with the layer and satellite
+    controls. Only the expanded one owns the zoom handle and closes itself
+    before opening something on top.
+  */
+  const mapContent = (height: number, expanded: boolean) => (hasDiorama && diorama
     ? <IslandDiorama
         height={height}
         here={here}
@@ -442,13 +424,18 @@ export function MapScreen({
         onSelectPlace={onOpenPlace}
       />
     : <SamuiMap
-    key={`${area.key}-expanded-${height}`}
-    mapRef={expandedZoom}
-    inlineSatellite={false}
-        area={area}
+    /*
+      Keyed by AREA alone on the tab: MapLibre is built once with the area's
+      box as its edge ("KU Sriracha" over Samui was that frame not rebuilt),
+      and anything more in the key throws away somebody's pan and zoom.
+    */
+    key={expanded ? `${area.key}-expanded-${height}` : area.key}
+    mapRef={expanded ? expandedZoom : undefined}
+    inlineSatellite={!expanded}
+    area={area}
     storied={storied}
     tales={tales}
-    onOpenStory={(placeId) => { closeExpandedMap(); openStory(placeId); }}
+    onOpenStory={expanded ? (placeId) => { closeExpandedMap(); openStory(placeId); } : openStory}
     places={driftLayer ? [] : visible}
     highlightedPlaceIds={recommendedPlaceIds}
     shops={driftLayer ? [] : mapShops}
@@ -456,7 +443,7 @@ export function MapScreen({
     onSelect={onSelect}
     quests={driftLayer ? [] : questsHere}
     progress={quests.data?.progress ?? NO_PROGRESS}
-    onOpenQuest={(id) => { closeExpandedMap(); onOpenQuest(id); }}
+    onOpenQuest={expanded ? (id) => { closeExpandedMap(); onOpenQuest(id); } : onOpenQuest}
     explored={explored.data?.places ?? NO_EXPLORED}
     stops={busStops}
     here={here}
@@ -464,12 +451,18 @@ export function MapScreen({
     wayIsRoute={route !== null}
     fairLots={lots}
     fairFocus={lotShown}
+    /*
+      The buildings go to BOTH frames. The Map tab opens on the first, so the
+      directory's "See on the map" landed on a map that had never been told
+      what to draw when only the expanded one had them.
+    */
     buildings={buildingsHere}
     buildingFocus={buildingShown}
     driftPoints={driftLayer ? visibleDriftPoints : []}
     onSelectDriftPoint={onSelectDriftPoint}
     interactive
     fullScreenControls
+    inset={expanded ? undefined : { top: barHeight, bottom: peekHeight }}
     height={height}
     compact={false}
   />);
@@ -502,20 +495,40 @@ export function MapScreen({
     </Pressable>
   ) : null;
 
-  return (
-    <ScrollView
-      showsVerticalScrollIndicator={false}
-      stickyHeaderIndices={[0]}
-      contentContainerStyle={{ backgroundColor: '#EEF7F8', paddingBottom: 24 }}
-    >
-      <MapHeader
-        balances={balances}
-        onOpenWallet={onOpenWallet}
-        onOpenProfile={onOpenProfile}
-        mode={mode}
-        onToggleMode={() => setMode(mode === 'map' ? 'feed' : 'map')}
-      />
+  /*
+    The map fills the tab; the sheet over it is measured from the space the
+    tab actually has. Until the first layout pass (and in a test, which has
+    no layout) the window stands in for it, so the sheet and its list are
+    there from the first frame rather than appearing after one.
+  */
+  const [frame, setFrame] = React.useState(0);
+  const [barHeight, setBarHeight] = React.useState(0);
+  const [peekHeight, setPeekHeight] = React.useState(0);
+  const [sheetStop, setSheetStop] = React.useState<SheetStop>('peek');
+  const frameHeight = frame || windowHeight || 800;
+  // A tapped pin's card lives in the sheet's header, so a tap brings the
+  // sheet down to it rather than leaving the card hidden under the list.
+  React.useEffect(() => {
+    if (selectedPlace || selectedShop || selectedDriftPoint) setSheetStop('peek');
+  }, [selectedPlace, selectedShop, selectedDriftPoint]);
 
+  const pinCard = selectedDriftPoint && driftLayer ? (
+    <CoastalDriftSelectionCard point={selectedDriftPoint} file={driftSnapshot.data ?? null} />
+  ) : selectedPlace || selectedShop ? (
+    <MapSelectionCard
+      place={selectedPlace}
+      shop={selectedShop}
+      onOpen={() => selectedPlace ? onOpenPlace(selectedPlace.id) : selectedShop ? onOpenShop?.(selectedShop.id) : undefined}
+      onNavigate={selectedPlace && onNavigate
+        ? () => onNavigate(selectedPlace)
+        : selectedShop && selectedShop.lat !== null && selectedShop.lng !== null && onNavigateShop
+          ? () => onNavigateShop(selectedShop)
+          : undefined}
+    />
+  ) : null;
+
+  const listBody = (
+    <>
       {places.data || shops.data ? null : fairPanel}
       <OfflineBanner
         area={area}
@@ -533,22 +546,6 @@ export function MapScreen({
 
       {places.data || shops.data ? (
         <>
-          <MapFilters
-            area={area}
-            layers={layers}
-            onToggleLayer={onToggleLayer}
-            online={online}
-            shops={shops}
-            shopSearch={shopSearch}
-            setShopSearch={setShopSearch}
-            shopCategories={shopCategories}
-            shopCategory={shopCategory}
-            setShopCategory={setShopCategory}
-            shopMinRating={shopMinRating}
-            setShopMinRating={setShopMinRating}
-            shopsOpenOnly={shopsOpenOnly}
-            setShopsOpenOnly={setShopsOpenOnly}
-          />
           {fairPanel}
           {recommendedPlaces.length ? (
             <RecommendedPlaces recommendedPlaces={recommendedPlaces} onClearRecommendations={onClearRecommendations} />
@@ -569,122 +566,50 @@ export function MapScreen({
           ) : null}
           {mode === 'map' ? (
             <>
-            {hasDiorama ? (
-              <ViewChoice activeMapChoice={activeMapChoice} setMapChoice={setMapChoice} setSelectedDriftPoint={setSelectedDriftPoint} />
-            ) : null}
-            <DriftPanel
-              driftMode={driftMode}
-              driftExpired={driftExpired}
-              driftSide={driftSide}
-              setDriftSide={setDriftSide}
-              setSelectedDriftPoint={setSelectedDriftPoint}
-              driftSnapshot={driftSnapshot}
-              driftStaleHours={driftStaleHours}
-              visibleDriftPoints={visibleDriftPoints}
-            />
-            {hasDiorama && diorama ? (
-              <View style={{ marginHorizontal: gutter }}>
-                <IslandDiorama
-                  height={320}
-                  here={here}
-                  route={way}
-                  openable={dioramaOpenable}
-                  onSelectPlace={onOpenPlace}
-                />
-              </View>
-            ) : (
-            <View style={{ position: 'relative', marginHorizontal: gutter, overflow: 'hidden', borderRadius: 18 }}>
-            <SamuiMap
-              /*
-                A different area is a different map. The web map builds its
-                MapLibre instance once, on mount, with the area's box as the
-                edge it cannot scroll past; keyed by area, the chip tears
-                that map down and builds the other one, instead of moving
-                the pins around inside a frame locked to the wrong place -
-                which is what "KU Sriracha" over a map of Samui was.
-              */
-              /*
-                Keyed by AREA alone. It used to carry `offlineMap` as well,
-                from when going offline swapped one map for another and the
-                remount was the swap. Both are the same map now, so that
-                part only threw MapLibre away and rebuilt it - losing the
-                pan and zoom somebody was in the middle of - every time the
-                signal flickered.
-              */
-              key={area.key}
-                            area={area}
-              storied={storied}
-              tales={tales}
-              onOpenStory={openStory}
-              places={driftLayer ? [] : visible}
-              highlightedPlaceIds={recommendedPlaceIds}
-              shops={driftLayer ? [] : mapShops}
-              onSelectShop={onSelectShop}
-              onSelect={onSelect}
-              quests={driftLayer ? [] : questsHere}
-              progress={quests.data?.progress ?? NO_PROGRESS}
-              onOpenQuest={onOpenQuest}
-              explored={explored.data?.places ?? NO_EXPLORED}
-              stops={busStops}
-              here={here}
-              way={way}
-              wayIsRoute={route !== null}
-              fairLots={lots}
-              fairFocus={lotShown}
-              /*
-                The buildings go to THIS map too, not only to the expanded
-                one. The Map tab opens here, so the directory's "See on the
-                map" landed on a map that had never been told what to draw.
-              */
-              buildings={buildingsHere}
-              buildingFocus={buildingShown}
-              driftPoints={driftLayer ? visibleDriftPoints : []}
-              onSelectDriftPoint={onSelectDriftPoint}
-              interactive={false}
-            />
-            <Pressable
-              onPress={() => setExpandedMap(true)}
-              accessibilityRole="button"
-              accessibilityLabel={t({ en: 'Expand map', th: 'ขยายแผนที่', zh: '展开地图' })}
-              style={{ position: 'absolute', top: 12, right: 12, width: 42, height: 42, borderRadius: 14, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#D1E8EE', elevation: 4, shadowColor: '#123B64', shadowOpacity: 0.16, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } }}
-            ><Expand size={20} color="#0077B6" /></Pressable>
-            {selectedDriftPoint && driftLayer ? (
-              <View style={{ position: 'absolute', left: 12, right: 12, bottom: 12 }}>
-                <CoastalDriftSelectionCard point={selectedDriftPoint} file={driftSnapshot.data ?? null} />
-              </View>
-            ) : selectedPlace || selectedShop ? (
-              <View style={{ position: 'absolute', left: 12, right: 12, bottom: 12 }}>
-                <MapSelectionCard
-                  place={selectedPlace}
-                  shop={selectedShop}
-                  onOpen={() => selectedPlace ? onOpenPlace(selectedPlace.id) : selectedShop ? onOpenShop?.(selectedShop.id) : undefined}
-                  onNavigate={selectedPlace && onNavigate
-                    ? () => onNavigate(selectedPlace)
-                    : selectedShop && selectedShop.lat !== null && selectedShop.lng !== null && onNavigateShop
-                      ? () => onNavigateShop(selectedShop)
-                      : undefined}
-                />
-              </View>
-            ) : null}
-            </View>
-            )}
-            {/*
-              Under the map, not inside it: the drawn island has no roads and
-              no scale, so the one thing it cannot say is which way to walk.
-              The feed mode below already lists places, so this rides with the
-              MAP, where somebody is looking at a shape and asking where they
-              are.
-            */}
-            {!driftLayer ? <NearYou places={visible} here={here} onSelect={(place) => onOpenPlace(place.id)} /> : null}
+              <DriftPanel
+                driftMode={driftMode}
+                driftExpired={driftExpired}
+                driftSide={driftSide}
+                setDriftSide={setDriftSide}
+                setSelectedDriftPoint={setSelectedDriftPoint}
+                driftSnapshot={driftSnapshot}
+                driftStaleHours={driftStaleHours}
+                visibleDriftPoints={visibleDriftPoints}
+              />
+              {/*
+                First in the sheet, because the drawn island has no roads and
+                no scale: the one thing it cannot say is which way to walk.
+              */}
+              {!driftLayer ? <NearYou places={visible} here={here} onSelect={(place) => onOpenPlace(place.id)} /> : null}
             </>
           ) : (
             <MapFeed visible={visible} visibleShops={visibleShops} onOpenPlace={onOpenPlace} onOpenShop={onOpenShop} />
           )}
           {/*
-            The bar at the foot of the map, from the journey sketch: post
-            without opening a place first. Only when there is somewhere for a
-            clip to land - with no pins the honest message is the empty one
-            below, not an offer to post into nothing.
+            Below the places, not above the map. The area, the layers and the
+            business search were the five layers the map sat under; they are
+            still one drag away, and a pin can be found without them.
+          */}
+          <MapFilters
+            area={area}
+            layers={layers}
+            onToggleLayer={onToggleLayer}
+            online={online}
+            shops={shops}
+            shopSearch={shopSearch}
+            setShopSearch={setShopSearch}
+            shopCategories={shopCategories}
+            shopCategory={shopCategory}
+            setShopCategory={setShopCategory}
+            shopMinRating={shopMinRating}
+            setShopMinRating={setShopMinRating}
+            shopsOpenOnly={shopsOpenOnly}
+            setShopsOpenOnly={setShopsOpenOnly}
+          />
+          {/*
+            Post without opening a place first. Only when there is somewhere
+            for a clip to land - with no pins the honest message is the empty
+            one below, not an offer to post into nothing.
           */}
           {!driftMode && visible.length > 0 ? (
             <MomentBar posting={posting} momentAt={momentAt} addMoment={addMoment} />
@@ -701,17 +626,9 @@ export function MapScreen({
           ) : null}
 
           {/*
-            Where to hand in waste you have already sorted.
-
-            It sits under the places rather than beside them because a
-            drop-off point is not a place: it cannot be checked in at, it
-            earns nothing for arriving, and it has no business in the
-            passport. It is here on the map because the one fact somebody
-            needs - which one is nearest, and how far - is a map fact.
-
-            It renders its own empty state, which is the state today, and
-            says why in words rather than hiding and leaving somebody to
-            guess whether the island has none or the feature broke.
+            Where to hand in waste already sorted. Not a place - no check-in,
+            nothing earned, no passport - but "which is nearest" is a map
+            fact. It renders its own empty state, in words.
           */}
           {!driftLayer ? (
             <View style={{ padding: gutter, paddingTop: 0 }}>
@@ -730,12 +647,15 @@ export function MapScreen({
         onOpen={onOpenQuest}
         onSeeAll={onSeeAllQuests}
       />
+    </>
+  );
 
-      {/*
-        The same viewer the place screen uses, opened from a pin's poster.
-        One component for both, so a clip looks and behaves the same however
-        somebody reached it.
-      */}
+  /*
+    The viewer the place screen uses, opened from a pin's poster, and the
+    full-screen map. Both sit over whichever frame is showing.
+  */
+  const overlays = (
+    <>
       {telling && (storiesBy.get(telling.placeId) ?? []).length > 0 ? (
         <StoryViewer
           stories={storiesBy.get(telling.placeId)!}
@@ -747,7 +667,7 @@ export function MapScreen({
       <ExpandedMap
         expandedMap={expandedMap}
         closeExpandedMap={closeExpandedMap}
-        expandedMapContent={expandedMapContent}
+        expandedMapContent={(height) => mapContent(height, true)}
         windowWidth={windowWidth}
         windowHeight={windowHeight}
         fullMapControlTop={fullMapControlTop}
@@ -765,6 +685,82 @@ export function MapScreen({
         expandedSat={expandedSat}
         setExpandedSat={setExpandedSat}
       />
-    </ScrollView>
+    </>
+  );
+
+  const toggleMode = () => setMode(mode === 'map' ? 'feed' : 'map');
+  if (mode === 'feed') {
+    return (
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        stickyHeaderIndices={[0]}
+        contentContainerStyle={{ backgroundColor: color.bg, paddingBottom: 24 }}
+      >
+        <MapHeader mode={mode} onToggleMode={toggleMode} onOpenProfile={onOpenProfile} />
+        {listBody}
+        {overlays}
+      </ScrollView>
+    );
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: color.bg }} onLayout={(e) => setFrame(Math.round(e.nativeEvent.layout.height))}>
+      {/* zIndex 0: the map's own layers stack inside it, under the bar and the sheet. */}
+      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: frameHeight, zIndex: 0 }}>
+        {mapContent(frameHeight, false)}
+      </View>
+
+      <View
+        pointerEvents="box-none"
+        onLayout={(e) => setBarHeight(Math.round(e.nativeEvent.layout.height))}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0 }}
+      >
+        <MapHeader floating mode={mode} onToggleMode={toggleMode} onOpenProfile={onOpenProfile} />
+        <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+          <View pointerEvents="box-none" style={{ flex: 1 }}>
+            {hasDiorama ? (
+              <ViewChoice activeMapChoice={activeMapChoice} setMapChoice={setMapChoice} setSelectedDriftPoint={setSelectedDriftPoint} />
+            ) : null}
+          </View>
+          <Pressable
+            onPress={() => setExpandedMap(true)}
+            accessibilityRole="button"
+            accessibilityLabel={t({ en: 'Expand map', th: 'ขยายแผนที่', zh: '展开地图' })}
+            style={{
+              marginRight: gutter, width: 40, height: 40, borderRadius: 14,
+              backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center',
+              borderWidth: 1, borderColor: color.neutral300, ...shadow.sm,
+            }}
+          ><Expand size={19} color={color.brand} /></Pressable>
+        </View>
+      </View>
+
+      <MapSheet
+        frame={frameHeight}
+        topClear={barHeight}
+        stop={sheetStop}
+        onStop={setSheetStop}
+        onPeek={setPeekHeight}
+        header={pinCard ? (
+          <View style={{ paddingHorizontal: 12, paddingBottom: 12 }}>{pinCard}</View>
+        ) : (
+          <View style={{ paddingHorizontal: gutter, paddingBottom: 12 }}>
+            <Body size={14} style={{ fontWeight: '700' }}>
+              {driftMode
+                ? t({ en: 'Wind & current around the island', th: 'ลมและกระแสน้ำรอบเกาะ', zh: '海岛周边的风与洋流' })
+                : t({
+                  en: `${visible.length} places on the map`,
+                  th: `สถานที่บนแผนที่ ${visible.length} แห่ง`,
+                  zh: `地图上有 ${visible.length} 个地点`,
+                })}
+            </Body>
+          </View>
+        )}
+      >
+        {listBody}
+      </MapSheet>
+
+      {overlays}
+    </View>
   );
 }

@@ -348,14 +348,16 @@ const MARK_CSS = `
 .cg-here i{display:block;width:18px;height:18px;border-radius:50%;background:${color.brand};border:3px solid #ffffff;
   box-shadow:0 2px 8px rgba(8,26,48,.45);animation:cg-here-beat 2.6s ease-in-out infinite;will-change:transform}
 @keyframes cg-here-beat{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}
-.cg-compass{position:absolute;top:10px;left:10px;width:46px;height:46px;border-radius:50%;padding:0;cursor:pointer;
+.maplibregl-ctrl-top-right{top:var(--cg-inset-top,0px)}
+.maplibregl-ctrl-bottom-left,.maplibregl-ctrl-bottom-right{bottom:var(--cg-inset-bottom,0px)}
+.cg-compass{position:absolute;top:calc(var(--cg-inset-top,0px) + 10px);left:10px;width:46px;height:46px;border-radius:50%;padding:0;cursor:pointer;
   border:2px solid ${color.text};background:rgba(255,250,236,.94);box-shadow:0 2px 8px rgba(8,26,48,.3);z-index:2}
 .cg-compass svg{width:100%;height:100%;transition:transform .2s ease-out}
-.maplibregl-map.cg-fullscreen .maplibregl-ctrl-top-right{top:8px;right:8px}
+.maplibregl-map.cg-fullscreen .maplibregl-ctrl-top-right{top:calc(var(--cg-inset-top,0px) + 8px);right:8px}
 .maplibregl-map.cg-fullscreen .maplibregl-ctrl-group{overflow:hidden;border-radius:30px;background:#fff;box-shadow:0 3px 14px rgba(4,30,55,.24)}
 .maplibregl-map.cg-fullscreen .maplibregl-ctrl-group button{width:58px;height:58px}
 .maplibregl-map.cg-fullscreen .maplibregl-ctrl-bottom-left{left:auto;right:10px}
-.maplibregl-map.cg-fullscreen .cg-compass{top:202px;left:auto;right:10px;width:58px;height:58px;border:0;background:#fff;box-shadow:0 3px 14px rgba(4,30,55,.24)}
+.maplibregl-map.cg-fullscreen .cg-compass{top:calc(var(--cg-inset-top,0px) + 202px);left:auto;right:10px;width:58px;height:58px;border:0;background:#fff;box-shadow:0 3px 14px rgba(4,30,55,.24)}
 .maplibregl-map.cg-fullscreen .cg-compass svg{width:26px;height:26px}
 @keyframes cg-pulse{0%{transform:scale(.7);opacity:.9}100%{transform:scale(2.1);opacity:0}}
 @media (prefers-reduced-motion: reduce){.cg-ring,.cg-here i,.cg-mote{animation:none}.cg-compass svg{transition:none}}
@@ -532,7 +534,7 @@ const DEM_SOURCES = ['terrain', 'relief', 'deep'];
 export function TerrainMap({
   places, highlightedPlaceIds, onSelect, shops = [], onSelectShop, quests = [], progress = {}, onOpenQuest, explored = [], height = 344, compact = false, area, storied,
   tales, onOpenStory, stops = [], interactive = true, fullScreenControls = false,
-  onPickCoordinate, selectedCoordinate = null,
+  onPickCoordinate, selectedCoordinate = null, inset,
   here = null, way = null, wayIsRoute = false, fairLots = null, fairFocus = null,
   buildings = null, buildingFocus = null,
   partyMembers = [], meetingPoint = null,
@@ -554,6 +556,8 @@ export function TerrainMap({
   interactive?: boolean;
   /** Apply the larger map controls only while the map is expanded. */
   fullScreenControls?: boolean;
+  /** See SamuiMap's `inset`: the controls and legend step clear of it. */
+  inset?: { top: number; bottom: number };
   onPickCoordinate?: (point: { lat: number; lng: number }) => void;
   selectedCoordinate?: { lat: number; lng: number } | null;
   /** The island unless told otherwise. A campus is flat, framed at street zoom, and grows buildings. */
@@ -2116,7 +2120,11 @@ export function TerrainMap({
       <div
         ref={holder}
         className={fullScreenControls ? 'cg-fullscreen' : undefined}
-        style={{ position: 'absolute', inset: 0 }}
+        style={{
+          position: 'absolute', inset: 0,
+          ['--cg-inset-top' as string]: `${inset?.top ?? 0}px`,
+          ['--cg-inset-bottom' as string]: `${inset?.bottom ?? 0}px`,
+        }}
       />
       {/*
         Outside the map's rectangle, over the top of it: see the note on
@@ -2124,7 +2132,7 @@ export function TerrainMap({
         inside that div belongs to MapLibre.
       */}
       <div ref={grade} className="cg-grade" />
-      <MapLegend places={places} explored={explored} />
+      <MapLegend places={places} explored={explored} bottom={12 + (inset?.bottom ?? 0)} />
     </View>
   );
 }

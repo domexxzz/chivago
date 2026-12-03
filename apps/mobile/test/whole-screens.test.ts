@@ -438,7 +438,6 @@ describe('the map, whose two fetches fail independently', () => {
   const mapProps = {
     layers: { beach: true, wellness: true, food: true, culture: true, nature: true },
     onToggleLayer: noop, onOpenPlace: noop, onOpenQuest: noop, onSeeAllQuests: noop,
-    balances: { trip: 320, green: 1240 },
   };
 
   test('places and today\'s quests both arrive', async () => {
