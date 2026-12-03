@@ -6,7 +6,7 @@ import { RegisterScreen } from '../src/screens/RegisterScreen.tsx';
 import { clearLoggedIn, hasLoggedIn } from '../src/state/auth.ts';
 import { mountScreen, server, settle } from './interact.ts';
 import { __setLocaleForTests } from '../src/i18n/locale.ts';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // These screens follow the app language; the assertions below are the Thai copy.
@@ -346,14 +346,32 @@ describe('ChivarGo RegisterScreen', () => {
  * about where its colours come from.
  */
 describe('RegisterScreen and the design system', () => {
-  const FILE = readFileSync(
-    fileURLToPath(new URL('../src/screens/RegisterScreen.tsx', import.meta.url)),
-    'utf8',
-  );
+  /*
+    THE WHOLE REGISTRATION SURFACE, not just the screen file.
+
+    This used to read `RegisterScreen.tsx` alone, which was the whole screen.
+    Once it was split into `src/screens/register/*`, reading only the screen
+    would have made every assertion below pass for the wrong reason: the
+    colours did not go away, they moved into the stylesheet next door. A
+    ratchet you can satisfy by moving code is not a ratchet.
+
+    So the count is over the screen AND everything it was broken into. The
+    number is a property of the registration screen, however many files it
+    happens to be spread across today.
+  */
+  const PIECES = [
+    '../src/screens/RegisterScreen.tsx',
+    ...readdirSync(fileURLToPath(new URL('../src/screens/register', import.meta.url)))
+      .map((name) => `../src/screens/register/${name}`),
+  ];
+
+  const FILE = PIECES
+    .map((rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8'))
+    .join('\n');
 
   /*
     Comments come off before counting: the ratchet measures colours in CODE.
-    The file is allowed to say in prose which palette it used to carry.
+    The files are allowed to say in prose which palette they used to carry.
   */
   const SOURCE = FILE.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*/g, '');
 
@@ -372,7 +390,8 @@ describe('RegisterScreen and the design system', () => {
     const hexes = new Set((SOURCE.match(/#[0-9A-Fa-f]{6}\b/g) ?? []).map((x) => x.toUpperCase()));
     assert.ok(
       hexes.size <= CEILING,
-      `RegisterScreen.tsx has ${hexes.size} distinct hard-coded colours; the ceiling is ${CEILING}. `
+      `the registration screen has ${hexes.size} distinct hard-coded colours `
+      + `across ${PIECES.length} files; the ceiling is ${CEILING}. `
       + `Found: ${[...hexes].sort().join(' ')}`,
     );
   });
@@ -400,6 +419,26 @@ describe('RegisterScreen and the design system', () => {
     for (const grey of ['#8AA3B5', '#66869D', '#183B56']) {
       assert.ok(!SOURCE.toUpperCase().includes(grey), `${grey} is not a ChivarGo token`);
     }
+  });
+
+  it('THE STYLESHEET IS WHERE THE COLOURS LIVE, NOT THE SCREEN', () => {
+    /*
+      The point of the split, stated as a measurement. A colour reappearing in
+      the screen file means a style was written inline at a call site - which
+      is how the one inline style object this screen used to carry came to
+      have a border grey that matched nothing else on the form.
+    */
+    const screen = readFileSync(
+      fileURLToPath(new URL('../src/screens/RegisterScreen.tsx', import.meta.url)), 'utf8',
+    ).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*/g, '');
+    const inScreen = new Set(
+      (screen.match(/#[0-9A-Fa-f]{6}\b/g) ?? []).map((x) => x.toUpperCase()),
+    );
+    assert.ok(
+      inScreen.size <= 1,
+      `${inScreen.size} colours written into the screen itself: `
+      + `${[...inScreen].sort().join(' ')}`,
+    );
   });
 
   it('the one token import line has grown into real use', () => {
