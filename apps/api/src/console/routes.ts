@@ -1179,6 +1179,8 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     same shape as funding.
   */
   mountQuestDesk(app, { db, currentSession, localeFor, canModerate, csrfFor, csrfValid });
+  // The debris desk: the island's municipality and the platform's moderators (debris-desk-service.ts).
+  mountDebrisDesk(app, { db, currentSession, localeFor, canModerate, csrfFor, csrfValid });
   mountAccommodationRoutes(app, { db, currentSession, localeFor, canModerate, marketplaceOnly, csrfFor, csrfValid });
 
   app.get('/quests', (c) => {
