@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { createElement as h } from 'react';
+import type { ReactTestInstance } from 'react-test-renderer';
 
 import { LoginScreen } from '../src/screens/LoginScreen.tsx';
 import { clearLoggedIn, hasLoggedIn } from '../src/state/auth.ts';
@@ -53,7 +54,7 @@ describe('ChivarGo LoginScreen', () => {
     let guests = 0;
     const ui = await mountScreen(h(LoginScreen, { onGuest: () => { guests += 1; } }));
     assert.match(ui.text(), /เข้าชมแบบผู้เยี่ยมชม/);
-    await ui.press(/เข้าชมแบบผู้เยี่ยมชม/);
+    await ui.pressText(/เข้าชมแบบผู้เยี่ยมชม/);
     assert.equal(guests, 1);
     ui.unmount();
   });
@@ -394,4 +395,50 @@ describe('LoginScreen and the design system', () => {
       assert.ok(!SOURCE.toUpperCase().includes(slate), `${slate} is Tailwind, not a ChivarGo token`);
     }
   });
+});
+
+/**
+ * A button's spoken name must contain the words printed on it (WCAG 2.5.3,
+ * Label in Name).
+ *
+ * Somebody using voice control says what they can see - "tap Continue as a
+ * guest" - and nothing happens when the button's spoken name is "Browse as a
+ * guest". Somebody sighted with a screen reader hears one name while reading
+ * another. The guest button was exactly that in English and Chinese: two
+ * strings written separately, one edited and the other not. Thai matched only
+ * because nobody had changed it yet.
+ *
+ * Checked in all three languages, because the drift was per language.
+ */
+describe('every button on the login screen is called what it says', () => {
+  /** Every string rendered inside this node, whitespace collapsed. */
+  const says = (node: ReactTestInstance): string => {
+    const parts: string[] = [];
+    const walk = (n: ReactTestInstance | string): void => {
+      if (typeof n === 'string') { parts.push(n); return; }
+      n.children.forEach(walk);
+    };
+    walk(node);
+    return parts.join(' ').replace(/\s+/g, ' ').trim();
+  };
+
+  for (const locale of ['en', 'th', 'zh'] as const) {
+    it(`IN ${locale.toUpperCase()}, NO BUTTON IS SPOKEN AS SOMETHING IT DOES NOT SAY`, async () => {
+      __setLocaleForTests(locale);
+      const ui = await mountScreen(h(LoginScreen, { onGuest: () => {} }));
+
+      const misnamed = ui.root
+        .findAll(
+          (n) => typeof n.props.onPress === 'function'
+            && typeof n.props.accessibilityLabel === 'string',
+          { deep: true },
+        )
+        .map((n) => ({ spoken: n.props.accessibilityLabel as string, printed: says(n) }))
+        .filter(({ spoken, printed }) =>
+          printed !== '' && !spoken.toLowerCase().includes(printed.toLowerCase()));
+      ui.unmount();
+
+      assert.deepEqual(misnamed, [], 'a button whose spoken name leaves out its own words');
+    });
+  }
 });

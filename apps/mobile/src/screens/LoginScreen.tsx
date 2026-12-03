@@ -327,12 +327,18 @@ export function LoginScreen({
               thing on the screen that starts anything without a password.
               White on `cta` is 3.16:1 and fails, which is why `onFill` maps it
               to ink - see the tokens file.
+
+              No `accessibilityLabel`, on purpose: the screen reader reads the
+              words on the button. It used to carry its own label, written
+              separately, and in English and Chinese the two had drifted apart -
+              the button said "Continue as a guest" and was spoken as "Browse
+              as a guest", so a voice-control user saying what they could see
+              got nothing. One set of words cannot disagree with itself.
             */}
             {onGuest ? (
               <Pressable
                 onPress={onGuest}
                 accessibilityRole="button"
-                accessibilityLabel={t({ en: 'Browse as a guest', th: 'เข้าชมแบบผู้เยี่ยมชม', zh: '以访客身份浏览' })}
                 style={({ pressed }) => [styles.guestButton, pressed && styles.guestButtonPressed]}
               >
                 <Text style={styles.guestButtonText}>
