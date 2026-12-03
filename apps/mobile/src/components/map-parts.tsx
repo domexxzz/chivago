@@ -10,6 +10,7 @@
 import React from 'react';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 import { isHighScore, nearestFirst, strings, wayThere, type ExploredPlace, type ScoredPlace } from '@chivago/core';
+import { useKeepClearView } from '../state/keep-clear.ts';
 import { color, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
 import { API_BASE } from '../api/client.ts';
 import { TALE_H, TALE_W } from './map-geometry.ts';
@@ -129,6 +130,20 @@ export const exploredCount = (places: readonly { id: string }[], explored: reado
 
 export function MapLegend({ places, explored = [], bottom = 12 }: { places: ScoredPlace[]; explored?: ExploredPlace[]; bottom?: number }) {
   if (places.length === 0) return null;
+  return <LegendBox places={places} explored={explored} bottom={bottom} />;
+}
+
+/**
+ * The box itself, apart so its keep-clear band exists only while it is drawn.
+ *
+ * THE CHIVAR BOT KEEPS OFF IT. The box sits flush against the right edge,
+ * which is where the bot docks, so docking alone left the end of its text
+ * and the OpenStreetMap credit under the bot (x 356-390 over text reaching
+ * 368, at 390x844). Named as a band, the bot rests above it, on open map.
+ * `bottom` moves it with the sheet without resizing it, so it is re-measured.
+ */
+function LegendBox({ places, explored, bottom }: { places: ScoredPlace[]; explored: ExploredPlace[]; bottom: number }) {
+  const keptClear = useKeepClearView('map-legend', bottom);
   const avg = Math.round(places.reduce((a, p) => a + p.healthyScore, 0) / places.length);
   const reached = exploredCount(places, explored);
   return (
@@ -141,6 +156,8 @@ export function MapLegend({ places, explored = [], bottom = 12 }: { places: Scor
         plain `id` - is the one thing here a selector can hold on to.
       */
       nativeID="cg-legend"
+      ref={keptClear.ref as never}
+      onLayout={keptClear.onLayout}
       style={{
         position: 'absolute',
         // Bottom-RIGHT: the island's southern tip and the Thong Krut pin both
