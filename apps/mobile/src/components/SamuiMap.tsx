@@ -427,6 +427,12 @@ export interface SamuiMapProps {
   interactive?: boolean;
   /** Use the larger control placement while this map fills the screen. */
   fullScreenControls?: boolean;
+  /**
+   * Room taken over the map by the screen's own chrome - a floating bar at
+   * the top, a sheet at the bottom - for the map's controls and legend to
+   * keep clear of. The browser map only; zero where nothing sits over it.
+   */
+  inset?: { top: number; bottom: number };
   /** Map picker callback and its current pin. */
   onPickCoordinate?: (point: { lat: number; lng: number }) => void;
   selectedCoordinate?: { lat: number; lng: number } | null;

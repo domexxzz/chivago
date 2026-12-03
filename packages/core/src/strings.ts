@@ -566,9 +566,9 @@ export const strings = {
      * to the one request that matters.
      */
     distanceUnknown: t(
-      'Distance needs your location. The map below works either way.',
-      'ต้องมีตำแหน่งของคุณจึงบอกระยะทางได้ ปุ่มด้านล่างใช้ได้อยู่แล้ว',
-      '显示距离需要你的位置。下方地图不受影响。',
+      'Distance needs your location. The map works either way.',
+      'ต้องมีตำแหน่งของคุณจึงบอกระยะทางได้ แผนที่ยังใช้ได้ตามปกติ',
+      '显示距离需要你的位置。地图不受影响。',
     ),
     mapsLeavesApp: t('Opens Google Maps', 'จะเปิดแอป Google Maps', '将打开 Google Maps'),
     addedToast: t('Added to Day 2', 'เพิ่มแล้ว', '已添加'),

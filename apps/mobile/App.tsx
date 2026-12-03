@@ -467,9 +467,7 @@ export default function App() {
             onAskConcierge={() => nav.push('concierge')}
             onOpenStays={() => nav.push('stays')}
             onToast={toast.show}
-            onOpenWallet={() => nav.push('wallet')}
             onOpenProfile={() => nav.push('profile')}
-            balances={balances}
             wayTo={wayTo}
             recommendedPlaces={mapRecommendations}
             onClearRecommendations={() => setMapRecommendations([])}

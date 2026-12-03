@@ -4,6 +4,7 @@ import { test, describe } from 'node:test';
 import { progressionFor, SEED_PLACES } from '@chivago/core';
 import { Balances, LevelBlock, RankLadder, Ledger } from '../src/screens/WalletScreen.tsx';
 import { MapHeader } from '../src/screens/map/header.tsx';
+import { Carrying } from '../src/screens/home/carrying.tsx';
 import { PurseChips, OfferRow } from '../src/screens/MarketScreen.tsx';
 import { QuestRow } from '../src/screens/MissionsScreen.tsx';
 import { ReviewRow } from '../src/screens/PlaceReviews.tsx';
@@ -67,36 +68,40 @@ describe('the wallet says which purse is which', () => {
   });
 });
 
-describe('the map header names both currencies, in words', () => {
-  const props = { balances: { trip: 320, green: 1240 }, mode: 'map' as const, onToggleMode: () => {}, onOpenWallet: () => {} };
-  const header = () => text(h(MapHeader, props));
+/*
+  THE POINTS LEFT THE MAP FOR HOME. The Map tab's header carried a points card
+  above the map; it was the same two numbers Home already shows, so it went to
+  Home rather than nowhere. What it had to get right comes with it.
+*/
+describe('Home names both purses, in words', () => {
+  const ready = <T,>(data: T) => ({ data, loading: false, error: null, reload: () => {} });
+  const props = {
+    wallet: ready({ balances: { trip: 320, green: 1240 } }),
+    passport: ready({ visited: [] as string[] }),
+    companions: ready({ summary: { found: 2, total: 12, grown: 0 } }),
+    onOpenWallet: () => {},
+    onOpenPassport: () => {},
+  };
 
-  test('each figure carries its currency as a WORD, not a letter', () => {
-    // It read "1,240 G · 320 T". The difference between the two - one vouched
-    // for by a host, one seen only by the phone - is the whole product, and it
-    // was compressed into two letters a first-time reader cannot decode.
-    // Case-insensitive: the caps are the stylesheet's, and the words are now
-    // a translatable pair written in sentence case.
-    assert.match(header(), /1,240\s*green/i);
-    assert.match(header(), /320\s*trip/i);
+  test('each figure says which purse it is, in a word', () => {
+    // "1,240 G · 320 T" alone compressed the whole product - one vouched for
+    // by a host, one seen only by the phone - into two letters.
+    const out = text(h(Carrying, props));
+    assert.match(out, /1,240/);
+    assert.match(out, /320/);
+    assert.match(out, /Green/);
+    assert.match(out, /Trip/);
   });
 
-  test('no caption sits under both figures describing one of them', () => {
-    // It read GREEN POINTS under both numbers: describing one and lying about
-    // the other. Found only by opening the app. Each row labels itself now, so
-    // there is no shared caption left to be wrong.
-    assert.doesNotMatch(header(), /Green Points/i);
-    assert.doesNotMatch(header(), /Trip Points/i);
+  test('the screen reader is told which one was verified', () => {
+    const said = labels(h(Carrying, props)).join(' | ');
+    assert.match(said, /Green · verified, 1,240 G/, 'green is not explained');
+    assert.match(said, /Trip · self, 320 T/, 'trip is not explained');
   });
 
-  test('the screen reader is told what the two actually mean', () => {
-    // Sighted readers get a word and a tap through to the Wallet. Somebody on
-    // a screen reader gets neither unless it is said here.
-    const said = labels(h(MapHeader, props)).join(' | ');
-    assert.match(said, /Verified by a host/i, 'green is not explained');
-    assert.match(said, /Earned as you explore/i, 'trip is not explained');
-    assert.match(said, /1,240/);
-    assert.match(said, /320/);
+  test('the map header no longer carries them', () => {
+    const header = text(h(MapHeader, { mode: 'map', onToggleMode: () => {} }));
+    assert.doesNotMatch(header, /1,240|green|trip/i);
   });
 });
 

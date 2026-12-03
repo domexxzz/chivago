@@ -1,142 +1,79 @@
 /**
- * The Map tab's header: the greeting, the area's name, the logo, the
- * profile, the map-or-list switch, and the points card under them.
+ * The Map tab's header: the area's name, the map-or-list switch and the
+ * profile. One row.
+ *
+ * IT USED TO BE A HERO. A blue band with the greeting, the logo and a points
+ * card under them, sticky, 165px of a 844px phone before the map began -
+ * and the map is what somebody opens this tab for. The points card was the
+ * same two numbers Home already shows (home/carrying.tsx), so it went there
+ * rather than nowhere; Home is where progress lives.
+ *
+ * `floating` is the map: the row sits over the map, so each control carries
+ * its own surface and the gaps between them stay see-through. Without it
+ * (the list) the row is ordinary page chrome.
  */
 
-import { Image, Pressable, Text, View } from 'react-native';
-import { ChevronRight, LayoutGrid, List } from 'lucide-react-native';
-import chivagoLogo from '../../../assets/chivago-logo.png';
-import { greetingFor, strings, type Balances } from '@chivago/core';
+import { View } from 'react-native';
+import { LayoutGrid, List, MapPin } from 'lucide-react-native';
 import { useArea } from '../../state/area.ts';
-import { gutter } from '../../theme/index.ts';
-import { Heading, Label } from '../../components/Type.tsx';
+import { color, gutter, shadow } from '../../theme/index.ts';
+import { Heading } from '../../components/Type.tsx';
 import { IconButton } from '../../components/Button.tsx';
-import { TravelHeroBackdrop } from '../../components/Shell.tsx';
 import type { MapMode } from '../../components/SamuiMap.tsx';
-import { WaveSymbolBadge } from '../../components/MarineEmblem.tsx';
 import { ProfileButton } from '../../components/ProfileButton.tsx';
 import { t } from '../../i18n/locale.ts';
-import { formatInteger } from '../../i18n/format.ts';
 
 export function MapHeader({
-  balances, mode, onToggleMode, onOpenWallet, onOpenProfile,
+  mode, onToggleMode, onOpenProfile, floating = false,
 }: {
-  balances: Balances; mode: MapMode;
-  onToggleMode: () => void; onOpenWallet: () => void;
+  mode: MapMode;
+  onToggleMode: () => void;
   onOpenProfile?: () => void;
+  floating?: boolean;
 }) {
   const area = useArea();
   return (
     <View
+      pointerEvents="box-none"
       style={{
-        backgroundColor: '#097097',
-        borderBottomLeftRadius: 32,
-        borderBottomRightRadius: 32,
-        paddingHorizontal: gutter,
-        paddingTop: 20,
-        paddingBottom: 20,
-        shadowColor: '#00263E',
-        shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 0.18,
-        shadowRadius: 12,
-        elevation: 4,
-        overflow: 'hidden',
+        flexDirection: 'row', alignItems: 'center', gap: 10,
+        paddingHorizontal: gutter, paddingTop: 12, paddingBottom: floating ? 8 : 12,
+        backgroundColor: floating ? 'transparent' : color.bg,
       }}
     >
-      <TravelHeroBackdrop compact focalPoint="right" />
-
-      {/* Row 1: Greeting & Area Name on Left, ChivarGo Logo + Profile on Right (matching Home screen) */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: '#D5F6FF', fontSize: 12, fontWeight: '500', letterSpacing: 1.8, textTransform: 'uppercase' }}>
-            {t(greetingFor(new Date()))}
-          </Text>
-          <Heading size={28} colour="#FFFFFF" style={{ marginTop: 4, fontWeight: '800' }}>
-            {t(area.name)}
-          </Heading>
-        </View>
-
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Image
-            source={chivagoLogo}
-            resizeMode="contain"
-            accessibilityLabel="ChivarGo"
-            style={{ width: 68, height: 48 }}
-          />
-
-          <ProfileButton onPress={onOpenProfile} />
-
-          <IconButton
-            inverted
-            onPress={onToggleMode}
-            accessibilityLabel={mode === 'map'
-              ? t({ en: 'Switch to list view', th: 'สลับไปมุมมองรายการ', zh: '切换到列表视图' })
-              : t({ en: 'Switch to map view', th: 'สลับไปมุมมองแผนที่', zh: '切换到地图视图' })}
-          >
-            {mode === 'map'
-              ? <List size={16} color="#FFFFFF" strokeWidth={2} />
-              : <LayoutGrid size={16} color="#FFFFFF" strokeWidth={2} />}
-          </IconButton>
-        </View>
-      </View>
-
-      {/* Row 2: Floating Card "คลื่นลมวันนี้" */}
-      <Pressable
-        onPress={onOpenWallet}
-        accessibilityRole="button"
-        accessibilityLabel={
-          `${formatInteger(balances.green)} ${t(strings.common.greenPoints)}, `
-          + `${t(strings.common.greenPointsNote)}. `
-          + `${formatInteger(balances.trip)} ${t(strings.common.tripPoints)}, `
-          + `${t(strings.common.tripPointsNote)}. ${t({ en: 'Open wallet.', th: 'เปิดกระเป๋าแต้ม', zh: '打开钱包。' })}`
-        }
+      <View
+        accessibilityRole="header"
         style={{
-          marginTop: 16,
-          backgroundColor: '#FFFFFF',
-          borderRadius: 20,
-          paddingVertical: 10,
-          paddingHorizontal: 14,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          borderWidth: 1,
-          borderColor: '#D8ECF5',
-          shadowColor: '#002C45',
-          shadowOffset: { width: 0, height: 3 },
-          shadowOpacity: 0.12,
-          shadowRadius: 6,
-          elevation: 3,
+          flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6,
+          minHeight: 40, paddingHorizontal: 14, borderRadius: 999,
+          backgroundColor: color.surface,
+          ...(floating ? shadow.sm : null),
         }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-          <WaveSymbolBadge size={40} />
-          <View>
-            <Text style={{ fontSize: 13, fontWeight: '700', color: '#004B7E' }}>
-              {t({ en: 'Your points', th: 'แต้มของคุณ', zh: '你的积分' })}
-            </Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 2 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 3 }}>
-                <Heading size={16} colour="#004B7E" style={{ fontWeight: '800' }}>
-                  {formatInteger(balances.green)}
-                </Heading>
-                <Label size={10} tracking={0.1} colour="#006EA8" style={{ fontWeight: '700' }}>
-                  {t(strings.wallet.green)}
-                </Label>
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 3 }}>
-                <Heading size={13} colour="#396184" style={{ fontWeight: '700' }}>
-                  {formatInteger(balances.trip)}
-                </Heading>
-                <Label size={9} tracking={0.1} colour="#52749D" style={{ fontWeight: '600' }}>
-                  {t(strings.wallet.trip)}
-                </Label>
-              </View>
-            </View>
-          </View>
-        </View>
+        <MapPin size={16} color={color.brand} strokeWidth={2.2} />
+        <Heading size={16} colour={color.text} style={{ fontWeight: '800', flexShrink: 1 }}>
+          {t(area.name)}
+        </Heading>
+      </View>
 
-        <ChevronRight size={18} color="#006EA8" strokeWidth={2.4} />
-      </Pressable>
+      <View style={{ flex: 1 }} pointerEvents="none" />
+
+      <View style={{ borderRadius: 999, ...(floating ? shadow.sm : null) }}>
+        <IconButton
+          onPress={onToggleMode}
+          accessibilityLabel={mode === 'map'
+            ? t({ en: 'Switch to list view', th: 'สลับไปมุมมองรายการ', zh: '切换到列表视图' })
+            : t({ en: 'Switch to map view', th: 'สลับไปมุมมองแผนที่', zh: '切换到地图视图' })}
+        >
+          {mode === 'map'
+            ? <List size={16} color={color.text} strokeWidth={2} />
+            : <LayoutGrid size={16} color={color.text} strokeWidth={2} />}
+        </IconButton>
+      </View>
+
+      <View style={{ borderRadius: 999, ...(floating ? shadow.sm : null) }}>
+        <ProfileButton onPress={onOpenProfile} tone="light" />
+      </View>
     </View>
   );
 }

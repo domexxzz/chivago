@@ -127,7 +127,7 @@ export const exploredCount = (places: readonly { id: string }[], explored: reado
   return places.filter((p) => been.has(p.id)).length;
 };
 
-export function MapLegend({ places, explored = [] }: { places: ScoredPlace[]; explored?: ExploredPlace[] }) {
+export function MapLegend({ places, explored = [], bottom = 12 }: { places: ScoredPlace[]; explored?: ExploredPlace[]; bottom?: number }) {
   if (places.length === 0) return null;
   const avg = Math.round(places.reduce((a, p) => a + p.healthyScore, 0) / places.length);
   const reached = exploredCount(places, explored);
@@ -147,7 +147,7 @@ export function MapLegend({ places, explored = [] }: { places: ScoredPlace[]; ex
         // sit bottom-left, and the design's original placement collided with
         // them once the pins carried real coordinates.
         right: 12,
-        bottom: 12,
+        bottom,
         borderWidth: layout.ruleHair,
         borderColor: color.neutral300,
         backgroundColor: color.bg,

@@ -153,8 +153,7 @@ describe('the lot on the Map tab', () => {
   const mapProps = {
     layers: { Green: true, Wellness: true, Food: true, Safe: true, Quest: true },
     onToggleLayer: noop, onPlanDay: noop, onOpenPlace: noop, onOpenQuest: noop, onSeeAllQuests: noop,
-    onAskConcierge: noop, onOpenWallet: noop, onToast: noop,
-    balances: { green: 0, trip: 0 },
+    onAskConcierge: noop, onToast: noop,
   };
 
   test('the lot asked for is named above the map, and closing it gives the map back', async () => {

@@ -29,7 +29,7 @@ const noop = () => {};
   THE HARNESS SAYS `Platform.OS === 'web'` AND HAS NO `window`.
 
   Which is why nothing had ever mounted the Map screen on Ko Sichang: the
-  island tab is the default there, and `IslandDiorama` subscribes to window
+  island is one chip away there, and `IslandDiorama` subscribes to window
   messages from its WebView on mount. Two no-op listeners are enough to let
   the screen render; the diorama itself is a WebView and is not what these
   tests are about. Removed again after, so the stub cannot follow anything
@@ -52,7 +52,6 @@ const published = JSON.parse(readFileSync(
 const mapProps = {
   layers: { beach: true, wellness: true, food: true, culture: true, nature: true },
   onToggleLayer: noop, onOpenPlace: noop, onOpenQuest: noop, onSeeAllQuests: noop,
-  balances: { trip: 320, green: 1240 },
 };
 
 /** A real place on the island, so there is something for the map to lose. */
