@@ -41,8 +41,8 @@ describe('desktop rail application menus', () => {
       onOpenConnectApp: () => { opened += 1; },
     }));
 
-    assert.equal(ui.find('Community')?.props.accessibilityState?.selected, true);
-    assert.equal(ui.find('Home')?.props.accessibilityState?.selected, false);
+    assert.equal(ui.find('Community')?.props['aria-selected'], true);
+    assert.equal(ui.find('Home')?.props['aria-selected'], false);
     await ui.press('Community');
     assert.equal(opened, 0);
     ui.unmount();
@@ -58,8 +58,8 @@ describe('desktop rail application menus', () => {
       profileActive: true,
     }));
 
-    assert.equal(ui.find('Profile')?.props.accessibilityState?.selected, true);
-    assert.equal(ui.find('Home')?.props.accessibilityState?.selected, false);
+    assert.equal(ui.find('Profile')?.props['aria-selected'], true);
+    assert.equal(ui.find('Home')?.props['aria-selected'], false);
     await ui.press('Profile');
     assert.equal(opened, 0);
     ui.unmount();
