@@ -358,9 +358,17 @@ describe('RegisterScreen and the design system', () => {
     So the count is over the screen AND everything it was broken into. The
     number is a property of the registration screen, however many files it
     happens to be spread across today.
+
+    The brand marks are counted too. They left `register/` for
+    `components/brand-marks.tsx` when the sign-in screen started sharing
+    them, and for a while that took them out of this count without anyone
+    noticing - the test below exists so a move cannot do that again. The
+    colours Google and LINE specify are exactly the exceptions the ceiling
+    allows, so they must sit inside what it counts, not quietly outside it.
   */
   const PIECES = [
     '../src/screens/RegisterScreen.tsx',
+    '../src/components/brand-marks.tsx',
     ...readdirSync(fileURLToPath(new URL('../src/screens/register', import.meta.url)))
       .map((name) => `../src/screens/register/${name}`),
   ];
@@ -393,6 +401,43 @@ describe('RegisterScreen and the design system', () => {
       `the registration screen has ${hexes.size} distinct hard-coded colours `
       + `across ${PIECES.length} files; the ceiling is ${CEILING}. `
       + `Found: ${[...hexes].sort().join(' ')}`,
+    );
+  });
+
+  it('THE COUNT REACHES EVERY FILE THE SCREEN TAKES A COLOUR FROM', () => {
+    /*
+      The ceiling above is only as good as the list of files it reads.
+
+      When the Google and LINE marks moved out of `register/` into
+      `components/brand-marks.tsx`, to be shared with the sign-in screen, they
+      left that list. The count fell from 8 to 3 with nothing changed on
+      screen, and a ceiling of 8 quietly gave five colours of room back. Nobody
+      had to do anything wrong for that to happen; a file only had to move.
+
+      So the list is checked against what its files actually import. Any
+      module they draw from that carries a hard-coded colour has to be inside
+      the count. The theme is exempt - that is where colours are meant to
+      come from.
+    */
+    const counted = new Set(PIECES.map((rel) => new URL(rel, import.meta.url).href));
+    const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*/g, '');
+    const missed = new Set<string>();
+
+    for (const rel of PIECES) {
+      const here = new URL(rel, import.meta.url);
+      for (const found of readFileSync(fileURLToPath(here), 'utf8').matchAll(/from '(\.[^']+\.tsx?)'/g)) {
+        const dep = new URL(found[1] ?? '', here);
+        if (counted.has(dep.href) || dep.pathname.includes('/src/theme/')) continue;
+        if (/#[0-9A-Fa-f]{6}\b/.test(strip(readFileSync(fileURLToPath(dep), 'utf8')))) {
+          missed.add(dep.pathname.slice(dep.pathname.indexOf('/src/') + 1));
+        }
+      }
+    }
+
+    assert.deepEqual(
+      [...missed],
+      [],
+      'these carry hard-coded colours the registration screen draws with, and the ceiling does not count them',
     );
   });
 
