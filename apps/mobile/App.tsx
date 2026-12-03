@@ -957,7 +957,7 @@ export default function App() {
               onOpenCommunity={() => nav.reset('community')}
               communityActive={nav.screen === 'community'}
               onOpenConnectApp={() => nav.reset('localPicks')}
-              connectAppActive={nav.screen === 'localPicks'}
+              connectAppActive={nav.tabOwner === 'localPicks'}
               onOpenProfile={() => nav.reset('profile')}
               profileActive={nav.screen === 'profile'}
             />
@@ -991,7 +991,7 @@ export default function App() {
             active={nav.activeTab}
             onChange={nav.selectTab}
             onOpenLocalPicks={() => nav.reset('localPicks')}
-            localPicksActive={nav.screen === 'localPicks'}
+            localPicksActive={nav.tabOwner === 'localPicks'}
           />
         ) : null}
 

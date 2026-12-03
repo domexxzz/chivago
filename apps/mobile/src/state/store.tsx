@@ -90,6 +90,12 @@ export interface Nav extends NavState {
   /** Reset stack and switch directly to a screen. */
   reset: (screen: ScreenKey) => void;
   activeTab: TabKey;
+  /**
+   * The screen whose tab is lit: the screen itself, or for one that follows
+   * its opener, the first screen under it that does not. Local Picks is a
+   * tab with no TabKey, so the tab bar asks this rather than `activeTab`.
+   */
+  tabOwner: ScreenKey;
 }
 
 const TAB_SCREENS: TabKey[] = ['home', 'map', 'quests', 'game', 'safety'];
@@ -98,6 +104,8 @@ const TAB_SCREENS: TabKey[] = ['home', 'map', 'quests', 'game', 'safety'];
 const OWNING_TAB: Record<ScreenKey, TabKey> = {
   login: 'home',
   register: 'home',
+  // `place` and `trip` (and `shop`, `stays`, `navigate` below) are only the
+  // fallback for when nothing is under them: see FOLLOWS_OPENER.
   onboarding: 'home', home: 'home', map: 'map', place: 'map', trip: 'map',
   // The map's tab stays lit behind the navigator: it is the map, full screen,
   // and a tab tap from it should land back on the map rather than on Home.
@@ -131,6 +139,24 @@ const OWNING_TAB: Record<ScreenKey, TabKey> = {
   editProfile: 'home', shopManage: 'home', shop: 'map', localPicks: 'home',
   safety: 'safety',
 };
+
+/*
+  THE TAB BAR SAID MAP ON HOME'S DOOR. Open "Stays & tours" from Home and
+  Map lit up, because `stays` was given Map when its only door was the trip
+  planner (UX review, item 1). These five are opened from Home, the Map, the
+  game layer, Local Picks and the concierge alike, so no one tab is theirs:
+  they light the tab of whatever opened them, and a tap on it goes back there.
+*/
+const FOLLOWS_OPENER: ReadonlySet<ScreenKey> = new Set(['place', 'shop', 'stays', 'trip', 'navigate']);
+
+/** The screen whose tab is lit: this one, or the nearest under it that has a tab of its own. */
+export function tabOwnerOf(screen: ScreenKey, stack: readonly ScreenKey[]): ScreenKey {
+  if (!FOLLOWS_OPENER.has(screen)) return screen;
+  for (let i = stack.length - 1; i >= 0; i -= 1) {
+    if (!FOLLOWS_OPENER.has(stack[i]!)) return stack[i]!;
+  }
+  return screen;
+}
 
 export function useNav(initial: ScreenKey = 'onboarding'): Nav {
   const [state, setState] = React.useState<NavState>({
@@ -180,7 +206,8 @@ export function useNav(initial: ScreenKey = 'onboarding'): Nav {
       setState((s) => ({ ...s, screen: state.stack[index]!, stack: state.stack.slice(0, index) }));
       return true;
     },
-    activeTab: OWNING_TAB[state.screen] ?? 'map',
+    activeTab: OWNING_TAB[tabOwnerOf(state.screen, state.stack)] ?? 'map',
+    tabOwner: tabOwnerOf(state.screen, state.stack),
   };
 }
 

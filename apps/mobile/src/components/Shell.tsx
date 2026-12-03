@@ -322,7 +322,10 @@ export function TabBar({
             key={key}
             onPress={onPress}
             accessibilityRole="tab"
-            accessibilityState={{ selected: isActive }}
+            // `aria-selected`, not `accessibilityState`: react-native-web no
+            // longer turns the latter into anything, so the lit tab was only
+            // a colour to a screen reader.
+            aria-selected={isActive}
             accessibilityLabel={label}
             style={{
               flex: 1,
@@ -493,7 +496,7 @@ export function NavigationRail({
               key={key}
               onPress={onPress}
               accessibilityRole="tab"
-              accessibilityState={{ selected }}
+              aria-selected={selected}
               accessibilityLabel={label}
               style={({ pressed }) => ({ ...cell, backgroundColor: fill(selected, pressed) })}
             >
