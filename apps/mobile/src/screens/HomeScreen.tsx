@@ -52,7 +52,7 @@ import { MonsterFeed } from '../components/MonsterFeed.tsx';
 import { StallsCard } from '../components/Stalls.tsx';
 import { SeaAndSkyCard } from '../components/SeaAndSky.tsx';
 import { GuideLanguageFlag, guideLanguageLabel } from '../components/GuideLanguageFlag.tsx';
-import { serviceAppearance, shopCategoryLabel } from '../components/ShopCategory.tsx';
+import { DEFAULT_APPEARANCE, serviceAppearance, shopCategoryLabel } from '../components/ShopCategory.tsx';
 import {
   Grid2X2, Star, ArrowRight, Mic, ScanLine, ChevronDown, ChevronRight, HeartPulse, Leaf, MapPin, Search, Shield, Sparkles, Ticket, Trees, Utensils, Waves,
 } from 'lucide-react-native';
@@ -236,7 +236,7 @@ export function HomeScreen({
 
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: '#EDF6F9' }}
+      style={{ flex: 1, backgroundColor: color.bg }}
       showsVerticalScrollIndicator={false}
       stickyHeaderIndices={mobileHeader ? [0] : undefined}
       /*
@@ -431,10 +431,10 @@ function MobileHomeHeader({
         gap: 7,
         backgroundColor: 'rgba(255,255,255,0.98)',
         borderBottomWidth: 1,
-        borderBottomColor: '#D8E8EF',
+        borderBottomColor: color.neutral300,
         zIndex: 1000,
         elevation: 18,
-        ...platformShadow('0 4px 14px rgba(8, 46, 83, 0.13)', { shadowColor: '#082E53', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.13, shadowRadius: 14 }),
+        ...platformShadow('0 4px 14px rgba(8, 46, 83, 0.13)', { shadowColor: color.text, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.13, shadowRadius: 14 }),
       }}
     >
       <Pressable
@@ -442,26 +442,26 @@ function MobileHomeHeader({
         accessibilityLabel={t({ en: 'Open main menu', th: 'เปิดเมนูหลัก', zh: '打开主菜单' })}
         accessibilityState={{ expanded: panel === 'menu' }}
         onPress={() => setPanel((current) => current === 'menu' ? null : 'menu')}
-        style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? '#E8F5FA' : '#FFFFFF' })}
+        style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? color.bg : color.surface })}
       >
         <View style={{ width: 21, gap: 4 }}>
-          {[0, 1, 2].map((line) => <View key={line} style={{ height: 2, borderRadius: 1, backgroundColor: '#123B64' }} />)}
+          {[0, 1, 2].map((line) => <View key={line} style={{ height: 2, borderRadius: 1, backgroundColor: color.text }} />)}
         </View>
       </Pressable>
 
       <Image source={chivagoLogo} resizeMode="contain" accessibilityLabel="ChivarGo" style={{ width: 58, height: 44 }} />
-      <View style={{ width: 1, height: 28, backgroundColor: '#D8E8EF' }} />
+      <View style={{ width: 1, height: 28, backgroundColor: color.neutral300 }} />
 
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t({ en: `Area: ${t(area.name)}`, th: `พื้นที่: ${t(area.name)}`, zh: `区域：${t(area.name)}` })}
         accessibilityState={{ expanded: panel === 'area' }}
         onPress={() => setPanel((current) => current === 'area' ? null : 'area')}
-        style={({ pressed }) => ({ flex: 1, minWidth: 0, height: 42, borderRadius: 21, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: pressed ? '#E8F5FA' : 'transparent' })}
+        style={({ pressed }) => ({ flex: 1, minWidth: 0, height: 42, borderRadius: 21, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: pressed ? color.bg : 'transparent' })}
       >
-        <MapPin size={17} color="#123B64" />
-        <Text numberOfLines={1} style={{ flex: 1, color: '#123B64', fontSize: 13, fontWeight: '700' }}>{t(area.name)}</Text>
-        <ChevronDown size={14} color="#123B64" style={{ transform: [{ rotate: panel === 'area' ? '180deg' : '0deg' }] }} />
+        <MapPin size={17} color={color.text} />
+        <Text numberOfLines={1} style={{ flex: 1, color: color.text, fontSize: 13, fontWeight: '700' }}>{t(area.name)}</Text>
+        <ChevronDown size={14} color={color.text} style={{ transform: [{ rotate: panel === 'area' ? '180deg' : '0deg' }] }} />
       </Pressable>
 
       <Pressable
@@ -469,10 +469,10 @@ function MobileHomeHeader({
         accessibilityLabel={t({ en: `Language: ${LOCALE_NAMES[locale]}`, th: `ภาษา: ${LOCALE_NAMES[locale]}`, zh: `语言：${LOCALE_NAMES[locale]}` })}
         accessibilityState={{ expanded: panel === 'language' }}
         onPress={() => setPanel((current) => current === 'language' ? null : 'language')}
-        style={({ pressed }) => ({ height: 42, paddingHorizontal: 7, borderRadius: 21, flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: pressed ? '#E8F5FA' : '#FFFFFF', borderWidth: 1, borderColor: '#D8E8EF' })}
+        style={({ pressed }) => ({ height: 42, paddingHorizontal: 7, borderRadius: 21, flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: pressed ? color.bg : color.surface, borderWidth: 1, borderColor: color.neutral300 })}
       >
         <AppLanguageFlag locale={locale} width={24} />
-        <ChevronDown size={13} color="#123B64" />
+        <ChevronDown size={13} color={color.text} />
       </Pressable>
       <ProfileButton onPress={onOpenProfile} tone="light" />
 
@@ -505,22 +505,22 @@ function MobileHomeHeader({
       ) : null}
 
       {panel === 'menu' ? (
-        <View style={[shadow.card, { position: 'absolute', top: 58, left: 10, width: 218, padding: 7, borderRadius: 18, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBE4EE', zIndex: 1002, elevation: 22 }]}>
+        <View style={[shadow.card, { position: 'absolute', top: 58, left: 10, width: 218, padding: 7, borderRadius: 18, backgroundColor: color.surface, borderWidth: 1, borderColor: color.neutral300, zIndex: 1002, elevation: 22 }]}>
           {menuItems.map((item) => (
-            <Pressable key={item.key} accessibilityRole="button" onPress={() => choose(item.action)} style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 13, borderRadius: 12, justifyContent: 'center', backgroundColor: pressed ? '#E8F5FA' : 'transparent' })}>
-              <Heading size={14} colour="#123B64">{item.label}</Heading>
+            <Pressable key={item.key} accessibilityRole="button" onPress={() => choose(item.action)} style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 13, borderRadius: 12, justifyContent: 'center', backgroundColor: pressed ? color.bg : 'transparent' })}>
+              <Heading size={14} colour={color.text}>{item.label}</Heading>
             </Pressable>
           ))}
         </View>
       ) : null}
 
       {panel === 'area' ? (
-        <View style={[shadow.card, { position: 'absolute', top: 58, left: 76, right: 60, padding: 7, borderRadius: 18, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBE4EE', zIndex: 1002, elevation: 22 }]}>
+        <View style={[shadow.card, { position: 'absolute', top: 58, left: 76, right: 60, padding: 7, borderRadius: 18, backgroundColor: color.surface, borderWidth: 1, borderColor: color.neutral300, zIndex: 1002, elevation: 22 }]}>
           {AREAS.map((option) => {
             const selected = option.key === area.key;
             return (
-              <Pressable key={option.key} accessibilityRole="button" accessibilityLabel={t(option.name)} accessibilityState={{ selected }} onPress={() => choose(() => onChangeArea(option.key))} style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 11, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: selected ? '#DDF4FA' : pressed ? '#F2F7F9' : 'transparent' })}>
-                <MapPin size={16} color={selected ? color.brand : '#678094'} />
+              <Pressable key={option.key} accessibilityRole="button" accessibilityLabel={t(option.name)} accessibilityState={{ selected }} onPress={() => choose(() => onChangeArea(option.key))} style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 11, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: selected ? color.brandSoft : pressed ? color.neutral100 : 'transparent' })}>
+                <MapPin size={16} color={selected ? color.brand : color.neutral600} />
                 <Label size={11} colour={selected ? color.brand : color.text} style={{ flex: 1 }}>{t(option.name)}</Label>
               </Pressable>
             );
@@ -529,11 +529,11 @@ function MobileHomeHeader({
       ) : null}
 
       {panel === 'language' ? (
-        <View style={[shadow.card, { position: 'absolute', top: 58, right: 54, width: 176, padding: 7, borderRadius: 18, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBE4EE', zIndex: 1002, elevation: 22 }]}>
+        <View style={[shadow.card, { position: 'absolute', top: 58, right: 54, width: 176, padding: 7, borderRadius: 18, backgroundColor: color.surface, borderWidth: 1, borderColor: color.neutral300, zIndex: 1002, elevation: 22 }]}>
           {LOCALES.map((option) => {
             const selected = option === locale;
             return (
-              <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => choose(() => { void setLocale(option); })} style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 10, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: selected ? '#DDF4FA' : pressed ? '#F2F7F9' : 'transparent' })}>
+              <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => choose(() => { void setLocale(option); })} style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 10, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: selected ? color.brandSoft : pressed ? color.neutral100 : 'transparent' })}>
                 <AppLanguageFlag locale={option} width={28} />
                 <Label size={11} colour={selected ? color.brand : color.text} style={{ flex: 1 }}>{LOCALE_NAMES[option]}</Label>
               </Pressable>
@@ -552,14 +552,14 @@ function OceanBackdrop({ subtle = false }: { subtle?: boolean }) {
       <Svg width="100%" height="100%" viewBox="0 0 480 340" preserveAspectRatio="none">
         <Defs>
           <LinearGradient id={subtle ? 'sand' : 'ocean'} x1="0%" y1="0%" x2="100%" y2="80%">
-            <Stop offset="0" stopColor={subtle ? '#FFFFFF' : '#00B4D8'} />
-            <Stop offset="1" stopColor={subtle ? '#EDF6F9' : '#004E64'} />
+            <Stop offset="0" stopColor={subtle ? color.surface : '#00B4D8'} />
+            <Stop offset="1" stopColor={subtle ? color.bg : color.brandDeep} />
           </LinearGradient>
         </Defs>
         <Rect width="480" height="340" fill={`url(#${subtle ? 'sand' : 'ocean'})`} />
         <Path d="M0 250 Q100 200 220 270 T480 240 V340 H0Z" fill="#48CAE4" opacity={subtle ? 0.1 : 0.3} />
-        <Path d="M0 285 Q120 225 260 290 T480 270 V340 H0Z" fill="#FFFFFF" opacity={subtle ? 0.6 : 0.55} />
-        <Path d="M0 307 Q120 265 260 310 T480 296 V340 H0Z" fill="#EDF6F9" opacity={subtle ? 0.8 : 1} />
+        <Path d="M0 285 Q120 225 260 290 T480 270 V340 H0Z" fill={color.surface} opacity={subtle ? 0.6 : 0.55} />
+        <Path d="M0 307 Q120 265 260 310 T480 296 V340 H0Z" fill={color.bg} opacity={subtle ? 0.8 : 1} />
       </Svg>
     </View>
   );
@@ -576,13 +576,13 @@ function Hero({
   onLanguageOpen?: (next: boolean) => void;
 }) {
   return (
-    <View style={{ position: 'relative', backgroundColor: '#028090', minHeight: compactChrome ? 260 : 330, paddingHorizontal: gutter, paddingTop: compactChrome ? 26 : 58, paddingBottom: 82, overflow: 'hidden' }}>
+    <View style={{ position: 'relative', backgroundColor: color.brandDeep, minHeight: compactChrome ? 260 : 330, paddingHorizontal: gutter, paddingTop: compactChrome ? 26 : 58, paddingBottom: 82, overflow: 'hidden' }}>
       <TravelHeroBackdrop focalPoint="right" />
       {compactChrome ? null : <LanguageFlagMenu open={languageOpen} onOpen={onLanguageOpen} />}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: '#D5F6FF', fontSize: 12, fontWeight: '500', letterSpacing: 1.8, textTransform: 'uppercase' }}>{t(greetingFor(now))}</Text>
-          <Heading size={28} colour="#FFFFFF" style={{ marginTop: 5 }}>{t(area.name)}</Heading>
+          <Text style={{ color: onFill.brandDeep, fontSize: 12, fontWeight: '500', letterSpacing: 1.8, textTransform: 'uppercase' }}>{t(greetingFor(now))}</Text>
+          <Heading size={28} colour={onFill.brandDeep} style={{ marginTop: 5 }}>{t(area.name)}</Heading>
         </View>
         {compactChrome ? null : <Image
           source={chivagoLogo}
@@ -601,21 +601,21 @@ function Hero({
       */}
       <View style={{ marginTop: 18, maxWidth: 720, flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Heading size={34} tracking={-0.7} colour="#FFFFFF" style={{ maxWidth: 560 }}>
+          <Heading size={34} tracking={-0.7} colour={onFill.brandDeep} style={{ maxWidth: 560 }}>
             {t({ en: 'Discover. Travel. Remember.', th: 'ค้นหา เดินทาง และจดจำ', zh: '探索、旅行、铭记。' })}
           </Heading>
-          <Body size={13} colour="#E8FBFF" style={{ marginTop: 6, maxWidth: 520 }}>
+          <Body size={13} colour={onFill.brandDeep} style={{ marginTop: 6, maxWidth: 520 }}>
             {t(areaWords(area).homeTagline)}
           </Body>
         </View>
         <GreeterMark area={area.key} />
       </View>
       <Pressable onPress={onOpenConcierge} accessibilityRole="button" accessibilityLabel={t({ en: 'Ask where to go', th: 'ถามว่าไปไหนดี', zh: '问问去哪儿好' })}
-        style={{ marginTop: 20, minHeight: 58, maxWidth: 720, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 29, ...platformShadow('0 8px 20px rgba(0, 59, 82, 0.22)', { shadowColor: '#003B52', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.22, shadowRadius: 20, elevation: 7 }), borderWidth: 1, borderColor: 'rgba(255,255,255,0.72)' }}>
-        <Search size={21} color="#78909C" />
-        <Body colour="#78909C" style={{ flex: 1 }}>{t({ en: 'Where to go today?', th: 'วันนี้ไปไหนดี?', zh: '今天去哪儿好？' })}</Body>
-        <ScanLine size={21} color="#0077B6" />
-        <Mic size={21} color="#0077B6" />
+        style={{ marginTop: 20, minHeight: 58, maxWidth: 720, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 29, ...platformShadow('0 8px 20px rgba(0, 59, 82, 0.22)', { shadowColor: color.text, shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.22, shadowRadius: 20, elevation: 7 }), borderWidth: 1, borderColor: 'rgba(255,255,255,0.72)' }}>
+        <Search size={21} color={color.neutral600} />
+        <Body colour={color.neutral600} style={{ flex: 1 }}>{t({ en: 'Where to go today?', th: 'วันนี้ไปไหนดี?', zh: '今天去哪儿好？' })}</Body>
+        <ScanLine size={21} color={color.brand} />
+        <Mic size={21} color={color.brand} />
       </Pressable>
     </View>
   );
@@ -703,16 +703,16 @@ function LanguageFlagMenu({ open, onOpen }: { open: boolean; onOpen?: (next: boo
           flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
           backgroundColor: pressed ? 'rgba(255,255,255,0.82)' : 'rgba(255,255,255,0.95)',
           borderWidth: 1, borderColor: 'rgba(255,255,255,0.92)',
-          ...platformShadow('0 3px 8px rgba(0, 59, 82, 0.18)', { shadowColor: '#003B52', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.18, shadowRadius: 8 }),
+          ...platformShadow('0 3px 8px rgba(0, 59, 82, 0.18)', { shadowColor: color.text, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.18, shadowRadius: 8 }),
         })}
       >
         <AppLanguageFlag locale={locale} width={28} />
-        <ChevronDown size={15} color="#164D73" strokeWidth={2.2} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
+        <ChevronDown size={15} color={color.neutral700} strokeWidth={2.2} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
       </Pressable>
       {open ? (
         <View style={[shadow.card, {
           width: 178, marginTop: 7, padding: 6, borderRadius: 16,
-          backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBE4EE', gap: 2,
+          backgroundColor: color.surface, borderWidth: 1, borderColor: color.neutral300, gap: 2,
         }]}>
           {LOCALES.map((option) => {
             const selected = option === locale;
@@ -726,7 +726,7 @@ function LanguageFlagMenu({ open, onOpen }: { open: boolean; onOpen?: (next: boo
                 style={({ pressed }) => ({
                   minHeight: 44, paddingHorizontal: 10, borderRadius: 12,
                   flexDirection: 'row', alignItems: 'center', gap: 10,
-                  backgroundColor: selected ? '#DDF4FA' : pressed ? '#F2F7F9' : 'transparent',
+                  backgroundColor: selected ? color.brandSoft : pressed ? color.neutral100 : 'transparent',
                 })}
               >
                 <AppLanguageFlag locale={option} width={30} />
@@ -760,23 +760,23 @@ function Conditions({
         padding: 20,
         overflow: 'hidden',
         borderRadius: 24,
-        backgroundColor: '#ffffff',
+        backgroundColor: color.surface,
         borderWidth: 1,
-        borderColor: '#FFFFFF',
-        ...platformShadow('0 3px 10px rgba(0, 119, 182, 0.06)', { shadowColor: '#0077B6', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.06, shadowRadius: 10, elevation: 2 }),
+        borderColor: color.surface,
+        ...platformShadow('0 3px 10px rgba(0, 119, 182, 0.06)', { shadowColor: color.brand, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.06, shadowRadius: 10, elevation: 2 }),
       }]}
     >
       <OceanBackdrop subtle />
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <HeartPulse size={16} color="#0077B6" strokeWidth={2} />
+          <HeartPulse size={16} color={color.brand} strokeWidth={2} />
           <Label size={10} tracking={0.14} colour={color.neutral700}>
             {`${t(strings.place.healthyScore)} · ${t({ en: 'area average', th: 'เฉลี่ยพื้นที่', zh: '区域平均' })}`}
           </Label>
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#E2F5FA', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12 }}>
-          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#0077B6' }} />
-          <Label size={9} tracking={0.08} colour="#0077B6">
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: color.brandSoft, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12 }}>
+          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color.brand }} />
+          <Label size={9} tracking={0.08} colour={color.brand}>
             {t(strings.place.provenance[provenance])}
           </Label>
         </View>
@@ -796,7 +796,7 @@ function Conditions({
       ) : (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 12 }}>
           <View style={{ minWidth: 70, alignItems: 'center', gap: 4 }}>
-            <Heading size={48} tracking={-1.5} colour="#03045E">{avg}</Heading>
+            <Heading size={48} tracking={-1.5} colour={color.text}>{avg}</Heading>
             <Waves size={38} color="#48CAE4" strokeWidth={1.6} />
           </View>
           <View style={{ flex: 1 }}>
@@ -825,8 +825,8 @@ function Conditions({
               })}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6, minHeight: 44 }}
             >
-              <Label size={10} tracking={0.1} colour="#0077B6">{t({ en: 'See every place', th: 'ดูทุกสถานที่', zh: '查看全部地点' })}</Label>
-              <ChevronRight size={14} color="#0077B6" strokeWidth={2} />
+              <Label size={10} tracking={0.1} colour={color.brand}>{t({ en: 'See every place', th: 'ดูทุกสถานที่', zh: '查看全部地点' })}</Label>
+              <ChevronRight size={14} color={color.brand} strokeWidth={2} />
             </Pressable>
           </View>
         </View>
@@ -997,10 +997,10 @@ function Doors({
             {art
               ? <Image source={art} style={{ width: 46, height: 46 }} resizeMode="contain" />
               : PlaceholderIcon
-                ? <PlaceholderIcon size={34} color="#607D8B" strokeWidth={1.8} />
+                ? <PlaceholderIcon size={34} color={color.neutral500} strokeWidth={1.8} />
                 : null}
           </View>
-          <Text style={{ fontSize: 12, color: '#2B2D42', textAlign: 'center', paddingHorizontal: 2 }}>{t(name)}</Text>
+          <Text style={{ fontSize: 12, color: color.text, textAlign: 'center', paddingHorizontal: 2 }}>{t(name)}</Text>
         </Pressable>
       ))}
     </View>
@@ -1136,17 +1136,17 @@ function Places({
         onSeeAll={kind === 'shops' && onOpenLocalPicks ? onOpenLocalPicks : onOpenMap}
       />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: gutter, gap: 8, paddingBottom: 4 }}>
-        {([['all', { en: 'All', th: 'ทั้งหมด', zh: '全部' }], ['places', { en: 'Places', th: 'สถานที่', zh: '地点' }], ['shops', { en: 'Services', th: 'สถานบริการ', zh: '服务' }]] as const).map(([value, label]) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: kind === value }} onPress={() => setKind(value)} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: kind === value ? '#0077B6' : '#E1F2F7' }}><Text style={{ color: kind === value ? '#fff' : '#123B64', fontSize: 12, fontWeight: '700' }}>{t(label)}</Text></Pressable>)}
+        {([['all', { en: 'All', th: 'ทั้งหมด', zh: '全部' }], ['places', { en: 'Places', th: 'สถานที่', zh: '地点' }], ['shops', { en: 'Services', th: 'สถานบริการ', zh: '服务' }]] as const).map(([value, label]) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: kind === value }} onPress={() => setKind(value)} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: kind === value ? color.brand : color.bg }}><Text style={{ color: kind === value ? onFill.brand : color.text, fontSize: 12, fontWeight: '700' }}>{t(label)}</Text></Pressable>)}
       </ScrollView>
       {kind === 'shops' ? <View style={{ paddingTop: 10 }}>
-        <Label size={11} colour="#123B64" style={{ paddingHorizontal: gutter, paddingBottom: 6 }}>{t({ en: 'Service category', th: 'ประเภทบริการ', zh: '服务类别' })}</Label>
+        <Label size={11} colour={color.text} style={{ paddingHorizontal: gutter, paddingBottom: 6 }}>{t({ en: 'Service category', th: 'ประเภทบริการ', zh: '服务类别' })}</Label>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: gutter, gap: 8 }}>
-          <Pressable accessibilityRole="button" accessibilityState={{ selected: !shopCategory }} onPress={() => setShopCategory('')} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: !shopCategory ? '#0077B6' : '#E1F2F7' }}><Text style={{ color: !shopCategory ? '#fff' : '#123B64', fontSize: 12, fontWeight: '700' }}>{t({ en: 'All', th: 'ทั้งหมด', zh: '全部' })}</Text></Pressable>
-          {categories.map((category) => <Pressable key={category} accessibilityRole="button" accessibilityState={{ selected: shopCategory === category }} onPress={() => setShopCategory(category)} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: shopCategory === category ? '#0077B6' : '#E1F2F7' }}><Text style={{ color: shopCategory === category ? '#fff' : '#123B64', fontSize: 12, fontWeight: '700' }}>{shopCategoryLabel(category)}</Text></Pressable>)}
+          <Pressable accessibilityRole="button" accessibilityState={{ selected: !shopCategory }} onPress={() => setShopCategory('')} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: !shopCategory ? color.brand : color.bg }}><Text style={{ color: !shopCategory ? onFill.brand : color.text, fontSize: 12, fontWeight: '700' }}>{t({ en: 'All', th: 'ทั้งหมด', zh: '全部' })}</Text></Pressable>
+          {categories.map((category) => <Pressable key={category} accessibilityRole="button" accessibilityState={{ selected: shopCategory === category }} onPress={() => setShopCategory(category)} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: shopCategory === category ? color.brand : color.bg }}><Text style={{ color: shopCategory === category ? onFill.brand : color.text, fontSize: 12, fontWeight: '700' }}>{shopCategoryLabel(category)}</Text></Pressable>)}
         </ScrollView>
       </View> : null}
-      {places.error && kind !== 'shops' ? <Pressable onPress={places.reload} style={{ paddingHorizontal: gutter, paddingTop: 8 }}><Body size={13} colour="#B91C1C">{t({ en: 'Could not load places. Try again.', th: 'โหลดสถานที่ไม่สำเร็จ · ลองใหม่', zh: '地点加载失败 · 请重试' })}</Body></Pressable> : null}
-      {shops.error && kind !== 'places' ? <Pressable onPress={shops.reload} style={{ paddingHorizontal: gutter, paddingTop: 8 }}><Body size={13} colour="#B91C1C">{t({ en: 'Could not load services. Try again.', th: 'โหลดบริการไม่สำเร็จ · ลองใหม่', zh: '服务加载失败 · 请重试' })}</Body></Pressable> : null}
+      {places.error && kind !== 'shops' ? <Pressable onPress={places.reload} style={{ paddingHorizontal: gutter, paddingTop: 8 }}><Body size={13} colour={color.coral}>{t({ en: 'Could not load places. Try again.', th: 'โหลดสถานที่ไม่สำเร็จ · ลองใหม่', zh: '地点加载失败 · 请重试' })}</Body></Pressable> : null}
+      {shops.error && kind !== 'places' ? <Pressable onPress={shops.reload} style={{ paddingHorizontal: gutter, paddingTop: 8 }}><Body size={13} colour={color.coral}>{t({ en: 'Could not load services. Try again.', th: 'โหลดบริการไม่สำเร็จ · ลองใหม่', zh: '服务加载失败 · 请重试' })}</Body></Pressable> : null}
       {loading ? <Body size={13} style={{ paddingHorizontal: gutter, paddingTop: 8 }}>{t({ en: 'Loading this area…', th: 'กำลังโหลดข้อมูลในพื้นที่...', zh: '正在加载这一带的信息…' })}</Body> : null}
       {shownPlaces.length || shownShops.length ? (
       <ScrollView
@@ -1161,7 +1161,7 @@ function Places({
         ))}
         {shownShops.map((shop) => <ShopCard key={shop.id} width={cardWidth} shop={shop} onPress={() => onOpenShop(shop.id)} />)}
       </ScrollView>
-      ) : !loading && !places.error && !shops.error ? <Body style={{ padding: 24, marginHorizontal: gutter, marginTop: 16, borderRadius: 20, backgroundColor: '#fff', borderWidth: 1, borderColor: '#DCECF3', textAlign: 'center' }} colour={color.neutral700}>{kind === 'shops' ? (shopCategory ? t({ en: `No ${shopCategoryLabel(shopCategory)} services in this area yet.`, th: `ยังไม่มีบริการประเภท${shopCategoryLabel(shopCategory)}ในพื้นที่นี้`, zh: `这一带还没有${shopCategoryLabel(shopCategory)}服务。` }) : t({ en: 'No services in this area yet.', th: 'ยังไม่มีสถานบริการในพื้นที่นี้', zh: '这一带还没有服务。' })) : kind === 'places' ? t({ en: 'No places in this area yet.', th: 'ยังไม่มีสถานที่ในพื้นที่นี้', zh: '这一带还没有地点。' }) : t({ en: 'No places or services in this area yet.', th: 'ยังไม่มีสถานที่หรือบริการในพื้นที่นี้', zh: '这一带还没有地点或服务。' })}</Body> : null}
+      ) : !loading && !places.error && !shops.error ? <Body style={{ padding: 24, marginHorizontal: gutter, marginTop: 16, borderRadius: 20, backgroundColor: color.surface, borderWidth: 1, borderColor: color.neutral200, textAlign: 'center' }} colour={color.neutral700}>{kind === 'shops' ? (shopCategory ? t({ en: `No ${shopCategoryLabel(shopCategory)} services in this area yet.`, th: `ยังไม่มีบริการประเภท${shopCategoryLabel(shopCategory)}ในพื้นที่นี้`, zh: `这一带还没有${shopCategoryLabel(shopCategory)}服务。` }) : t({ en: 'No services in this area yet.', th: 'ยังไม่มีสถานบริการในพื้นที่นี้', zh: '这一带还没有服务。' })) : kind === 'places' ? t({ en: 'No places in this area yet.', th: 'ยังไม่มีสถานที่ในพื้นที่นี้', zh: '这一带还没有地点。' }) : t({ en: 'No places or services in this area yet.', th: 'ยังไม่มีสถานที่หรือบริการในพื้นที่นี้', zh: '这一带还没有地点或服务。' })}</Body> : null}
     </View>
   );
 }
@@ -1172,25 +1172,25 @@ function ShopCard({ shop, onPress, width }: { shop: Shop; onPress: () => void; w
   const [hovered, setHovered] = React.useState(false);
   const guide = shop.serviceType === 'guide';
   const category = guide ? 'ไกด์นำเที่ยว' : shop.category;
-  const { icon: Icon, accent, pale } = serviceAppearance[category] ?? { icon: Grid2X2, accent: '#6261AF', pale: '#EFEEFF' };
+  const { icon: Icon, accent, pale } = serviceAppearance[category] ?? DEFAULT_APPEARANCE;
   const photo = guide ? shop.guideProfilePhotoUrl || shop.coverUrl : shop.coverUrl;
   const rated = shop.rating !== null && shop.reviewCount > 0;
   return <Pressable onPress={onPress} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}
     accessibilityRole="button" accessibilityLabel={`${shopCategoryLabel(category)}: ${shop.name}`}
-    style={({ pressed }) => [shadow.card, { width, minWidth: 0, borderRadius: 22, backgroundColor: '#fff', overflow: 'hidden', borderWidth: 2, borderColor: focused ? '#0077B6' : hovered ? '#9AD6EA' : '#E0EEF5', opacity: pressed ? 0.8 : 1, transform: [{ translateY: hovered ? -2 : 0 }] }]}>
+    style={({ pressed }) => [shadow.card, { width, minWidth: 0, borderRadius: 22, backgroundColor: color.surface, overflow: 'hidden', borderWidth: 2, borderColor: focused ? color.brand : hovered ? color.neutral400 : color.neutral300, opacity: pressed ? 0.8 : 1, transform: [{ translateY: hovered ? -2 : 0 }] }]}>
     <View style={{ aspectRatio: 1.55, backgroundColor: pale, alignItems: 'center', justifyContent: 'center' }}>
       {photo && failedPhoto !== photo ? <Image source={{ uri: shopImageUri(photo) }} resizeMode="cover" onError={() => setFailedPhoto(photo)} style={{ width: '100%', height: '100%' }} /> : <Icon size={48} color={accent} strokeWidth={1.3} />}
     </View>
     <View style={{ paddingHorizontal: 16, paddingBottom: 16, flex: 1 }}>
-      <View style={{ width: 52, height: 52, borderRadius: 26, borderWidth: 5, borderColor: '#fff', backgroundColor: accent, alignItems: 'center', justifyContent: 'center', marginTop: -26, marginBottom: 10 }}><Icon size={23} color="#fff" /></View>
+      <View style={{ width: 52, height: 52, borderRadius: 26, borderWidth: 5, borderColor: color.surface, backgroundColor: accent, alignItems: 'center', justifyContent: 'center', marginTop: -26, marginBottom: 10 }}><Icon size={23} color="#fff" /></View>
       <Text style={{ color: accent, fontSize: 10, letterSpacing: 1, textTransform: 'uppercase', fontWeight: '700', marginBottom: 6 }}>{shopCategoryLabel(category)}</Text>
-      <Text numberOfLines={2} style={{ fontSize: 17, lineHeight: 24, fontWeight: '700', color: '#102F55', minHeight: 48 }}>{shop.name}</Text>
+      <Text numberOfLines={2} style={{ fontSize: 17, lineHeight: 24, fontWeight: '700', color: color.text, minHeight: 48 }}>{shop.name}</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginVertical: 8 }}>
-        <Star size={14} color={rated ? '#B67918' : '#8298A8'} />
-        <Text style={{ fontSize: 12, color: '#60778C', flexShrink: 1 }}>{rated ? `${shop.rating!.toFixed(1)} (${shop.reviewCount})` : t({ en: 'No reviews yet', th: 'ยังไม่มีรีวิว', zh: '还没有评价' })}</Text>
+        <Star size={14} color={rated ? color.goldDeep : color.neutral500} />
+        <Text style={{ fontSize: 12, color: color.neutral700, flexShrink: 1 }}>{rated ? `${shop.rating!.toFixed(1)} (${shop.reviewCount})` : t({ en: 'No reviews yet', th: 'ยังไม่มีรีวิว', zh: '还没有评价' })}</Text>
       </View>
-      {shop.description ? <Text numberOfLines={2} style={{ color: '#60778C', fontSize: 13, lineHeight: 20, marginBottom: 12 }}>{shop.description}</Text> : null}
-      {guide && shop.guideLanguages.length > 0 ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>{shop.guideLanguages.slice(0, 3).map(language => <View key={language} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, padding: 5, borderRadius: 8, backgroundColor: pale }}><GuideLanguageFlag language={language} size={17} /><Text style={{ fontSize: 11, color: '#123B64' }}>{guideLanguageLabel(language)}</Text></View>)}</View> : null}
+      {shop.description ? <Text numberOfLines={2} style={{ color: color.neutral700, fontSize: 13, lineHeight: 20, marginBottom: 12 }}>{shop.description}</Text> : null}
+      {guide && shop.guideLanguages.length > 0 ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>{shop.guideLanguages.slice(0, 3).map(language => <View key={language} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, padding: 5, borderRadius: 8, backgroundColor: pale }}><GuideLanguageFlag language={language} size={17} /><Text style={{ fontSize: 11, color: color.text }}>{guideLanguageLabel(language)}</Text></View>)}</View> : null}
       <View style={{ marginTop: 'auto', paddingTop: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
         <Text style={{ color: accent, fontSize: 13, flexShrink: 1, fontWeight: '600' }}>{t({ en: 'View details', th: 'ดูรายละเอียด', zh: '查看详情' })}</Text>
         <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: pale, alignItems: 'center', justifyContent: 'center' }}><ArrowRight size={17} color={accent} /></View>
@@ -1243,12 +1243,12 @@ function PlaceCard({ place, here, onPress, width = 204 }: { place: ScoredPlace; 
         shadow.card,
         {
           width,
-          backgroundColor: '#ffffff',
+          backgroundColor: color.surface,
           borderRadius: 24,
           overflow: 'hidden',
           borderWidth: 1,
-          borderColor: '#E2EFF3',
-          ...platformShadow('0 4px 10px rgba(0, 119, 182, 0.10)', { shadowColor: '#0077B6', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.10, shadowRadius: 10, elevation: 3 }),
+          borderColor: color.neutral300,
+          ...platformShadow('0 4px 10px rgba(0, 119, 182, 0.10)', { shadowColor: color.brand, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.10, shadowRadius: 10, elevation: 3 }),
         },
       ]}
     >
@@ -1271,7 +1271,7 @@ function PlaceCard({ place, here, onPress, width = 204 }: { place: ScoredPlace; 
 
         <View style={{ pointerEvents: 'none', position: 'absolute', bottom: 0, left: 0, right: 0, height: 60 }}>
           <Svg width="100%" height="100%">
-            <Defs><LinearGradient id="photoShade" x1="0%" y1="0%" x2="0%" y2="100%"><Stop offset="0" stopColor="#004E64" stopOpacity="0" /><Stop offset="1" stopColor="#004E64" stopOpacity="0.38" /></LinearGradient></Defs>
+            <Defs><LinearGradient id="photoShade" x1="0%" y1="0%" x2="0%" y2="100%"><Stop offset="0" stopColor={color.brandDeep} stopOpacity="0" /><Stop offset="1" stopColor={color.brandDeep} stopOpacity="0.38" /></LinearGradient></Defs>
             <Rect width="100%" height="100%" fill="url(#photoShade)" />
           </Svg>
         </View>
@@ -1279,12 +1279,12 @@ function PlaceCard({ place, here, onPress, width = 204 }: { place: ScoredPlace; 
         <View
           style={{
             position: 'absolute', top: 10, left: 10, paddingVertical: 4, paddingHorizontal: 10,
-            borderRadius: 16, backgroundColor: high ? '#268250' : '#0077B6',
+            borderRadius: 16, backgroundColor: high ? color.accent : color.brand,
             flexDirection: 'row', alignItems: 'center', gap: 4,
             ...platformShadow('0 1px 3px rgba(0, 0, 0, 0.12)', { shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.12, shadowRadius: 3 }),
           }}
         >
-          <Heading size={12} colour="#FFFFFF">{String(place.healthyScore)}</Heading>
+          <Heading size={12} colour={onFill.brand}>{String(place.healthyScore)}</Heading>
         </View>
 
         {/* Top right: Distance badge */}
@@ -1320,19 +1320,19 @@ function PlaceCard({ place, here, onPress, width = 204 }: { place: ScoredPlace; 
       </View>
 
       <View style={{ paddingHorizontal: 16, paddingBottom: 16, flex: 1 }}>
-        <View testID={`place-category-icon-${place.id}`} style={{ width: 52, height: 52, borderRadius: 26, borderWidth: 5, borderColor: '#fff', backgroundColor: accent, alignItems: 'center', justifyContent: 'center', marginTop: -26, marginBottom: 10 }}>
+        <View testID={`place-category-icon-${place.id}`} style={{ width: 52, height: 52, borderRadius: 26, borderWidth: 5, borderColor: color.surface, backgroundColor: accent, alignItems: 'center', justifyContent: 'center', marginTop: -26, marginBottom: 10 }}>
           <Icon size={23} color="#fff" />
         </View>
         <Text style={{ color: accent, fontSize: 10, letterSpacing: 1, textTransform: 'uppercase', fontWeight: '700', marginBottom: 6 }}>{category}</Text>
-        <Text numberOfLines={2} style={{ fontSize: 17, lineHeight: 24, fontWeight: '700', color: '#102F55', minHeight: 48 }}>{t(place.name)}</Text>
+        <Text numberOfLines={2} style={{ fontSize: 17, lineHeight: 24, fontWeight: '700', color: color.text, minHeight: 48 }}>{t(place.name)}</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginVertical: 8 }}>
-          <Star size={14} color={rated ? '#B67918' : '#8298A8'} />
-          <Text style={{ fontSize: 12, color: '#60778C', flexShrink: 1 }}>
+          <Star size={14} color={rated ? color.goldDeep : color.neutral500} />
+          <Text style={{ fontSize: 12, color: color.neutral700, flexShrink: 1 }}>
             {rated ? `${place.reviews.average!.toFixed(1)} (${place.reviews.count})` : t({ en: 'No reviews yet', th: 'ยังไม่มีรีวิว', zh: '还没有评价' })}
           </Text>
         </View>
-        <Text numberOfLines={3} style={{ color: '#60778C', fontSize: 13, lineHeight: 20, marginBottom: 12 }}>{t(place.blurb)}</Text>
-        <Text numberOfLines={2} style={{ color: '#7890A3', fontSize: 11, lineHeight: 17, marginBottom: 8 }}>{place.meta}</Text>
+        <Text numberOfLines={3} style={{ color: color.neutral700, fontSize: 13, lineHeight: 20, marginBottom: 12 }}>{t(place.blurb)}</Text>
+        <Text numberOfLines={2} style={{ color: color.neutral700, fontSize: 11, lineHeight: 17, marginBottom: 8 }}>{place.meta}</Text>
         <View style={{ marginTop: 'auto', paddingTop: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
           <Text style={{ color: accent, fontSize: 13, flexShrink: 1, fontWeight: '600' }}>{t({ en: 'View details', th: 'ดูรายละเอียด', zh: '查看详情' })}</Text>
           <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: pale, alignItems: 'center', justifyContent: 'center' }}><ArrowRight size={17} color={accent} /></View>
@@ -1478,11 +1478,11 @@ function Figure({
           flex: 1,
           minHeight: 48,
           padding: 16,
-          backgroundColor: '#ffffff',
+          backgroundColor: color.surface,
           borderRadius: 20,
           borderWidth: 1,
           borderColor: 'rgba(14, 165, 233, 0.16)',
-          ...platformShadow('0 2px 6px rgba(2, 132, 199, 0.06)', { shadowColor: '#0284c7', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 1 }),
+          ...platformShadow('0 2px 6px rgba(2, 132, 199, 0.06)', { shadowColor: color.brand, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 1 }),
         },
       ]}
     >
@@ -1683,12 +1683,12 @@ function SectionHead({
   return (
     <View style={{ paddingHorizontal: gutter, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
       <View>
-        <Heading size={20} colour="#0f2942">{t({ en, th, zh })}</Heading>
-        {note ? <Label size={10} tracking={0.08} colour="#0284c7" style={{ marginTop: 2 }}>{note}</Label> : null}
+        <Heading size={20} colour={color.text}>{t({ en, th, zh })}</Heading>
+        {note ? <Label size={10} tracking={0.08} colour={color.brand} style={{ marginTop: 2 }}>{note}</Label> : null}
       </View>
       {onSeeAll ? (
         <Pressable onPress={onSeeAll} accessibilityRole="button" accessibilityLabel={`${t({ en: 'See all', th: 'ดูทั้งหมด', zh: '查看全部' })}: ${t({ en, th, zh })}`} style={{ minHeight: 44, justifyContent: 'center' }}>
-          <Label size={11} tracking={0.08} colour="#0284c7" style={{ fontWeight: '600' }}>{t({ en: 'See all', th: 'ดูทั้งหมด', zh: '查看全部' })}</Label>
+          <Label size={11} tracking={0.08} colour={color.brand} style={{ fontWeight: '600' }}>{t({ en: 'See all', th: 'ดูทั้งหมด', zh: '查看全部' })}</Label>
         </Pressable>
       ) : null}
     </View>
