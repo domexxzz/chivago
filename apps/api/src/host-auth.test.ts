@@ -73,6 +73,16 @@ describe('login', () => {
     assert.equal(s.reviewer, 'Nok');
   });
 
+  test('an operator may use its stable host id as the login name', () => {
+    const session = login(db, KEY_A, 'h-muni', 'h-muni');
+    assert.ok(session);
+    assert.equal(session.hostId, 'h-muni');
+  });
+
+  test('the right key with another host id is refused', () => {
+    assert.equal(login(db, KEY_A, 'h-lab', 'h-lab'), null);
+  });
+
   test('each host gets its own host id', () => {
     assert.equal(login(db, KEY_B, 'Lek')!.hostId, 'h-lab');
   });

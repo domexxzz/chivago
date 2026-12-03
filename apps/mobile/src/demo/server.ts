@@ -304,7 +304,8 @@ const writes: Record<string, (body: Json, m: RegExpMatchArray) => unknown> = {
   'POST /auth/register': (body) => {
     const accType = (body.accountType === 'operator' ? 'operator' : 'traveller') as 'traveller' | 'operator';
     const bizName = body.accountType === 'operator' ? String(body.businessName ?? 'สถานประกอบการเดโม') : null;
-    const name = String(body.fullName ?? 'Demo Traveller');
+    const bizType = body.accountType === 'operator' ? String(body.businessType ?? 'other') : null;
+    const name = String(body.fullName ?? bizName ?? 'Demo Traveller');
     const email = String(body.email ?? 'demo@example.com');
     const phone = String(body.phone ?? '0812345678');
 
@@ -312,6 +313,7 @@ const writes: Record<string, (body: Json, m: RegExpMatchArray) => unknown> = {
       userId: 'demo-user',
       accountType: accType,
       businessName: bizName,
+      businessType: bizType,
       fullName: name,
       email,
       phone,
@@ -326,6 +328,7 @@ const writes: Record<string, (body: Json, m: RegExpMatchArray) => unknown> = {
       phone,
       accountType: accType,
       businessName: bizName,
+      businessType: bizType,
     };
   },
   'POST /auth/login': (body) => {

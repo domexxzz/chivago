@@ -24,6 +24,16 @@ const boat = (over: Record<string, unknown> = {}) => ({
   fromTHB: null, licenceNo: '31/01234', active: true, responseHours: null, ...over,
 });
 
+const hotel = (over: Record<string, unknown> = {}) => ({
+  id:'s1',name:'Novotel Koh Si Chang',category:'ที่พัก',areaKey:'koh-sichang',
+  description:'Seafront island resort',address:'333 Tha Thewawong, Koh Si Chang',lat:13.175,lng:100.807,
+  phone:'',email:'',openingHours:'00:00-23:59',amenities:['Wi-Fi','สระว่ายน้ำ'],active:true,
+  rating:null,reviewCount:0,coverUrl:null,guideProfilePhotoUrl:null,owner:false,
+  createdAt:'2026-01-01T00:00:00.000Z',updatedAt:'2026-01-01T00:00:00.000Z',serviceType:'business',
+  guideLanguages:[],guideSkills:[],guideTourStyles:[],guideLineId:'',guideStatus:'not_required',
+  hasGuideDocument:false,accommodationCatalog:true,...over,
+});
+
 const asked = (over: Record<string, unknown> = {}) => ({
   id: 'i1', listingId: 'l1', userId: 'u1', forDate: '2026-10-04', partySize: 2,
   message: 'Two of us?', state: 'sent', now: 'sent', sentAt: '2026-10-01T02:00:00.000Z',
@@ -96,6 +106,74 @@ describe('what the screen says before anything is asked', () => {
     const s = server({ '/listings': [boat({ responseHours: 2 })], '/inquiries': [] }); restore = s.restore;
     const ui = await mountScreen(h(AskScreen, { onBack: noop, onToast: noop }));
     assert.match(ui.text(), /Usually answers within 2 hours/);
+  });
+});
+
+describe('accommodation directory', () => {
+  test('the stays door lists every real accommodation returned by the business directory', async () => {
+    const s=server({
+      '/shops':[hotel(),hotel({id:'s2',name:'Paree Hut Resort',accommodationCatalog:false})],
+      '/listings':[], '/inquiries':[],
+    }); restore=s.restore;
+    const ui=await mountScreen(h(AskScreen,{onBack:noop,onToast:noop}));
+    assert.match(ui.text(),/2 accommodations found/);
+    assert.match(ui.text(),/Novotel Koh Si Chang/);
+    assert.match(ui.text(),/Paree Hut Resort/);
+    assert.match(ui.text(),/View rooms and rates/);
+    assert.match(ui.text(),/View details and ask for rates/);
+  });
+
+  test('date search checks the real room catalogue and marks availability without leaving the page', async () => {
+    const detail={
+      listingId:null,shopId:'s1',catalogStatus:'published',propertyId:'p1',operatorName:'Novotel',
+      nameTh:'โนโวเทล เกาะสีชัง',nameEn:'Novotel Koh Si Chang',propertyType:'hotel',
+      descriptionTh:'ที่พักริมทะเล',descriptionEn:'Seafront stay',address:'Koh Si Chang',
+      lat:13.17,lng:100.8,checkInFrom:'14:00',checkInUntil:'23:00',checkOutUntil:'12:00',
+      staffLanguages:['ไทย'],amenities:['wifi'],photos:[],policies:null,
+      stay:{checkIn:'2026-12-05',checkOut:'2026-12-06',nights:1},
+      rooms:[{id:'r1',name:'Sea View',totalRooms:2,roomCountVerified:true,minRateTHB:2500,maxRateTHB:null,
+        maxAdults:2,maxChildren:0,freeChildren:0,extraBedAllowed:false,maxExtraBeds:0,babyCotAllowed:false,
+        sizeSqm:32,bathrooms:1,bedType:'King',bedCount:1,viewName:'Sea',balcony:true,livingRoom:false,kitchen:false,
+        amenities:['wifi'],photos:[],rates:[{id:'rate-1',name:'Room only',breakfastIncluded:false,includedGuests:2,
+          cancellationPolicy:'Flexible',paymentPolicy:'Pay at property',fromTHB:2500,nightlyPriceTHB:2500,totalPriceTHB:2500,
+          availableRooms:2,available:true,unavailableReason:null}]}],
+    };
+    const s=server({
+      '/shops':[hotel()],'/listings':[],'/inquiries':[],
+      '/shops/s1/accommodation':detail,
+    }); restore=s.restore;
+    const ui=await mountScreen(h(AskScreen,{onBack:noop,onToast:noop}));
+    assert.match(ui.text(),/View rates/);
+    await ui.pressText('View rates');
+    assert.ok(s.calls.some((call)=>call.path.startsWith('/shops/s1/accommodation?checkIn=')));
+    assert.match(ui.text(),/Available for selected dates/);
+  });
+});
+
+describe('published accommodation detail', () => {
+  test('a stay opens its real property graph and lists each room type', async () => {
+    const stay = boat({ kind: 'stay', title: { en: 'Sichang Seaview', th: 'สีชังซีวิว' } });
+    const detail = {
+      listingId:'l1',propertyId:'p1',operatorName:'Sichang Stay',nameTh:'สีชังซีวิว',nameEn:'Sichang Seaview',
+      propertyType:'resort',descriptionTh:'ที่พักริมทะเล',descriptionEn:'A seaside stay.',address:'1 Seaside Road, Chonburi',
+      lat:13.15,lng:100.8,checkInFrom:'14:00',checkInUntil:'23:00',checkOutUntil:'12:00',staffLanguages:['ไทย','English'],
+      amenities:['wifi','pool'],photos:[],policies:null,stay:{checkIn:'2026-12-10',checkOut:'2026-12-11',nights:1},
+      rooms:[{
+        id:'r1',name:'Deluxe Sea View',totalRooms:8,minRateTHB:1500,maxRateTHB:3500,maxAdults:2,maxChildren:1,
+        freeChildren:1,extraBedAllowed:true,maxExtraBeds:1,babyCotAllowed:false,sizeSqm:32,bathrooms:1,bedType:'King',bedCount:1,
+        viewName:'Sea',balcony:true,livingRoom:false,kitchen:false,amenities:['wifi','air_conditioning'],photos:[],
+        rates:[{id:'rp1',name:'Breakfast included',breakfastIncluded:true,includedGuests:2,cancellationPolicy:'Free cancellation.',paymentPolicy:'Pay at property.',fromTHB:1800,nightlyPriceTHB:1800,totalPriceTHB:1800,availableRooms:5,available:true,unavailableReason:null}],
+      }],
+    };
+    const s = server({ '/listings':[stay],'/inquiries':[],'/listings/l1/accommodation':detail }); restore=s.restore;
+    const ui=await mountScreen(h(AskScreen,{onBack:noop,onToast:noop}));
+    await ui.pressText('Sichang Seaview');
+    assert.match(ui.text(),/Deluxe Sea View/);
+    assert.match(ui.text(),/Breakfast included/);
+    assert.match(ui.text(),/1,800/);
+    assert.match(ui.text(),/Information supplied by the accommodation/);
+    assert.match(ui.text(),/This sends a question to the operator\. It does not reserve a room or collect payment\./);
+    assert.ok(s.calls.some((call)=>call.path.startsWith('/listings/l1/accommodation?checkIn=')));
   });
 });
 

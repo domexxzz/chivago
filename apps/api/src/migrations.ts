@@ -2439,6 +2439,7 @@ export function migrate(db: DB): string[] {
       password_hash TEXT NOT NULL,
       account_type  TEXT NOT NULL DEFAULT 'traveller',
       business_name TEXT,
+      business_type TEXT,
       created_at    TEXT NOT NULL,
       updated_at    TEXT NOT NULL
     );
@@ -2450,6 +2451,9 @@ export function migrate(db: DB): string[] {
   }
   if (addColumn(db, 'user_accounts', 'business_name', 'TEXT')) {
     applied.push('user_accounts.business_name');
+  }
+  if (addColumn(db, 'user_accounts', 'business_type', 'TEXT')) {
+    applied.push('user_accounts.business_type');
   }
   if (addColumn(db, 'profiles', 'bio', 'TEXT')) applied.push('profiles.bio');
   if (addColumn(db, 'profiles', 'profile_photo_url', 'TEXT')) applied.push('profiles.profile_photo_url');
@@ -3303,6 +3307,236 @@ export function migrate(db: DB): string[] {
     CREATE INDEX IF NOT EXISTS idx_drift_runs_issued ON drift_runs(issued DESC);
   `);
   applied.push('drift_runs');
+
+  /*
+    Accommodation partner workspace.
+    --------------------------------
+    A public `listings` row is only the traveller-facing doorway. The property,
+    room types, rate plans and dated availability are different facts with
+    different lifetimes, so they live separately. A draft creates no listing;
+    publishing validates the whole graph and then creates or updates one.
+  */
+  if (!hasTable(db, 'accommodation_properties')) {
+    db.exec(`
+      CREATE TABLE accommodation_properties (
+        id TEXT PRIMARY KEY,
+        operator_id TEXT NOT NULL REFERENCES hosts(id),
+        listing_id TEXT UNIQUE REFERENCES listings(id),
+        status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','published','archived')),
+        name_th TEXT NOT NULL,
+        name_en TEXT NOT NULL,
+        property_type TEXT NOT NULL CHECK (property_type IN ('hotel','resort','hostel','villa','apartment','guesthouse')),
+        description_th TEXT NOT NULL DEFAULT '',
+        description_en TEXT NOT NULL DEFAULT '',
+        country TEXT NOT NULL DEFAULT 'Thailand',
+        province TEXT NOT NULL DEFAULT '',
+        district TEXT NOT NULL DEFAULT '',
+        subdistrict TEXT NOT NULL DEFAULT '',
+        address_line TEXT NOT NULL DEFAULT '',
+        postal_code TEXT NOT NULL DEFAULT '',
+        lat REAL,
+        lng REAL,
+        phone TEXT NOT NULL DEFAULT '',
+        email TEXT NOT NULL DEFAULT '',
+        website TEXT NOT NULL DEFAULT '',
+        check_in_from TEXT NOT NULL DEFAULT '14:00',
+        check_in_until TEXT NOT NULL DEFAULT '23:00',
+        check_out_until TEXT NOT NULL DEFAULT '12:00',
+        staff_languages TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        published_at TEXT,
+        CHECK ((lat IS NULL AND lng IS NULL) OR (lat BETWEEN -90 AND 90 AND lng BETWEEN -180 AND 180))
+      );
+      CREATE INDEX idx_accommodation_properties_operator ON accommodation_properties(operator_id, updated_at DESC);
+
+      CREATE TABLE accommodation_property_amenities (
+        property_id TEXT NOT NULL REFERENCES accommodation_properties(id) ON DELETE CASCADE,
+        amenity_key TEXT NOT NULL,
+        PRIMARY KEY (property_id, amenity_key)
+      );
+      CREATE TABLE accommodation_property_photos (
+        id TEXT PRIMARY KEY,
+        property_id TEXT NOT NULL REFERENCES accommodation_properties(id) ON DELETE CASCADE,
+        source_url TEXT NOT NULL,
+        category TEXT NOT NULL CHECK (category IN ('exterior','lobby','pool','restaurant','other')),
+        alt_text TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX idx_accommodation_property_photos ON accommodation_property_photos(property_id, sort_order);
+
+      CREATE TABLE accommodation_room_types (
+        id TEXT PRIMARY KEY,
+        property_id TEXT NOT NULL REFERENCES accommodation_properties(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        internal_name TEXT NOT NULL DEFAULT '',
+        external_code TEXT NOT NULL DEFAULT '',
+        total_rooms INTEGER NOT NULL CHECK (total_rooms > 0),
+        room_count_verified INTEGER NOT NULL DEFAULT 1 CHECK (room_count_verified IN (0,1)),
+        min_rate_thb INTEGER CHECK (min_rate_thb IS NULL OR min_rate_thb >= 0),
+        max_rate_thb INTEGER CHECK (max_rate_thb IS NULL OR max_rate_thb >= min_rate_thb),
+        max_adults INTEGER NOT NULL CHECK (max_adults > 0),
+        max_children INTEGER NOT NULL DEFAULT 0 CHECK (max_children >= 0),
+        free_children INTEGER NOT NULL DEFAULT 0 CHECK (free_children BETWEEN 0 AND max_children),
+        extra_bed_allowed INTEGER NOT NULL DEFAULT 0 CHECK (extra_bed_allowed IN (0,1)),
+        max_extra_beds INTEGER NOT NULL DEFAULT 0 CHECK (max_extra_beds >= 0),
+        baby_cot_allowed INTEGER NOT NULL DEFAULT 0 CHECK (baby_cot_allowed IN (0,1)),
+        size_sqm REAL CHECK (size_sqm IS NULL OR size_sqm > 0),
+        bathrooms INTEGER NOT NULL DEFAULT 1 CHECK (bathrooms > 0),
+        bed_type TEXT NOT NULL,
+        bed_count INTEGER NOT NULL DEFAULT 1 CHECK (bed_count > 0),
+        view_name TEXT NOT NULL DEFAULT '',
+        balcony INTEGER NOT NULL DEFAULT 0 CHECK (balcony IN (0,1)),
+        living_room INTEGER NOT NULL DEFAULT 0 CHECK (living_room IN (0,1)),
+        kitchen INTEGER NOT NULL DEFAULT 0 CHECK (kitchen IN (0,1)),
+        active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_accommodation_room_types_property ON accommodation_room_types(property_id);
+      CREATE TABLE accommodation_room_amenities (
+        room_type_id TEXT NOT NULL REFERENCES accommodation_room_types(id) ON DELETE CASCADE,
+        amenity_key TEXT NOT NULL,
+        PRIMARY KEY (room_type_id, amenity_key)
+      );
+      CREATE TABLE accommodation_room_photos (
+        id TEXT PRIMARY KEY,
+        room_type_id TEXT NOT NULL REFERENCES accommodation_room_types(id) ON DELETE CASCADE,
+        source_url TEXT NOT NULL,
+        category TEXT NOT NULL CHECK (category IN ('wide','bed','bathroom','view','amenity','other')),
+        alt_text TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX idx_accommodation_room_photos ON accommodation_room_photos(room_type_id, sort_order);
+
+      CREATE TABLE accommodation_rate_plans (
+        id TEXT PRIMARY KEY,
+        property_id TEXT NOT NULL REFERENCES accommodation_properties(id) ON DELETE CASCADE,
+        room_type_id TEXT NOT NULL REFERENCES accommodation_room_types(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        breakfast_included INTEGER NOT NULL DEFAULT 0 CHECK (breakfast_included IN (0,1)),
+        included_guests INTEGER NOT NULL CHECK (included_guests > 0),
+        cancellation_policy TEXT NOT NULL,
+        payment_policy TEXT NOT NULL,
+        min_advance_days INTEGER NOT NULL DEFAULT 0 CHECK (min_advance_days >= 0),
+        max_advance_days INTEGER CHECK (max_advance_days IS NULL OR max_advance_days >= min_advance_days),
+        min_nights INTEGER NOT NULL DEFAULT 1 CHECK (min_nights > 0),
+        max_nights INTEGER CHECK (max_nights IS NULL OR max_nights >= min_nights),
+        active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_accommodation_rate_plans_room ON accommodation_rate_plans(room_type_id);
+
+      CREATE TABLE accommodation_inventory (
+        room_type_id TEXT NOT NULL REFERENCES accommodation_room_types(id) ON DELETE CASCADE,
+        stay_date TEXT NOT NULL,
+        rooms_for_sale INTEGER NOT NULL CHECK (rooms_for_sale >= 0),
+        rooms_booked INTEGER NOT NULL DEFAULT 0 CHECK (rooms_booked >= 0),
+        rooms_closed INTEGER NOT NULL DEFAULT 0 CHECK (rooms_closed >= 0),
+        stop_sell INTEGER NOT NULL DEFAULT 0 CHECK (stop_sell IN (0,1)),
+        min_stay INTEGER NOT NULL DEFAULT 1 CHECK (min_stay > 0),
+        max_stay INTEGER CHECK (max_stay IS NULL OR max_stay >= min_stay),
+        closed_to_arrival INTEGER NOT NULL DEFAULT 0 CHECK (closed_to_arrival IN (0,1)),
+        closed_to_departure INTEGER NOT NULL DEFAULT 0 CHECK (closed_to_departure IN (0,1)),
+        PRIMARY KEY (room_type_id, stay_date)
+      );
+      CREATE INDEX idx_accommodation_inventory_date ON accommodation_inventory(stay_date, room_type_id);
+      CREATE TABLE accommodation_room_rates (
+        rate_plan_id TEXT NOT NULL REFERENCES accommodation_rate_plans(id) ON DELETE CASCADE,
+        stay_date TEXT NOT NULL,
+        price_thb INTEGER NOT NULL CHECK (price_thb >= 0),
+        PRIMARY KEY (rate_plan_id, stay_date)
+      );
+      CREATE INDEX idx_accommodation_room_rates_date ON accommodation_room_rates(stay_date, rate_plan_id);
+
+      CREATE TABLE accommodation_policies (
+        property_id TEXT PRIMARY KEY REFERENCES accommodation_properties(id) ON DELETE CASCADE,
+        cancellation TEXT NOT NULL,
+        payment TEXT NOT NULL,
+        children TEXT NOT NULL,
+        extra_bed TEXT NOT NULL,
+        pets TEXT NOT NULL,
+        smoking TEXT NOT NULL,
+        deposit TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+    `);
+    applied.push('accommodation_partner_workspace');
+  }
+
+  if (hasTable(db, 'accommodation_room_types') && addColumn(
+    db,
+    'accommodation_room_types',
+    'room_count_verified',
+    'INTEGER NOT NULL DEFAULT 1 CHECK (room_count_verified IN (0,1))',
+  )) applied.push('accommodation_room_count_verification');
+
+  /*
+    A map business and its accommodation workspace used to be two unrelated
+    public records.  The explicit link is what lets a tap on a hotel card open
+    its room catalogue without guessing from a name.  `catalog_visible` is
+    deliberately separate from `status='published'`: a sourced catalogue may
+    show real room facts while rates and physical inventory remain unavailable.
+  */
+  if (hasTable(db, 'accommodation_properties') && hasTable(db, 'local_shops')
+    && !hasTable(db, 'accommodation_catalog_links')) {
+    db.exec(`
+      CREATE TABLE accommodation_catalog_links (
+        shop_id TEXT PRIMARY KEY REFERENCES local_shops(id) ON DELETE CASCADE,
+        property_id TEXT NOT NULL UNIQUE REFERENCES accommodation_properties(id) ON DELETE CASCADE,
+        catalog_visible INTEGER NOT NULL DEFAULT 0 CHECK (catalog_visible IN (0,1)),
+        linked_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_accommodation_catalog_property
+        ON accommodation_catalog_links(property_id, catalog_visible);
+    `);
+    applied.push('accommodation_catalog_links');
+  }
+
+  /*
+    Direct accommodation reservations and the occupancy calendar.
+    -------------------------------------------------------------
+    This is intentionally separate from `bookings`: that older table records
+    a completed outcome after an inquiry, while this table allocates physical
+    rooms for future dates. Cancellation is a state transition, never a row
+    deletion, so the operator keeps an auditable history and availability can
+    be recalculated without losing what happened.
+  */
+  if (hasTable(db, 'accommodation_properties') && !hasTable(db, 'accommodation_reservations')) {
+    db.exec(`
+      CREATE TABLE accommodation_reservations (
+        id TEXT PRIMARY KEY,
+        property_id TEXT NOT NULL REFERENCES accommodation_properties(id) ON DELETE CASCADE,
+        room_type_id TEXT NOT NULL REFERENCES accommodation_room_types(id),
+        guest_name TEXT NOT NULL,
+        guest_phone TEXT NOT NULL DEFAULT '',
+        room_number TEXT NOT NULL DEFAULT '',
+        check_in_date TEXT NOT NULL,
+        check_out_date TEXT NOT NULL,
+        adults INTEGER NOT NULL CHECK (adults > 0),
+        children INTEGER NOT NULL DEFAULT 0 CHECK (children >= 0),
+        rooms INTEGER NOT NULL DEFAULT 1 CHECK (rooms > 0),
+        status TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed','cancelled')),
+        source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','inquiry')),
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        cancelled_at TEXT,
+        cancelled_by TEXT REFERENCES hosts(id),
+        CHECK (check_out_date > check_in_date),
+        CHECK ((status = 'confirmed' AND cancelled_at IS NULL AND cancelled_by IS NULL)
+          OR (status = 'cancelled' AND cancelled_at IS NOT NULL AND cancelled_by IS NOT NULL))
+      );
+      CREATE INDEX idx_accommodation_reservations_property_dates
+        ON accommodation_reservations(property_id, check_in_date, check_out_date, status);
+      CREATE INDEX idx_accommodation_reservations_room_dates
+        ON accommodation_reservations(room_type_id, check_in_date, check_out_date, status);
+    `);
+    applied.push('accommodation_reservations');
+  }
+
+  if (addColumn(db, 'accommodation_reservations', 'room_number', "TEXT NOT NULL DEFAULT ''")) {
+    applied.push('accommodation_reservations.room_number');
+  }
 
   return applied;
 }

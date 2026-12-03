@@ -14,6 +14,7 @@
 import {
   htmlLang, LOCALE_NAMES, LOCALES, t, type ConsoleStringKey, type Locale,
 } from './i18n.ts';
+import { CHIVAGO_FRONTEND_LOGO } from './brand.ts';
 
 /**
  * Escape text for HTML.
@@ -82,7 +83,7 @@ interface LayoutOptions {
   signedIn?: boolean;
   activeNav?: 'queue' | 'history' | 'moderation' | 'guides' | 'sponsor' | 'esg' | 'statement' | 'stories'
     | 'coastal'
-    | 'organisations' | 'quests' | 'questDesk' | 'reviewDeclared' | 'inquiries' | 'applications' | 'admin';
+    | 'organisations' | 'quests' | 'questDesk' | 'reviewDeclared' | 'inquiries' | 'accommodations' | 'applications' | 'admin';
   pendingCount?: number;
   /** Shows the Reviews tab. Moderators only - see place-review-service.ts. */
   canModerate?: boolean;
@@ -149,6 +150,10 @@ export function layout(options: LayoutOptions, body: Raw | string): string {
   a { color: var(--color-brand-700); }
   .bar { display:flex; align-items:center; justify-content:space-between; gap:16px;
          border-bottom:1px solid var(--color-divider); padding:18px 0; margin-bottom:24px; }
+  .brand-lockup { display:flex; align-items:center; gap:10px; min-width:0; }
+  .brand-mark { display:grid; place-items:center; width:48px; height:42px; flex:none; }
+  .brand-mark img { display:block; width:48px; height:42px; object-fit:contain; }
+  .brand-copy { min-width:0; }
   .brand { font-family:var(--font-heading); font-weight:800; font-size:20px; letter-spacing:-0.02em;
            color:var(--color-brand-800); }
   .kicker { font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:var(--color-neutral-700); }
@@ -256,17 +261,21 @@ export function layout(options: LayoutOptions, body: Raw | string): string {
 </head>
 <body>
 <header class="bar">
-  <div>
-    <div class="kicker">${esc(options.publicPage ? 'ChivarGo' : tr('brand'))}</div>
-    <div class="brand">${esc(hostName ?? tr('signIn'))}</div>
+  <div class="brand-lockup">
+    <span class="brand-mark"><img src="${CHIVAGO_FRONTEND_LOGO.replaceAll('+', '%2B')}" alt="ChivaGo"></span>
+    <div class="brand-copy">
+      <div class="kicker">${esc(options.publicPage ? 'ChivarGo' : tr('brand'))}</div>
+      <div class="brand">${esc(hostName ?? tr('signIn'))}</div>
+    </div>
   </div>
   <div class="bar-tools">
     ${
       signedIn && marketplaceOnly
         ? `<nav class="nav">
-             <a href="/console/inquiries" class="${activeNav === 'inquiries' ? 'on' : ''}">${tr('inquiries')}<span id="pending-badge">${
+             <a href="/console/inquiries" class="${activeNav === 'inquiries' ? 'on' : ''}">${locale === 'en' ? 'Dashboard' : locale === 'zh' ? '控制台' : 'ภาพรวม'}<span id="pending-badge">${
                pendingCount ? ` · ${pendingCount}` : ''
              }</span></a>
+             <a href="/console/accommodations" class="${activeNav === 'accommodations' ? 'on' : ''}">${locale === 'en' ? 'Accommodation' : locale === 'zh' ? '住宿' : 'ที่พัก'}</a>
              <a href="/console/logout">${tr('signOut')}</a>
            </nav>`
         : signedIn
@@ -289,6 +298,7 @@ export function layout(options: LayoutOptions, body: Raw | string): string {
              <a href="/console/statement" class="${activeNav === 'statement' ? 'on' : ''}">${tr('statement')}</a>
              <a href="/console/stories" class="${activeNav === 'stories' ? 'on' : ''}">${tr('stories')}</a>
              <a href="/console/inquiries" class="${activeNav === 'inquiries' ? 'on' : ''}">${tr('inquiries')}</a>
+             <a href="/console/accommodations" class="${activeNav === 'accommodations' ? 'on' : ''}">${locale === 'en' ? 'Accommodation' : locale === 'zh' ? '住宿' : 'ที่พัก'}</a>
              <a href="/console/sos" style="border-color:var(--color-accent);color:var(--color-accent-700)">SOS</a>
              <a href="/console/logout">${tr('signOut')}</a>
            </nav>`

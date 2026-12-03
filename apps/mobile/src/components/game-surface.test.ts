@@ -98,6 +98,7 @@ const EVIDENCE_LAYER: Record<string, string> = {
   'NavigateScreen.tsx': 'a turn instruction is acted on at speed, not played',
   'MarketScreen.tsx': 'a voucher is money',
   'AskScreen.tsx': 'a question to a real business, and its quote is theirs',
+  'AccommodationDetailScreen.tsx': 'operator-stated rates and room inventory are commercial evidence, not play',
   'TripScreen.tsx': 'a plan with prices in it',
   'ConciergeScreen.tsx': 'answers about the real island',
   'FairScreen.tsx': 'where a stall is, on the organiser’s plan',

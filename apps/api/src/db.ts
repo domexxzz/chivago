@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS user_accounts (
   password_hash TEXT NOT NULL,
   account_type  TEXT NOT NULL DEFAULT 'traveller',
   business_name TEXT,
+  business_type TEXT,
   created_at    TEXT NOT NULL,
   updated_at    TEXT NOT NULL
 );
@@ -378,7 +379,7 @@ CREATE TABLE IF NOT EXISTS camera_incident_evidence (
  * number. `db-schema-version.test.ts` fails when you forget, which is the only
  * reason this is safe to rely on.
  */
-export const SCHEMA_VERSION = 24;
+export const SCHEMA_VERSION = 28;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and

@@ -115,6 +115,10 @@ import {
   InvalidInquiry, cancelBooking, confirmStay, listingCards, sendInquiry, travellerInquiries,
   withdrawInquiry,
 } from './inquiry-service.ts';
+import {
+  AccommodationNotFound, InvalidAccommodation, publicAccommodationCatalogByShop, publicAccommodationDetail,
+  readAccommodationPhoto,
+} from './accommodation-service.ts';
 import { checkedInToday, checkIn } from './checkin-service.ts';
 import { exploredFor, recordSelfVisit, selfReportedProvincesFor, selfVisitsFor } from './visit-service.ts';
 import { airHistoryFor, checkinsLastHour } from './crowd-service.ts';
@@ -436,6 +440,20 @@ app.route('/console', consoleRoutes(() => db, {
   // automation path does. Without this it waited for the 60-second ticker.
   afterDecision: () => flushNotifications(),
 }));
+
+/** Immutable public room photos uploaded by an accommodation operator. */
+app.get('/accommodation-media/:file', async (c) => {
+  const photo=await readAccommodationPhoto(db,c.req.param('file'));
+  if(!photo) return c.body(null,404,{ 'cache-control':'no-store' });
+  c.header('access-control-allow-origin','*');
+  c.header('cache-control','public, max-age=31536000, immutable');
+  c.header('content-security-policy',"default-src 'none'");
+  c.header('x-content-type-options','nosniff');
+  c.header('content-type',photo.mime);
+  return c.body(photo.bytes.buffer.slice(
+    photo.bytes.byteOffset,photo.bytes.byteOffset+photo.bytes.byteLength,
+  ) as ArrayBuffer);
+});
 
 /**
  * A short link for the form a business fills in (docs/67).
@@ -1229,7 +1247,7 @@ const PUBLIC_PREFIXES = [
   // moved off `/assets/` because Metro's dev server shadows that prefix and
   // answered every one of them 404. Both must stay unauthenticated: a font
   // or a place photograph behind a 401 is the whole app sitting on LOADING.
-  '/_expo/', '/assets/', '/media/', '/shops/media/', '/shops/guide-photos/', '/community/media/',
+  '/_expo/', '/assets/', '/icons/', '/islands/', '/vendor/', '/media/', '/shops/media/', '/shops/guide-photos/', '/community/media/',
 ];
 const PUBLIC_PATHS = new Set(['/', '/index.html', '/favicon.ico', '/metadata.json', '/health', '/config']);
 const isPublicPath = (path: string): boolean =>
@@ -1560,6 +1578,7 @@ app.post('/auth/register', async (c) => {
     password?: string;
     accountType?: 'traveller' | 'operator';
     businessName?: string;
+    businessType?: 'accommodation' | 'restaurant' | 'tour' | 'transport' | 'retail' | 'activity' | 'other';
     locale?: 'th' | 'en';
   }>().catch(() => ({} as {
     fullName?: string;
@@ -1568,6 +1587,7 @@ app.post('/auth/register', async (c) => {
     password?: string;
     accountType?: 'traveller' | 'operator';
     businessName?: string;
+    businessType?: 'accommodation' | 'restaurant' | 'tour' | 'transport' | 'retail' | 'activity' | 'other';
     locale?: 'th' | 'en';
   }));
 
@@ -1579,6 +1599,7 @@ app.post('/auth/register', async (c) => {
       password: body.password ?? '',
       accountType: body.accountType,
       businessName: body.businessName,
+      businessType: body.businessType,
       locale: isLang(body.locale) ? body.locale : 'en',
     });
     return ok(c, result);
@@ -1778,6 +1799,17 @@ app.get('/shops/:id', (c) => {
   */
   if (!shop.owner) recordShopEvent(db, c.req.param('id'), 'view');
   return ok(c, shop);
+});
+app.get('/shops/:id/accommodation', (c) => {
+  try {
+    return ok(c, publicAccommodationCatalogByShop(db, c.req.param('id'), {
+      checkIn: c.req.query('checkIn'), checkOut: c.req.query('checkOut'),
+    }));
+  } catch (err) {
+    if (err instanceof AccommodationNotFound) return fail(c, 'NOT_FOUND', err.message, 404);
+    if (err instanceof InvalidAccommodation) return fail(c, 'INVALID_STAY', err.message, 400);
+    throw err;
+  }
 });
 app.post('/shops/:id/tap', async (c) => {
   const body = await c.req.json<{ kind?: unknown }>().catch(() => ({ kind: undefined }));
@@ -3301,6 +3333,22 @@ app.get('/vouchers', (c) => {
 app.get('/listings', (c) => {
   const listings = listingCards(db);
   return ok(c, listings, { total: listings.length });
+});
+
+/**
+ * The normalized room catalogue behind a published stay listing.
+ * Draft properties deliberately answer 404 even when their id is guessed.
+ */
+app.get('/listings/:id/accommodation', (c) => {
+  try {
+    return ok(c, publicAccommodationDetail(db, c.req.param('id'), {
+      checkIn: c.req.query('checkIn'), checkOut: c.req.query('checkOut'),
+    }));
+  } catch (err) {
+    if (err instanceof AccommodationNotFound) return fail(c, 'NOT_FOUND', err.message, 404);
+    if (err instanceof InvalidAccommodation) return fail(c, 'INVALID_STAY', err.message, 400);
+    throw err;
+  }
 });
 
 /**

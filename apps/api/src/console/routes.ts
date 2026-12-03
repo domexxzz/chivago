@@ -46,6 +46,10 @@ import {
   medianResponseHours, recordBooking, setListingActive,
 } from '../inquiry-service.ts';
 import { inquiriesPage } from './inquiries.ts';
+import {
+  accommodationGalleryOf, propertiesOf as accommodationPropertiesOf, reservationsOf,
+} from '../accommodation-service.ts';
+import { mountAccommodationRoutes } from './accommodation-routes.ts';
 import { kpiReading } from '../kpi-service.ts';
 import { statementMissingPage, statementPage } from './statement.ts';
 import { storiesPage } from './stories.ts';
@@ -390,6 +394,10 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     const form = await c.req.parseBody();
     const key = String(form.key ?? '').trim();
     const username = String(form.username ?? '').trim() || null;
+    const requestedNext = String(form.next ?? '').trim();
+    const next = requestedNext.startsWith('/console') && !requestedNext.startsWith('//')
+      ? requestedNext
+      : '/console';
     const reviewerTyped = String(form.reviewer ?? '').trim();
     const reviewer = reviewerTyped || username;
     // An access key is shared by an organisation, so the key says WHICH
@@ -425,7 +433,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
         .filter(Boolean)
         .join('; '),
     );
-    return c.redirect('/console', 303);
+    return c.redirect(next, 303);
   });
 
   app.get('/logout', (c) => {
@@ -499,6 +507,9 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
   const OPERATOR_PATHS = [
     /^\/inquiries$/, /^\/inquiries\/waiting$/, /^\/inquiries\/[^/]+\/(answer|decline)$/,
     /^\/listings$/, /^\/listings\/[^/]+\/active$/, /^\/logout$/,
+    /^\/accommodations$/, /^\/accommodations\/[^/]+\/(info|location|facilities|room-types|rate-plans|availability|policies|publish|guest-book)$/,
+    /^\/accommodations\/[^/]+\/room-types\/[^/]+\/(confirm-count|basic)$/,
+    /^\/accommodations\/[^/]+\/reservations$/, /^\/accommodations\/reservations\/[^/]+\/cancel$/,
   ];
 
   app.use('*', async (c, next) => {
@@ -1166,6 +1177,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     same shape as funding.
   */
   mountQuestDesk(app, { db, currentSession, localeFor, canModerate, csrfFor, csrfValid });
+  mountAccommodationRoutes(app, { db, currentSession, localeFor, canModerate, marketplaceOnly, csrfFor, csrfValid });
 
   app.get('/quests', (c) => {
     const session = currentSession(c)!;
@@ -1576,8 +1588,11 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     error: string | null = null,
   ) => {
     const now = new Date();
+    const accommodations = accommodationPropertiesOf(db, session.hostId);
+    const accommodation = accommodations[0] ?? null;
+    const locale=localeFor(c);
     return inquiriesPage({
-      locale: localeFor(c),
+      locale,
       hostName: session.hostName,
       reviewer: session.reviewer,
       canModerate: canModerate(session),
@@ -1590,6 +1605,11 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
       minAnswers: MIN_ANSWERS_FOR_RESPONSE_TIME,
       now,
       error,
+      gallery: accommodation ? accommodationGalleryOf(db, session.hostId, accommodation.id) : [],
+      reservations: accommodations.flatMap((property)=>reservationsOf(db,session.hostId,property.id)),
+      accommodationNames: Object.fromEntries(accommodations.map((property)=>[
+        property.id, locale==='th'?property.nameTh:property.nameEn,
+      ])),
     });
   };
 

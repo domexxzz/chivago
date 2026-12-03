@@ -14,6 +14,7 @@ type ShopRow = {
   email: string; opening_hours: string; amenities: string; active: number;
   created_at: string; updated_at: string; rating: number | null; review_count: number;
   cover_id: string | null; guide_profile_photo_id: string | null;
+  accommodation_catalog: number;
   service_type: string; guide_languages: string; guide_skills: string; guide_tour_styles: string; guide_line_id: string; guide_meeting_point: string; guide_status: string;
   guide_document_id?: string | null;
 };
@@ -26,6 +27,8 @@ const SELECT = `SELECT s.*,
   (SELECT m.id FROM local_shop_media m WHERE m.shop_id = s.id AND m.kind = 'cover' ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS cover_id,
   (SELECT p.id FROM local_guide_profile_photos p WHERE p.shop_id = s.id) AS guide_profile_photo_id,
   (SELECT d.id FROM local_guide_documents d WHERE d.shop_id = s.id) AS guide_document_id
+  ,(SELECT COUNT(*) FROM accommodation_catalog_links a
+      WHERE a.shop_id=s.id AND a.catalog_visible=1) AS accommodation_catalog
   FROM local_shops s`;
 
 const text = (v: unknown, max: number) => typeof v === 'string' ? v.trim().slice(0, max) : '';
@@ -53,6 +56,7 @@ function shopFrom(r: ShopRow, viewer?: string) {
     guideLineId: r.guide_line_id,
     guideStatus: r.guide_status,
     hasGuideDocument: viewer === r.owner_id && !!r.guide_document_id,
+    accommodationCatalog: r.accommodation_catalog > 0,
   };
 }
 

@@ -215,6 +215,16 @@ export const KEPT_TABLES = [
   'quest_coupon_rewards', 'gacha_coupon_rewards',
   // An operator's listings are content, like a place (docs/61).
   'listings',
+  // Accommodation setup is the operator's catalogue. A demo reset may clear
+  // traveller inquiries and bookings, but it must not erase the property,
+  // rooms, commercial policies or the availability the operator entered.
+  'accommodation_properties', 'accommodation_property_amenities', 'accommodation_property_photos',
+  'accommodation_room_types', 'accommodation_room_amenities', 'accommodation_room_photos',
+  'accommodation_rate_plans', 'accommodation_inventory', 'accommodation_room_rates',
+  'accommodation_policies', 'accommodation_catalog_links',
+  // Direct guest stays are an operator's operational record. A traveller
+  // demo reset must not erase arrivals, cancellations, or the room calendar.
+  'accommodation_reservations',
   // The organisations, what they fund, and what their staff recorded about
   // it. A planting is a partner's photographed, append-only evidence, never a
   // traveller's to lose; a quest's locked plan belongs to the quest.

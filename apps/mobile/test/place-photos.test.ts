@@ -111,6 +111,13 @@ describe('where the phone fetches a photograph from', () => {
     assert.equal(photoUri('/media/places/ku-library.jpg', 'android'), `${API_BASE.replace(/\/$/, '')}/media/places/ku-library.jpg`);
   });
 
+  test('an operator-uploaded accommodation photo always uses the API origin', () => {
+    const url='/accommodation-media/12345678-1234-1234-1234-123456789abc.jpg';
+    const expected=`${API_BASE.replace(/\/$/, '')}${url}`;
+    assert.equal(photoUri(url,'web'),expected);
+    assert.equal(photoUri(url,'ios'),expected);
+  });
+
   /*
     ONE PICTURE, WHATEVER THE CLOCK SAYS.
 

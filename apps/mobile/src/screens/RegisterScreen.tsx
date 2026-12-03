@@ -39,6 +39,7 @@ import {
   AlertCircle,
   ArrowRight,
   Check,
+  ChevronDown,
   ChevronLeft,
   Compass,
   Eye,
@@ -67,6 +68,18 @@ import { setLoggedIn } from '../state/auth.ts';
 import { CONSENT_VERSION } from '../state/store.tsx';
 import { color, font, radius, shadow } from '../theme/index.ts';
 import { t } from '../i18n/locale.ts';
+
+type BusinessType = 'accommodation' | 'restaurant' | 'tour' | 'transport' | 'retail' | 'activity' | 'other';
+
+const BUSINESS_TYPE_OPTIONS: { value: BusinessType; label: { en: string; th: string; zh: string } }[] = [
+  { value: 'accommodation', label: { en: 'Accommodation / hotel', th: 'ที่พัก / โรงแรม', zh: '住宿 / 酒店' } },
+  { value: 'restaurant', label: { en: 'Restaurant / cafe', th: 'ร้านอาหาร / คาเฟ่', zh: '餐厅 / 咖啡馆' } },
+  { value: 'tour', label: { en: 'Tour operator', th: 'ทัวร์ / นำเที่ยว', zh: '旅游服务' } },
+  { value: 'transport', label: { en: 'Transport / vehicle rental', th: 'ขนส่ง / รถเช่า / เรือ', zh: '交通 / 租车 / 船运' } },
+  { value: 'retail', label: { en: 'Shop / local products', th: 'ร้านค้า / สินค้าท้องถิ่น', zh: '商店 / 本地商品' } },
+  { value: 'activity', label: { en: 'Activity / attraction', th: 'กิจกรรม / สถานที่ท่องเที่ยว', zh: '活动 / 景点' } },
+  { value: 'other', label: { en: 'Other services', th: 'บริการอื่น ๆ', zh: '其他服务' } },
+];
 
 // Official 4-color Google G mark
 function GoogleIcon({ size = 20 }: { size?: number }) {
@@ -141,6 +154,8 @@ export function RegisterScreen({
   }, [initialAccountType]);
 
   const [businessName, setBusinessName] = React.useState('');
+  const [businessType, setBusinessType] = React.useState<BusinessType | ''>('');
+  const [businessTypePickerOpen, setBusinessTypePickerOpen] = React.useState(false);
 
   // Form fields
   const [fullName, setFullName] = React.useState('');
@@ -168,11 +183,9 @@ export function RegisterScreen({
   const [oauthProvider, setOauthProvider] = React.useState<'Google' | 'LINE'>('Google');
   const [googleInApp, setGoogleInApp] = React.useState(false);
 
-  const completionValues = [
-    ...(accountType === 'operator' ? [businessName.trim()] : []),
-    fullName.trim(), email.trim(), phone.trim(), password, confirmPassword,
-    consentAgreed ? 'accepted' : '',
-  ];
+  const completionValues = accountType === 'operator'
+    ? [businessName.trim(), businessType, email.trim(), phone.trim(), password]
+    : [fullName.trim(), email.trim(), phone.trim(), password, confirmPassword, consentAgreed ? 'accepted' : ''];
   const completedFields = completionValues.filter(Boolean).length;
   const requiredFields = completionValues.length;
   const completionPercent = Math.round((completedFields / requiredFields) * 100);
@@ -219,16 +232,22 @@ export function RegisterScreen({
         setErrorMessage(t({ en: 'Business name must be at least 2 characters.', th: 'ชื่อธุรกิจหรือสถานประกอบการต้องมีความยาวอย่างน้อย 2 ตัวอักษร', zh: '商家名称至少需要 2 个字符。' }));
         return false;
       }
+      if (!businessType) {
+        setErrorMessage(t({ en: 'Choose your business type.', th: 'กรุณาเลือกประเภทสถานประกอบการ', zh: '请选择商家类型。' }));
+        return false;
+      }
     }
 
-    const trimmedName = fullName.trim();
-    if (!trimmedName) {
-      setErrorMessage(t({ en: 'Enter your full name.', th: 'กรุณากรอกชื่อ-นามสกุล', zh: '请输入您的姓名。' }));
-      return false;
-    }
-    if (trimmedName.length < 2) {
-      setErrorMessage(t({ en: 'Name must be at least 2 characters.', th: 'ชื่อ-นามสกุลต้องมีความยาวอย่างน้อย 2 ตัวอักษร', zh: '姓名至少需要 2 个字符。' }));
-      return false;
+    if (accountType === 'traveller') {
+      const trimmedName = fullName.trim();
+      if (!trimmedName) {
+        setErrorMessage(t({ en: 'Enter your full name.', th: 'กรุณากรอกชื่อ-นามสกุล', zh: '请输入您的姓名。' }));
+        return false;
+      }
+      if (trimmedName.length < 2) {
+        setErrorMessage(t({ en: 'Name must be at least 2 characters.', th: 'ชื่อ-นามสกุลต้องมีความยาวอย่างน้อย 2 ตัวอักษร', zh: '姓名至少需要 2 个字符。' }));
+        return false;
+      }
     }
 
     const trimmedEmail = email.trim();
@@ -262,18 +281,20 @@ export function RegisterScreen({
       return false;
     }
 
-    if (!confirmPassword) {
-      setErrorMessage(t({ en: 'Confirm your password.', th: 'กรุณากรอกยืนยันรหัสผ่าน', zh: '请确认您的密码。' }));
-      return false;
-    }
-    if (password !== confirmPassword) {
-      setErrorMessage(t({ en: 'Passwords do not match.', th: 'รหัสผ่านและการยืนยันรหัสผ่านไม่ตรงกัน', zh: '两次输入的密码不一致。' }));
-      return false;
-    }
+    if (accountType === 'traveller') {
+      if (!confirmPassword) {
+        setErrorMessage(t({ en: 'Confirm your password.', th: 'กรุณากรอกยืนยันรหัสผ่าน', zh: '请确认您的密码。' }));
+        return false;
+      }
+      if (password !== confirmPassword) {
+        setErrorMessage(t({ en: 'Passwords do not match.', th: 'รหัสผ่านและการยืนยันรหัสผ่านไม่ตรงกัน', zh: '两次输入的密码不一致。' }));
+        return false;
+      }
 
-    if (!consentAgreed) {
-      setErrorMessage(t({ en: 'Accept the Terms of Service and Privacy Policy to continue.', th: 'กรุณายอมรับข้อตกลงการให้บริการและนโยบายความเป็นส่วนตัว', zh: '请接受服务条款和隐私政策后继续。' }));
-      return false;
+      if (!consentAgreed) {
+        setErrorMessage(t({ en: 'Accept the Terms of Service and Privacy Policy to continue.', th: 'กรุณายอมรับข้อตกลงการให้บริการและนโยบายความเป็นส่วนตัว', zh: '请接受服务条款和隐私政策后继续。' }));
+        return false;
+      }
     }
 
     setErrorMessage(null);
@@ -290,12 +311,13 @@ export function RegisterScreen({
 
     try {
       const regRes = await api.registerAccount({
-        fullName: fullName.trim(),
+        fullName: accountType === 'operator' ? businessName.trim() : fullName.trim(),
         email: email.trim(),
         phone: phone.trim(),
         password,
         accountType,
         businessName: accountType === 'operator' ? businessName.trim() : undefined,
+        businessType: accountType === 'operator' ? businessType || undefined : undefined,
       });
 
       if (!regRes.ok) {
@@ -310,10 +332,12 @@ export function RegisterScreen({
       await adoptKey(regRes.data.deviceKey);
 
       // Record PDPA consent version
-      try {
-        await api.saveProfile({ consentVersion: CONSENT_VERSION });
-      } catch {
-        // Non-fatal if offline/demo
+      if (accountType === 'traveller') {
+        try {
+          await api.saveProfile({ consentVersion: CONSENT_VERSION });
+        } catch {
+          // Non-fatal if offline/demo
+        }
       }
 
       await setLoggedIn(true);
@@ -526,15 +550,15 @@ export function RegisterScreen({
 
             {/* Field ผู้ประกอบการ: ชื่อธุรกิจ / สถานประกอบการ (แสดงเฉพาะเมื่อเลือกผู้ประกอบการ) */}
             {accountType === 'operator' ? (
-              <View
-                style={[
-                  styles.fieldContainer,
-                  isSmallMobile && styles.fieldContainerSmall,
-                  isWide && styles.fieldContainerWide,
-                  { marginBottom: 12 },
-                  focusedField === 'businessName' && styles.fieldContainerFocused,
-                ]}
-              >
+              <View style={styles.businessFieldsGroup}>
+                <View
+                  style={[
+                    styles.fieldContainer,
+                    isSmallMobile && styles.fieldContainerSmall,
+                    isWide && styles.fieldContainerWide,
+                    focusedField === 'businessName' && styles.fieldContainerFocused,
+                  ]}
+                >
                 <View style={styles.leadingIconSlot}>
                   <Store size={20} color="#009DB7" strokeWidth={2} />
                 </View>
@@ -558,11 +582,70 @@ export function RegisterScreen({
                     accessibilityLabel={t({ en: 'Business name', th: 'ชื่อธุรกิจหรือสถานประกอบการ', zh: '商家名称' })}
                   />
                 </View>
+                </View>
+
+                <Pressable
+                  onPress={() => setBusinessTypePickerOpen(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t({ en: 'Business type', th: 'ประเภทสถานประกอบการ', zh: '商家类型' })}
+                  accessibilityValue={{ text: businessType ? t(BUSINESS_TYPE_OPTIONS.find((item) => item.value === businessType)!.label) : t({ en: 'Not selected', th: 'ยังไม่ได้เลือก', zh: '尚未选择' }) }}
+                  style={[
+                    styles.fieldContainer,
+                    styles.businessTypeField,
+                    isSmallMobile && styles.fieldContainerSmall,
+                    isWide && styles.fieldContainerWide,
+                  ]}
+                >
+                  <View style={styles.leadingIconSlot}>
+                    <Store size={20} color="#009DB7" strokeWidth={2} />
+                  </View>
+                  <View style={styles.inputStack}>
+                    <Text style={[styles.fieldLabel, isSmallMobile && styles.fieldLabelSmall]}>
+                      {t({ en: 'Business type', th: 'ประเภทสถานประกอบการ', zh: '商家类型' })}
+                    </Text>
+                    <Text style={[styles.businessTypeValue, !businessType && styles.businessTypePlaceholder]}>
+                      {businessType
+                        ? t(BUSINESS_TYPE_OPTIONS.find((item) => item.value === businessType)!.label)
+                        : t({ en: 'Choose a business type', th: 'เลือกประเภทสถานประกอบการ', zh: '选择商家类型' })}
+                    </Text>
+                  </View>
+                  <ChevronDown size={20} color="#66869D" strokeWidth={2} />
+                </Pressable>
+
+                <Modal visible={businessTypePickerOpen} transparent animationType="fade" onRequestClose={() => setBusinessTypePickerOpen(false)}>
+                  <Pressable style={styles.modalBackdrop} onPress={() => setBusinessTypePickerOpen(false)}>
+                    <Pressable style={styles.businessTypeModalCard} onPress={(event) => event.stopPropagation()}>
+                      <View style={styles.modalHeader}>
+                        <Text style={styles.modalTitle}>{t({ en: 'Choose a business type', th: 'เลือกประเภทสถานประกอบการ', zh: '选择商家类型' })}</Text>
+                        <Pressable onPress={() => setBusinessTypePickerOpen(false)} accessibilityRole="button" accessibilityLabel={t({ en: 'Close', th: 'ปิด', zh: '关闭' })} style={styles.closeModalButton}>
+                          <X size={19} color="#31536A" />
+                        </Pressable>
+                      </View>
+                      {BUSINESS_TYPE_OPTIONS.map((item) => (
+                        <Pressable
+                          key={item.value}
+                          onPress={() => {
+                            setBusinessType(item.value);
+                            setBusinessTypePickerOpen(false);
+                            if (errorMessage) setErrorMessage(null);
+                          }}
+                          accessibilityRole="radio"
+                          accessibilityLabel={t(item.label)}
+                          accessibilityState={{ selected: businessType === item.value }}
+                          style={[styles.businessTypeOption, businessType === item.value && styles.businessTypeOptionSelected]}
+                        >
+                          <Text style={[styles.businessTypeOptionText, businessType === item.value && styles.businessTypeOptionTextSelected]}>{t(item.label)}</Text>
+                          {businessType === item.value ? <Check size={18} color="#087F7C" strokeWidth={2.6} /> : null}
+                        </Pressable>
+                      ))}
+                    </Pressable>
+                  </Pressable>
+                </Modal>
               </View>
             ) : null}
 
             {/* Field 1: ชื่อ-นามสกุล */}
-            <View
+            {accountType === 'traveller' ? <View
               style={[
                 styles.fieldContainer,
                 isSmallMobile && styles.fieldContainerSmall,
@@ -593,7 +676,7 @@ export function RegisterScreen({
                   accessibilityLabel={t({ en: 'Full name', th: 'ชื่อ-นามสกุล', zh: '姓名' })}
                 />
               </View>
-            </View>
+            </View> : null}
 
             {/* Field 2: อีเมล */}
             <View
@@ -716,7 +799,7 @@ export function RegisterScreen({
             </View>
 
             {/* Field 5: ยืนยันรหัสผ่าน */}
-            <View
+            {accountType === 'traveller' ? <View
               style={[
                 styles.fieldContainer,
                 isSmallMobile && styles.fieldContainerSmall,
@@ -761,10 +844,10 @@ export function RegisterScreen({
                   <Eye size={19} color="#66869D" strokeWidth={2} />
                 )}
               </Pressable>
-            </View>
+            </View> : null}
 
             {/* Terms and Privacy Consent */}
-            <View style={styles.consentRow}>
+            {accountType === 'traveller' ? <View style={styles.consentRow}>
               <Pressable
                 onPress={() => {
                   setConsentAgreed((prev) => !prev);
@@ -802,7 +885,15 @@ export function RegisterScreen({
                   {t({ en: 'Privacy Policy', th: 'นโยบายความเป็นส่วนตัว', zh: '隐私政策' })}
                 </Text>
               </Text>
-            </View>
+            </View> : (
+              <Text style={styles.operatorTermsNotice}>
+                {t({
+                  en: 'By registering, you agree to the Terms of Service and Privacy Policy.',
+                  th: 'เมื่อสมัครสมาชิก ถือว่าคุณยอมรับข้อตกลงการให้บริการและนโยบายความเป็นส่วนตัว',
+                  zh: '注册即表示您同意服务条款和隐私政策。',
+                })}
+              </Text>
+            )}
 
             {/* Primary Submit Button */}
             <Pressable
@@ -843,7 +934,7 @@ export function RegisterScreen({
             </Pressable>
 
             {/* Divider */}
-            <View style={styles.dividerRow}>
+            {accountType === 'traveller' ? <><View style={styles.dividerRow}>
               <View style={styles.dividerLine} />
               <Text style={styles.dividerText}>{t({ en: 'or sign up with', th: 'หรือสมัครด้วย', zh: '或使用以下方式注册' })}</Text>
               <View style={styles.dividerLine} />
@@ -900,6 +991,7 @@ export function RegisterScreen({
                 </Text>
               </Pressable>
             </View>
+            </> : null}
 
             {/* Login Navigation Link */}
             <View style={styles.loginRow}>
@@ -1368,6 +1460,10 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     paddingHorizontal: 2,
   },
+  businessFieldsGroup: {
+    gap: 12,
+    marginBottom: 0,
+  },
   fieldContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1377,6 +1473,17 @@ const styles = StyleSheet.create({
     borderColor: '#D8EDF7',
     borderRadius: 22,
     paddingHorizontal: 15,
+  },
+  businessTypeField: {
+    width: '100%',
+  },
+  businessTypeValue: {
+    fontFamily: font.thai,
+    fontSize: 14.5,
+    color: '#183B56',
+  },
+  businessTypePlaceholder: {
+    color: '#8AA3B5',
   },
   fieldContainerFocused: {
     borderColor: '#009DB7',
@@ -1452,6 +1559,14 @@ const styles = StyleSheet.create({
     fontFamily: font.thaiSemi,
     color: '#168BE0',
     textDecorationLine: 'underline',
+  },
+  operatorTermsNotice: {
+    marginTop: 16,
+    fontFamily: font.thai,
+    fontSize: 11.5,
+    lineHeight: 17,
+    color: '#66869D',
+    textAlign: 'center',
   },
   registerButton: {
     height: 52,
@@ -1565,6 +1680,39 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     padding: 22,
     ...shadow.card,
+  },
+  businessTypeModalCard: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    padding: 20,
+    gap: 8,
+    ...shadow.card,
+  },
+  businessTypeOption: {
+    minHeight: 48,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: '#D8EDF7',
+    borderRadius: 15,
+    backgroundColor: '#F8FCFE',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  businessTypeOptionSelected: {
+    borderColor: '#079B98',
+    backgroundColor: '#E5F8F6',
+  },
+  businessTypeOptionText: {
+    fontFamily: font.thai,
+    fontSize: 14,
+    color: '#31536A',
+  },
+  businessTypeOptionTextSelected: {
+    fontFamily: font.thaiSemi,
+    color: '#087F7C',
   },
   modalHeader: {
     flexDirection: 'row',
