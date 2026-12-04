@@ -1,11 +1,12 @@
 import { strict as assert } from 'node:assert';
-import { test, describe, afterEach } from 'node:test';
+import { test, describe, afterEach, mock } from 'node:test';
 import { createElement as h } from 'react';
 
 import { AskScreen, dayChoices } from '../src/screens/AskScreen.tsx';
 import { parseDeepLink } from '../src/notifications/push.ts';
 import { mountScreen, offline, refuses, server } from './interact.ts';
 import { islandDateKey } from '@chivago/core';
+import { dayLabel } from '../src/screens/ask/days.ts';
 
 /**
  * Asking an operator a question. docs/61, stage three.
@@ -62,6 +63,11 @@ const stayed = (booking: Record<string, unknown> = {}, over: Record<string, unkn
 let restore: (() => void) | null = null;
 afterEach(() => { restore?.(); restore = null; });
 
+/** Every image address on screen. */
+const photos = (ui: Awaited<ReturnType<typeof mountScreen>>) => ui.root
+  .findAll((n) => typeof n.props?.source === 'object' && typeof n.props.source?.uri === 'string')
+  .map((n) => String(n.props.source.uri));
+
 describe('what the screen says before anything is asked', () => {
   test('IT OPENS WITH THE SENTENCE THAT SAYS THIS IS NOT A BOOKING', async () => {
     const s = server({ '/listings': [boat()], '/inquiries': [] }); restore = s.restore;
@@ -117,10 +123,6 @@ describe('what the screen says before anything is asked', () => {
   shows the kind and nothing invented.
 */
 describe('what a listing card leads with', () => {
-  const photos = (ui: Awaited<ReturnType<typeof mountScreen>>) => ui.root
-    .findAll((n) => typeof n.props?.source === 'object' && typeof n.props.source?.uri === 'string')
-    .map((n) => String(n.props.source.uri));
-
   test('A LISTING WITH A PHOTOGRAPH LEADS WITH IT, FETCHED FROM THE API', async () => {
     const s = server({ '/listings': [boat({ photoUrl: '/listing-media/abc.jpg' })], '/inquiries': [] }); restore = s.restore;
     const ui = await mountScreen(h(AskScreen, { onBack: noop, onToast: noop }));
@@ -311,6 +313,73 @@ describe('asking', () => {
     await ui.pressText('Send question');
     assert.match(ui.text(), /You appear to be offline/);
     assert.match(ui.text(), /Is the sea calm enough tomorrow\?/, 'the typed question was lost');
+  });
+});
+
+/*
+  UX review item 6: the sheet said nothing of what follows a tap on "Send".
+  It now says the three steps, until when the operator can answer - the
+  real deadline, which for a near day is that day's end and not three days -
+  and where the answer will be.
+*/
+describe('what happens after a question is sent', () => {
+  // Friday 4 December 2026, 19:29 on the island. Frozen, so every deadline
+  // below is exact to the minute and none can slip past a midnight.
+  const NOW = new Date('2026-12-04T12:29:00.000Z');
+  afterEach(() => mock.timers.reset());
+
+  const open = async (listing = boat()) => {
+    mock.timers.enable({ apis: ['Date'], now: NOW });
+    const s = server({ '/listings': [listing], '/inquiries': [] }); restore = s.restore;
+    const ui = await mountScreen(h(AskScreen, { onBack: noop, onToast: noop }));
+    await ui.pressText('Longtail to Koh Taen');
+    return ui;
+  };
+
+  test('THE SHEET SAYS THE THREE STEPS, IN ORDER, AND IN WORDS WHICH ONE THIS IS', async () => {
+    const ui = await open();
+    assert.match(ui.text(), /1 You ask You are here 2 The operator answers 3 If you go, you confirm it happened/);
+    const list = ui.root.findAll((n) => n.props.role === 'list' && n.props.accessibilityLabel === 'What happens next');
+    assert.ok(list.length > 0, 'a screen reader meets the steps as a list');
+    assert.equal(ui.root.findAll((n) => n.props.role === 'listitem' && typeof n.type === 'string').length, 3);
+  });
+
+  test('A QUESTION ABOUT TOMORROW IS ANSWERED BY THE END OF TOMORROW, NOT IN THREE DAYS', async () => {
+    const ui = await open();
+    assert.ok(ui.text().includes('Thong Krut Boat Co-op has until Sat 5 Dec, 23:59 to answer.'), ui.text());
+  });
+
+  test('A DAY FURTHER OFF IS ANSWERED WITHIN THE THREE-DAY WINDOW, TO THE MINUTE', async () => {
+    const ui = await open();
+    await ui.press(dayLabel('2026-12-10', true));
+    assert.ok(ui.text().includes('Thong Krut Boat Co-op has until Mon 7 Dec, 19:29 to answer.'), ui.text());
+  });
+
+  test('IT SAYS WHERE THE ANSWER WILL BE, AND WHAT BECOMES OF A QUESTION NOBODY ANSWERS', async () => {
+    const ui = await open();
+    assert.match(ui.text(), /If they have not answered by then, the question closes\./);
+    assert.match(ui.text(), /Their answer will appear here, under Your questions\./);
+  });
+
+  test('THE SHEET CARRIES THE CARD’S PHOTOGRAPH, PRICE AND LENGTH', async () => {
+    const ui = await open(boat({ photoUrl: '/listing-media/abc.jpg', fromTHB: 900, durationMinutes: 240 }));
+    assert.equal(photos(ui).filter((u) => u.includes('listing-media')).length, 2, 'the card and the sheet');
+    assert.ok(ui.text().includes('From 900 THB, as the operator states · 4 hr'));
+  });
+
+  test('A QUESTION ALREADY SENT SAYS UNTIL WHEN IT CAN BE ANSWERED, AND AN ANSWERED ONE DOES NOT', async () => {
+    const s = server({ '/listings': [boat()], '/inquiries': [asked()] }); restore = s.restore;
+    const ui = await mountScreen(h(AskScreen, { onBack: noop, onToast: noop }));
+    // Sent 09:00 on Thursday 1 October about Sunday the 4th: the window
+    // shuts first, at 09:00 on the Sunday, island time.
+    assert.ok(ui.text().includes('Thong Krut Boat Co-op has until Sun 4 Oct, 09:00 to answer.'), ui.text());
+    s.restore();
+    const later = server({
+      '/listings': [boat()],
+      '/inquiries': [asked({ state: 'answered', now: 'answered', answer: 'Yes, two seats.', answeredAt: '2026-10-01T05:00:00.000Z' })],
+    }); restore = later.restore;
+    const ui2 = await mountScreen(h(AskScreen, { onBack: noop, onToast: noop }));
+    assert.doesNotMatch(ui2.text(), /has until/);
   });
 });
 

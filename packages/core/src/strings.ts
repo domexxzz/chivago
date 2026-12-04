@@ -1164,6 +1164,28 @@ export const strings = {
     ),
     send: t('Send question', 'ส่งคำถาม', '发送咨询'),
     sent: t('Sent — nothing is reserved', 'ส่งแล้ว — ยังไม่มีการจองใดๆ', '已发送 — 未产生任何预订'),
+
+    /*
+      WHAT HAPPENS NEXT (UX review item 6), said in the sheet before "Send".
+      The third step is conditional on purpose: most questions end at the
+      answer, and a step that read as owed would be a booking by another name.
+    */
+    nextSteps: t('What happens next', 'ขั้นตอนต่อจากนี้', '接下来会怎样'),
+    stepAsk: t('You ask', 'คุณถาม', '你提问'),
+    stepAnswer: t('The operator answers', 'ผู้ประกอบการตอบ', '商家回复'),
+    stepConfirm: t('If you go, you confirm it happened', 'ถ้าได้ไป คุณยืนยันว่าไปจริง', '如果去了，由你确认确实去过'),
+    // Said in words under the filled step, so the fill is not the only sign.
+    youAreHere: t('You are here', 'คุณอยู่ขั้นนี้', '当前步骤'),
+    answerUntil: (operator: string, when: string) => t(
+      `${operator} has until ${when} to answer.`,
+      `${operator} ตอบได้ถึง ${when}`,
+      `${operator} 需在 ${when} 前回复。`,
+    ),
+    answerAppears: t(
+      'If they have not answered by then, the question closes. Their answer will appear here, under Your questions.',
+      'ถ้าถึงเวลานั้นยังไม่ตอบ คำถามจะปิดไป คำตอบจะมาอยู่ที่หน้านี้ ในส่วน “คำถามของคุณ”',
+      '若届时仍未回复，该咨询将关闭。回复会显示在本页的“你的咨询”中。',
+    ),
     withdraw: t('Withdraw', 'ถอนคำถาม', '撤回'),
     theirReason: t('Their reason', 'เหตุผลจากผู้ประกอบการ', '商家给出的理由'),
 
