@@ -73,6 +73,20 @@ export interface Listing {
   licenceNo: string | null;
   /** False when the operator has paused it. A paused listing takes no inquiries. */
   active: boolean;
+  /**
+   * One photograph the operator put up, or null. Never a stock picture: a
+   * listing with no photograph of its own shows its kind, not somebody
+   * else's view. A stay may show its property's first photograph instead.
+   */
+  photoUrl: string | null;
+  /** How long it takes, in minutes, as the operator states it. */
+  durationMinutes: number | null;
+  /** When it leaves, "08:00", as the operator states it. */
+  departsAt: string | null;
+  /** What comes with it, in the operator's own words. */
+  includes: { en: string; th: string } | null;
+  /** The largest group the operator takes. */
+  maxParty: number | null;
 }
 
 /**

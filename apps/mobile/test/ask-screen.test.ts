@@ -21,7 +21,8 @@ const noop = () => {};
 const boat = (over: Record<string, unknown> = {}) => ({
   id: 'l1', operatorId: 'op', operatorName: 'Thong Krut Boat Co-op', kind: 'tour',
   title: { en: 'Longtail to Koh Taen', th: 'เรือหางยาวไปเกาะแตน' }, whereLabel: 'Thong Krut pier',
-  fromTHB: null, licenceNo: '31/01234', active: true, responseHours: null, ...over,
+  fromTHB: null, licenceNo: '31/01234', active: true, responseHours: null,
+  photoUrl: null, durationMinutes: null, departsAt: null, includes: null, maxParty: null, ...over,
 });
 
 const hotel = (over: Record<string, unknown> = {}) => ({
@@ -106,6 +107,69 @@ describe('what the screen says before anything is asked', () => {
     const s = server({ '/listings': [boat({ responseHours: 2 })], '/inquiries': [] }); restore = s.restore;
     const ui = await mountScreen(h(AskScreen, { onBack: noop, onToast: noop }));
     assert.match(ui.text(), /Usually answers within 2 hours/);
+  });
+});
+
+/*
+  WHAT A LISTING LEADS WITH (UX review item 4). A boat trip was a compass icon
+  on grey: nothing to read before the price. The card now leads with the
+  operator's own photograph and the facts they stated - and with neither, it
+  shows the kind and nothing invented.
+*/
+describe('what a listing card leads with', () => {
+  const photos = (ui: Awaited<ReturnType<typeof mountScreen>>) => ui.root
+    .findAll((n) => typeof n.props?.source === 'object' && typeof n.props.source?.uri === 'string')
+    .map((n) => String(n.props.source.uri));
+
+  test('A LISTING WITH A PHOTOGRAPH LEADS WITH IT, FETCHED FROM THE API', async () => {
+    const s = server({ '/listings': [boat({ photoUrl: '/listing-media/abc.jpg' })], '/inquiries': [] }); restore = s.restore;
+    const ui = await mountScreen(h(AskScreen, { onBack: noop, onToast: noop }));
+    assert.deepEqual(photos(ui).filter((u) => u.includes('listing-media')).length, 1);
+    assert.match(photos(ui).find((u) => u.includes('listing-media'))!, /^https?:\/\/[^/]+\/listing-media\/abc\.jpg$/);
+  });
+
+  test('WITHOUT ONE IT SHOWS ITS KIND, NEVER SOMEBODY ELSE’S VIEW', async () => {
+    const s = server({ '/listings': [boat()], '/inquiries': [] }); restore = s.restore;
+    const ui = await mountScreen(h(AskScreen, { onBack: noop, onToast: noop }));
+    assert.deepEqual(photos(ui), []);
+    assert.match(ui.text(), /Tour/);
+  });
+
+  test('THE FACTS SHOWN ARE THE ONES THE OPERATOR STATED, AND NO MORE', async () => {
+    const stated = boat({
+      durationMinutes: 240, departsAt: '08:00',
+      includes: { en: 'Snorkel gear', th: 'อุปกรณ์ดำน้ำตื้น' }, maxParty: 8,
+    });
+    const s = server({ '/listings': [stated], '/inquiries': [] }); restore = s.restore;
+    const ui = await mountScreen(h(AskScreen, { onBack: noop, onToast: noop }));
+    for (const fact of ['4 hr', 'Departs 08:00', 'Snorkel gear', 'Up to 8 people']) {
+      assert.ok(ui.text().includes(fact), fact);
+    }
+    s.restore();
+    const bare = server({ '/listings': [boat({ maxParty: 2 })], '/inquiries': [] }); restore = bare.restore;
+    const ui2 = await mountScreen(h(AskScreen, { onBack: noop, onToast: noop }));
+    assert.match(ui2.text(), /Up to 2 people/);
+    assert.doesNotMatch(ui2.text(), /Departs|\bhr\b|\bmin\b/, 'a fact nobody stated is not shown');
+  });
+
+  test('A SCREEN READER HEARS THE WHOLE CARD: FACTS, PRICE, LICENCE, AND THAT IT IS NOT A BOOKING', async () => {
+    // A labelled button stands in for its children, so whatever the label
+    // leaves out, a VoiceOver user never hears.
+    const s = server({ '/listings': [boat({ durationMinutes: 90, departsAt: '16:30' })], '/inquiries': [] }); restore = s.restore;
+    const ui = await mountScreen(h(AskScreen, { onBack: noop, onToast: noop }));
+    const card = ui.labels().find((l) => l.includes('Longtail to Koh Taen'));
+    assert.ok(card, 'the card has a label');
+    for (const said of ['Thong Krut pier', '1 hr 30 min', 'Departs 16:30', 'No price stated', '31/01234', 'A question, not a booking']) {
+      assert.ok(card.includes(said), `the label leaves out ${said}`);
+    }
+    assert.doesNotMatch(card, /\.\./, 'no sentence is closed twice');
+  });
+
+  test('the card still opens the question form', async () => {
+    const s = server({ '/listings': [boat({ photoUrl: '/listing-media/abc.jpg', maxParty: 8 })], '/inquiries': [] }); restore = s.restore;
+    const ui = await mountScreen(h(AskScreen, { onBack: noop, onToast: noop }));
+    await ui.pressText('Longtail to Koh Taen');
+    assert.match(ui.text(), /Send question/);
   });
 });
 

@@ -119,6 +119,7 @@ import {
   AccommodationNotFound, InvalidAccommodation, publicAccommodationCatalogByShop, publicAccommodationDetail,
   readAccommodationPhoto,
 } from './accommodation-service.ts';
+import { readListingPhoto } from './listing-details.ts';
 import { checkedInToday, checkIn } from './checkin-service.ts';
 import { exploredFor, recordSelfVisit, selfReportedProvincesFor, selfVisitsFor } from './visit-service.ts';
 import { airHistoryFor, checkinsLastHour } from './crowd-service.ts';
@@ -444,9 +445,11 @@ app.route('/console', consoleRoutes(() => db, {
   afterDecision: () => flushNotifications(),
 }));
 
-/** Immutable public room photos uploaded by an accommodation operator. */
-app.get('/accommodation-media/:file', async (c) => {
-  const photo=await readAccommodationPhoto(db,c.req.param('file'));
+/**
+ * An operator's public photograph, served as an image and nothing else. Its
+ * address is a fresh uuid per upload, so it may be cached forever.
+ */
+const servePublicPhoto = (c: Context, photo: { bytes: Uint8Array; mime: string } | null) => {
   if(!photo) return c.body(null,404,{ 'cache-control':'no-store' });
   c.header('access-control-allow-origin','*');
   c.header('cache-control','public, max-age=31536000, immutable');
@@ -456,7 +459,15 @@ app.get('/accommodation-media/:file', async (c) => {
   return c.body(photo.bytes.buffer.slice(
     photo.bytes.byteOffset,photo.bytes.byteOffset+photo.bytes.byteLength,
   ) as ArrayBuffer);
-});
+};
+
+/** Immutable public room photos uploaded by an accommodation operator. */
+app.get('/accommodation-media/:file', async (c) =>
+  servePublicPhoto(c, await readAccommodationPhoto(db,c.req.param('file'))));
+
+/** A listing's one photograph, put up by its operator (UX review item 4). */
+app.get('/listing-media/:file', async (c) =>
+  servePublicPhoto(c, await readListingPhoto(db,c.req.param('file'))));
 
 /**
  * A short link for the form a business fills in (docs/67).

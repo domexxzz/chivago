@@ -29,6 +29,7 @@ export * from './validation.ts';
 export * from './adjustment.ts';
 export * from './indicator.ts';
 export * from './inquiry.ts';
+export * from './listing-facts.ts';
 export * from './companions.ts';
 export * from './province-companions.ts';
 export * from './price-forecast.ts';

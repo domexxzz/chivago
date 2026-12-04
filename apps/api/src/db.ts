@@ -380,7 +380,8 @@ CREATE TABLE IF NOT EXISTS camera_incident_evidence (
  * reason this is safe to rely on.
  */
 // 29: the debris tables (25) back beside the accommodation workspace (27-28); the #352 merge had dropped them.
-export const SCHEMA_VERSION = 29;
+// 30: a listing's photo and facts (UX review item 4).
+export const SCHEMA_VERSION = 30;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and

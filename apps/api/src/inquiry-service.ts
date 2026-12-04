@@ -59,7 +59,15 @@ interface ListingRow {
   id: string; operator_id: string; operator_name: string; kind: string;
   title_en: string; title_th: string; where_label: string;
   from_thb: number | null; licence_no: string | null; active: number;
+  photo_key: string | null; duration_minutes: number | null; departs_at: string | null;
+  includes_en: string | null; includes_th: string | null; max_party: number | null;
 }
+
+/**
+ * Where a listing's own photograph is served: `/listing-media/<uuid>.<ext>`,
+ * read off its storage key. listing-details.ts writes the key and serves it.
+ */
+export const listingPhotoUrl = (key: string): string => `/listing-media/${key.split('/').pop()!}`;
 
 const toListing = (r: ListingRow): Listing => ({
   id: r.id,
@@ -71,6 +79,12 @@ const toListing = (r: ListingRow): Listing => ({
   fromTHB: r.from_thb,
   licenceNo: r.licence_no,
   active: r.active === 1,
+  photoUrl: r.photo_key === null ? null : listingPhotoUrl(r.photo_key),
+  durationMinutes: r.duration_minutes,
+  departsAt: r.departs_at,
+  includes: r.includes_en !== null && r.includes_th !== null
+    ? { en: r.includes_en, th: r.includes_th } : null,
+  maxParty: r.max_party,
 });
 
 const LISTING_SELECT = `
@@ -421,6 +435,29 @@ export function medianResponseHours(db: DB, operatorId: string): number | null {
 
 /* ------------------------------------------------- the traveller's view -- */
 
+/**
+ * A stay with no photograph of its own shows one its operator already put up
+ * on the published property: the property's first, else its first room's.
+ * Null when there is none - the card then shows the kind, not a stock view.
+ */
+function stayPhotoUrl(db: DB, listingId: string): string | null {
+  const property = row<{ source_url: string }>(db.prepare(
+    `SELECT ph.source_url FROM accommodation_properties p
+       JOIN accommodation_property_photos ph ON ph.property_id = p.id
+      WHERE p.listing_id = ? AND p.status = 'published'
+      ORDER BY ph.sort_order, ph.id LIMIT 1`,
+  ).get(listingId));
+  if (property) return property.source_url;
+  const room = row<{ source_url: string }>(db.prepare(
+    `SELECT rp.source_url FROM accommodation_properties p
+       JOIN accommodation_room_types r ON r.property_id = p.id AND r.active = 1
+       JOIN accommodation_room_photos rp ON rp.room_type_id = r.id
+      WHERE p.listing_id = ? AND p.status = 'published'
+      ORDER BY r.created_at, r.id, rp.sort_order, rp.id LIMIT 1`,
+  ).get(listingId));
+  return room?.source_url ?? null;
+}
+
 /** What the app lists: public listings, each with its operator's response time. */
 export function listingCards(db: DB): ListingCard[] {
   const listings = publicListings(db);
@@ -433,6 +470,7 @@ export function listingCards(db: DB): ListingCard[] {
   }
   return listings.map((l) => ({
     ...l,
+    photoUrl: l.photoUrl ?? (l.kind === 'stay' ? stayPhotoUrl(db, l.id) : null),
     responseHours: hours.get(l.operatorId) ?? null,
     // Absent, not false, on a real operator's listing: the app tests for the
     // key, and a `false` on every listing would be a label nobody asked for.

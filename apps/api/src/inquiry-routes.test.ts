@@ -74,6 +74,38 @@ describe('what anybody using the app can see', () => {
     const res = await json(await get('/listings', ana));
     assert.equal(res.data[0].responseHours, null);
   });
+
+  test('A LISTING’S PHOTOGRAPH IS SERVED AS AN IMAGE, TO ANYONE, AND NOTHING ELSE IS', async () => {
+    // An <img> sends no device key, so the address has to answer without one,
+    // exactly as an accommodation photograph does.
+    const { setBlobStore } = await import('./blob-store.ts');
+    const { setListingPhoto } = await import('./listing-details.ts');
+    const objects = new Map<string, Uint8Array>();
+    setBlobStore({
+      async put(key, bytes) { objects.set(key, new Uint8Array(bytes)); },
+      async get(key) { return objects.get(key) ?? null; },
+      async delete(key) { objects.delete(key); },
+    });
+    try {
+      const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+      const url = await setListingPhoto(db, 'op-boat', listingId, jpeg);
+      const listed = await json(await get('/listings', bo));
+      assert.equal(listed.data[0].photoUrl, url);
+
+      const res = await get(url);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('content-type'), 'image/jpeg');
+      assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(res.headers.get('content-security-policy'), "default-src 'none'");
+      assert.deepEqual(new Uint8Array(await res.arrayBuffer()), new Uint8Array(jpeg));
+
+      assert.equal((await get('/listing-media/00000000-0000-0000-0000-000000000000.jpg')).status, 404);
+      assert.equal((await get('/listing-media/..%2F..%2Fsecret.jpg')).status, 404);
+    } finally {
+      db.prepare('UPDATE listings SET photo_key = NULL WHERE id = ?').run(listingId);
+      setBlobStore(null);
+    }
+  });
 });
 
 describe('asking', () => {

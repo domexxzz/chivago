@@ -1144,6 +1144,10 @@ export const strings = {
       '还没有商家在此登记。有商家加入后，你就可以在这里向他们咨询。',
     ),
     noPrice: t('No price stated', 'ไม่ได้ระบุราคา', '未标明价格'),
+    // On each listing card, beside the button that opens the question form.
+    askCta: t('Ask', 'สอบถาม', '咨询'),
+    notABookingShort: t('A question, not a booking', 'การสอบถาม ไม่ใช่การจอง', '这是咨询，不是预订'),
+    viewStay: t('View rooms and property details', 'ดูห้องและรายละเอียดที่พัก', '查看房型和住宿详情'),
     fromPrice: (baht: string) => t(`From ${baht} THB, as the operator states`, `เริ่มต้น ${baht} บาท ตามที่ผู้ประกอบการระบุ`, `商家标示：${baht} THB 起`),
     usuallyAnswers: (hours: string) => t(`Usually answers within ${hours} hours`, `ปกติตอบภายใน ${hours} ชั่วโมง`, `通常在 ${hours} 小时内回复`),
     day: t('Which day', 'วันไหน', '哪一天'),

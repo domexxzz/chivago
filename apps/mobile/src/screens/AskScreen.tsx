@@ -18,7 +18,7 @@
  *   and with no operators listed the screen says that, instead of padding
  *   itself with examples that would be claims made in real businesses' names.
  *   A made-up operator is the exception, and says what it is wherever its
- *   name appears (`ExampleMark`) - the demo build's own, and any the server
+ *   name appears (`ExampleMark`; on a listing card, `ExampleBadge`) - the demo build's own, and any the server
  *   marks. It is also shown no response time: a median over answers nobody
  *   wrote is not a reply time.
  *
@@ -39,12 +39,10 @@ import React from 'react';
 import { Image, Modal, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import {
   BedDouble, Building2, Car, Check, ChevronDown, ChevronRight, Compass, MapPin,
-  Search, Sparkles, Star, Waves, Wifi, X,
+  Search, Star, Waves, Wifi, X,
 } from 'lucide-react-native';
-import type { LucideIcon } from 'lucide-react-native';
-import { tint, type TintKey } from '@chivago/tokens';
 import {
-  INQUIRY_IS_NOT_A_BOOKING, LICENCE_STATED, LISTING_KIND_LABEL, MAX_MESSAGE, MAX_PARTY,
+  INQUIRY_IS_NOT_A_BOOKING, MAX_MESSAGE, MAX_PARTY,
   PROBLEM_LABEL, STATE_LABEL,
   answerNote, inquiryProblems, islandDateKey, strings,
   type InquiryProblem, type ListingCard, type TravellerInquiry,
@@ -62,6 +60,7 @@ import { formatDate, formatInteger } from '../i18n/format.ts';
 import { useRequireAccount } from '../components/GuestActionGate.tsx';
 import { AccommodationDetailScreen, StaySearchBar } from './AccommodationDetailScreen.tsx';
 import { ShopProfileScreen } from './ShopProfileScreen.tsx';
+import { ListingRow } from './ask/listing-card.tsx';
 
 const DAY_MS = 86_400_000;
 
@@ -401,80 +400,6 @@ function ExampleMark() {
     <Label size={10} tracking={0.12} colour={color.accent2} style={{ marginTop: 3 }}>
       {t(strings.ask.example)}
     </Label>
-  );
-}
-
-/** What kind of operator a listing is, said with an icon on a flat tint. */
-const KIND_LOOK: Record<ListingCard['kind'], { Icon: LucideIcon; tone: TintKey }> = {
-  stay: { Icon: BedDouble, tone: 'peach' },
-  tour: { Icon: Compass, tone: 'sky' },
-  experience: { Icon: Sparkles, tone: 'lilac' },
-  transfer: { Icon: Car, tone: 'teal' },
-};
-
-export function ListingRow({ listing, onAsk }: { listing: ListingCard; onAsk: () => void }) {
-  const look = KIND_LOOK[listing.kind] ?? KIND_LOOK.tour;
-  return (
-    <Pressable
-      onPress={onAsk}
-      accessibilityRole="button"
-      accessibilityLabel={
-        `${t(strings.ask.operators)}: ${t(listing.title)}, ${listing.operatorName}`
-        + (listing.example ? `. ${t(strings.ask.example)}` : '')
-      }
-      style={[shadow.card, {
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-        gap: 14,
-        marginHorizontal: gutter,
-        marginTop: 10,
-        padding: 14,
-        backgroundColor: color.surface,
-        borderRadius: radius.md,
-        borderWidth: 1,
-        borderColor: '#DCEFF5',
-      }]}
-    >
-      <View
-        style={{
-          width: 44, height: 44, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center',
-          backgroundColor: tint[look.tone].fill,
-        }}
-      >
-        <look.Icon size={22} color={tint[look.tone].ink} strokeWidth={1.8} />
-      </View>
-      <View style={{ flex: 1 }}>
-      <Label size={10} tracking={0.12}>{t(LISTING_KIND_LABEL[listing.kind])}</Label>
-      <Heading size={15} style={{ marginTop: 3 }}>{t(listing.title)}</Heading>
-      <Label size={11} tracking={0} style={{ textTransform: 'none', marginTop: 2 }}>
-        {`${listing.operatorName} · ${listing.whereLabel}`}
-      </Label>
-      {listing.example ? <ExampleMark /> : null}
-      <Body size={13} colour={color.neutral700} style={{ marginTop: 6 }}>
-        {listing.fromTHB === null
-          ? t(strings.ask.noPrice)
-          : t(strings.ask.fromPrice(baht(listing.fromTHB)))}
-      </Body>
-      {listing.responseHours === null ? null : (
-        <Body size={13} colour={color.neutral700}>
-          {t(strings.ask.usuallyAnswers(String(listing.responseHours)))}
-        </Body>
-      )}
-      {listing.licenceNo === null ? null : (
-        <Label size={10} tracking={0} style={{ textTransform: 'none', marginTop: 4 }}>
-          {`${listing.licenceNo} · ${t(LICENCE_STATED)}`}
-        </Label>
-      )}
-      {listing.kind === 'stay' ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 10 }}>
-          <Label size={10} tracking={0.05} colour={color.brand}>
-            {t({ en: 'View rooms and property details', th: 'ดูห้องและรายละเอียดที่พัก', zh: '查看房型和住宿详情' })}
-          </Label>
-          <ChevronRight size={16} color={color.brand} />
-        </View>
-      ) : null}
-      </View>
-    </Pressable>
   );
 }
 
