@@ -13,7 +13,7 @@
 
 import React from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
-import { Bell, ChevronRight, Cloud, CloudRain, CloudSun, Compass, Ship, Thermometer, Waves } from 'lucide-react-native';
+import { Bell, ChevronDown, ChevronRight, Cloud, CloudRain, CloudSun, Compass, Ship, Thermometer, Waves } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { areaByKey, categoriesFor, strings, weatherDescription, type AreaKey, type AreaWeather, type WeatherCategoryKey } from '@chivago/core';
 import { api } from '../api/client.ts';
@@ -74,7 +74,17 @@ function useReceivedAt(data: unknown): number {
   return stamp.current.at;
 }
 
-export function SeaAndSkyCard({ area, liveForMs = LIVE_FOR_MS }: { area: AreaKey; liveForMs?: number }) {
+/**
+ * The card, or - `folded` - one line of it inside another card.
+ *
+ * FOLDED is how Home carries it now (UX review item 5): the temperature, the
+ * sky, the waves and the wind on one line under the area's score, and every
+ * other figure a tap away. Folded is not quieter about what it is: the line
+ * keeps its FORECAST / OBSERVED chip, a dated or missing reading still says
+ * so, and an official warning is never folded away - that is the one thing
+ * on this card somebody must see without asking.
+ */
+export function SeaAndSkyCard({ area, liveForMs = LIVE_FOR_MS, folded = false }: { area: AreaKey; liveForMs?: number; folded?: boolean }) {
   const res = useAsync(() => api.weather(area), [area]);
   // A university is not a coast: it has no sea to report and no ferry to catch.
   // One lookup, so the words and the icons cannot drift apart.
@@ -85,6 +95,7 @@ export function SeaAndSkyCard({ area, liveForMs = LIVE_FOR_MS }: { area: AreaKey
   const receivedAt = useReceivedAt(data);
   const [picked, setPicked] = React.useState<WeatherCategoryKey | null>(null);
   const [detailsOpen, setDetailsOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(false);
 
   const offered = data ? categoriesFor(data) : [];
   // The chosen tab, or the first the reading can fill. A tab that stops being
@@ -113,8 +124,36 @@ export function SeaAndSkyCard({ area, liveForMs = LIVE_FOR_MS }: { area: AreaKey
           ? strings.place.weatherAsOf(clock(data.observedAt))
           : strings.place.weatherStale(clock(data.observedAt)));
 
+  // Everything below the header is drawn when the card is a card, or when
+  // the folded line has been opened.
+  const body = !folded || open;
+  // The warnings row stays on a folded line unless the check ran and found
+  // nothing: a warning, or a check that could not be made, is never folded
+  // away, because a calm line with no word on warnings reads as "none".
+  // Not while loading, when nothing has been checked or failed yet.
+  const alertsRow = body || officialAlert !== null || (!res.loading && data?.officialAlertStatus !== 'none');
+  const chip = data ? (fresh
+    ? data.readingKind === 'observation'
+      ? t({ en: 'OBSERVED', th: 'ตรวจวัดจริง', zh: '实测数据' })
+      : t({ en: 'FORECAST', th: 'ข้อมูลพยากรณ์', zh: '预报数据' })
+    : t({ en: 'EARLIER DATA', th: 'ข้อมูลก่อนหน้า', zh: '较早数据' })) : null;
+
   return (
-    <View style={{ marginTop: 16, padding: 11, backgroundColor: '#F8FDFF', borderRadius: 22, borderWidth: 1, borderColor: '#BFE6EF', ...platformShadow('0 5px 16px rgba(0, 119, 182, 0.10)', { shadowColor: '#0077B6', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.10, shadowRadius: 16, elevation: 4 }) }}>
+    <View style={folded
+      ? { marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: color.divider }
+      : { marginTop: 16, padding: 11, backgroundColor: '#F8FDFF', borderRadius: 22, borderWidth: 1, borderColor: '#BFE6EF', ...platformShadow('0 5px 16px rgba(0, 119, 182, 0.10)', { shadowColor: '#0077B6', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.10, shadowRadius: 16, elevation: 4 }) }}>
+      {folded ? (
+        <FoldedLine
+          title={t(words.weatherTitle)}
+          summary={data && !nothing ? summaryOf(data, condition) : null}
+          code={data?.weatherCode ?? null}
+          sea={sea}
+          // A reading-kind chip beside no readings would vouch for nothing.
+          chip={nothing ? null : chip}
+          open={open}
+          onToggle={() => setOpen((was) => !was)}
+        />
+      ) : (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
         <View style={{ width: 32, height: 32, borderRadius: 11, backgroundColor: '#E1F8FC', alignItems: 'center', justifyContent: 'center' }}>{sea ? <Waves size={20} color="#08AFC3" /> : <CloudSun size={20} color="#08AFC3" />}</View>
         <Text
@@ -128,13 +167,7 @@ export function SeaAndSkyCard({ area, liveForMs = LIVE_FOR_MS }: { area: AreaKey
         {data ? (
           <View style={{ flexShrink: 0, alignItems: 'flex-end', gap: 2 }}>
             <View style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 11, backgroundColor: fresh ? '#FFF0D7' : '#FFF2D9' }}>
-              <Label size={9} numberOfLines={1} tracking={0.02} colour="#D56B22">
-                {fresh
-                  ? data.readingKind === 'observation'
-                    ? t({ en: 'OBSERVED', th: 'ตรวจวัดจริง', zh: '实测数据' })
-                    : t({ en: 'FORECAST', th: 'ข้อมูลพยากรณ์', zh: '预报数据' })
-                  : t({ en: 'EARLIER DATA', th: 'ข้อมูลก่อนหน้า', zh: '较早数据' })}
-              </Label>
+              <Label size={9} numberOfLines={1} tracking={0.02} colour="#D56B22">{chip}</Label>
             </View>
             {data.observedAt ? (
               <Label size={9} numberOfLines={1} colour="#60778C" style={{ textTransform: 'none' }}>
@@ -144,10 +177,11 @@ export function SeaAndSkyCard({ area, liveForMs = LIVE_FOR_MS }: { area: AreaKey
           </View>
         ) : null}
       </View>
+      )}
 
       {res.loading && !data ? <Body size={13} style={{ marginTop: 12 }}>…</Body> : null}
 
-      {data && !nothing ? (
+      {body && data && !nothing ? (
         <>
           <View style={{ marginTop: 10, padding: 9, borderRadius: 18, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D9EEF4', flexDirection: 'row', gap: 8 }}>
             <View style={{ width: 88, paddingRight: 8, borderRightWidth: 1, borderRightColor: '#D9EEF4', alignItems: 'center', justifyContent: 'center' }}>
@@ -184,7 +218,7 @@ export function SeaAndSkyCard({ area, liveForMs = LIVE_FOR_MS }: { area: AreaKey
       {note ? <Body size={13} colour={color.neutral700} style={{ marginTop: 10 }}>{note}</Body> : null}
       {nothing ? <Button label={t(strings.place.weatherAgain)} onPress={res.reload} variant="ghost" busy={res.loading} style={{ marginTop: 4 }} /> : null}
 
-      <Pressable
+      {alertsRow ? <Pressable
         accessibilityRole={officialAlert?.url ? 'link' : undefined}
         disabled={!officialAlert?.url}
         onPress={() => { if (officialAlert?.url) void Linking.openURL(officialAlert.url); }}
@@ -198,10 +232,60 @@ export function SeaAndSkyCard({ area, liveForMs = LIVE_FOR_MS }: { area: AreaKey
             : t(data?.officialAlertStatus === 'none' ? words.alertsNone : words.alertsUnavailable)}</Body>
         </View>
         {officialAlert?.url ? <ChevronRight size={18} color="#173A5E" /> : null}
-      </Pressable>
+      </Pressable> : null}
 
-      <Label size={10} tracking={0.02} colour={color.neutral600} style={{ marginTop: 8, textTransform: 'none' }}>{weatherSource(data, sea, words)}</Label>
+      {body ? <Label size={10} tracking={0.02} colour={color.neutral600} style={{ marginTop: 8, textTransform: 'none' }}>{weatherSource(data, sea, words)}</Label> : null}
     </View>
+  );
+}
+
+/** "24.4°C Overcast · Waves 0.1 m · Wind 3 kn": what the folded line says, from figures the feed gave. */
+function summaryOf(data: AreaWeather, condition: ReturnType<typeof weatherDescription> | null): string {
+  const air = [
+    data.tempC !== null ? `${formatDecimal(data.tempC, 1)}°C` : null,
+    condition ? t(condition) : null,
+  ].filter(Boolean).join(' ');
+  return [
+    air || null,
+    data.waveHeightM !== null ? `${t({ en: 'Waves', th: 'คลื่น', zh: '浪高' })} ${formatDecimal(data.waveHeightM, 1)} m` : null,
+    data.windKn !== null ? `${t({ en: 'Wind', th: 'ลม', zh: '风速' })} ${formatDecimal(data.windKn, 1)} ${t({ en: 'kn', th: 'นอต', zh: '节' })}` : null,
+  ].filter(Boolean).join(' · ');
+}
+
+/**
+ * The folded card's one line, and the control that opens it.
+ *
+ * Named for the card and then its figures, so a screen reader hears the same
+ * line a reader sees, and hears that it opens.
+ */
+function FoldedLine({ title, summary, code, sea, chip, open, onToggle }: {
+  title: string; summary: string | null; code: number | null; sea: boolean; chip: string | null;
+  open: boolean; onToggle: () => void;
+}) {
+  const Mark = code === null ? (sea ? Waves : CloudSun) : code >= 51 ? CloudRain : code <= 2 ? CloudSun : Cloud;
+  return (
+    <Pressable
+      onPress={onToggle}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: open }}
+      aria-expanded={open}
+      // The chip too: heard without it, a forecast or an hour-old reading
+      // sounds like a measurement taken now.
+      accessibilityLabel={[title, summary, chip].filter(Boolean).join(' · ')}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 }}
+    >
+      <Mark size={24} color={color.brand} strokeWidth={1.9} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Label size={10} tracking={0.08} colour={color.neutral700} numberOfLines={1}>{title}</Label>
+        {summary ? <Body size={13} colour={color.text} style={{ marginTop: 1 }}>{summary}</Body> : null}
+      </View>
+      {chip ? (
+        <View style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 11, backgroundColor: color.goldSoft }}>
+          <Label size={9} numberOfLines={1} tracking={0.02} colour={color.goldDeep}>{chip}</Label>
+        </View>
+      ) : null}
+      <ChevronDown size={18} color={color.neutral600} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
+    </Pressable>
   );
 }
 

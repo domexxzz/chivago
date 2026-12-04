@@ -4,7 +4,6 @@ import { test, describe } from 'node:test';
 import { progressionFor, SEED_PLACES } from '@chivago/core';
 import { Balances, LevelBlock, RankLadder, Ledger } from '../src/screens/WalletScreen.tsx';
 import { MapHeader } from '../src/screens/map/header.tsx';
-import { Carrying } from '../src/screens/home/carrying.tsx';
 import { PurseChips, OfferRow } from '../src/screens/MarketScreen.tsx';
 import { QuestRow } from '../src/screens/MissionsScreen.tsx';
 import { ReviewRow } from '../src/screens/PlaceReviews.tsx';
@@ -69,36 +68,13 @@ describe('the wallet says which purse is which', () => {
 });
 
 /*
-  THE POINTS LEFT THE MAP FOR HOME. The Map tab's header carried a points card
-  above the map; it was the same two numbers Home already shows, so it went to
-  Home rather than nowhere. What it had to get right comes with it.
+  THE POINTS LEFT THE MAP. The Map tab's header carried a points card above
+  the map; it was the same two numbers the wallet shows, so it went. Home
+  carried them for a while and no longer does (UX review item 5): the Wallet
+  door is one tap from both, and the wallet's own tests above hold the rule
+  that each purse says what it is.
 */
-describe('Home names both purses, in words', () => {
-  const ready = <T,>(data: T) => ({ data, loading: false, error: null, reload: () => {} });
-  const props = {
-    wallet: ready({ balances: { trip: 320, green: 1240 } }),
-    passport: ready({ visited: [] as string[] }),
-    companions: ready({ summary: { found: 2, total: 12, grown: 0 } }),
-    onOpenWallet: () => {},
-    onOpenPassport: () => {},
-  };
-
-  test('each figure says which purse it is, in a word', () => {
-    // "1,240 G · 320 T" alone compressed the whole product - one vouched for
-    // by a host, one seen only by the phone - into two letters.
-    const out = text(h(Carrying, props));
-    assert.match(out, /1,240/);
-    assert.match(out, /320/);
-    assert.match(out, /Green/);
-    assert.match(out, /Trip/);
-  });
-
-  test('the screen reader is told which one was verified', () => {
-    const said = labels(h(Carrying, props)).join(' | ');
-    assert.match(said, /Green · verified, 1,240 G/, 'green is not explained');
-    assert.match(said, /Trip · self, 320 T/, 'trip is not explained');
-  });
-
+describe('the map header leaves the purses to the wallet', () => {
   test('the map header no longer carries them', () => {
     const header = text(h(MapHeader, { mode: 'map', onToggleMode: () => {} }));
     assert.doesNotMatch(header, /1,240|green|trip/i);

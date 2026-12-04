@@ -340,19 +340,6 @@ describe('what Home says', () => {
     } finally { resetControl(); }
   });
 
-  test('places and services stay in one horizontally swipeable row', async () => {
-    const s = server(routes()); restore = s.restore;
-    const ui = await mountScreen(h(HomeScreen, props));
-    const rails = ui.root.findAll((node) => node.props.testID === 'places-horizontal-list');
-    const horizontalRail = rails.find((node) => node.props.horizontal === true);
-    assert.ok(horizontalRail, 'the places rail must scroll sideways');
-    assert.notEqual(horizontalRail.props.contentContainerStyle?.flexWrap, 'wrap', 'cards must not form a second row');
-    assert.ok(ui.root.findAll((node) => node.props.testID === 'place-category-icon-chaweng').length > 0, 'a place card needs its category icon');
-    assert.match(ui.text(), /Quiet at 7am, shade at the north end/, 'a place card should carry its real description');
-    assert.match(ui.text(), /View details/, 'a place card should expose the same detail action as a service card');
-    ui.unmount();
-  });
-
   test('the sea and sky are the feed\'s own figures, and inland has no waves tab', async () => {
     const sky = {
       provenance: 'live', observedAt: '2026-10-24T15:45:00.000Z', source: 'Open-Meteo · forecast and marine',
@@ -360,6 +347,8 @@ describe('what Home says', () => {
     };
     const s = server(routes({ '/areas/samui/weather': sky })); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, props));
+    // Folded to one line on Home; every figure is behind one tap.
+    await ui.press(/^Today’s weather & sea/);
     const said = ui.text();
     // The figure on screen is the one the service gave - 0.1 m, not the 1.2-2.0 m
     // that used to be written into the old marine card.
@@ -393,6 +382,10 @@ describe('what Home says', () => {
     };
     const s = server(routes({ '/areas/samui/weather': sky })); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, props));
+    // The chip and the warning are on the folded line; the rest is behind it.
+    assert.match(ui.text(), /OBSERVED/, 'the folded line does not say it was observed');
+    assert.match(ui.text(), /TMD: คลื่นลมแรงบริเวณอ่าวไทย/, 'the warning was folded away');
+    await ui.press(/^Today’s weather & sea/);
     const said = ui.text();
     assert.match(said, /OBSERVED/, 'an instrument reading is not labelled as a forecast');
     assert.match(said, /Humidity 81%/);
@@ -415,6 +408,7 @@ describe('what Home says', () => {
     ] as const) {
       const s = server(routes({ '/areas/samui/weather': sky })); restore = s.restore;
       const ui = await mountScreen(h(HomeScreen, props));
+      await ui.press(/^Today’s weather & sea/);
       const said = ui.text();
       assert.match(said, expect);
       assert.doesNotMatch(said, refuse);
@@ -496,12 +490,9 @@ describe('what Home says', () => {
       control.permission = { granted: false, status: 'denied' };
       const ui = await mountScreen(h(HomeScreen, props));
       const said = ui.text();
-      assert.match(said, /Chaweng Beach/, 'the card is still there');
-      // Asserted on the spoken label, not on the word "km": the card's own
-      // meta line is "Beach · 2.1 km of sand", which is the collision that
-      // put the distance in a chip on the photograph rather than under the
-      // name in the first place.
-      assert.match(said, /2\.1 km of sand/, 'the meta line is the one that owns "km" here');
+      assert.match(said, /Chaweng Beach/, 'the row is still there');
+      // The row carries no meta line, so "km" anywhere would be a distance.
+      assert.doesNotMatch(said, /\bkm\b/, 'a distance was drawn with no position');
       assert.ok(
         !ui.labels().some((l) => /of you|You're here/.test(l)),
         'a distance was spoken with no position',
@@ -519,16 +510,15 @@ describe('what Home says', () => {
     ui.unmount();
   });
 
-  test('the deals door and marketplace card open the marketplace', async () => {
+  test('the deals door opens the marketplace', async () => {
+    // The marketplace card under the places left Home (UX review item 5):
+    // it opened the same screen as this door, one scroll further down.
     let marketOpened = 0;
     const s = server(routes()); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, { ...props, onOpenMarket: () => { marketOpened += 1; } }));
     assert.match(ui.text(), /Deals/);
-    assert.match(ui.text(), /TRAVEL MARKETPLACE/);
     await ui.press('Deals');
     assert.equal(marketOpened, 1, 'the Deals door opens the marketplace');
-    await ui.press('Marketplace');
-    assert.equal(marketOpened, 2, 'the Travel Marketplace card opens the marketplace');
     ui.unmount();
   });
 
@@ -537,25 +527,6 @@ describe('what Home says', () => {
     // 02:00 UTC is 09:00 on Samui: morning, on a phone that thinks it is night.
     const ui = await mountScreen(h(HomeScreen, props));
     assert.match(ui.text(), /Good morning/);
-    ui.unmount();
-  });
-
-  test('the two purses are labelled by what separates them', async () => {
-    // This is the screen where somebody first learns there are two currencies.
-    // If it shows two numbers and no reason, the distinction is decoration.
-    const s = server(routes()); restore = s.restore;
-    const ui = await mountScreen(h(HomeScreen, props));
-    const said = ui.text();
-    assert.match(said, /120/); assert.match(said, /340/);
-    assert.match(said, /verified/i, 'the green purse does not say what makes it green');
-    assert.match(said, /self/i, 'the trip purse does not say it is self-reported');
-    ui.unmount();
-  });
-
-  test('the passport counts against 77, not against what we opened', async () => {
-    const s = server(routes()); restore = s.restore;
-    const ui = await mountScreen(h(HomeScreen, props));
-    assert.match(ui.text(), /\/ 77/, 'the denominator flattered the app');
     ui.unmount();
   });
 });
@@ -570,83 +541,9 @@ describe('one endpoint dying does not take the screen with it', () => {
     const said = ui.text();
 
     assert.match(said, /Conditions are unavailable/, 'it did not admit the conditions failed');
-    assert.match(said, /120/, 'a dead /places took the wallet with it');
+    assert.ok(ui.find('Wallet'), 'a dead /places took the doors with it');
+    assert.match(said, /Could not load places/, 'the places list did not say it failed');
     ui.unmount();
-  });
-
-  test('a missing figure shows as an em dash and never as zero', async () => {
-    const s = server(routes({ '/wallet': offline() })); restore = s.restore;
-    const ui = await mountScreen(h(HomeScreen, props));
-    const said = ui.text();
-
-    assert.match(said, /—/, 'the unknown balance was not marked unknown');
-    assert.doesNotMatch(said, /\b0\b\s*G/, 'an unknown balance rendered as zero points');
-    assert.match(said, /shown as —, not as zero/, 'it did not explain the dashes');
-    ui.unmount();
-  });
-});
-
-/**
- * The board on Home.
- *
- * Every phone here is its own account, so a room full of people using the app
- * at once was a room full of private notebooks. The board is where they meet:
- * an approved clip and a written review, newest first, each a door back into
- * the place it came from. What these hold is that it shows real entries when
- * there are any and says so plainly when there are none, because a board that
- * always looks busy tells a reader nothing about whether anybody is here.
- */
-describe('the board on Home', () => {
-  const boardRoute = (entries: unknown[]) => ({
-    '/areas/samui/board': { open: true, entries },
-  });
-
-  const aStory = {
-    kind: 'story', id: 's1', at: '2026-09-02T01:00:00.000Z', placeId: 'chaweng',
-    placeName: { en: 'Chaweng Beach', th: 'หาดเฉวง' },
-    media: 'video', caption: 'the tide going out', mediaUrl: '/m/s1', posterUrl: '/p/s1',
-  };
-  const aReview = {
-    kind: 'review', id: 'r1', at: '2026-09-02T00:30:00.000Z', placeId: 'chaweng',
-    placeName: { en: 'Chaweng Beach', th: 'หาดเฉวง' },
-    rating: 4, body: 'quiet before eight', authorName: 'Ana', language: 'en',
-  };
-
-  test('a clip and a review both reach the board, with where they came from', async () => {
-    const fake = server(routes(boardRoute([aStory, aReview])));
-    restore = fake.restore;
-    const ui = await mountScreen(h(HomeScreen, props));
-    const said = ui.text();
-    assert.match(said, /The board/);
-    assert.match(said, /the tide going out/);
-    assert.match(said, /quiet before eight/);
-    assert.match(said, /Chaweng Beach/);
-  });
-
-  test('an empty board says it is empty, and does not invent a card', async () => {
-    const fake = server(routes(boardRoute([])));
-    restore = fake.restore;
-    const ui = await mountScreen(h(HomeScreen, props));
-    const said = ui.text();
-    assert.match(said, /Nothing on the board yet/);
-    assert.doesNotMatch(said, /the tide going out/);
-  });
-
-  test('a board that will not load does not take the rest of Home with it', async () => {
-    const fake = server(routes({ '/areas/samui/board': offline() }));
-    restore = fake.restore;
-    const ui = await mountScreen(h(HomeScreen, props));
-    // The places and the missions are still there; only the board is missing.
-    assert.match(ui.text(), /Chaweng/);
-  });
-
-  test('each entry is a door into its place', async () => {
-    const opened: string[] = [];
-    const fake = server(routes(boardRoute([aReview])));
-    restore = fake.restore;
-    const ui = await mountScreen(h(HomeScreen, { ...props, onOpenPlace: (id: string) => opened.push(id) }));
-    await ui.pressText(/quiet before eight/);
-    assert.deepEqual(opened, ['chaweng']);
   });
 });
 
@@ -783,29 +680,6 @@ describe('the door row fits the width it is given', () => {
  * somebody to a map when they asked to see all the shops is the kind of wrong
  * that reads as the app being broken, so both directions are pinned here.
  */
-describe('see all leads where the list is pointing', () => {
-  test('over services it opens Local Picks, over places it still opens the map', async () => {
-    const s = server(routes({ '/shops?area=samui': [fx.shop()] })); restore = s.restore;
-    let picks = 0;
-    let map = 0;
-    const ui = await mountScreen(h(HomeScreen, {
-      ...props,
-      onOpenMap: () => { map += 1; },
-      onOpenLocalPicks: () => { picks += 1; },
-    }));
-
-    await ui.press(/^See all/);
-    assert.equal(map, 1, 'see all over places should open the map');
-    assert.equal(picks, 0, 'places sent the reader to the shop directory');
-
-    await ui.pressText(/^Services$/);
-    await ui.press(/^See all/);
-    assert.equal(picks, 1, 'see all over services should open Local Picks');
-    assert.equal(map, 1, 'services sent the reader to the map');
-    ui.unmount();
-  });
-});
-
 describe('the floating Chivar Bot and Home', () => {
   test('HOME LETS GO OF ITS DOORS AND THE LINK OVER THEM WHEN IT LEAVES', async () => {
     /*

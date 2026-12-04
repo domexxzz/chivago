@@ -122,8 +122,9 @@ describe('HomeScreen and the design system', () => {
   it('A SHOP WITH NO KNOWN CATEGORY WEARS THE SHARED FALLBACK', () => {
     // `components/ShopCategory.tsx` already owns the fallback for exactly
     // this case. Home had its own, in purple, so the same unknown shop
-    // looked different here from everywhere else.
+    // looked different here from everywhere else. Home draws no shop cards
+    // now - services went to the Local Picks tab with UX review item 5 - so
+    // what is left to hold is that the purple does not come back.
     assert.ok(!UPPER.includes('#6261AF') && !UPPER.includes('#EFEEFF'), 'Home carries its own fallback colours');
-    assert.match(SOURCE, /\bDEFAULT_APPEARANCE\b/, 'use DEFAULT_APPEARANCE from ShopCategory');
   });
 });

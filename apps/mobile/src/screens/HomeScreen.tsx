@@ -14,10 +14,19 @@
  *
  *   0. Order ahead                only where a food court takes orders ahead
  *                                 (docs/65): on a campus at noon, food first
- *   1. What is true here now      measured, and labelled with its provenance
- *   2. Where to go                a row of doors, and the measured places
- *   3. What you can do today      real quests, yours first, honest when empty
- *   4. What you are carrying      the two purses, the passport, the companions
+ *   1. What is true here now      the measured score out of 100, and the sea
+ *                                 and sky folded to one line under it
+ *   2. Where to go                the row of doors, then three places
+ *
+ * AND THEN IT STOPS. Home was 3,323px on a 390x844 phone - eleven blocks and
+ * fifty tap targets - because every new screen got a door AND a card here
+ * (UX review item 5). The owner kept all eight doors and cut the tail: the
+ * rail of every place and service became three places, the board went to the
+ * Community screen, and the deals card, the companions card and the box of
+ * purses, passport and companions went, because the Deals door, the Collect
+ * tab and the profile each already lead there - and for a newcomer the box
+ * was four zeros (item 8). A block that wants to come back to Home has to
+ * answer "what should I do here now?" better than one of these.
  *
  * THE LOOK (docs/36). A teal header with a search field, a white card lifted
  * over its bottom edge, a row of round doors, cards with photographs that
@@ -49,10 +58,10 @@ import { Hero } from './home/hero.tsx';
 import { Conditions } from './home/conditions.tsx';
 import { Doors } from './home/doors.tsx';
 import { useKeepClearBands } from './home/keep-clear-bands.ts';
-import { MarketPromoCard, Bus, Board, SeaAndShore } from './home/sections.tsx';
+import { Bus, Shore } from './home/sections.tsx';
 import { Places } from './home/places.tsx';
-import { MascotHeroCard, Carrying } from './home/carrying.tsx';
 import { TopCards } from './home/top-cards.tsx';
+import { SeaAndSkyCard } from '../components/SeaAndSky.tsx';
 
 /*
   Still exported from here, because this is where everything that tests
@@ -63,17 +72,15 @@ export { islandAverage, questOrder, weakestProvenance } from './home/summary.ts'
 export { DOOR_MIN } from './home/doors.tsx';
 
 export function HomeScreen({
-  onOpenMap, onOpenQuests, onOpenQuest, onOpenWallet, onOpenMarket, onOpenFair, onOpenCampus, onOpenBuildings, onOpenPassport,
-  onOpenImpact, onOpenConcierge, onOpenSafety, onOpenParty, onOpenProfile, onOpenPlace, onOpenShop, onOpenMascots, onOpenStays, onOpenSummon, onOpenLocalPicks, onOpenCommunity,
+  onOpenMap, onOpenQuests, onOpenWallet, onOpenMarket, onOpenFair, onOpenCampus, onOpenBuildings,
+  onOpenImpact, onOpenConcierge, onOpenSafety, onOpenParty, onOpenProfile, onOpenPlace, onOpenStays, onOpenSummon, onOpenCommunity,
   onOpenDebrisReport, onToast, now = new Date(),
 }: {
   onOpenMap: () => void;
   onOpenQuests: () => void;
-  onOpenQuest: (id: string) => void;
   onOpenWallet: () => void;
   /** The travel marketplace: points for local merchants' vouchers. Falls back to the wallet. */
   onOpenMarket?: () => void;
-  onOpenPassport: () => void;
   onOpenImpact: () => void;
   onOpenConcierge: () => void;
   onOpenSafety: () => void;
@@ -82,9 +89,6 @@ export function HomeScreen({
   onOpenProfile: () => void;
   /** A place card. Optional so the screen tests that predate the cards still render. */
   onOpenPlace?: (id: string) => void;
-  onOpenShop?: (id: string) => void;
-  /** The provincial mascots & island companions guide. */
-  onOpenMascots?: () => void;
   /**
    * Stays & tours (docs/61): asking a local operator. A door of its own on
    * Home, because the only way in used to be the bottom of the trip planner
@@ -97,12 +101,6 @@ export function HomeScreen({
    * door on Home, for the same reason `onOpenStays` has one.
    */
   onOpenSummon?: () => void;
-  /**
-   * Local Picks: this area's businesses by category. Reached from "see all"
-   * over the service cards, not from a door - the door row is full, and the
-   * last thing added to it had to be rescued from under a floating button.
-   */
-  onOpenLocalPicks?: () => void;
   /** Shared posts from travellers and operators. */
   onOpenCommunity?: () => void;
   /** A fair's market in this area, lot by lot (docs/66). Optional so the older screen tests still render. */
@@ -132,14 +130,12 @@ export function HomeScreen({
   const mobileHeader = viewportWidth < 700;
   const keptClear = useKeepClearBands();
   const places = useAsync(() => api.places(), []);
-  const wallet = useAsync(() => api.wallet(), []);
   /*
     One area at a time. The API answers with every place and every quest;
     the screen frames the island or the campus, whichever the traveller
     chose - or the QR code did (docs/43).
   */
   const area = useArea();
-  const shops = useAsync(() => api.shops({ area: area.key }), [area.key]);
   const here = React.useMemo(
     () => ({ ...places, data: places.data ? places.data.filter((p) => areaOfPlace(p) === area.key) : places.data }),
     [places, area.key],
@@ -150,9 +146,6 @@ export function HomeScreen({
   const courts = React.useMemo(() => stallPlacesIn(area.key), [area.key]);
   // A fair on in this area (docs/66), offered at the top with the food court.
   const fair = React.useMemo(() => (onOpenFair ? fairsIn(area.key)[0] ?? null : null), [area.key, onOpenFair]);
-  const passport = useAsync(() => api.passport(), []);
-  const companions = useAsync(() => api.companions(), []);
-
 
   return (
     <ScrollView {...keptClear.scroll}
@@ -218,7 +211,9 @@ export function HomeScreen({
       />
       <View style={dashboard ? { flexDirection: 'row', alignItems: 'flex-start', gap: 18, paddingHorizontal: gutter, marginTop: -42 } : undefined}>
         <View style={dashboard ? { flex: 0.9, minWidth: 0 } : undefined}>
-          <Conditions places={here} onOpenMap={onOpenMap} overHero={!dashboard && courts.length === 0 && fair === null} keptClear={keptClear.placesLink} />
+          <Conditions places={here} onOpenMap={onOpenMap} overHero={!dashboard && courts.length === 0 && fair === null} keptClear={keptClear.placesLink}>
+            <SeaAndSkyCard area={area.key} folded />
+          </Conditions>
         </View>
         <View style={dashboard ? { flex: 1.1, minWidth: 0, paddingTop: 38 } : undefined}>
           <Doors
@@ -235,7 +230,7 @@ export function HomeScreen({
             onOpenMarket={onOpenMarket ?? onOpenWallet}
             keptClear={keptClear.doors}
           />
-          <SeaAndShore areaKey={area.key} onOpenDebrisReport={onOpenDebrisReport} />
+          <Shore onOpenDebrisReport={onOpenDebrisReport} />
         </View>
       </View>
       {/*
@@ -243,35 +238,13 @@ export function HomeScreen({
         suggesting. Draws nothing in an area without one - see GreeterCard.
       */}
       <GreeterCard area={area.key} />
-      <Places places={here} shops={shops} onOpenMap={onOpenMap} onOpenPlace={onOpenPlace ?? onOpenMap} onOpenShop={onOpenShop ?? onOpenMap} onOpenLocalPicks={onOpenLocalPicks} />
-      <MarketPromoCard onOpenMarket={onOpenMarket ?? onOpenWallet} />
+      <Places places={here} onOpenMap={onOpenMap} onOpenPlace={onOpenPlace ?? onOpenMap} />
       {/*
-        How to get here, above the board. Somebody who
-        is not here yet needs it before anything about what to do once they
-        are; somebody who IS here has already scrolled past it. It draws
-        nothing at all in an area with no route, so the island is unchanged.
+        How to get here. Somebody who is not here yet needs it before
+        anything about what to do once they are. It draws nothing at all in an
+        area with no route, so the island is unchanged.
       */}
       <Bus areaKey={area.key} onToast={onToast} />
-      <Board areaKey={area.key} onOpenPlace={onOpenPlace ?? onOpenMap} />
-      {/*
-        The companion sits with the rest of the game layer now, not between the
-        places and what is happening around them. A full-width portrait at the
-        top of the feed interrupted "around you" before it had started; down
-        here it opens the keepsake band - the mascot, then Carrying's points,
-        passport and companions - the one stretch of this screen that is about
-        YOU rather than the island. The place-first order above it (transit,
-        board, then today's missions) is unchanged.
-      */}
-        <View style={dashboard ? { width: '100%', maxWidth: 760, alignSelf: 'center' } : undefined}>
-          <MascotHeroCard now={now} onOpen={onOpenMascots ?? onOpenPassport} />
-          <Carrying
-            wallet={wallet}
-            passport={passport}
-            companions={companions}
-            onOpenWallet={onOpenWallet}
-            onOpenPassport={onOpenPassport}
-          />
-        </View>
       <View style={{ height: 32 }} />
     </ScrollView>
   );
