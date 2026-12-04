@@ -105,3 +105,13 @@ describe('markers that move every frame carry no filter', () => {
     assert.doesNotMatch(nativePin, /filter:\s*drop-shadow/, 'the native shop pin is filtered again');
   });
 });
+
+describe('the coordinate picker marker starts with a location', () => {
+  test('sets longitude and latitude before adding a new marker to MapLibre', () => {
+    assert.match(
+      terrain,
+      /new Marker\(\{ element: pin, anchor: 'center' \}\)\s*\.setLngLat\(\[point\.lng, point\.lat\]\)\s*\.addTo\(m\)/,
+      'MapLibre receives a marker without coordinates and crashes while adding it',
+    );
+  });
+});

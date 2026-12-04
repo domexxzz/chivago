@@ -175,12 +175,20 @@ describe('ChivarGo LoginScreen', () => {
     });
     try {
       let signedInAs: string | undefined;
-      const ui = await mountScreen(h(LoginScreen, { onLoginSuccess: (accountType) => { signedInAs = accountType; } }));
+      let signedInBusinessType: string | null | undefined;
+      let signedInBusinessName: string | null | undefined;
+      const ui = await mountScreen(h(LoginScreen, { onLoginSuccess: (accountType, businessType, businessName) => {
+        signedInAs = accountType;
+        signedInBusinessType = businessType;
+        signedInBusinessName = businessName;
+      } }));
       await ui.type('operator@example.com', /อีเมลหรือเบอร์โทรศัพท์/);
       await ui.type('password123', /รหัสผ่าน/);
       await ui.press(/เข้าสู่ระบบ/);
       await settle();
       assert.equal(signedInAs, 'operator');
+      assert.equal(signedInBusinessType, 'accommodation');
+      assert.equal(signedInBusinessName, 'โนโวเทล เกาะสีชัง');
       assert.equal(s.calls.some((call) => call.path === '/auth/login'), true);
       ui.unmount();
     } finally { s.restore(); }

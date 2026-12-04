@@ -162,10 +162,14 @@ describe('ChivarGo RegisterScreen', () => {
 
     try {
       let registered = false;
+      let registeredBusinessType: string | null | undefined;
+      let registeredBusinessName: string | null | undefined;
       const ui = await mountScreen(
         h(RegisterScreen, {
-          onRegisterSuccess: () => {
+          onRegisterSuccess: (_accountType, businessType, businessName) => {
             registered = true;
+            registeredBusinessType = businessType;
+            registeredBusinessName = businessName;
           },
         }),
       );
@@ -182,6 +186,8 @@ describe('ChivarGo RegisterScreen', () => {
       await settle();
 
       assert.equal(registered, true);
+      assert.equal(registeredBusinessType, 'accommodation');
+      assert.equal(registeredBusinessName, 'สีชัง ซันเซ็ท วิลล่า');
       assert.equal(capturedBody?.accountType, 'operator');
       assert.equal(capturedBody?.businessName, 'สีชัง ซันเซ็ท วิลล่า');
       assert.equal(capturedBody?.businessType, 'accommodation');

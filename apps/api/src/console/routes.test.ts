@@ -3042,6 +3042,16 @@ describe('an operator account (docs/62)', () => {
     const inquiryDashboard = await app.request('/inquiries', { headers: withCookie(op) });
     assert.equal(inquiryDashboard.status, 200);
     const inquiryDashboardBody = await inquiryDashboard.text();
+    assert.match(inquiryDashboardBody, /Hotel Extranet/);
+    assert.match(inquiryDashboardBody, /ภาพรวมที่พัก พร้อมต้อนรับทุกการเดินทาง/);
+    assert.match(inquiryDashboardBody, /\/media\/hotel-dashboard\/partner-hero-v1\.png/);
+    assert.match(inquiryDashboardBody, /\/media\/hotel-dashboard\/room-deluxe-sea-view-v1\.png/);
+    assert.match(inquiryDashboardBody, /การจองยืนยันทั้งหมด/);
+    assert.match(inquiryDashboardBody, /ปฏิทินห้องว่าง 14 วัน/);
+    assert.match(inquiryDashboardBody, /การจองล่าสุด/);
+    assert.match(inquiryDashboardBody, /ประเภทห้องพัก/);
+    assert.match(inquiryDashboardBody, /การเงินและการรับชำระเงิน/);
+    assert.match(inquiryDashboardBody, /ยังไม่เชื่อมต่อ/);
     assert.match(inquiryDashboardBody, /กำหนดการเข้าพัก · 1/);
     assert.match(inquiryDashboardBody, /Real Guest/);
     assert.match(inquiryDashboardBody, /2026-12-10/);

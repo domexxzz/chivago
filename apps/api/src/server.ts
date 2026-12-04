@@ -1647,7 +1647,7 @@ app.post('/auth/login', async (c) => {
 app.get('/account', (c) => {
   const uid = userId(c);
   const userAccount = db.prepare(`
-    SELECT a.account_type, a.business_name, u.display_name AS full_name, a.email, a.phone,
+    SELECT a.account_type, a.business_name, a.business_type, u.display_name AS full_name, a.email, a.phone,
       p.bio, p.profile_photo_url,
       lower(substr(a.email, 1, instr(a.email, '@') - 1)) AS username
     FROM user_accounts a
@@ -1657,6 +1657,7 @@ app.get('/account', (c) => {
   `).get(uid) as {
     account_type: string;
     business_name: string | null;
+    business_type: 'accommodation' | 'restaurant' | 'tour' | 'transport' | 'retail' | 'activity' | 'other' | null;
     full_name: string;
     email: string;
     phone: string;
@@ -1669,6 +1670,7 @@ app.get('/account', (c) => {
     userId: uid,
     accountType: (userAccount?.account_type ?? 'traveller') as 'traveller' | 'operator',
     businessName: userAccount?.business_name ?? null,
+    businessType: userAccount?.business_type ?? null,
     fullName: userAccount?.full_name ?? null,
     email: userAccount?.email ?? null,
     phone: userAccount?.phone ?? null,

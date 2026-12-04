@@ -764,18 +764,26 @@ export function TerrainMap({
       attributionControl: false,
     });
     const movePickerMarker = (point: { lat: number; lng: number }) => {
+      if (!Number.isFinite(point.lng) || !Number.isFinite(point.lat)) return;
       if (!pickerMarker.current) {
         const pin = document.createElement('div');
         pin.setAttribute('aria-hidden', 'true');
         Object.assign(pin.style, { width: '22px', height: '22px', borderRadius: '50%', background: '#0077B6', border: '4px solid #fff', boxShadow: '0 2px 10px rgba(0,0,0,.35)' });
-        pickerMarker.current = new Marker({ element: pin, anchor: 'center' }).addTo(m);
+        // MapLibre reads the marker's longitude while adding it to the map.
+        // Give it a coordinate first; addTo-before-setLngLat crashes because
+        // the internal coordinate is still undefined.
+        pickerMarker.current = new Marker({ element: pin, anchor: 'center' })
+          .setLngLat([point.lng, point.lat])
+          .addTo(m);
+        return;
       }
       pickerMarker.current.setLngLat([point.lng, point.lat]);
     };
     m.on('click', (event) => {
       const target = event.originalEvent.target;
       if (target instanceof Element && target.closest('.maplibregl-ctrl, .maplibregl-marker, .maplibregl-popup')) return;
-      const point = { lat: event.lngLat.lat, lng: event.lngLat.lng };
+      const point = { lat: event.lngLat?.lat, lng: event.lngLat?.lng };
+      if (!Number.isFinite(point.lat) || !Number.isFinite(point.lng)) return;
       pickCoordinateRef.current?.(point);
       if (pickCoordinateRef.current) movePickerMarker(point);
     });

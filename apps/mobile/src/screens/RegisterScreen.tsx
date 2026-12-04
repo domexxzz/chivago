@@ -57,7 +57,7 @@ import {
 import chivagoColorLogo from '../../assets/chivago-color-logo.png';
 import authTropicalFooter from '../../assets/auth-tropical-footer-v1.png';
 import authIslandHero from '../../assets/auth-island-hero.png';
-import { api } from '../api/client.ts';
+import { api, type OperatorBusinessType } from '../api/client.ts';
 import { finishLineSignIn, lineSignInAvailable, startLineSignIn } from '../api/line-signin.ts';
 import {
   GOOGLE_IN_APP_NOTICE, GOOGLE_WEB_ONLY_NOTICE, finishGoogleSignIn, googleFailureMessage,
@@ -69,7 +69,7 @@ import { CONSENT_VERSION } from '../state/store.tsx';
 import { color, font, radius, shadow } from '../theme/index.ts';
 import { t } from '../i18n/locale.ts';
 
-type BusinessType = 'accommodation' | 'restaurant' | 'tour' | 'transport' | 'retail' | 'activity' | 'other';
+type BusinessType = OperatorBusinessType;
 
 const BUSINESS_TYPE_OPTIONS: { value: BusinessType; label: { en: string; th: string; zh: string } }[] = [
   { value: 'accommodation', label: { en: 'Accommodation / hotel', th: 'ที่พัก / โรงแรม', zh: '住宿 / 酒店' } },
@@ -122,7 +122,7 @@ function LineIcon({ size = 22 }: { size?: number }) {
 }
 
 export interface RegisterScreenProps {
-  onRegisterSuccess?: (accountType?: 'traveller' | 'operator') => void;
+  onRegisterSuccess?: (accountType?: 'traveller' | 'operator', businessType?: OperatorBusinessType | null, businessName?: string | null) => void;
   onLogin?: (accountType?: 'traveller' | 'operator') => void;
   onBack?: () => void;
   initialAccountType?: 'traveller' | 'operator';
@@ -342,7 +342,7 @@ export function RegisterScreen({
 
       await setLoggedIn(true);
       setLoading(false);
-      onRegisterSuccess?.(regRes.data.accountType);
+      onRegisterSuccess?.(regRes.data.accountType, regRes.data.businessType, regRes.data.businessName);
     } catch {
       setErrorMessage(t({ en: 'Registration failed. Check your details and try again.', th: 'การลงทะเบียนไม่สำเร็จ กรุณาตรวจสอบข้อมูลและลองใหม่อีกครั้ง', zh: '注册失败。请检查您的信息后重试。' }));
       setLoading(false);

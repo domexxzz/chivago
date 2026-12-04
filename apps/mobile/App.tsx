@@ -20,7 +20,7 @@ import {
   emptyBalances, mapsDirectionsUrl, navigationProviderFor, strings,
   type Balances, type ItineraryItem, type ScoredPlace,
 } from '@chivago/core';
-import { api } from './src/api/client.ts';
+import { api, type OperatorBusinessType } from './src/api/client.ts';
 import { forgetKey } from './src/api/account.ts';
 import { useOutboxFlush } from './src/state/outbox-hook.ts';
 import { color } from './src/theme/index.ts';
@@ -110,6 +110,9 @@ export default function App() {
   const [loggedIn, setLoggedInState] = React.useState(false);
   const [guest, setGuestState] = React.useState(false);
   const [signedInAccountType, setSignedInAccountType] = React.useState<'traveller' | 'operator' | undefined>();
+  const [signedInBusinessType, setSignedInBusinessType] = React.useState<OperatorBusinessType | null>(null);
+  const [signedInBusinessName, setSignedInBusinessName] = React.useState<string | null>(null);
+  const [operatorSetupRequested, setOperatorSetupRequested] = React.useState(false);
   const [profileRefreshKey, setProfileRefreshKey] = React.useState(0);
   React.useEffect(() => {
     void Promise.all([hasLoggedIn(), isGuest()]).then(([member, visitor]) => {
@@ -118,6 +121,17 @@ export default function App() {
       setAuthReady(true);
     });
   }, []);
+  React.useEffect(() => {
+    if (!loggedIn || guest) return;
+    let live = true;
+    void api.account().then((result) => {
+      if (!live || !result.ok) return;
+      setSignedInAccountType(result.data.accountType);
+      setSignedInBusinessType(result.data.businessType);
+      setSignedInBusinessName(result.data.businessName);
+    });
+    return () => { live = false; };
+  }, [loggedIn, guest]);
 
   // Party invite links are application links, so handle them at the
   // composition root instead of only while PartyScreen happens to be open.
@@ -695,6 +709,9 @@ export default function App() {
               if (guest) await clearGuest();
               else await clearLoggedIn();
               setSignedInAccountType(undefined);
+              setSignedInBusinessType(null);
+              setSignedInBusinessName(null);
+              setOperatorSetupRequested(false);
               setLoggedInState(false);
               setGuestState(false);
               nav.reset('login');
@@ -712,6 +729,9 @@ export default function App() {
               await clearLoggedIn().catch(() => undefined);
               await forgetKey().catch(() => undefined);
               setSignedInAccountType(undefined);
+              setSignedInBusinessType(null);
+              setSignedInBusinessName(null);
+              setOperatorSetupRequested(false);
               setLoggedInState(false);
               setGuestState(false);
               nav.reset('login');
@@ -730,7 +750,7 @@ export default function App() {
         return <ShopProfileScreen scrollState={scrollStateFor(`shop:${nav.shopId}`)} shopId={nav.shopId ?? ''} guest={false} onSignIn={openLogin} onBack={nav.pop} onEdit={() => { if (loggedIn && !guest) nav.push('shopManage', { shopId: nav.shopId ?? undefined }); }} onNavigate={(shop) => navigateTo({ id: shop.id, name: { en: shop.name, th: shop.name, zh: shop.name }, lat: shop.lat, lng: shop.lng }, 'shop')} />;
 
       case 'shopManage':
-        return <ShopManageScreen initialShopId={nav.shopId} onBack={nav.pop} onOpenShop={(id) => nav.push('shop', { shopId: id })} />;
+        return <ShopManageScreen initialShopId={nav.shopId} initialBusinessType={signedInBusinessType} initialBusinessName={signedInBusinessName} startNew={operatorSetupRequested} onSetupConsumed={() => setOperatorSetupRequested(false)} onBack={nav.pop} onOpenShop={(id) => nav.push('shop', { shopId: id })} />;
 
       case 'medals':
         return <MedalsScreen onBack={nav.pop} />;
@@ -762,14 +782,18 @@ export default function App() {
       case 'login':
         return (
           <LoginScreen
-            onLoginSuccess={async (accountType) => {
+            onLoginSuccess={async (accountType, businessType, businessName) => {
               setGuestSandboxActive(false);
               await setLoggedIn(true);
               setLoggedInState(true);
               setGuestState(false);
               setSignedInAccountType(accountType);
+              setSignedInBusinessType(businessType ?? null);
+              setSignedInBusinessName(businessName ?? null);
+              setOperatorSetupRequested(false);
               toast.show(t({ en: 'Signed in successfully', th: 'เข้าสู่ระบบสำเร็จ', zh: '登录成功' }));
-              if (!nav.returnAfterAuth()) nav.selectTab('home');
+              if (accountType === 'operator') nav.reset('shopManage');
+              else if (!nav.returnAfterAuth()) nav.selectTab('home');
             }}
             onRegister={() => nav.push('register')}
             onGuest={loggedIn || guest ? undefined : async () => {
@@ -795,18 +819,22 @@ export default function App() {
         return (
           <RegisterScreen
             initialAccountType={nav.accountType ?? 'traveller'}
-            onRegisterSuccess={async (accountType) => {
+            onRegisterSuccess={async (accountType, businessType, businessName) => {
               setGuestSandboxActive(false);
               await setLoggedIn(true);
               setLoggedInState(true);
               setGuestState(false);
               setSignedInAccountType(accountType);
+              setSignedInBusinessType(businessType ?? null);
+              setSignedInBusinessName(businessName ?? null);
+              setOperatorSetupRequested(accountType === 'operator');
               toast.show(t({
                 en: 'Registration successful! Welcome to ChivarGo',
                 th: 'สมัครสมาชิกสำเร็จ! ยินดีต้อนรับสู่ ChivarGo',
                 zh: '注册成功！欢迎使用 ChivarGo',
               }));
-              if (!nav.returnAfterAuth()) nav.push('onboarding');
+              if (accountType === 'operator') nav.reset('shopManage');
+              else if (!nav.returnAfterAuth()) nav.push('onboarding');
             }}
             onLogin={() => {
               if (nav.stack[nav.stack.length - 1] === 'login') {

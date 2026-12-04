@@ -52,7 +52,7 @@ import {
 import chivagoColorLogo from '../../assets/chivago-color-logo.png';
 import authTropicalFooter from '../../assets/auth-tropical-footer-v1.png';
 import authIslandHero from '../../assets/auth-island-hero.png';
-import { api } from '../api/client.ts';
+import { api, type OperatorBusinessType } from '../api/client.ts';
 import { looksLikeOperatorCredentials, openOperatorConsole } from '../api/operator-console.ts';
 import { adoptKey, ensureAccount } from '../api/account.ts';
 import { setLoggedIn } from '../state/auth.ts';
@@ -100,7 +100,7 @@ function LineIcon({ size = 22 }: { size?: number }) {
 }
 
 export interface LoginScreenProps {
-  onLoginSuccess?: (accountType?: 'traveller' | 'operator') => void;
+  onLoginSuccess?: (accountType?: 'traveller' | 'operator', businessType?: OperatorBusinessType | null, businessName?: string | null) => void;
   onRegister?: () => void;
   onBack?: () => void;
   /** Look around without an account. The link is hidden when absent. */
@@ -229,7 +229,7 @@ export function LoginScreen({
         await adoptKey(loginRes.data.deviceKey);
         await setLoggedIn(true);
         setLoading(false);
-        onLoginSuccess?.(loginRes.data.accountType);
+        onLoginSuccess?.(loginRes.data.accountType, loginRes.data.businessType, loginRes.data.businessName);
         return;
       } else {
         setErrorMessage(loginRes.error || t({ en: 'Sign in failed. Check your details and try again.', th: 'เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบข้อมูลและลองใหม่อีกครั้ง', zh: '登录失败。请检查您的信息后重试。' }));

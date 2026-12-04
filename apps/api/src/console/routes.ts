@@ -15,7 +15,7 @@ import {
   SESSION_COOKIE, SESSION_TTL_MS, type HostSession,
 } from '../host-auth.ts';
 import {
-  applicationProblems, esgReport, isListingKind, isRejectionReasonKey, sponsorOutcome,
+  applicationProblems, esgReport, islandDateKey, isListingKind, isRejectionReasonKey, sponsorOutcome,
   type EsgPeriod, type ListingKind, type Sponsor, type Sponsorship,
 } from '@chivago/core';
 import { listQuests } from '../repo.ts';
@@ -47,7 +47,8 @@ import {
 } from '../inquiry-service.ts';
 import { inquiriesPage } from './inquiries.ts';
 import {
-  accommodationGalleryOf, propertiesOf as accommodationPropertiesOf, reservationsOf,
+  accommodationCalendar, accommodationGalleryOf, propertiesOf as accommodationPropertiesOf,
+  reservationsOf, roomTypesOf,
 } from '../accommodation-service.ts';
 import { mountAccommodationRoutes } from './accommodation-routes.ts';
 import { kpiReading } from '../kpi-service.ts';
@@ -1607,6 +1608,13 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
       error,
       gallery: accommodation ? accommodationGalleryOf(db, session.hostId, accommodation.id) : [],
       reservations: accommodations.flatMap((property)=>reservationsOf(db,session.hostId,property.id)),
+      accommodations,
+      roomsByProperty: Object.fromEntries(accommodations.map((property)=>[
+        property.id, roomTypesOf(db,session.hostId,property.id),
+      ])),
+      calendarByProperty: Object.fromEntries(accommodations.map((property)=>[
+        property.id, accommodationCalendar(db,session.hostId,property.id,islandDateKey(now),14),
+      ])),
       accommodationNames: Object.fromEntries(accommodations.map((property)=>[
         property.id, locale==='th'?property.nameTh:property.nameEn,
       ])),
