@@ -131,7 +131,7 @@ describe('the quest order claims nothing it cannot support', () => {
 });
 
 describe('what Home says', () => {
-  test('the phone header remains the sticky first row while Home scrolls', async () => {
+  test('the top bar remains the sticky first row while Home scrolls', async () => {
     const originalWindow = Dimensions.get('window');
     const originalScreen = Dimensions.get('screen');
     Dimensions.set({
@@ -141,11 +141,11 @@ describe('what Home says', () => {
     const s = server(routes()); restore = s.restore;
     try {
       const ui = await mountScreen(h(HomeScreen, props));
-      assert.ok(ui.root.findAll((node) => node.props.testID === 'mobile-sticky-header').length > 0, 'the compact phone header is missing');
+      assert.ok(ui.root.findAll((node) => node.props.testID === 'top-bar').length > 0, 'the top bar is missing');
       const scroller = ui.root.findAll((node) => Array.isArray(node.props.stickyHeaderIndices) && node.props.stickyHeaderIndices.includes(0))[0];
       assert.ok(scroller, 'Home does not keep its first row sticky');
-      assert.ok(ui.labels().includes('Open main menu'));
       assert.ok(ui.labels().includes('Area: Koh Samui'));
+      assert.ok(ui.labels().includes('Language: English'));
       ui.unmount();
     } finally {
       Dimensions.set({ window: originalWindow, screen: originalScreen });
@@ -185,14 +185,14 @@ describe('what Home says', () => {
     /** The sheet behind an open panel exists only while one is open. */
     const closer = (ui: { labels(): string[] }) => ui.labels().includes('Close menu');
 
-    test('a tap on the page closes the menu', async () => {
+    test('a tap on the page closes the language list', async () => {
       await onPhone(async (ui) => {
-        assert.equal(closer(ui), false, 'nothing should cover the page before the menu opens');
-        await ui.press('Open main menu');
-        assert.ok(ui.text().includes('My Backpack'), 'the menu did not open');
-        assert.equal(closer(ui), true, 'an open menu left no way to dismiss it by tapping away');
+        assert.equal(closer(ui), false, 'nothing should cover the page before a list opens');
+        await ui.press(/^Language: /);
+        assert.ok(ui.text().includes('中文'), 'the language list did not open');
+        assert.equal(closer(ui), true, 'an open list left no way to dismiss it by tapping away');
         await ui.press('Close menu');
-        assert.equal(ui.text().includes('My Backpack'), false, 'the menu survived a tap on the page');
+        assert.equal(ui.text().includes('中文'), false, 'the list survived a tap on the page');
       });
     });
 
@@ -213,8 +213,8 @@ describe('what Home says', () => {
     */
     test('starting to scroll closes it', async () => {
       await onPhone(async (ui) => {
-        await ui.press('Open main menu');
-        assert.ok(ui.text().includes('My Backpack'));
+        await ui.press(/^Language: /);
+        assert.ok(ui.text().includes('中文'));
         const scroller = ui.root.findAll(
           (node) => typeof node.props.onScrollBeginDrag === 'function'
             && Array.isArray(node.props.stickyHeaderIndices),
@@ -228,22 +228,21 @@ describe('what Home says', () => {
         */
         assert.equal(typeof scroller.props.onScroll, 'function', 'a wheel would not close it');
         await act(async () => { scroller.props.onScroll(); });
-        assert.equal(ui.text().includes('My Backpack'), false, 'the menu rode the scroll');
+        assert.equal(ui.text().includes('中文'), false, 'the list rode the scroll');
         assert.equal(closer(ui), false);
 
-        await ui.press('Open main menu');
+        await ui.press(/^Area: /);
         await act(async () => { scroller.props.onScrollBeginDrag(); });
-        assert.equal(ui.text().includes('My Backpack'), false, 'a finger drag left it open');
+        assert.equal(closer(ui), false, 'a finger drag left it open');
       });
     });
 
     /*
-      THE SAME BUG, THE WIDE WAY ROUND. The hero's language flag is the phone
-      header's counterpart at 700px and over, and it had the same single exit.
-      It shares the screen's panel state now, so the scroll that closes one
-      closes the other - and the two are never on screen together.
+      THE SAME BUG, THE WIDE WAY ROUND. At 700px and over the hero used to
+      carry its own language flag, with the same single exit. There is one
+      bar at every width now, so the wide Home is held to the same two ways out.
     */
-    test('the hero language list closes on a tap and on a scroll', async () => {
+    test('at 1024 wide it is the same bar, and its list closes on a tap and on a scroll', async () => {
       const originalWindow = Dimensions.get('window');
       const originalScreen = Dimensions.get('screen');
       Dimensions.set({
@@ -253,23 +252,20 @@ describe('what Home says', () => {
       const s = server(routes()); restore = s.restore;
       try {
         const ui = await mountScreen(h(HomeScreen, props));
-        assert.equal(ui.labels().includes('Open main menu'), false, 'the phone header should be absent here');
-        assert.equal(ui.labels().includes('Close the language list'), false);
+        assert.ok(ui.root.findAll((node) => node.props.testID === 'top-bar').length > 0, 'the wide Home has no top bar');
+        assert.equal(closer(ui), false);
 
         await ui.press(/^Language: /);
-        assert.ok(
-          ui.labels().includes('Close the language list'),
-          'the open language list left no way to dismiss it by clicking away',
-        );
-        await ui.press('Close the language list');
-        assert.equal(ui.labels().includes('Close the language list'), false, 'a click on the page left it open');
+        assert.equal(closer(ui), true, 'the open language list left no way to dismiss it by clicking away');
+        await ui.press('Close menu');
+        assert.equal(closer(ui), false, 'a click on the page left it open');
 
         await ui.press(/^Language: /);
-        // Attached only while a panel is open, which is the point of finding it.
+        // Attached only while a list is open, which is the point of finding it.
         const scroller = ui.root.findAll((node) => typeof node.props.onScroll === 'function')[0];
         assert.ok(scroller, 'Home does not report a scroll while the language list is open');
         await act(async () => { scroller.props.onScroll(); });
-        assert.equal(ui.labels().includes('Close the language list'), false, 'the language list rode the scroll');
+        assert.equal(closer(ui), false, 'the language list rode the scroll');
         ui.unmount();
       } finally {
         Dimensions.set({ window: originalWindow, screen: originalScreen });
@@ -278,9 +274,10 @@ describe('what Home says', () => {
 
     test('and choosing something closes it, as it always did', async () => {
       await onPhone(async (ui) => {
-        await ui.press('Open main menu');
-        await ui.pressText('My Backpack');
-        assert.equal(closer(ui), false, 'choosing a destination left the menu open');
+        await ui.press(/^Area: /);
+        await ui.press('Koh Sichang');
+        assert.equal(closer(ui), false, 'choosing an area left the list open');
+        assert.ok(ui.labels().includes('Area: Koh Sichang'));
       });
     });
   });

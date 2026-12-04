@@ -48,12 +48,12 @@
 import React from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { areaOfPlace, buildingsIn, campusServicesFor, fairsIn, stallPlacesIn } from '@chivago/core';
-import { setArea, useArea } from '../state/area.ts';
+import { useArea } from '../state/area.ts';
 import { GreeterCard } from '../components/GreeterCard.tsx';
 import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, gutter } from '../theme/index.ts';
-import { type MobileHeaderPanel, MobileHomeHeader } from './home/header.tsx';
+import { TopBar, useTopBarPanel } from '../components/TopBar.tsx';
 import { Hero } from './home/hero.tsx';
 import { Conditions } from './home/conditions.tsx';
 import { Doors } from './home/doors.tsx';
@@ -118,16 +118,15 @@ export function HomeScreen({
 }) {
   const { width: viewportWidth } = useWindowDimensions();
   /*
-    WHICH HEADER PANEL IS OPEN, held here rather than in the header itself.
+    WHICH LIST UNDER THE BAR IS OPEN, held here rather than in the bar.
 
     It was the header's own state, and nothing outside the header could clear
     it - so an open menu survived a scroll and sat over the top third of the
-    phone for as long as the reader kept reading. A dropdown has to close when
+    phone for as long as the reader kept reading. A list has to close when
     the page moves under it, and only the ScrollView knows that it did.
   */
-  const [headerPanel, setHeaderPanel] = React.useState<MobileHeaderPanel>(null);
+  const bar = useTopBarPanel();
   const dashboard = viewportWidth >= 980;
-  const mobileHeader = viewportWidth < 700;
   const keptClear = useKeepClearBands();
   const places = useAsync(() => api.places(), []);
   /*
@@ -151,49 +150,19 @@ export function HomeScreen({
     <ScrollView {...keptClear.scroll}
       style={{ flex: 1, backgroundColor: color.bg }}
       showsVerticalScrollIndicator={false}
-      stickyHeaderIndices={mobileHeader ? [0] : undefined}
       /*
-        ANY MOVEMENT OF THE PAGE CLOSES AN OPEN HEADER PANEL.
-
-        Both, because they do not cover the same ways of scrolling: the drag
-        is a finger on a phone, and `onScroll` is everything else - a wheel, a
-        trackpad, a keyboard. The listener is only attached while a panel is
-        open, so the usual case costs nothing.
+        The bar is the first row and stays put while the page moves; any
+        movement of the page closes a list left open under it.
       */
-      onScrollBeginDrag={() => setHeaderPanel(null)}
-      onScroll={headerPanel === null ? undefined : () => setHeaderPanel(null)}
-      scrollEventThrottle={16}
+      {...bar.scroll}
     >
-      {mobileHeader ? (
-        <MobileHomeHeader
-          panel={headerPanel}
-          onPanel={setHeaderPanel}
-          area={area}
-          onChangeArea={setArea}
-          onOpenMap={onOpenMap}
-          onOpenQuests={onOpenQuests}
-          onOpenWallet={onOpenWallet}
-          onOpenParty={onOpenParty}
-          onOpenCommunity={onOpenCommunity}
-          onOpenProfile={onOpenProfile}
-        />
-      ) : null}
-      <Hero
-        now={now}
-        area={area}
-        onChangeArea={setArea}
-        onOpenConcierge={onOpenConcierge}
-        onOpenProfile={onOpenProfile}
-        compactChrome={mobileHeader}
-        /*
-          The hero's language menu shares `headerPanel` with the phone header's
-          three. They are never on screen together - the phone header is under
-          700px wide and this is at or above it - so one piece of state covers
-          both, and the scroll that closes one closes the other.
-        */
-        languageOpen={headerPanel === 'language'}
-        onLanguageOpen={(next) => setHeaderPanel(next ? 'language' : null)}
-      />
+      {/*
+        The same bar as every other tab, at every width (UX review item 9).
+        Home's old one had a menu of its own; everything in it is a tab or one
+        of the doors below, so it went rather than moved.
+      */}
+      <TopBar panel={bar.panel} onPanel={bar.setPanel} onOpenProfile={onOpenProfile} />
+      <Hero now={now} area={area} onOpenConcierge={onOpenConcierge} />
       {/*
         Order ahead, first thing under the header, in an area with a food court
         that takes orders ahead (docs/65): at noon on a campus, food is what a

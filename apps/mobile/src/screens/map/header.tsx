@@ -1,6 +1,7 @@
 /**
- * The Map tab's header: the area's name, the map-or-list switch and the
- * profile. One row.
+ * The Map tab's header: the bar every tab shares (components/TopBar.tsx),
+ * with the Map's one control of its own - the map-or-list switch - in the
+ * slot the bar keeps for it, between the area and the language.
  *
  * IT USED TO BE A HERO. A blue band with the greeting, the logo and a points
  * card under them, sticky, 165px of a 844px phone before the map began -
@@ -8,72 +9,64 @@
  * same two numbers the wallet shows, and the Wallet door on Home is one tap
  * from it, so it went rather than moved.
  *
+ * Then it was a row of its own: the area as a heading nobody could press,
+ * the switch and the profile, and no language at all. The area is a button
+ * now, as it is on every tab, and the language is where it is everywhere.
+ *
  * `floating` is the map: the row sits over the map, so each control carries
  * its own surface and the gaps between them stay see-through. Without it
- * (the list) the row is ordinary page chrome.
+ * (the list) the bar is ordinary page chrome.
+ *
+ * THE OPEN LIST IS MapScreen's (`panel`, `onPanel`), for two reasons. The
+ * list view has to close it when the page scrolls, as every tab does. And
+ * over the map, the sheet comes after the bar and paints over it - so while
+ * a list hangs from the bar, MapScreen lifts the bar's row above the sheet,
+ * or a sheet pulled up to half covers the very list it was opened to read.
+ * Only while a list is open: the rest of the time the sheet pulled to full
+ * should still cover the rows under the bar.
  */
 
 import { View } from 'react-native';
-import { LayoutGrid, List, MapPin } from 'lucide-react-native';
-import { useArea } from '../../state/area.ts';
-import { color, gutter, shadow } from '../../theme/index.ts';
-import { Heading } from '../../components/Type.tsx';
+import { LayoutGrid, List } from 'lucide-react-native';
+import { color, shadow } from '../../theme/index.ts';
 import { IconButton } from '../../components/Button.tsx';
 import type { MapMode } from '../../components/SamuiMap.tsx';
-import { ProfileButton } from '../../components/ProfileButton.tsx';
+import { TopBar, type TopBarPanel } from '../../components/TopBar.tsx';
 import { t } from '../../i18n/locale.ts';
 
 export function MapHeader({
-  mode, onToggleMode, onOpenProfile, floating = false,
+  mode, onToggleMode, onOpenProfile, floating = false, panel, onPanel,
 }: {
   mode: MapMode;
   onToggleMode: () => void;
   onOpenProfile?: () => void;
   floating?: boolean;
+  /** The bar's open list, held by MapScreen (see `useTopBarPanel`). */
+  panel?: TopBarPanel;
+  onPanel?: (next: TopBarPanel) => void;
 }) {
-  const area = useArea();
   return (
-    <View
-      pointerEvents="box-none"
-      style={{
-        flexDirection: 'row', alignItems: 'center', gap: 10,
-        paddingHorizontal: gutter, paddingTop: 12, paddingBottom: floating ? 8 : 12,
-        backgroundColor: floating ? 'transparent' : color.bg,
-      }}
-    >
-      <View
-        accessibilityRole="header"
-        style={{
-          flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6,
-          minHeight: 40, paddingHorizontal: 14, borderRadius: 999,
-          backgroundColor: color.surface,
-          ...(floating ? shadow.sm : null),
-        }}
-      >
-        <MapPin size={16} color={color.brand} strokeWidth={2.2} />
-        <Heading size={16} colour={color.text} style={{ fontWeight: '800', flexShrink: 1 }}>
-          {t(area.name)}
-        </Heading>
-      </View>
-
-      <View style={{ flex: 1 }} pointerEvents="none" />
-
-      <View style={{ borderRadius: 999, ...(floating ? shadow.sm : null) }}>
-        <IconButton
-          onPress={onToggleMode}
-          accessibilityLabel={mode === 'map'
-            ? t({ en: 'Switch to list view', th: 'สลับไปมุมมองรายการ', zh: '切换到列表视图' })
-            : t({ en: 'Switch to map view', th: 'สลับไปมุมมองแผนที่', zh: '切换到地图视图' })}
-        >
-          {mode === 'map'
-            ? <List size={16} color={color.text} strokeWidth={2} />
-            : <LayoutGrid size={16} color={color.text} strokeWidth={2} />}
-        </IconButton>
-      </View>
-
-      <View style={{ borderRadius: 999, ...(floating ? shadow.sm : null) }}>
-        <ProfileButton onPress={onOpenProfile} tone="light" />
-      </View>
-    </View>
+    <TopBar
+      floating={floating}
+      panel={panel}
+      onPanel={onPanel}
+      onOpenProfile={onOpenProfile}
+      action={(
+        <View style={{ borderRadius: 999, ...(floating ? shadow.sm : null) }}>
+          {/* 40, not 44: the area's name needs the room, and IconButton's hitSlop keeps the target. */}
+          <IconButton
+            size={40}
+            onPress={onToggleMode}
+            accessibilityLabel={mode === 'map'
+              ? t({ en: 'Switch to list view', th: 'สลับไปมุมมองรายการ', zh: '切换到列表视图' })
+              : t({ en: 'Switch to map view', th: 'สลับไปมุมมองแผนที่', zh: '切换到地图视图' })}
+          >
+            {mode === 'map'
+              ? <List size={17} color={color.text} strokeWidth={2} />
+              : <LayoutGrid size={17} color={color.text} strokeWidth={2} />}
+          </IconButton>
+        </View>
+      )}
+    />
   );
 }

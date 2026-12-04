@@ -38,6 +38,7 @@ import { IslandDiorama } from '../components/IslandDiorama.tsx';
 import type { CoastalDriftPoint } from '../components/coastal-drift.ts';
 import { cachedPlaces, cachedShops, placesWithFallback, shopsWithFallback } from '../offline/public-cache.ts';
 import { MapHeader } from './map/header.tsx';
+import { useTopBarPanel } from '../components/TopBar.tsx';
 import { CoastalDriftSelectionCard, MapSelectionCard } from './map/selection-cards.tsx';
 import { QuestsNearYou } from './map/quests-near-you.tsx';
 import { OfflineBanner, useCachePanel } from './map/offline-banner.tsx';
@@ -143,6 +144,7 @@ export function MapScreen({
   // everywhere, which is the truthful default, so it is not surfaced.
   const explored = useAsync(() => api.explored(), []);
   const [mode, setMode] = React.useState<MapMode>('map');
+  const bar = useTopBarPanel(); // the bar's open list is this screen's: map/header.tsx says why
   const [expandedMap, setExpandedMap] = React.useState(false);
   /*
     CLOSING THE BIG MAP IS ONE FUNCTION, not eight calls.
@@ -688,15 +690,15 @@ export function MapScreen({
     </>
   );
 
-  const toggleMode = () => setMode(mode === 'map' ? 'feed' : 'map');
+  const toggleMode = () => { bar.setPanel(null); setMode(mode === 'map' ? 'feed' : 'map'); };
   if (mode === 'feed') {
     return (
       <ScrollView
         showsVerticalScrollIndicator={false}
-        stickyHeaderIndices={[0]}
         contentContainerStyle={{ backgroundColor: color.bg, paddingBottom: 24 }}
+        {...bar.scroll}
       >
-        <MapHeader mode={mode} onToggleMode={toggleMode} onOpenProfile={onOpenProfile} />
+        <MapHeader mode={mode} onToggleMode={toggleMode} onOpenProfile={onOpenProfile} panel={bar.panel} onPanel={bar.setPanel} />
         {listBody}
         {overlays}
       </ScrollView>
@@ -713,9 +715,9 @@ export function MapScreen({
       <View
         pointerEvents="box-none"
         onLayout={(e) => setBarHeight(Math.round(e.nativeEvent.layout.height))}
-        style={{ position: 'absolute', top: 0, left: 0, right: 0 }}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, ...(bar.panel !== null ? { zIndex: 20, elevation: 20 } : null) }}
       >
-        <MapHeader floating mode={mode} onToggleMode={toggleMode} onOpenProfile={onOpenProfile} />
+        <MapHeader floating mode={mode} onToggleMode={toggleMode} onOpenProfile={onOpenProfile} panel={bar.panel} onPanel={bar.setPanel} />
         <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <View pointerEvents="box-none" style={{ flex: 1 }}>
             {hasDiorama ? (
