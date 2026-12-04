@@ -819,8 +819,9 @@ function BreakdownSheet({
  * the app, and a placeholder that admits what it is beats one that looks like
  * a failed image load.
  *
- * Photography renders through grayscale(1) contrast(1.08) per the design, and
- * imagery is NEVER tinted.
+ * The photograph is shown as it was taken: in colour, with no filter or tint
+ * over it. (This once promised grayscale(1) contrast(1.08), from a token that
+ * nothing ever applied; the token went with UX review item 10.)
  */
 export function Hero({
   place, inset = gutter, height = 190,

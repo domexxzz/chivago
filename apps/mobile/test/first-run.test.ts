@@ -72,7 +72,7 @@ describe('what finishing onboarding may change', () => {
 describe('App.tsx asks, rather than deciding for itself', () => {
   /*
     A rule nobody calls is worse than no rule: `IMAGE_FILTER` in the tokens
-    file carries a firm comment and has no call site anywhere, and the only
+    file carried a firm comment and had no call site anywhere, and the only
     reason anyone found out was a grep. These two functions can be perfectly
     right and perfectly unused, and every assertion above would still pass.
   */
