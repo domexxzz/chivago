@@ -67,7 +67,7 @@ export const DEMO_LISTINGS: readonly ListingCard[] = [
     // What its answered question below says: leaves at 8:00, back by noon.
     durationMinutes: 4 * 60,
     departsAt: '08:00',
-    includes: { en: 'Life jackets', th: 'เสื้อชูชีพ' },
+    includes: { en: 'Life jackets', th: 'เสื้อชูชีพ', zh: '救生衣' },
     maxParty: 8,
     responseHours: 3,
     example: true,
@@ -86,7 +86,7 @@ export const DEMO_LISTINGS: readonly ListingCard[] = [
     durationMinutes: null,
     departsAt: null,
     // What its answered question below says: breakfast included.
-    includes: { en: 'Breakfast', th: 'อาหารเช้า' },
+    includes: { en: 'Breakfast', th: 'อาหารเช้า', zh: '早餐' },
     maxParty: 2,
     responseHours: 3,
     example: true,

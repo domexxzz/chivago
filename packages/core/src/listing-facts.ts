@@ -23,8 +23,11 @@ export interface ListingFactsSource {
   durationMinutes: number | null;
   /** "08:00", or null when the operator has not said. */
   departsAt: string | null;
-  /** The operator's own words, in both languages, or null. */
-  includes: { en: string; th: string } | null;
+  /**
+   * The operator's own words, in both languages, or null. Chinese only where
+   * the app writes the copy itself (its demo); an operator is asked for none.
+   */
+  includes: { en: string; th: string; zh?: string } | null;
   maxParty: number | null;
 }
 
@@ -61,8 +64,8 @@ export function listingFacts(src: ListingFactsSource): ListingFact[] {
   if (src.includes !== null) {
     // The operator wrote English and Thai; a Chinese reader gets their English
     // words rather than a translation nobody checked.
-    const { en, th } = src.includes;
-    facts.push({ kind: 'includes', text: { en, th, zh: en } });
+    const { en, th, zh } = src.includes;
+    facts.push({ kind: 'includes', text: { en, th, zh: zh ?? en } });
   }
   if (src.maxParty !== null) {
     const n = src.maxParty;

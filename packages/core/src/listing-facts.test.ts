@@ -50,6 +50,12 @@ describe('the facts on a listing card', () => {
   test('what is included is the operator’s own words, both languages as written', () => {
     const [fact] = listingFacts({ ...none, includes: { en: 'Snorkel gear', th: 'อุปกรณ์ดำน้ำตื้น' } });
     assert.deepEqual([fact!.text.en, fact!.text.th], ['Snorkel gear', 'อุปกรณ์ดำน้ำตื้น']);
+    assert.equal(fact!.text.zh, 'Snorkel gear', 'a Chinese reader gets the English, not an unchecked translation');
+  });
+
+  test('copy the app writes itself can say it in Chinese too', () => {
+    const [fact] = listingFacts({ ...none, includes: { en: 'Life jackets', th: 'เสื้อชูชีพ', zh: '救生衣' } });
+    assert.equal(fact!.text.zh, '救生衣');
   });
 });
 

@@ -83,8 +83,11 @@ export interface Listing {
   durationMinutes: number | null;
   /** When it leaves, "08:00", as the operator states it. */
   departsAt: string | null;
-  /** What comes with it, in the operator's own words. */
-  includes: { en: string; th: string } | null;
+  /**
+   * What comes with it, in the operator's own words. Chinese only where the
+   * app writes the copy itself (its demo); an operator is asked for none.
+   */
+  includes: { en: string; th: string; zh?: string } | null;
   /** The largest group the operator takes. */
   maxParty: number | null;
 }
