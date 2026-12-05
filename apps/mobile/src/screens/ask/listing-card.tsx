@@ -38,7 +38,7 @@ const KIND_BAND_HEIGHT = 84;
 const CARD_BORDER = '#DCEFF5';
 
 /** What kind of operator a listing is, said with an icon on a flat tint. */
-const KIND_LOOK: Record<ListingCard['kind'], { Icon: LucideIcon; tone: TintKey }> = {
+export const KIND_LOOK: Record<ListingCard['kind'], { Icon: LucideIcon; tone: TintKey }> = {
   stay: { Icon: BedDouble, tone: 'peach' },
   tour: { Icon: Compass, tone: 'sky' },
   experience: { Icon: Sparkles, tone: 'lilac' },
@@ -151,7 +151,7 @@ function Footer({ listing }: { listing: ListingCard }) {
 }
 
 /** Each line the card shows, in the order it shows them. */
-function cardLines(listing: ListingCard): { price: string; answers: string | null; licence: string | null } {
+export function cardLines(listing: ListingCard): { price: string; answers: string | null; licence: string | null } {
   return {
     price: listing.fromTHB === null
       ? t(strings.ask.noPrice)
