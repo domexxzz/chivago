@@ -931,7 +931,31 @@ export const api = {
   /** `pos` is null only while the fence is open; see state/server-config.ts `locationOff`. */
   arriveAtQuest: (id: string, pos: Fix | null) =>
     post<QuestProgress>(`/quests/${id}/arrive`, pos ?? {}),
-  submitProof: (
+  /**
+   * Submit proof. MULTIPART, because the photograph IS the thing being
+   * submitted.
+   *
+   * This used to be a JSON post of the same payload, and the payload carries
+   * `uri` - a path on the phone. No bytes ever left the device: the route's
+   * JSON branch is the one it keeps "for tests and for a client that has
+   * already uploaded out of band", so `proof_files` stayed empty and the host
+   * console rendered an `<img>` with nothing behind it. A host who cannot see
+   * the work cannot verify it, and verification is the only thing this
+   * product sells. Every other picture in the app - shop photos, a guide's
+   * licence, a story clip - was already uploaded properly; proof was the one
+   * that was not.
+   *
+   * The signature is unchanged on purpose: the offline outbox queues this
+   * same payload and replays it (`state/outbox.ts`), and a shape change there
+   * would drop proof already waiting on a phone.
+   *
+   * `position` is null only while the fence is open, exactly as it is for
+   * `arriveAtQuest` and `checkIn`. The field is then LEFT OFF the form rather
+   * than sent as the string "null": the route reads it with `parsePosition`
+   * and refuses the proof when it is missing and the fence is shut, which is
+   * the check that must keep working.
+   */
+  submitProof: async (
     id: string,
     payload: {
       photos: { uri: string; lat: number | null; lng: number | null; takenAt: string | null }[];
@@ -939,7 +963,32 @@ export const api = {
       /** Where the volunteer is at submission - the second in-fence sample. Null while the fence is open. */
       position: Fix | null;
     },
-  ) => post<{ progress: QuestProgress; proofId: string; partyPresent?: { userId: string; displayName: string }[] }>(`/quests/${id}/proof`, payload),
+  ): Promise<Result<{ progress: QuestProgress; proofId: string; partyPresent?: { userId: string; displayName: string }[] }>> => {
+    const form = new FormData();
+    try {
+      for (const [i, photo] of payload.photos.entries()) {
+        const name = `proof-${i + 1}.jpg`;
+        // On the web the picker hands back a blob: or data: URL and fetch is
+        // how you get the bytes; on a phone it is a path and React Native's
+        // FormData reads it. Same split as uploadShopImage and tellStory.
+        if (Platform.OS === 'web') form.append('photo', await fetch(photo.uri).then((r) => r.blob()), name);
+        else form.append('photo', { uri: photo.uri, name, type: 'image/jpeg' } as unknown as Blob);
+      }
+    } catch {
+      // A picked file the OS will no longer hand over - a revoked blob URL, a
+      // cache the system cleared. Not a network failure, so this must NOT be
+      // reported as one: the caller queues NETWORK in the outbox, and queueing
+      // a photo that can never be read again would retry it forever.
+      return { ok: false, code: 'INVALID_PHOTO', error: apiErrorMessage('INVALID_PHOTO') };
+    }
+    // EXIF is read on the device, where the original still has it, and travels
+    // beside the files IN THE SAME ORDER: the server pairs meta[i] with the
+    // i-th `photo` part.
+    form.append('meta', JSON.stringify(payload.photos.map((p) => ({ lat: p.lat, lng: p.lng, takenAt: p.takenAt }))));
+    if (payload.weightKg !== null) form.append('weightKg', String(payload.weightKg));
+    if (payload.position !== null) form.append('position', JSON.stringify(payload.position));
+    return upload<{ progress: QuestProgress; proofId: string; partyPresent?: { userId: string; displayName: string }[] }>(`/quests/${id}/proof`, form);
+  },
 
   // -- check-in -----------------------------------------------------------
   /**
