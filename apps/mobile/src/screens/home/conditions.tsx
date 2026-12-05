@@ -1,12 +1,20 @@
 /**
  * What is true here now: the area's average score, under the provenance of
- * the stalest reading that went into it.
+ * the stalest reading that went into it, and - passed in as `children` - the
+ * sea and sky folded to one line beneath it.
+ *
+ * THE SCORE SAYS WHAT IT IS OUT OF (UX review item 7). It was a bare 48pt
+ * "69", which a reader cannot place: good, middling, out of ten? It is now
+ * the number inside a ring filled to it, with "/100" under it, coloured the
+ * way the map pins are - accent from `HIGH_SCORE_THRESHOLD`, brand blue
+ * below it - so the two can never disagree.
  */
 
-import Svg, { Defs, LinearGradient, Stop, Rect, Path } from 'react-native-svg';
+import React from 'react';
+import Svg, { Circle, Defs, LinearGradient, Stop, Rect, Path } from 'react-native-svg';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { ChevronRight, HeartPulse, Waves } from 'lucide-react-native';
-import { strings, type ScoredPlace } from '@chivago/core';
+import { ChevronRight, HeartPulse } from 'lucide-react-native';
+import { isHighScore, strings, type ScoredPlace } from '@chivago/core';
 import { color, gutter, platformShadow, shadow } from '../../theme/index.ts';
 import { Body, Heading, Label } from '../../components/Type.tsx';
 import { Button } from '../../components/Button.tsx';
@@ -34,14 +42,49 @@ function OceanBackdrop({ subtle = false }: { subtle?: boolean }) {
   );
 }
 
+/** The ring's side, in points. */
+const RING = 78;
+const STROKE = 7;
+
+/** The score in a ring filled to it, out of 100, and said that way aloud. */
+function ScoreRing({ score }: { score: number }) {
+  const r = (RING - STROKE) / 2;
+  const around = 2 * Math.PI * r;
+  const filled = (Math.max(0, Math.min(100, score)) / 100) * around;
+  return (
+    <View
+      accessible
+      accessibilityLabel={t({ en: `${score} out of 100`, th: `${score} จาก 100`, zh: `${score}（满分 100）` })}
+      style={{ width: RING, height: RING, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <View accessible={false} style={[StyleSheet.absoluteFillObject, { pointerEvents: 'none' }]}>
+        <Svg width={RING} height={RING} viewBox={`0 0 ${RING} ${RING}`}>
+          <Circle cx={RING / 2} cy={RING / 2} r={r} fill="none" stroke={color.neutral200} strokeWidth={STROKE} />
+          <Circle
+            cx={RING / 2} cy={RING / 2} r={r} fill="none"
+            stroke={isHighScore(score) ? color.accent : color.brand}
+            strokeWidth={STROKE} strokeLinecap="round"
+            strokeDasharray={`${filled} ${around}`}
+            transform={`rotate(-90 ${RING / 2} ${RING / 2})`}
+          />
+        </Svg>
+      </View>
+      <Heading size={26} tracking={-0.8} colour={color.text}>{score}</Heading>
+      <Label size={9} tracking={0.04} colour={color.neutral600} style={{ marginTop: -2 }}>/100</Label>
+    </View>
+  );
+}
+
 export function Conditions({
-  places, onOpenMap, overHero = true, keptClear,
+  places, onOpenMap, overHero = true, keptClear, children,
 }: {
   places: Async<ScoredPlace[]>;
   onOpenMap: () => void;
   overHero?: boolean;
   /** Measures "See every place" for the floating Chivar Bot to keep off. See `keep-clear-bands.ts`. */
   keptClear?: KeptClear;
+  /** Drawn under the score, inside the card: on Home, the folded sea and sky. */
+  children?: React.ReactNode;
 }) {
   const list = places.data ?? [];
   const avg = islandAverage(list);
@@ -52,7 +95,7 @@ export function Conditions({
       style={[shadow.card, {
         marginHorizontal: gutter,
         marginTop: overHero ? -38 : 16,
-        padding: 20,
+        padding: 18,
         overflow: 'hidden',
         borderRadius: 24,
         backgroundColor: color.surface,
@@ -90,10 +133,7 @@ export function Conditions({
         </Body>
       ) : (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 12 }}>
-          <View style={{ minWidth: 70, alignItems: 'center', gap: 4 }}>
-            <Heading size={48} tracking={-1.5} colour={color.text}>{avg}</Heading>
-            <Waves size={38} color="#48CAE4" strokeWidth={1.6} />
-          </View>
+          <ScoreRing score={avg} />
           <View style={{ flex: 1 }}>
             <Body size={13} colour={color.neutral800}>
               {t({
@@ -128,6 +168,7 @@ export function Conditions({
           </View>
         </View>
       )}
+      {children}
     </View>
   );
 }

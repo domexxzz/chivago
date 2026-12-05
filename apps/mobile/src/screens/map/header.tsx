@@ -5,8 +5,8 @@
  * IT USED TO BE A HERO. A blue band with the greeting, the logo and a points
  * card under them, sticky, 165px of a 844px phone before the map began -
  * and the map is what somebody opens this tab for. The points card was the
- * same two numbers Home already shows (home/carrying.tsx), so it went there
- * rather than nowhere; Home is where progress lives.
+ * same two numbers the wallet shows, and the Wallet door on Home is one tap
+ * from it, so it went rather than moved.
  *
  * `floating` is the map: the row sits over the map, so each control carries
  * its own surface and the gaps between them stay see-through. Without it

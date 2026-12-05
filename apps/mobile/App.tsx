@@ -645,25 +645,20 @@ export default function App() {
           <HomeScreen
             onOpenMap={() => nav.selectTab('map')}
             onOpenQuests={() => { setMissionsInitialSection('quests'); nav.selectTab('quests'); }}
-            onOpenQuest={(id) => nav.push('quest', { questId: id })}
             onOpenWallet={() => nav.push('wallet')}
             onOpenMarket={() => nav.push('market')}
             onOpenFair={openFair}
             onOpenCampus={() => nav.push('campus')}
             onOpenBuildings={openBuildings}
-            onOpenPassport={() => nav.push('passport')}
-            onOpenMascots={() => nav.push('mascots')}
             onOpenImpact={() => nav.push('impact')}
             onOpenConcierge={() => nav.push('concierge')}
             onOpenParty={() => { setMissionsInitialSection('party'); nav.selectTab('quests'); }}
             onOpenStays={() => nav.push('stays')}
             onOpenSummon={() => nav.push('summon')}
-            onOpenLocalPicks={() => nav.push('localPicks')}
             onOpenCommunity={() => nav.push('community')}
             onOpenSafety={() => nav.selectTab('safety')}
             onOpenProfile={() => nav.push('profile')}
             onOpenPlace={(id) => nav.push('place', { placeId: id })}
-            onOpenShop={(id) => nav.push('shop', { shopId: id })}
             onOpenDebrisReport={() => nav.push('debrisReport')}
             onToast={toast.show}
           />
@@ -690,7 +685,7 @@ export default function App() {
         );
 
       case 'community':
-        return <CommunityFeedScreen onBack={nav.pop} onToast={toast.show} />;
+        return <CommunityFeedScreen onBack={nav.pop} onToast={toast.show} onOpenPlace={(id) => nav.push('place', { placeId: id })} />;
 
       case 'profile':
         return (
