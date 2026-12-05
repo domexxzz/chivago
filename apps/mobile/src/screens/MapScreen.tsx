@@ -706,7 +706,8 @@ export function MapScreen({
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: color.bg }} onLayout={(e) => setFrame(Math.round(e.nativeEvent.layout.height))}>
+    // overflow: the sheet hangs below this frame; map/sheet.tsx says why it must be cut off.
+    <View style={{ flex: 1, backgroundColor: color.bg, overflow: 'hidden' }} onLayout={(e) => setFrame(Math.round(e.nativeEvent.layout.height))}>
       {/* zIndex 0: the map's own layers stack inside it, under the bar and the sheet. */}
       <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: frameHeight, zIndex: 0 }}>
         {mapContent(frameHeight, false)}
