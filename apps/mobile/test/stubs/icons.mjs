@@ -55,6 +55,7 @@ export const Flag = Icon;
 export const Flashlight = Icon;
 export const Footprints = Icon;
 export const Gift = Icon;
+export const Globe = Icon;
 export const GraduationCap = Icon;
 export const Grid2X2 = Icon;
 export const Heart = Icon;

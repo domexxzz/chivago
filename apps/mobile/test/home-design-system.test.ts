@@ -47,15 +47,16 @@ describe('HomeScreen and the design system', () => {
    *
    * It does not demand zero. What is left is specified by somebody else or
    * has no token to carry it:
-   *  - the three national flags on the language menu (seven colours plus
-   *    white), which belong to their countries;
    *  - the two sea tones in the ocean illustration;
    *  - the place-category palette (seven accent and pale pairs) that tells a
    *    beach from a museum at a glance. It is a categorical scale, which
    *    belongs in the tokens as one validated set rather than inline, but
    *    that is a palette decision for its own change.
+   *
+   * 24 until the language menu stopped drawing flags (UX review item 9): a
+   * flag names a country, not a language, and its eight colours went with it.
    */
-  const CEILING = 24;
+  const CEILING = 16;
 
   it('HARD-CODED COLOURS MAY ONLY DECREASE', () => {
     const found = hexes();

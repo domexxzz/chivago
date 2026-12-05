@@ -61,7 +61,7 @@ import { t } from '../i18n/locale.ts';
 import { areaWords } from '../i18n/area-words.ts';
 import { useArea } from '../state/area.ts';
 import { formatInteger } from '../i18n/format.ts';
-import { ProfileButton } from '../components/ProfileButton.tsx';
+import { TopBar, useTopBarPanel } from '../components/TopBar.tsx';
 import { questArtworkSource } from '../components/QuestArtwork.tsx';
 import { QuestEventLine } from '../components/QuestEvent.tsx';
 import { MINI_GAMES, type MiniGameKey } from '../games/index.ts';
@@ -88,6 +88,7 @@ export function MissionsScreen({
   onInitialSectionConsumed?: () => void;
 }) {
   const [section, setSection] = React.useState<Section>(initialSection);
+  const bar = useTopBarPanel();
   const area = useArea();
   const words = areaWords(area);
   const place = t(area.name);
@@ -156,7 +157,8 @@ export function MissionsScreen({
       : all.filter((q) => q.kind === filter);
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: color.bg }} showsVerticalScrollIndicator={false}>
+    <ScrollView style={{ flex: 1, backgroundColor: color.bg }} showsVerticalScrollIndicator={false} {...bar.scroll}>
+      <TopBar panel={bar.panel} onPanel={bar.setPanel} onOpenProfile={onOpenProfile} />
       <View
         style={{
           paddingHorizontal: gutter,
@@ -186,15 +188,13 @@ export function MissionsScreen({
               {t(words.questsTagline)}
             </Label>
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <Image
-              source={chivagoLogo}
-              resizeMode="contain"
-              accessibilityLabel="ChivarGo"
-              style={{ width: 68, height: 48 }}
-            />
-            <ProfileButton onPress={onOpenProfile} />
-          </View>
+          {/* The profile is on the bar above, where it is on every tab. */}
+          <Image
+            source={chivagoLogo}
+            resizeMode="contain"
+            accessibilityLabel="ChivarGo"
+            style={{ width: 68, height: 48, marginLeft: 10 }}
+          />
         </View>
       </View>
 

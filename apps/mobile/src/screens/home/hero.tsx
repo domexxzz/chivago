@@ -1,50 +1,46 @@
 /**
  * The top of Home: the greeting, the area's name, the line about it, and the
  * search field, which asks the concierge.
+ *
+ * The area, the language and the profile are not here. They are on the bar
+ * above (components/TopBar.tsx), which every tab shares - the hero used to
+ * carry its own copies of all three at 700px and wider, with a flag for the
+ * language, so a wide Home and a phone Home had two different ways in to the
+ * same three things.
  */
 
 import { Image, Pressable, Text, View } from 'react-native';
-import { type Area, type AreaKey, greetingFor } from '@chivago/core';
+import { type Area, greetingFor } from '@chivago/core';
 import { areaWords } from '../../i18n/area-words.ts';
-import { AreaSwitch } from '../../components/AreaSwitch.tsx';
 import { GreeterMark } from '../../components/GreeterMark.tsx';
 import { Mic, ScanLine, Search } from 'lucide-react-native';
 import { color, gutter, onFill, platformShadow } from '../../theme/index.ts';
 import { Body, Heading } from '../../components/Type.tsx';
 import { t } from '../../i18n/locale.ts';
 import chivagoLogo from '../../../assets/chivago-logo.png';
-import { ProfileButton } from '../../components/ProfileButton.tsx';
 import { TravelHeroBackdrop } from '../../components/Shell.tsx';
-import { LanguageFlagMenu } from './language.tsx';
 
 export function Hero({
-  now, area, onChangeArea, onOpenConcierge, onOpenProfile, compactChrome = false,
-  languageOpen = false, onLanguageOpen,
+  now, area, onOpenConcierge,
 }: {
-  now: Date; area: Area; onChangeArea: (next: AreaKey) => void;
-  onOpenConcierge: () => void; onOpenProfile: () => void;
-  compactChrome?: boolean;
-  languageOpen?: boolean;
-  onLanguageOpen?: (next: boolean) => void;
+  now: Date; area: Area; onOpenConcierge: () => void;
 }) {
   return (
-    <View style={{ position: 'relative', backgroundColor: color.brandDeep, minHeight: compactChrome ? 260 : 330, paddingHorizontal: gutter, paddingTop: compactChrome ? 26 : 58, paddingBottom: 82, overflow: 'hidden' }}>
+    <View style={{ position: 'relative', backgroundColor: color.brandDeep, minHeight: 260, paddingHorizontal: gutter, paddingTop: 26, paddingBottom: 82, overflow: 'hidden' }}>
       <TravelHeroBackdrop focalPoint="right" />
-      {compactChrome ? null : <LanguageFlagMenu open={languageOpen} onOpen={onLanguageOpen} />}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
         <View style={{ flex: 1 }}>
           <Text style={{ color: onFill.brandDeep, fontSize: 12, fontWeight: '500', letterSpacing: 1.8, textTransform: 'uppercase' }}>{t(greetingFor(now))}</Text>
           <Heading size={28} colour={onFill.brandDeep} style={{ marginTop: 5 }}>{t(area.name)}</Heading>
         </View>
-        {compactChrome ? null : <Image
+        {/* The brand lives in the hero, not the bar: the bar is the same on every tab. */}
+        <Image
           source={chivagoLogo}
           resizeMode="contain"
           accessibilityLabel="ChivarGo"
-          style={{ width: 68, height: 48, marginLeft: 8, marginRight: 12 }}
-        />}
-        {compactChrome ? null : <ProfileButton onPress={onOpenProfile} />}
+          style={{ width: 68, height: 48, marginLeft: 8 }}
+        />
       </View>
-      {compactChrome ? null : <AreaSwitch area={area.key} onChange={onChangeArea} tone="inverted" />}
       {/*
         The greeter stands beside the promise, not over it. A row rather than
         anything absolutely positioned: the headline keeps whatever width is
