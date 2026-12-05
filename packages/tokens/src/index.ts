@@ -462,8 +462,20 @@ export const motion = {
 
 export const layout = {
   tabBarHeight: 66,
-  tabIconSize: 18,
-  tabLabelGap: 6,
+  /**
+   * The tab icons, at the size they are drawn: ChivarGo's own 3D set
+   * (`MenuIcon.tsx`), 28px in the phone's bar, 32px on the wide rail and 34px
+   * once the rail is wide enough to put each label beside its icon.
+   *
+   * This said 18 - a monoline icon's size - while the bar drew 28 by adding
+   * 10 to it (UX review item 10). The 3D icons are part of how ChivarGo looks
+   * and they stay: when these and the screen disagree, the number is wrong.
+   */
+  tabIconSize: 28,
+  railIconSize: 32,
+  railIconSizeWide: 34,
+  /** Between a tab's icon, its label and the bar under the lit one. It said 6; the bar has always drawn 2. */
+  tabLabelGap: 2,
   toastBottom: 88,
   toastInset: 16,
   ruleStrong: 2,
@@ -471,8 +483,5 @@ export const layout = {
   disabledOpacity: 0.45,
   futureStepOpacity: 0.4,
 } as const;
-
-/** Photography treatment: grayscale(1) contrast(1.08). NEVER tint imagery. */
-export const IMAGE_FILTER = { grayscale: 1, contrast: 1.08 } as const;
 
 export type ColorToken = keyof typeof color;

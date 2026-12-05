@@ -355,11 +355,11 @@ export function TabBar({
   const { width } = useWindowDimensions();
   const floating = width >= WIDE_TABS_AT;
   const entries = [
-    { key: 'home', label: t(strings.tabs.home), Icon: House, menuIcon: 'home' as MenuIconKey, selected: active === 'home' && !localPicksActive, onPress: () => onChange('home') },
-    { key: 'map', label: t(strings.tabs.map), Icon: MapIcon, menuIcon: 'map' as MenuIconKey, selected: active === 'map' && !localPicksActive, onPress: () => onChange('map') },
-    { key: 'game', label: t({ en: 'Game', th: 'เกม', zh: '游戏' }), Icon: Leaf, menuIcon: 'game-and-quest' as MenuIconKey, selected: active === 'quests' && !localPicksActive, onPress: () => onChange('quests') },
-    { key: 'collect', label: t(strings.tabs.game), Icon: Backpack, menuIcon: 'my-backpack' as MenuIconKey, selected: active === 'game' && !localPicksActive, onPress: () => onChange('game') },
-    { key: 'local-picks', label: t({ en: 'Local Picks', th: 'ร้านเด็ด', zh: '本地精选' }), Icon: Sparkles, menuIcon: 'local-picks' as MenuIconKey, selected: localPicksActive, onPress: onOpenLocalPicks },
+    { key: 'home', label: t(strings.tabs.home), menuIcon: 'home' as MenuIconKey, selected: active === 'home' && !localPicksActive, onPress: () => onChange('home') },
+    { key: 'map', label: t(strings.tabs.map), menuIcon: 'map' as MenuIconKey, selected: active === 'map' && !localPicksActive, onPress: () => onChange('map') },
+    { key: 'game', label: t({ en: 'Game', th: 'เกม', zh: '游戏' }), menuIcon: 'game-and-quest' as MenuIconKey, selected: active === 'quests' && !localPicksActive, onPress: () => onChange('quests') },
+    { key: 'collect', label: t(strings.tabs.game), menuIcon: 'my-backpack' as MenuIconKey, selected: active === 'game' && !localPicksActive, onPress: () => onChange('game') },
+    { key: 'local-picks', label: t({ en: 'Local Picks', th: 'ร้านเด็ด', zh: '本地精选' }), menuIcon: 'local-picks' as MenuIconKey, selected: localPicksActive, onPress: onOpenLocalPicks },
   ];
   return (
     <View
@@ -377,7 +377,7 @@ export function TabBar({
         ...platformShadow('0 -3px 12px rgba(0, 91, 187, 0.08)', { shadowColor: '#005BBB', shadowOffset: { width: 0, height: -3 }, shadowOpacity: 0.08, shadowRadius: 12, elevation: 6 }),
       }}
     >
-      {entries.map(({ key, label, Icon, menuIcon, selected: isActive, onPress }) => {
+      {entries.map(({ key, label, menuIcon, selected: isActive, onPress }) => {
         const fg = isActive ? '#005BBB' : '#52749D';
         return (
           <Pressable
@@ -396,15 +396,16 @@ export function TabBar({
               justifyContent: 'center',
               paddingHorizontal: 2,
               paddingTop: 5,
-              gap: 2,
+              gap: layout.tabLabelGap,
             }}
           >
-            <View style={{ height: layout.tabIconSize + 7, alignItems: 'center', justifyContent: 'center' }}>
-              {menuIcon ? (
-                <MenuIcon name={menuIcon} size={layout.tabIconSize + 10} />
-              ) : (
-                <Icon size={layout.tabIconSize + 2} color={fg} strokeWidth={isActive ? 2.3 : 1.9} />
-              )}
+            {/*
+              The row is 3px shorter than the icon in it, as it always was: the
+              icon overhangs it a little, and a row the icon's full height would
+              push every label 3px down the bar.
+            */}
+            <View style={{ height: layout.tabIconSize - 3, alignItems: 'center', justifyContent: 'center' }}>
+              <MenuIcon name={menuIcon} size={layout.tabIconSize} />
             </View>
             <Label
               size={key === 'local-picks' || key === 'collect' ? 9 : 10}
@@ -563,7 +564,7 @@ export function NavigationRail({
               style={({ pressed }) => ({ ...cell, backgroundColor: fill(selected, pressed) })}
             >
               {menuIcon
-                ? <MenuIcon name={menuIcon} size={expanded ? 34 : 32} />
+                ? <MenuIcon name={menuIcon} size={expanded ? layout.railIconSizeWide : layout.railIconSize} />
                 : <Icon size={21} color={ink(selected)} strokeWidth={selected ? 2.4 : 1.9} />}
               <Label size={10} tracking={0.05} colour={ink(selected)}>{label}</Label>
             </Pressable>
