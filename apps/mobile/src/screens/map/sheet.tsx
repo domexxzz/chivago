@@ -77,7 +77,17 @@ export function MapSheet({
 }) {
   const [headerHeight, setHeaderHeight] = React.useState(0);
   const heights = sheetHeights(frame, headerHeight, topClear);
-  // The sheet is laid out at full height and slid down; `offset` is how far.
+  /*
+    The sheet is laid out at full height and slid down; `offset` is how far.
+
+    A transform does not shrink a box, so at `peek` some 500px of this sheet
+    sits below the frame it is in. Whatever holds it has to clip: unclipped,
+    on the web that grows the document past the viewport (measured on a phone
+    at chivargo.com: 1289px against an 852px screen) and the whole app
+    scrolls, carrying the tab bar - an ordinary row at the foot of the shell,
+    not a pinned one - up into the middle of this list. MapScreen's frame
+    does the clipping, and map-sheet.test.ts holds it there.
+  */
   const offsetFor = (s: SheetStop) => heights.full - heights[s];
   const offset = React.useRef(new Animated.Value(offsetFor(stop))).current;
   const dragStart = React.useRef(0);
