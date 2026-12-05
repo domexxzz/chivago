@@ -61,6 +61,14 @@ export const DEMO_LISTINGS: readonly ListingCard[] = [
     // neither be mistaken for a real operator's licence nor collide with one.
     licenceNo: '00/00000',
     active: true,
+    // No photograph: a made-up business has none of its own, and a real
+    // place's would put a real view under an invented name.
+    photoUrl: null,
+    // What its answered question below says: leaves at 8:00, back by noon.
+    durationMinutes: 4 * 60,
+    departsAt: '08:00',
+    includes: { en: 'Life jackets', th: 'เสื้อชูชีพ', zh: '救生衣' },
+    maxParty: 8,
     responseHours: 3,
     example: true,
   },
@@ -74,6 +82,12 @@ export const DEMO_LISTINGS: readonly ListingCard[] = [
     fromTHB: 1200,
     licenceNo: null,
     active: true,
+    photoUrl: null,
+    durationMinutes: null,
+    departsAt: null,
+    // What its answered question below says: breakfast included.
+    includes: { en: 'Breakfast', th: 'อาหารเช้า', zh: '早餐' },
+    maxParty: 2,
     responseHours: 3,
     example: true,
   },

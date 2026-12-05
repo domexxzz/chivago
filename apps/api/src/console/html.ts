@@ -83,7 +83,7 @@ interface LayoutOptions {
   signedIn?: boolean;
   activeNav?: 'queue' | 'history' | 'moderation' | 'guides' | 'sponsor' | 'esg' | 'statement' | 'stories'
     | 'coastal'
-    | 'organisations' | 'quests' | 'questDesk' | 'reviewDeclared' | 'inquiries' | 'accommodations' | 'applications' | 'admin' | 'debris';
+    | 'organisations' | 'quests' | 'questDesk' | 'reviewDeclared' | 'inquiries' | 'listings' | 'accommodations' | 'applications' | 'admin' | 'debris';
   pendingCount?: number;
   /** Shows the Reviews tab. Moderators only - see place-review-service.ts. */
   canModerate?: boolean;
@@ -282,6 +282,7 @@ export function layout(options: LayoutOptions, body: Raw | string): string {
                pendingCount ? ` · ${pendingCount}` : ''
              }</span></a>
              <a href="/console/accommodations" class="${activeNav === 'accommodations' ? 'on' : ''}">${locale === 'en' ? 'Accommodation' : locale === 'zh' ? '住宿' : 'ที่พัก'}</a>
+             <a href="/console/listings" class="${activeNav === 'listings' ? 'on' : ''}">${locale === 'en' ? 'Tours & activities' : locale === 'zh' ? '旅游团与活动' : 'ทัวร์และกิจกรรม'}</a>
              <a href="/console/logout">${tr('signOut')}</a>
            </nav>`
         : signedIn
@@ -306,6 +307,7 @@ export function layout(options: LayoutOptions, body: Raw | string): string {
              <a href="/console/stories" class="${activeNav === 'stories' ? 'on' : ''}">${tr('stories')}</a>
              <a href="/console/inquiries" class="${activeNav === 'inquiries' ? 'on' : ''}">${tr('inquiries')}</a>
              <a href="/console/accommodations" class="${activeNav === 'accommodations' ? 'on' : ''}">${locale === 'en' ? 'Accommodation' : locale === 'zh' ? '住宿' : 'ที่พัก'}</a>
+             <a href="/console/listings" class="${activeNav === 'listings' ? 'on' : ''}">${locale === 'en' ? 'Tours & activities' : locale === 'zh' ? '旅游团与活动' : 'ทัวร์และกิจกรรม'}</a>
              <a href="/console/sos" style="border-color:var(--color-accent);color:var(--color-accent-700)">SOS</a>
              <a href="/console/logout">${tr('signOut')}</a>
            </nav>`

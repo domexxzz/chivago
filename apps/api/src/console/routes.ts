@@ -43,15 +43,16 @@ import {
 } from '../adjustment-service.ts';
 import { InvalidIntent, preflightFor, setIntent } from '../indicator-service.ts';
 import {
-  InvalidInquiry, InvalidListing, MIN_ANSWERS_FOR_RESPONSE_TIME, addListing, answerInquiry,
+  InvalidInquiry, MIN_ANSWERS_FOR_RESPONSE_TIME, answerInquiry,
   cancelBooking, declineInquiry, inquiriesForOperator, isExampleOperator, listingsOf,
-  medianResponseHours, recordBooking, setListingActive,
+  medianResponseHours, recordBooking,
 } from '../inquiry-service.ts';
 import { inquiriesPage } from './inquiries.ts';
 import {
   accommodationGalleryOf, propertiesOf as accommodationPropertiesOf, reservationsOf,
 } from '../accommodation-service.ts';
 import { mountAccommodationRoutes } from './accommodation-routes.ts';
+import { mountListingRoutes } from './listing-routes.ts';
 import { kpiReading } from '../kpi-service.ts';
 import { statementMissingPage, statementPage } from './statement.ts';
 import { storiesPage } from './stories.ts';
@@ -508,7 +509,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
    */
   const OPERATOR_PATHS = [
     /^\/inquiries$/, /^\/inquiries\/waiting$/, /^\/inquiries\/[^/]+\/(answer|decline)$/,
-    /^\/listings$/, /^\/listings\/[^/]+\/active$/, /^\/logout$/,
+    /^\/listings$/, /^\/listings\/[^/]+\/(active|details)$/, /^\/logout$/,
     /^\/accommodations$/, /^\/accommodations\/[^/]+\/(info|location|facilities|room-types|rate-plans|availability|policies|publish|guest-book)$/,
     /^\/accommodations\/[^/]+\/room-types\/[^/]+\/(confirm-count|basic)$/,
     /^\/accommodations\/[^/]+\/reservations$/, /^\/accommodations\/reservations\/[^/]+\/cancel$/,
@@ -1182,6 +1183,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
   // The debris desk: the island's municipality and the platform's moderators (debris-desk-service.ts).
   mountDebrisDesk(app, { db, currentSession, localeFor, canModerate, csrfFor, csrfValid });
   mountAccommodationRoutes(app, { db, currentSession, localeFor, canModerate, marketplaceOnly, csrfFor, csrfValid });
+  mountListingRoutes(app, { db, currentSession, localeFor, canModerate, marketplaceOnly, csrfFor, csrfValid });
 
   app.get('/quests', (c) => {
     const session = currentSession(c)!;
@@ -1646,46 +1648,6 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     const n = Number(s_);
     return Number.isInteger(n) && n >= 0 ? n : 'bad';
   };
-
-  app.post('/listings', async (c) => {
-    const session = currentSession(c)!;
-    const form = await c.req.parseBody();
-    if (!csrfValid(session, form.csrf)) {
-      return c.html(messagePage(localeFor(c), 'sessionExpired', 'signInAgain', '/console/inquiries'), 403);
-    }
-    const from = optionalWholeNumber(form.fromTHB);
-    if (from === 'bad') return back(c, 'A “from” price is whole baht, or left empty.');
-    try {
-      addListing(db, {
-        operatorId: session.hostId,
-        kind: String(form.kind ?? ''),
-        titleEn: String(form.titleEn ?? ''),
-        titleTh: String(form.titleTh ?? ''),
-        whereLabel: String(form.whereLabel ?? ''),
-        fromTHB: from,
-        licenceNo: String(form.licenceNo ?? ''),
-      });
-    } catch (err) {
-      if (err instanceof InvalidListing) return back(c, err.message);
-      throw err;
-    }
-    return back(c);
-  });
-
-  app.post('/listings/:id/active', async (c) => {
-    const session = currentSession(c)!;
-    const form = await c.req.parseBody();
-    if (!csrfValid(session, form.csrf)) {
-      return c.html(messagePage(localeFor(c), 'sessionExpired', 'signInAgain', '/console/inquiries'), 403);
-    }
-    try {
-      setListingActive(db, session.hostId, c.req.param('id'), String(form.active ?? '') === '1');
-    } catch (err) {
-      if (err instanceof InvalidListing) return back(c, err.message);
-      throw err;
-    }
-    return back(c);
-  });
 
   app.post('/inquiries/:id/answer', async (c) => {
     const session = currentSession(c)!;

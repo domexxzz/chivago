@@ -120,6 +120,7 @@ export const Store = Icon;
 export const Sun = Icon;
 export const Thermometer = Icon;
 export const Ticket = Icon;
+export const Timer = Icon;
 export const Trash2 = Icon;
 export const TreePalm = Icon;
 export const Trees = Icon;

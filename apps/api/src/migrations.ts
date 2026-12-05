@@ -3675,6 +3675,38 @@ export function migrate(db: DB): string[] {
     applied.push('accommodation_reservations.room_number');
   }
 
+  /*
+    What an operator says about a listing beyond its title and price (UX
+    review item 4): one photograph, how long, when it leaves, what comes with
+    it, and how many it takes. Every column is nullable because every fact is
+    optional, and a null is "not said", never a default. listing-details.ts
+    checks each value; these columns only hold what it let through.
+
+    The photograph's key queues for deletion when it is replaced or its
+    listing goes, exactly as the shop media above.
+  */
+  if (hasTable(db, 'listings')) {
+    for (const [column, definition] of [
+      ['photo_key', 'TEXT'],
+      ['duration_minutes', 'INTEGER'],
+      ['departs_at', 'TEXT'],
+      ['includes_en', 'TEXT'],
+      ['includes_th', 'TEXT'],
+      ['max_party', 'INTEGER'],
+    ] as const) {
+      if (addColumn(db, 'listings', column, definition)) applied.push(`listings.${column}`);
+    }
+    db.exec(`
+      CREATE TRIGGER IF NOT EXISTS listings_queues_deleted_photo
+        AFTER DELETE ON listings WHEN old.photo_key IS NOT NULL
+        BEGIN INSERT OR IGNORE INTO media_deletions(key, queued_at) VALUES (old.photo_key, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
+      CREATE TRIGGER IF NOT EXISTS listings_queues_replaced_photo
+        AFTER UPDATE OF photo_key ON listings WHEN old.photo_key IS NOT NULL AND old.photo_key IS NOT new.photo_key
+        BEGIN INSERT OR IGNORE INTO media_deletions(key, queued_at) VALUES (old.photo_key, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
+      CREATE INDEX IF NOT EXISTS idx_listings_photo_key ON listings(photo_key) WHERE photo_key IS NOT NULL;
+    `);
+  }
+
   return applied;
 }
 

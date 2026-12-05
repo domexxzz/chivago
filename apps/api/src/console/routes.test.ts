@@ -2671,7 +2671,8 @@ describe('an operator answering inquiries', () => {
   test('an operator adds a listing and it appears with its licence shown as stated', async () => {
     const lab = await signIn(LAB_KEY, 'Nok');
     await addBoat(lab);
-    const html = await page(lab);
+    // On its own page since the inquiries page became accommodation-first.
+    const html = await (await app.request('/listings', { headers: withCookie(lab) })).text();
     assert.match(html, /เรือหางยาวไปเกาะแตน/);
     assert.match(html, /31\/01234/);
     assert.match(html, /ตามที่คุณระบุ/);
@@ -2914,7 +2915,7 @@ describe('an operator account (docs/62)', () => {
     const page = await res.text();
     const nav = /<nav class="nav">([\s\S]*?)<\/nav>/.exec(page)?.[1] ?? '';
     assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), [
-      '/console/inquiries', '/console/accommodations', '/console/logout',
+      '/console/inquiries', '/console/accommodations', '/console/listings', '/console/logout',
     ]);
     assert.match(page, /\/console\/inquiries\/waiting/);
     assert.doesNotMatch(page, /\/console\/pending/, 'it polls a queue it cannot open');

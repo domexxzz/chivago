@@ -1,5 +1,6 @@
 /**
- * An operator's listings, and the questions waiting on them.
+ * The questions waiting on an operator's listings. The listings themselves,
+ * with their photograph and facts, are on `/console/listings` (listings.ts).
  *
  * Stage two of `docs/61`. A traveller's question is only worth sending if
  * somebody answers it, and the person who answers is an operator signed in
@@ -25,9 +26,9 @@
  */
 
 import {
-  INQUIRY_IS_NOT_A_BOOKING, LICENCE_STATED, LISTING_KIND_LABEL, OPERATOR_PRIVACY, STATE_LABEL,
+  INQUIRY_IS_NOT_A_BOOKING, OPERATOR_PRIVACY, STATE_LABEL,
   answerBy, islandDateKey,
-  type Listing, type ListingKind,
+  type Listing,
 } from '@chivago/core';
 import type { InquiryView } from '../inquiry-service.ts';
 import { esc, html, layout, type Raw } from './html.ts';
@@ -311,71 +312,6 @@ export function inquiriesPage(args: {
     : 'Recorded once a stay has happened, not reserved in advance. This platform holds neither the room nor the money.'}</p>
       ${afterAnswer.map((i) => bookingCard(i, byId.get(i.listingId), csrf, now, locale))}
     </section>`}
-
-    <section class="panel inquiry-panel inquiry-listings" id="listings" hidden>
-      <h2>${hospitalityIcon('building')}${pick('รายการของคุณ','Your listings','您的服务项目')}</h2>
-      ${listings.length === 0
-    ? html`<p class="note">${th
-      ? 'ยังไม่มีรายการ นักท่องเที่ยวจะส่งคำถามถึงคุณได้เมื่อมีรายการแล้ว'
-      : 'No listings yet. Travellers can ask you questions once you have one.'}</p>`
-    : html`
-      <div class="scroll">
-        <table>
-          <thead><tr>
-            <th>${th ? 'ประเภท' : 'Kind'}</th><th>${th ? 'ชื่อ' : 'Title'}</th>
-            <th>${th ? 'ที่' : 'Where'}</th><th>${th ? 'ราคาเริ่มต้น' : 'From'}</th>
-            <th>${th ? 'ใบอนุญาต' : 'Licence'}</th><th></th>
-          </tr></thead>
-          <tbody>
-            ${listings.map((l) => html`
-              <tr>
-                <td>${esc(th ? LISTING_KIND_LABEL[l.kind].th : LISTING_KIND_LABEL[l.kind].en)}</td>
-                <td>${esc(th ? l.title.th : l.title.en)}</td>
-                <td>${esc(l.whereLabel)}</td>
-                <td>${l.fromTHB === null ? html`<span class="muted">${th ? 'ไม่ได้ระบุ' : 'not stated'}</span>` : esc(baht(l.fromTHB))}</td>
-                <td>${l.licenceNo === null ? html`<span class="muted">—</span>` : html`${esc(l.licenceNo)}<br><span class="muted">${esc(th ? 'ตามที่คุณระบุ' : 'as you stated')}</span>`}</td>
-                <td>
-                  <form method="post" action="/console/listings/${esc(l.id)}/active">
-                    <input type="hidden" name="csrf" value="${esc(csrf)}">
-                    <input type="hidden" name="active" value="${l.active ? '0' : '1'}">
-                    <button type="submit">${l.active ? (th ? 'พักไว้' : 'Pause') : (th ? 'เปิดรับอีกครั้ง' : 'Resume')}</button>
-                  </form>
-                  ${l.active ? '' : html`<span class="muted">${th ? 'พักอยู่ ไม่รับคำถามใหม่' : 'paused — takes no new questions'}</span>`}
-                </td>
-              </tr>`)}
-          </tbody>
-        </table>
-      </div>`}
-
-      <h3>${th ? 'เพิ่มรายการ' : 'Add a listing'}</h3>
-      <p class="note">${th
-        ? html`หากเป็นที่พัก ให้ใช้ <a href="/console/accommodations">ระบบจัดการที่พัก</a> เพื่อแยกประเภทห้อง แพ็กเกจราคา และห้องว่างรายวัน`
-        : html`For accommodation, use the <a href="/console/accommodations">accommodation workspace</a> to manage room types, rate plans and daily availability.`}</p>
-      <form method="post" action="/console/listings" class="listing-form">
-        <input type="hidden" name="csrf" value="${esc(csrf)}">
-        <p>
-          <label>${th ? 'ประเภท' : 'Kind'}<br>
-            <select name="kind">
-              ${(['tour', 'experience', 'transfer'] as ListingKind[]).map((k) => html`
-                <option value="${k}">${esc(th ? LISTING_KIND_LABEL[k].th : LISTING_KIND_LABEL[k].en)}</option>`)}
-            </select></label>
-        </p>
-        <p><label>${th ? 'ชื่อ (ภาษาไทย)' : 'Title in Thai'}<br>
-          <input name="titleTh" type="text" required style="width:100%"></label></p>
-        <p><label>${th ? 'ชื่อ (ภาษาอังกฤษ)' : 'Title in English'}<br>
-          <input name="titleEn" type="text" required style="width:100%"></label></p>
-        <p class="wide"><label>${th ? 'สถานที่' : 'Where'}<br>
-          <input name="whereLabel" type="text" required placeholder="Thong Krut pier" style="width:100%"></label></p>
-        <p><label>${th ? 'ราคาเริ่มต้น (บาท)' : '“From” price, THB'}
-          <span class="muted">${th ? '(ไม่บังคับ — ว่างไว้ถ้ายังไม่ต้องการระบุ)' : '(optional — leave empty rather than guess)'}</span><br>
-          <input name="fromTHB" type="number" min="0" step="1" style="width:140px"></label></p>
-        <p><label>${th ? 'เลขใบอนุญาตประกอบธุรกิจนำเที่ยว' : 'Department of Tourism licence number'}
-          <span class="muted">${th ? '(จำเป็นสำหรับทัวร์)' : '(required for a tour)'}</span><br>
-          <input name="licenceNo" type="text" style="width:220px"></label></p>
-        <p class="note wide">${esc(th ? LICENCE_STATED.th : LICENCE_STATED.en)}</p>
-        <p class="actions"><button type="submit">${th ? 'เพิ่ม' : 'Add'}</button></p>
-      </form>
-    </section>
 
     ${closed.length === 0 ? '' : html`
     <section class="panel inquiry-panel">
