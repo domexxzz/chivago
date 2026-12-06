@@ -1,5 +1,9 @@
 /**
- * Seed content for the Koh Samui pilot.
+ * Seed content for the pilot areas.
+ *
+ * This said "the Koh Samui pilot" until 5 December 2026, by which time the
+ * pilot was Koh Sichang and the five `SG-` briefs below were its field-trial
+ * pack. Samui is still seeded and still works; it is no longer the subject.
  *
  * Lifted from the prototype's PLACES / QUESTS / OFFERS constants. The handoff
  * calls these "seed content, not schema - but realistic and worth keeping for

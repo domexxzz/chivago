@@ -1,8 +1,9 @@
 /**
  * Insert-only production bootstrap for the first verified Ko Sichang businesses.
  *
- * The live SQLite database is mounted on a Fly volume, so files committed to
- * Git never replace it. This bootstrap deliberately adds only rows that are
+ * The live SQLite database lives beside the Worker in a Durable Object (it was
+ * a Fly volume until the move in `docs/71`), so files committed to Git never
+ * replace it. This bootstrap deliberately adds only rows that are
  * absent and never overwrites a profile an operator may already have edited.
  *
  * THE ONE EXCEPTION, AND WHY IT IS NOT ONE. `reconcileSupersededAttractions`

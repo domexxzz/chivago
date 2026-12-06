@@ -15,16 +15,16 @@
  *
  *   pnpm --filter @chivago/api demo:reset
  *   pnpm --filter @chivago/api demo:reset --walk
- *   pnpm --filter @chivago/api demo:reset --area koh-sichang --walk
  *
  * `--walk` reads the seeded state back through the real read paths and exits
  * non-zero naming any screen that would open empty.
  *
- * `--area` picks which area the seeded history happens in. It defaults to
- * `samui`, which is what this script did before the flag existed, so the
- * command without it behaves exactly as it always has. `koh-sichang` is the
- * pilot area: seed that one before a pitch about the island, or the demo
- * opens on five days somebody spent on the wrong island.
+ * THERE IS NO `--area` FLAG. This comment used to document one, and said the
+ * default was `samui` - both untrue since `PLAN` below was rewritten around
+ * Koh Sichang. Only `--walk` is read from argv. The pitch is about the island
+ * and the plan is the island's, so there is nothing left to choose; reading
+ * the old comment cost a session's trust that the demo opens on the right
+ * place, which is exactly what this script exists to guarantee.
  */
 
 import { openDb, type DB } from './db-node.ts';
