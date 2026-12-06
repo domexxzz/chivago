@@ -144,6 +144,7 @@ export const PRIORS: readonly WorldPrior[] = [
     label: {
       en: 'Solid waste generated per tourist per day',
       th: 'ขยะมูลฝอยที่นักท่องเที่ยวสร้างต่อคนต่อวัน',
+      zh: '游客人均每日产生的固体废物',
     },
     unit: 'kg/tourist/day',
     kind: 'band',
@@ -161,6 +162,7 @@ export const PRIORS: readonly WorldPrior[] = [
         note: {
           en: 'The closest published analogue to Koh Sichang, and an extrapolation rather than a measurement.',
           th: 'ใกล้เคียงเกาะสีชังที่สุดในงานที่ตีพิมพ์ และเป็นการประมาณจากข้อมูลธุรกิจ ไม่ใช่การชั่งจริง',
+          zh: '已发表研究中最接近锡昌岛的个案，且是依商业废物记录推算，而非实际称重',
         },
       },
       {
@@ -175,6 +177,7 @@ export const PRIORS: readonly WorldPrior[] = [
         note: {
           en: 'Inland and highland. Nothing about it is coastal.',
           th: 'เป็นพื้นที่สูงในแผ่นดิน ไม่มีส่วนใดเป็นชายฝั่ง',
+          zh: '内陆高地地区，没有任何一处是海岸',
         },
       },
       {
@@ -189,6 +192,7 @@ export const PRIORS: readonly WorldPrior[] = [
         note: {
           en: 'The upper end of a range whose lower end, 1.1, sets the floor of the band.',
           th: 'ปลายสูงของช่วง 1.1-1.67 ซึ่งปลายล่างคือพื้นของช่วงในแฟ้มนี้',
+          zh: '1.1–1.67 区间的上限，其下限 1.1 即本文件区间的下界',
         },
       },
     ],
@@ -209,10 +213,12 @@ export const PRIORS: readonly WorldPrior[] = [
       th: 'ใช้เป็นช่วงได้ ใช้เป็นตัวเลขเดียวไม่ได้ เกาะสีชังรับคนลงเรือมาเที่ยววันเดียว '
         + 'ไม่ใช่แขกรีสอร์ตที่พักเป็นสัปดาห์ คนที่กินข้าวมื้อเดียวบนเกาะสร้างขยะไม่เท่าคนค้างคืน '
         + 'ช่วงนี้ใช้ตรวจความสมเหตุสมผลของเลข 15-17 ตัน/วัน ไม่ใช่ใช้แทนเลขนั้น',
+      zh: '可作区间使用，不可当作单一数值。锡昌岛接的是下船一日游的客人，不是住一周的度假村住客；在岛上只吃一餐的人，产生的垃圾不等于过夜住客。此区间用于检验每日 15–17 吨这个数字是否合理，而不是取代它',
     },
     closes: {
       en: 'A ferry arrival count for one week beside the weighbridge total for the same week.',
       th: 'ยอดคนลงเรือหนึ่งสัปดาห์ วางข้างน้ำหนักขยะที่ชั่งได้ในสัปดาห์เดียวกัน',
+      zh: '一周的渡轮上岛人数，与同一周过秤的垃圾重量并列',
     },
   },
   {
@@ -220,6 +226,7 @@ export const PRIORS: readonly WorldPrior[] = [
     label: {
       en: "Plastic's share of Thai municipal solid waste",
       th: 'สัดส่วนพลาสติกในขยะมูลฝอยชุมชนของไทย',
+      zh: '塑料在泰国城市生活垃圾中的占比',
     },
     unit: 'fraction of MSW by weight',
     kind: 'disputed',
@@ -237,6 +244,7 @@ export const PRIORS: readonly WorldPrior[] = [
         note: {
           en: 'A composition study, so the denominator is sampled waste rather than national tonnage.',
           th: 'เป็นการศึกษาองค์ประกอบ ตัวหารคือขยะที่สุ่มเก็บ ไม่ใช่ปริมาณทั้งประเทศ',
+          zh: '这是成分研究，分母是抽样垃圾，而非全国总量',
         },
       },
       {
@@ -251,6 +259,7 @@ export const PRIORS: readonly WorldPrior[] = [
         note: {
           en: 'A share of national tonnage, which is a different denominator from the composition study.',
           th: 'เป็นสัดส่วนของปริมาณทั้งประเทศ ตัวหารต่างจากการศึกษาองค์ประกอบ',
+          zh: '这是全国总量的占比，分母与成分研究不同',
         },
       },
       {
@@ -265,6 +274,7 @@ export const PRIORS: readonly WorldPrior[] = [
         note: {
           en: 'Single-use plastics alone, so it is a subset of the other two and not a rival to them.',
           th: 'นับเฉพาะพลาสติกใช้ครั้งเดียว เป็นส่วนย่อยของสองค่าแรก ไม่ใช่ค่าที่ขัดกัน',
+          zh: '只计一次性塑料，是前两个数值的子集，并非与它们相互矛盾',
         },
       },
     ],
@@ -277,10 +287,12 @@ export const PRIORS: readonly WorldPrior[] = [
       th: 'ทั้งสามค่าไม่ใช่พื้นที่ชายฝั่ง และไม่ใช่เกาะ เกาะที่คนมาเที่ยววันเดียวแทบแน่นอนว่ามีสัดส่วนพลาสติกสูงกว่าค่าเฉลี่ยประเทศ '
         + 'เพราะเป็นขวดน้ำกับกล่องอาหาร ไม่ใช่เศษกิ่งไม้ และไม่มีงานไหนบอกว่าสูงกว่าเท่าไหร่ '
         + 'ต้องแสดงทั้งสามค่า หรือไม่แสดงเลย แบบเดียวกับที่ docs/88 วางศักยภาพเตาเผาสามตัวเลขไว้ข้างกัน',
+      zh: '三个数值都不是海岸地区，也都不是海岛。一日游海岛的塑料占比几乎肯定高于全国平均——是水瓶和餐盒，不是园林枝叶——而没有任何已发表数字说明高出多少。要么三个一起列出，要么都不列，正如 docs/88 把焚化炉的三个处理能力并排摆出',
     },
     closes: {
       en: 'One composition sample taken on the island, sorted and weighed by category.',
       th: 'การสุ่มองค์ประกอบขยะหนึ่งครั้งบนเกาะ คัดแยกและชั่งแยกประเภท',
+      zh: '在岛上做一次垃圾成分抽样，分类并分别称重',
     },
   },
   {
@@ -288,6 +300,7 @@ export const PRIORS: readonly WorldPrior[] = [
     label: {
       en: 'Fraction of mismanaged waste that reaches the sea',
       th: 'สัดส่วนขยะที่จัดการไม่ถูกต้อง ซึ่งไปถึงทะเล',
+      zh: '管理不当的废物中最终进入海洋的比例',
     },
     unit: 'fraction of generated plastic, or kilotonnes per year',
     kind: 'disputed',
@@ -305,6 +318,7 @@ export const PRIORS: readonly WorldPrior[] = [
         note: {
           en: 'The only Thai leakage FRACTION found, and the only one of these four that is a rate rather than a tonnage. It is also a trend, which matters more than its level: the direction is down.',
           th: 'สัดส่วนการรั่วไหลของไทยค่าเดียวที่พบ และเป็นค่าเดียวในสี่ค่านี้ที่เป็นอัตรา ไม่ใช่ปริมาณ และมันเป็นแนวโน้ม ซึ่งสำคัญกว่าระดับ — ทิศทางคือลดลง',
+          zh: '所找到的唯一一个泰国泄漏比例，也是这四个数值中唯一一个是比率而非总量的。它同时是一条趋势，而趋势比水平更重要——方向是下降',
         },
       },
       {
@@ -319,6 +333,7 @@ export const PRIORS: readonly WorldPrior[] = [
         note: {
           en: 'The same study in kilotonnes, so it is one source and not two.',
           th: 'งานเดียวกันในหน่วยกิโลตัน จึงเป็นแหล่งเดียว ไม่ใช่สองแหล่ง',
+          zh: '同一研究以千吨为单位的表述，因此是一个来源，不是两个',
         },
       },
       {
@@ -333,6 +348,7 @@ export const PRIORS: readonly WorldPrior[] = [
         note: {
           en: 'Close to the peer-reviewed figure, and the only source here that maps hotspots regionally.',
           th: 'ใกล้กับค่าที่ผ่านการตรวจทาน และเป็นแหล่งเดียวในนี้ที่ทำแผนที่จุดวิกฤตระดับภูมิภาค',
+          zh: '接近经同行评审的数值，也是此处唯一按区域绘制热点图的来源',
         },
       },
       {
@@ -347,6 +363,7 @@ export const PRIORS: readonly WorldPrior[] = [
         note: {
           en: 'Roughly a seventh of the peer-reviewed figure, from a programme summary rather than a study.',
           th: 'ประมาณหนึ่งในเจ็ดของค่าที่ผ่านการตรวจทาน มาจากสรุปโครงการ ไม่ใช่งานวิจัย',
+          zh: '约为经同行评审数值的七分之一，出自项目摘要而非研究',
         },
       },
       {
@@ -361,6 +378,7 @@ export const PRIORS: readonly WorldPrior[] = [
         note: {
           en: 'The floor, and forty times below the ceiling. A material-flow discharge estimate is not the same quantity as a leakage estimate, which is most of the gap.',
           th: 'ค่าต่ำสุด และต่ำกว่าค่าสูงสุดสี่สิบเท่า การประมาณการปล่อยจากแบบจำลองการไหลของวัสดุ ไม่ใช่ปริมาณเดียวกับการรั่วไหล ซึ่งอธิบายช่องว่างได้เกือบทั้งหมด',
+          zh: '下限，比上限低四十倍。物质流模型的排放估算与泄漏估算并非同一个量，这解释了绝大部分差距',
         },
       },
     ],
@@ -397,6 +415,7 @@ export const PRIORS: readonly WorldPrior[] = [
         + 'และการพิตช์ที่อ้างค่าหนึ่งโดยไม่พูดถึงอีกค่าคือการเลือกตัวเลขของตัวเอง '
         + 'แบบจำลองอนุภาครายชั่วโมงมีอยู่เพราะช่องว่างนี้ และห้ามเรียกมันว่าค่าการรั่วไหล '
         + 'เพราะมันจำลองว่าของที่ลอยไปไหน ไม่ใช่ว่ารั่วออกไปเท่าไหร่',
+      zh: '比例可以借用，总量不可以。百分之七是一个海岸线长三千公里、湄南河贯穿其中的国家的全国平均值，而此处每一个数值都是全国层级，没有一个是海岛、府或区。锡昌岛的问题还反着跑——泰国环境研究院指出垃圾全年漂进来自河口，这是任何泄漏率都无法描述的。世界银行与同行评审研究之间四十倍的差距才是诚实的标题，只引用其中一个而不提另一个，就是在挑选自己想要的数字。每小时一次的粒子模拟正是因这道空缺而存在，绝不可改称为泄漏估算：它模拟漂浮物去向，而非泄漏了多少',
     },
     closes: {
       en: 'Not from the literature, at island scale. The nearest local substitute is a calibrated '
@@ -405,6 +424,7 @@ export const PRIORS: readonly WorldPrior[] = [
       th: 'ปิดด้วยงานวิจัยในระดับเกาะไม่ได้ ของแทนที่ใกล้ที่สุดคือแบบจำลองที่สอบเทียบแล้ว — '
         + 'อันดับชายฝั่งที่ทำนายไว้ เทียบกับกิโลกรัมที่ชั่งได้จากการเก็บจริง '
         + 'ซึ่งยังไม่พบงานตีพิมพ์ไหนที่ทำการเทียบแบบนี้',
+      zh: '在海岛尺度上无法靠文献填补。最接近的本地替代是一次经过校准的漂移模拟——把预测的海岸线接触排序，对照实际收集并称重的公斤数，而这样的对照尚未发现任何已发表研究做过',
     },
   },
   {
@@ -412,6 +432,7 @@ export const PRIORS: readonly WorldPrior[] = [
     label: {
       en: 'Container capture rate achieved by reward and deposit schemes',
       th: 'อัตราการเก็บกลับที่ระบบให้รางวัลและระบบมัดจำทำได้',
+      zh: '奖励制度与押金制度实际达成的容器回收率',
     },
     unit: 'fraction of containers returned',
     kind: 'band',
@@ -429,6 +450,7 @@ export const PRIORS: readonly WorldPrior[] = [
         note: {
           en: 'A median across mandated national systems, which is the top of what any incentive achieves.',
           th: 'ค่ากลางของระบบระดับชาติที่กฎหมายบังคับ ซึ่งเป็นเพดานของแรงจูงใจทุกแบบ',
+          zh: '法律强制的国家级制度的中位数，也是任何激励手段的上限',
         },
       },
       {
@@ -443,6 +465,7 @@ export const PRIORS: readonly WorldPrior[] = [
         note: {
           en: 'The most useful figure here, because it shows the size of the jump a scheme causes.',
           th: 'ค่าที่มีประโยชน์ที่สุดในนี้ เพราะบอกขนาดของการกระโดดที่ระบบทำให้เกิด',
+          zh: '此处最有用的数值，因为它显示了一项制度所带来的跃升幅度',
         },
       },
       {
@@ -457,6 +480,7 @@ export const PRIORS: readonly WorldPrior[] = [
         note: {
           en: 'The floor, and the reason the band is too wide to plan against. Deposit value tracks the rate.',
           th: 'พื้นของช่วง และเหตุผลที่ช่วงนี้กว้างเกินกว่าจะใช้วางแผน มูลค่ามัดจำสัมพันธ์กับอัตราที่ได้',
+          zh: '区间的下界，也是此区间宽到无法用于规划的原因。押金金额与回收率相关',
         },
       },
     ],
@@ -480,11 +504,13 @@ export const PRIORS: readonly WorldPrior[] = [
         + 'นั่นคือเหตุผลที่มูลค่ามัดจำสัมพันธ์กับอัตราการคืน ChivarGo จ่ายแต้มและไม่ถือเงินมัดจำ '
         + 'อัตราพวกนี้จึงเป็นเพดานที่เราไปไม่ถึง ไม่ใช่เป้าที่วางแผนได้ '
         + 'ใช้ได้อย่างซื่อสัตย์คือรูปของการกระโดดแบบลิทัวเนีย ไม่ใช่ความสูงแบบเยอรมนี',
+      zh: '警告比数字更重要。本文件中没有一个制度是积分应用程序，每一个都是法律强制、消费者已先付并可退还现金的押金，这正是押金金额与回收率相关的原因。ChivarGo 发放积分且不持有押金，因此这些比率是我们到不了的天花板，而不是可以规划的目标。诚实的用法是立陶宛跃升的形状，而不是德国的高度',
     },
     closes: {
       en: 'Containers returned at an island drop-off point over containers sold by the shops that '
         + 'joined, for one month.',
       th: 'จำนวนภาชนะที่คืนที่จุดรับบนเกาะ หารด้วยจำนวนที่ร้านซึ่งเข้าร่วมขายไป ในหนึ่งเดือน',
+      zh: '一个月内岛上回收点收到的容器数，除以参与商家售出的容器数',
     },
   },
   {
@@ -492,6 +518,7 @@ export const PRIORS: readonly WorldPrior[] = [
     label: {
       en: 'Greenhouse-gas emission per passenger-kilometre by mode',
       th: 'การปล่อยก๊าซเรือนกระจกต่อผู้โดยสาร-กิโลเมตร แยกตามพาหนะ',
+      zh: '按交通方式划分的每旅客公里温室气体排放',
     },
     unit: 'kgCO2e/passenger-km',
     kind: 'band',
@@ -509,6 +536,7 @@ export const PRIORS: readonly WorldPrior[] = [
         note: {
           en: 'A foot passenger carries no vehicle, which is the closest thing in any published table to somebody walking onto a Koh Sichang ferry.',
           th: 'ผู้โดยสารเดินเท้าไม่ได้พาพาหนะขึ้นเรือ ซึ่งใกล้เคียงที่สุดในตารางที่เผยแพร่กับคนที่เดินขึ้นเรือเกาะสีชัง',
+          zh: '步行旅客不带车辆上船，这是任何已发表表格中最接近步行登上锡昌岛渡船的情形',
         },
       },
       {
@@ -523,6 +551,7 @@ export const PRIORS: readonly WorldPrior[] = [
         note: {
           en: 'Six times the foot-passenger figure, because the vehicle deck is in the average. The width of this band is a question of what is aboard, not of measurement error.',
           th: 'สูงกว่าค่าผู้โดยสารเดินเท้าหกเท่า เพราะมีดาดฟ้ารถรวมอยู่ในค่าเฉลี่ย ความกว้างของช่วงนี้คือคำถามว่าอะไรอยู่บนเรือ ไม่ใช่ความคลาดเคลื่อนของการวัด',
+          zh: '为步行旅客数值的六倍，因为平均值里含有车辆甲板。此区间的宽度是船上载了什么的问题，不是测量误差',
         },
       },
       {
@@ -537,6 +566,7 @@ export const PRIORS: readonly WorldPrior[] = [
         note: {
           en: 'The ceiling, and irrelevant here: no car boards a Koh Sichang passenger boat.',
           th: 'ค่าสูงสุด และไม่เกี่ยวกับเราเลย เพราะไม่มีรถขึ้นเรือโดยสารเกาะสีชัง',
+          zh: '上限，且与我们完全无关：锡昌岛的客船上不载汽车',
         },
       },
     ],
@@ -573,12 +603,14 @@ export const PRIORS: readonly WorldPrior[] = [
         + 'และเรือสีชังที่มีคนสิบเอ็ดคน ไม่ใช่พาหนะเดียวกับเรือลำเดิมที่มีเก้าสิบคน '
         + 'นี่คือเหตุผลทั้งหมดที่ low-carbon.ts จ่าย Trip Points ไม่ใช่ Green Points และ esg.ts ไม่พิมพ์ตัวเลขคาร์บอน '
         + 'การปฏิเสธนั้นถูกต้อง และตอนนี้มีที่มาอ้างอิงแล้ว',
+      zh: '每旅客公里的系数确实存在，而且是英国的。英国公布的是横渡海峡的滚装船队数值；锡昌岛跑的是十二公里的木质客船，两者只共用一个单位，别无共同之处。泰国有权威系数，但单位对我们不适用。每升燃油需要油耗率，每吨公里是货运而非客运，换算成每旅客公里需要假设载客人数，而船上十一个人的锡昌岛渡船，与同一条船上九十个人时并非同一部交通工具。这正是 low-carbon.ts 发放 Trip Points 而非 Green Points、esg.ts 不打印碳数字的全部原因：那个拒绝是对的，现在它有了出处',
     },
     closes: {
       en: 'A published passenger-kilometre factor for a Thai coastal ferry, or a fuel log and a '
         + 'passenger count from one operator for the same voyages.',
       th: 'ค่าต่อผู้โดยสาร-กิโลเมตรของเรือโดยสารชายฝั่งไทยที่เผยแพร่แล้ว '
         + 'หรือบันทึกน้ำมันกับจำนวนผู้โดยสารของผู้ประกอบการรายหนึ่งในเที่ยวเดียวกัน',
+      zh: '已公布的泰国沿海客船每旅客公里系数，或某一营运商同一批航次的油耗记录与载客人数',
     },
   },
   {
@@ -586,6 +618,7 @@ export const PRIORS: readonly WorldPrior[] = [
     label: {
       en: 'Rubbish collected per volunteer, per cleanup',
       th: 'ขยะที่เก็บได้ต่ออาสาสมัครหนึ่งคน ต่อการเก็บหนึ่งครั้ง',
+      zh: '每位志愿者每次清理所收集的垃圾量',
     },
     unit: 'kg/volunteer',
     kind: 'band',
@@ -603,6 +636,7 @@ export const PRIORS: readonly WorldPrior[] = [
         note: {
           en: 'THE DIVISION IS OURS. Ocean Conservancy publishes the two totals and not the ratio, so this is an arithmetic result and has to be labelled as one.',
           th: 'การหารเป็นของเราเอง Ocean Conservancy เผยแพร่สองยอดรวม ไม่ได้เผยแพร่อัตราส่วน นี่จึงเป็นผลการคำนวณ และต้องติดป้ายว่าเป็นเช่นนั้น',
+          zh: '这个除法是我们自己做的。Ocean Conservancy 公布两个总数，并未公布比值，因此这是一个计算结果，必须如此标注',
         },
       },
     ],
@@ -627,12 +661,14 @@ export const PRIORS: readonly WorldPrior[] = [
         + 'เจ็ดกิโลคือค่าเฉลี่ยทั้งโลกตลอดวัน ส่วนเควสใช้เวลาชั่วโมงเดียว '
         + 'ใช้มันจับน้ำหนักที่เป็นไปไม่ได้ ไม่ใช่ใช้ทำนายน้ำหนัก '
         + 'ถุงเจ็ดสิบกิโลจากคนเดียวคือตาชั่งผิดหรือรถบรรทุก และก่อนมีแฟ้มนี้ ไม่มีอะไรในระบบที่พูดได้',
+      zh: '这是本文件中最能直接使用的 prior，因为它是唯一一个针对应用程序所记录的同一行为测得的——一个人在海滩上装袋。它同时也是任何单次清理中最可能出错的一个：七公斤是全世界一整天的平均值，而一个任务只持续一小时。用它来识别不可能成立的重量，而不是用来预测重量。一个人交出七十公斤的袋子，意味着秤坏了或来了一辆卡车，而在本文件之前，系统里没有任何东西能说出这一点',
     },
     closes: {
       en: 'It is already close. Ten weighed quests on the island with a head count beside each gives '
         + 'a local figure that beats a world average outright.',
       th: 'ใกล้ปิดอยู่แล้ว เควสที่ชั่งน้ำหนักสิบครั้งบนเกาะ พร้อมจำนวนคนข้างแต่ละครั้ง '
         + 'ให้ค่าท้องถิ่นที่ดีกว่าค่าเฉลี่ยโลกทันที',
+      zh: '已经很接近了。岛上十次经过称重的任务，每次旁边记下人数，就能得到一个直接胜过全球平均值的本地数值',
     },
   },
   {
@@ -640,6 +676,7 @@ export const PRIORS: readonly WorldPrior[] = [
     label: {
       en: 'Share of island waste diverted from disposal',
       th: 'สัดส่วนขยะบนเกาะที่เบี่ยงออกจากการกำจัด',
+      zh: '海岛垃圾中被转移出最终处置的比例',
     },
     unit: 'fraction by weight',
     kind: 'band',
@@ -657,6 +694,7 @@ export const PRIORS: readonly WorldPrior[] = [
         note: {
           en: 'The ceiling found anywhere for a small island, and reported without the baseline that would make it a result.',
           th: 'ค่าสูงสุดที่พบของเกาะเล็ก และรายงานโดยไม่มีค่าฐาน ซึ่งเป็นสิ่งที่จะทำให้มันเป็นผลลัพธ์',
+          zh: '在任何地方找到的小型海岛最高值，且在报告时没有基线——而基线才是让它成为一项成果的东西',
         },
       },
       {
@@ -671,6 +709,7 @@ export const PRIORS: readonly WorldPrior[] = [
         note: {
           en: 'The most honest figure here, because it reports the gap between what was possible and what happened - a third of it.',
           th: 'ค่าที่ซื่อสัตย์ที่สุดในนี้ เพราะรายงานช่องว่างระหว่างสิ่งที่ทำได้กับสิ่งที่เกิดขึ้นจริง — หนึ่งในสาม',
+          zh: '此处最诚实的数值，因为它报告了可能做到与实际发生之间的差距——三分之一',
         },
       },
     ],
@@ -702,12 +741,14 @@ export const PRIORS: readonly WorldPrior[] = [
         + 'เป็นหลักฐานว่าเพดานของเกาะเล็กถูกกำหนดด้วยการจัดการ ไม่ใช่เทคโนโลยี '
         + 'สิ่งที่โอนมาไม่ได้คือระดับ เกาะสีชังมีเตาเผาสี่เตาที่เดินได้สองเตา และไม่มีอัตราการเบี่ยงที่เผยแพร่เลย '
         + 'การอ้าง 53% ข้างชื่อเรา คือการหยิบผลงานของเกาะอาโปมาใช้',
+      zh: '此处每一个数值都来自用自有设施分类自家垃圾的海岛，而 ChivarGo 一个设施也不建。可以借用的是绿岛（Isla Verde）的形状——三年内增长十六倍——它证明小型海岛的上限由组织方式决定，而不是由技术决定。不能借用的是水平：锡昌岛有四台焚化炉、两台能运转，而且完全没有已公布的转移率。把 53% 摆在我们名字旁边，就是在借用阿波岛的成果',
     },
     closes: {
       en: 'The municipality\'s own tonnage in and tonnage burned, for one month, beside what the '
         + 'drop-off points received in the same month.',
       th: 'ปริมาณขยะเข้าและปริมาณที่เผาได้ของเทศบาลเอง หนึ่งเดือน '
         + 'วางข้างปริมาณที่จุดรับของบนเกาะรับไว้ในเดือนเดียวกัน',
+      zh: '市镇自身一个月的进场垃圾量与焚烧量，与同一个月岛上回收点收到的量并列',
     },
   },
 ];
@@ -748,4 +789,5 @@ export const priorNote = {
     + 'confirming one piece of evidence does that.',
   th: 'ตัวเลขเหล่านี้วัดมาจากที่อื่น โดยคนอื่น มันอธิบายประชากร ไม่ใช่บุคคล '
     + 'และให้แต้มหรือยืนยันหลักฐานไม่ได้เลย มีเพียง host ที่มีชื่อซึ่งยืนยันหลักฐานหนึ่งชิ้นเท่านั้นที่ทำได้',
+  zh: '这些数字是别人在别处测得的。它们描述的是群体，不是个人，既不能发放积分，也不能验证任何提交。只有具名的 host 确认某一件证据才能做到',
 } as const;
