@@ -2,6 +2,60 @@
 
 What exists, what runs, and what is honestly not there yet.
 
+> **Status as of 2026-12-05.** 983 commits on `main` since 2026-09-01; `main`
+> is at `4a3df19`, CI is green, and 18 pull requests are open. 43 screens,
+> 219 API routes, 109 tables, 102 documents, 134,084 lines of source and
+> 67,964 of tests; 4,785 TypeScript tests (core 1,176, api 2,400,
+> mobile 1,193, tokens 16), plus the Dart and Swift suites. Live on Cloudflare
+> at **https://chivargo.com** - a Worker, a Durable Object, SQLite and R2 -
+> which is also the first thing in this block that the rest of the file did
+> not know.
+>
+> **This file stopped measuring itself on 15 September, and the gap is the
+> finding.** Eighty-one days passed and the block above the fold still said
+> 23 screens, 87 routes, 44 tables, 53,700 lines and 1,967 tests. Every one of
+> those numbers is now between two and four times too small. A status file
+> that is out of date does not read as out of date - it reads as the truth,
+> and it is read by exactly the people who have no other way to check: a judge
+> before a pitch, a partner before a meeting, the next session before it
+> plans. The earlier blocks in this file were careful to say when they had
+> measured themselves too early. None of them covered the case where nobody
+> measured at all.
+>
+> **Six things the honest list called missing are built.** Not quietly - each
+> has its own module, its own tests and in most cases its own document. Real
+> authentication (Google and LINE, six `/auth` routes), photography
+> (`media-store.ts`, `photo-forensics.ts`), MapLibre (`NavigationMapWeb.tsx`),
+> a crowd figure read from recorded check-ins rather than invented
+> (`crowd-service.ts`), a proof outbox that actually retries (`outbox.ts`),
+> and three of the four deck features the list said did not exist
+> (`price-forecast.ts`, `smart-route.ts`, `trip-planner.ts`, and sixteen 3D
+> component files behind `docs/76`). The list at the end of this file has been
+> corrected rather than rewritten, so what was claimed and when stays
+> readable.
+>
+> **The direction of the error is the part worth keeping.** A stale status file
+> usually flatters the project: it lists as done what was abandoned. This one
+> did the opposite and understated the work by a factor of four, including a
+> line saying our own pitch deck promised four features we had not built when
+> three of them had shipped. Being wrong in the modest direction is still being
+> wrong, and on a deck a judge reads it costs exactly as much.
+>
+> **What the numbers do not include.** Zero `TODO`, `FIXME`, `HACK` or `XXX`
+> markers across 202,048 lines; two `@ts-expect-error`; one `@deprecated`, and
+> that one carries a comment saying what still reads it and when it may go.
+> Those are not achievements to report so much as the reason the four lines
+> above could be checked at all.
+>
+> **Still true, and the three that matter.** There is no money movement - a
+> redemption records a settlement obligation and nothing more, and a grep for
+> `payout`, `disburse` or `promptpay` across the repository returns nothing.
+> `aiAssist` is `false` in production, so the host assistant in `docs/64` is
+> written, tested and switched off. Its evaluation set has never been run: 38
+> planned proofs, no photographs, no consent, against a floor of 40 the code
+> sets itself. The final is Saturday 16 January 2027, and those three are the
+> gap between what runs and what can be claimed from a stage.
+
 > **Status as of 2026-09-15.** 237 commits since 2026-09-01; `main` is clean
 > at `2e8ff5f`, no pull request or issue is open, and CI is green. 23 screens,
 > 87 API routes, 44 tables, 56 documents, about 53,700 lines of source and
@@ -512,23 +566,49 @@ The ones that would catch a real regression:
 - **Thai copy is design draft**, not natively reviewed (app + console, and now
   the five rank names and the check-in strings).
 
-**Known gaps, lower stakes:**
-- No real authentication — identity is a device-scoped header. Fine for a pilot,
-  not for accounts.
-- No photography; every image is a sized placeholder.
-- Offline proof queue reports "saved" but does not yet retry on reconnect.
-- Crowd density is synthetic. There is no live feed behind it.
-- No MapLibre; the map is drawn SVG from real coordinates.
+**Known gaps, lower stakes** — every line here was true on 15 September and
+five of the six are now done. Corrected 5 December 2026; see the status block
+at the top for why they sat here wrong for eighty-one days:
+- ~~No real authentication — identity is a device-scoped header.~~ **Done** —
+  Google and LINE sign-in with six `/auth` routes (`google-auth.ts`,
+  `line-auth.ts`, `line-identity.ts`, `user_accounts`, `line_identities`,
+  `google_identities`). The device-scoped header still exists and still works;
+  it is no longer the only thing.
+- ~~No photography; every image is a sized placeholder.~~ **Done** —
+  `media-store.ts`, `photo-forensics.ts`, `place-photo-kind.ts`, R2 storage
+  keys, EXIF stripped before a photo leaves for a model (`docs/78`).
+- ~~Offline proof queue reports "saved" but does not yet retry on reconnect.~~
+  **Done** — `outbox.ts` retries on foreground, on the browser's online event
+  and every minute while anything waits. A proof the server *refuses* is
+  dropped with its reason kept rather than retried forever.
+- ~~Crowd density is synthetic. There is no live feed behind it.~~ **Done** —
+  `crowd-service.ts` reads check-ins from the last hour and thirty days of air
+  history, both from tables that already existed: *"neither is a new claim;
+  each is an old record, read a second way"* (`docs/37`).
+- ~~No MapLibre; the map is drawn SVG from real coordinates.~~ **Done** —
+  `NavigationMapWeb.tsx` and `terrain-style.ts`; MapLibre ships in the web
+  bundle.
+- **Thai copy is still design draft** in places. `pnpm thai:review` flags 177
+  of 3,103 English/Thai pairs across 150 files for a human to read first.
 
 **From the pitch deck, still not built** — see `docs/10-pitch-gap-audit.md`:
 - ~~EXP / Level / Rank~~ and ~~two currencies~~ **Done** — see
   `docs/11-points-and-progression.md`.
-- **Trip Points have two of their four deck sources.** Check-ins and
-  travel/food quests pay; Wellness Route completion and reviews do not exist.
-- **Green Points have one of two.** Verified quests pay; choosing a low-carbon
-  stay, route or shop does not.
-- **No Digital Twin 3D, AI Trip Planner, Price Forecast, Smart Route or Live
-  Translate.** Four of the six the deck marks DEMO LIVE.
+- **Trip Points have three of their four deck sources.** Check-ins,
+  travel/food quests and now a walked leg between two geofenced check-ins
+  (`low-carbon.ts`) pay; Wellness Route completion and reviews still do not.
+- **Green Points have one of two, and the second is refused on purpose.**
+  Verified quests pay. A low-carbon stay, route or shop does not, and
+  `low-carbon.ts` says why: *"green means a host verified it, and nobody
+  verified this — the phone did."* A measured leg pays the self-verified
+  currency instead. This is a decision, not a gap.
+- ~~No Digital Twin 3D, AI Trip Planner, Price Forecast, Smart Route or Live
+  Translate. Four of the six the deck marks DEMO LIVE.~~ **Four of those five
+  are built** — `price-forecast.ts` (276 lines), `smart-route.ts` (285),
+  `trip-planner.ts` (419), and sixteen 3D component files behind `docs/76`
+  and `docs/33`. **Live Translate is the one that does not exist**: the app
+  ships three languages as static strings (`strings.ts`), which is not the
+  same thing and must not be described as it.
 - ~~No traveller reviews~~ **Done** — `12-reviews.md` through
   `16-moderator-accountability.md`: verified reviews, a moderation desk, a
   report control, outcome notifications, appeals, an audit log and rate
