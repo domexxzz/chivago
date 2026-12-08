@@ -21,7 +21,7 @@
  */
 
 import React from 'react';
-import { Animated, PanResponder, Pressable, ScrollView, View } from 'react-native';
+import { Animated, PanResponder, Pressable, ScrollView, View, type ViewInstance } from 'react-native';
 import { color, platformShadow } from '../../theme/index.ts';
 import { t } from '../../i18n/locale.ts';
 import { setKeepClear } from '../../state/keep-clear.ts';
@@ -100,7 +100,7 @@ export function MapSheet({
     it. Measured once the sheet has settled, in the window, and let go at the
     other stops (the list scrolls out from under it) and when the tab goes.
   */
-  const top = React.useRef<View>(null);
+  const top = React.useRef<ViewInstance>(null);
   const holdClear = () => {
     if (live.current.stop !== 'peek') { setKeepClear(KEEP_CLEAR, null); return; }
     top.current?.measureInWindow((_x, y) => setKeepClear(KEEP_CLEAR, { top: y, bottom: y + live.current.heights.peek }));

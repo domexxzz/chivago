@@ -125,7 +125,7 @@ export default function App() {
   // composition root instead of only while PartyScreen happens to be open.
   // This lets an OS camera open a QR invitation directly into the join flow.
   React.useEffect(() => {
-    const openPartyInvite = (url: string | null) => {
+    const openPartyInvite = (url: string | null | undefined) => {
       if (!url) return;
       const match = /[?&]code=([^&#]+)/i.exec(url);
       if (!match?.[1]) return;

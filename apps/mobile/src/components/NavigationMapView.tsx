@@ -352,7 +352,9 @@ export function NavigationMapView({
 
   return (
     <View style={{ flex: 1, backgroundColor: color.brandSoft }}>
-      <WebView
+      {/* `<WebView<object>` - see WebTerrainMap.tsx: the library's default
+        type argument makes every prop `never`. */}
+    <WebView<object>
         ref={web}
         originWhitelist={['*']}
         source={{ html, baseUrl: ORIGIN }}

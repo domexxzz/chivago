@@ -581,7 +581,22 @@ export function WebTerrainMap({
 
   return (
     <View style={{ height, backgroundColor: color.brandSoft }}>
-      <WebView
+      {/*
+        `WebView<object>`, and the generic is not decoration.
+
+        react-native-webview 14.0.1 declares its class as
+
+            class WebView<P = undefined> extends Component<WebViewProps & P>
+
+        and `WebViewProps & undefined` collapses to `never`, so EVERY prop is
+        rejected with "is not assignable to type 'never'". The default type
+        argument is the bug; naming any object in its place restores
+        `WebViewProps & object`, which is `WebViewProps`.
+
+        Types only. Nothing about the element changes, and the same line is
+        needed at the other two WebViews in this app.
+      */}
+      <WebView<object>
         ref={web}
         originWhitelist={['*']}
         source={{ html, baseUrl: ORIGIN }}

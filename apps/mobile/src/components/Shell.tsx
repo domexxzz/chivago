@@ -260,7 +260,7 @@ export function OceanBackdrop({
 }: { subtle?: boolean; compact?: boolean }) {
   const gradId = subtle ? 'sand' : compact ? 'oceanCompact' : 'ocean';
   return (
-    <View accessible={false} style={[StyleSheet.absoluteFillObject, { pointerEvents: 'none' }]}>
+    <View accessible={false} style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
       <Svg width="100%" height="100%" viewBox="0 0 480 340" preserveAspectRatio="none">
         <Defs>
           <LinearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="80%">
@@ -309,15 +309,15 @@ export function TravelHeroBackdrop({
   const campus = useArea().university === true;
   const position = focalPoint === 'left' ? '20% center' : focalPoint === 'right' ? '80% center' : 'center';
   return (
-    <View accessible={false} style={[StyleSheet.absoluteFillObject, { pointerEvents: 'none' }]}>
+    <View accessible={false} style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
       {campus ? null : (
         <Image
           source={travelHero}
           resizeMode="cover"
-          style={[StyleSheet.absoluteFillObject, { width: '100%', height: '100%', objectPosition: position } as never]}
+          style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', objectPosition: position } as never]}
         />
       )}
-      <View style={[StyleSheet.absoluteFillObject, { backgroundColor: compact ? 'rgba(0,55,73,0.66)' : 'rgba(0,48,70,0.52)' }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: compact ? 'rgba(0,55,73,0.66)' : 'rgba(0,48,70,0.52)' }]} />
       <Svg width="100%" height="100%" viewBox="0 0 480 260" preserveAspectRatio="none">
         <Defs>
           <LinearGradient id="travelVeil" x1="0%" y1="15%" x2="100%" y2="90%">

@@ -34,7 +34,7 @@
  */
 
 import React from 'react';
-import type { ScrollView, View } from 'react-native';
+import type { ScrollViewInstance, ViewInstance } from 'react-native';
 import { setKeepClear } from '../../state/keep-clear.ts';
 
 /** The names Home's bands are held under. */
@@ -43,11 +43,11 @@ export const HOME_PLACES_LINK = 'home-places-link';
 type Band = typeof HOME_DOORS | typeof HOME_PLACES_LINK;
 
 /** What a measured control takes: where to find it, and when it moved. */
-export interface KeptClear { ref: React.RefCallback<View>; onLayout: () => void }
+export interface KeptClear { ref: React.RefCallback<ViewInstance>; onLayout: () => void }
 
 export function useKeepClearBands() {
-  const scrollRef = React.useRef<ScrollView>(null);
-  const nodes = React.useRef(new Map<Band, View>());
+  const scrollRef = React.useRef<ScrollViewInstance>(null);
+  const nodes = React.useRef(new Map<Band, ViewInstance>());
 
   const measure = React.useCallback(() => {
     const scroll = scrollRef.current;

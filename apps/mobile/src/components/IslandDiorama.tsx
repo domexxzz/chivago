@@ -1112,7 +1112,9 @@ export function IslandDiorama({ island = 'koh-sichang', height, here, route, onS
             style: { border: 0, width: '100%', height: '100%' },
           })
         : (
-          <WebView
+          // `<WebView<object>` - see WebTerrainMap.tsx: the library's default
+          // type argument makes every prop `never`.
+          <WebView<object>
             ref={web}
             originWhitelist={['*']}
             source={{ html }}
