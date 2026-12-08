@@ -539,7 +539,7 @@ GitHub Actions 6 job ขนานกัน: `typecheck` · `test` · `workers` �
 
 | หน้า | เดิม | ตอนนี้ |
 |---|---|---|
-| ปก | `Team : GFDT Venture` | `Team : GFD Venture` (พิมพ์เกิน T) |
+| ปก | `Team : GFDT Venture` | ~~`Team : GFD Venture` (พิมพ์เกิน T)~~ **แก้ผิด — ตัว T เป็นชื่อจริง** ต้องกลับเป็น `GFDT Venture` (ยืนยัน 2 ธ.ค. 2569) |
 | 9 | `01 SaaS Subscription · 529 บาท/เดือน/ธุรกิจ` | `01 Verified Activity Commission · โรงแรม สปา กิจกรรม ร้านค้า 8–15%` |
 | 9 | `02 Verified Activity Commission` | `02 Corporate Wellness Subscription · 29–49 บาท/คน/เดือน` |
 | 9 | ผังซ้าย `ธุรกิจชุมชน / เว็บจองและระบบจัดการธุรกิจ` | `โรงแรมและร้านพันธมิตร / จ่ายคอมมิชชันเมื่อขายได้` |
