@@ -5,15 +5,47 @@
 
 import React from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, Text, View } from 'react-native';
-import { ArrowLeft, Check, DownloadCloud, Layers3, Map as MapIcon, Minus, Plus, Satellite } from 'lucide-react-native';
-import type { ScoredPlace } from '@chivago/core';
+import { ArrowLeft, Check, Download, Layers3, Map as MapIcon, Minus, Plus, Satellite } from 'lucide-react-native';
+import type { Area, ScoredPlace } from '@chivago/core';
+import { planIsland } from '../../components/tile-preload.ts';
 import type { Shop } from '../../api/shops.ts';
 import type { LayerKey } from '../../state/store.tsx';
 import { LayerChips } from '../../components/SamuiMap.tsx';
-import type { MapHandle } from '../../components/WebTerrainMap.tsx';
+import type { MapHandle, WebTerrainMapProps } from '../../components/WebTerrainMap.tsx';
+
+type PreloadProgress = Parameters<NonNullable<WebTerrainMapProps['onPreloadProgress']>>[0];
 import { t } from '../../i18n/locale.ts';
 import { color } from '../../theme/index.ts';
 import { MapSelectionCard } from './selection-cards.tsx';
+
+/**
+ * Everything the island download needs, in one place.
+ *
+ * It lives here rather than in `MapScreen.tsx` because that file is under a
+ * downward ratchet (`test/map-split.test.ts`) and because this is the
+ * expanded map's feature: the button is drawn here, so the state behind it
+ * belongs here too. The screen keeps only the ref and two props.
+ *
+ * The ref comes back out because the map that does the fetching is rendered
+ * by the screen, not by this file.
+ */
+export function useIslandPreload(area: Area) {
+  const ref = React.useRef<MapHandle>(null);
+  const [progress, setProgress] = React.useState<PreloadProgress | null>(null);
+  const start = React.useCallback(() => {
+    setProgress({ done: 0, total: 0, finished: false });
+    ref.current?.preload();
+  }, []);
+  return {
+    ref,
+    onProgress: setProgress,
+    props: {
+      preload: progress,
+      onPreload: start,
+      preloadMegabytes: (planIsland(area.bbox).estimatedBytes / (1024 * 1024)).toFixed(1),
+    },
+  };
+}
 
 export function ExpandedMap({
   expandedMap, closeExpandedMap, expandedMapContent, windowWidth, windowHeight, fullMapControlTop,
@@ -41,7 +73,7 @@ export function ExpandedMap({
   expandedSat: boolean;
   setExpandedSat: React.Dispatch<React.SetStateAction<boolean>>;
   /** The island download: null when none has been started on this map. */
-  preload?: { done: number; total: number; finished: boolean } | null;
+  preload?: PreloadProgress | null;
   onPreload?: () => void;
   /** Rough size of that download, already formatted. See `tile-preload.ts`. */
   preloadMegabytes?: string;
@@ -150,7 +182,7 @@ export function ExpandedMap({
                 ? <ActivityIndicator color="#12283D" />
                 : preload?.finished
                   ? <Check size={25} color={color.surface} strokeWidth={3} />
-                  : <DownloadCloud size={25} color="#12283D" strokeWidth={2.5} />}
+                  : <Download size={25} color="#12283D" strokeWidth={2.5} />}
             </Pressable>
           ) : null}
         </View>

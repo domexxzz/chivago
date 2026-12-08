@@ -30,8 +30,6 @@ import { color, gutter, shadow } from '../theme/index.ts';
 import { Body } from '../components/Type.tsx';
 import { SamuiMap, drawsFairLots, type MapMode } from '../components/SamuiMap.tsx';
 import { NearYou } from '../components/map-parts.tsx';
-import type { MapHandle } from '../components/WebTerrainMap.tsx';
-import { planIsland } from '../components/tile-preload.ts';
 import { StoryViewer } from '../components/Stories.tsx';
 import { ErrorState, LoadingState } from '../components/States.tsx';
 import { t } from '../i18n/locale.ts';
@@ -50,7 +48,7 @@ import { useDrift } from './map/use-drift.ts';
 import { useStories } from './map/use-stories.ts';
 import { MapFeed } from './map/feed.tsx';
 import { PlanningDoors } from './map/planning-doors.tsx';
-import { ExpandedMap } from './map/expanded-map.tsx';
+import { ExpandedMap, useIslandPreload } from './map/expanded-map.tsx';
 import { MomentBar, useMoment } from './map/moment-bar.tsx';
 import { RecommendedPlaces } from './map/recommended.tsx';
 import { MapSheet, type SheetStop } from './map/sheet.tsx';
@@ -200,15 +198,7 @@ export function MapScreen({
     Null on the web and on the drawn island: neither answers to it, and the
     buttons are not offered where they would do nothing.
   */
-  const expandedZoom = React.useRef<MapHandle>(null);
-  /**
-   * How far the island download has got, or null when none is running.
-   *
-   * Held here rather than inside the expanded map because the map that does
-   * the fetching is rendered here, and the button that starts it is drawn
-   * over there.
-   */
-  const [preload, setPreload] = React.useState<{ done: number; total: number; finished: boolean } | null>(null);
+  const islandPreload = useIslandPreload(area);
   /*
     Whether the expanded map is showing satellite.
 
@@ -441,8 +431,8 @@ export function MapScreen({
       and anything more in the key throws away somebody's pan and zoom.
     */
     key={expanded ? `${area.key}-expanded-${height}` : area.key}
-    mapRef={expanded ? expandedZoom : undefined}
-    onPreloadProgress={expanded ? setPreload : undefined}
+    mapRef={expanded ? islandPreload.ref : undefined}
+    onPreloadProgress={expanded ? islandPreload.onProgress : undefined}
     inlineSatellite={!expanded}
     area={area}
     storied={storied}
@@ -693,10 +683,8 @@ export function MapScreen({
         onToggleLayer={onToggleLayer}
         expandedLayers={expandedLayers}
         setExpandedLayers={setExpandedLayers}
-        expandedZoom={expandedZoom}
-        preload={preload}
-        preloadMegabytes={(planIsland(area.bbox).estimatedBytes / (1024 * 1024)).toFixed(1)}
-        onPreload={() => { setPreload({ done: 0, total: 0, finished: false }); expandedZoom.current?.preload(); }}
+        expandedZoom={islandPreload.ref}
+        {...islandPreload.props}
         expandedSat={expandedSat}
         setExpandedSat={setExpandedSat}
       />
