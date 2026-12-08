@@ -25,7 +25,7 @@ import type { KeptClear } from './keep-clear-bands.ts';
 /** Native SVG keeps the ocean gradient and waves identical on web and phones. */
 function OceanBackdrop({ subtle = false }: { subtle?: boolean }) {
   return (
-    <View accessible={false} style={[StyleSheet.absoluteFillObject, { pointerEvents: 'none' }]}>
+    <View accessible={false} style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
       <Svg width="100%" height="100%" viewBox="0 0 480 340" preserveAspectRatio="none">
         <Defs>
           <LinearGradient id={subtle ? 'sand' : 'ocean'} x1="0%" y1="0%" x2="100%" y2="80%">
@@ -57,7 +57,7 @@ function ScoreRing({ score }: { score: number }) {
       accessibilityLabel={t({ en: `${score} out of 100`, th: `${score} จาก 100`, zh: `${score}（满分 100）` })}
       style={{ width: RING, height: RING, alignItems: 'center', justifyContent: 'center' }}
     >
-      <View accessible={false} style={[StyleSheet.absoluteFillObject, { pointerEvents: 'none' }]}>
+      <View accessible={false} style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
         <Svg width={RING} height={RING} viewBox={`0 0 ${RING} ${RING}`}>
           <Circle cx={RING / 2} cy={RING / 2} r={r} fill="none" stroke={color.neutral200} strokeWidth={STROKE} />
           <Circle
