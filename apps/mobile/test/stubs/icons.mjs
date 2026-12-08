@@ -45,6 +45,7 @@ export const CornerUpLeft = Icon;
 export const CornerUpRight = Icon;
 export const Crosshair = Icon;
 export const Crown = Icon;
+export const Download = Icon;
 export const Dumbbell = Icon;
 export const Expand = Icon;
 export const ExternalLink = Icon;

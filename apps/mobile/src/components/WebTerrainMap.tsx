@@ -40,6 +40,7 @@ import type { Shop } from '../api/shops.ts';
 import { shopMarkerSvg, shopMarkerVisual } from './shop-map-marker.tsx';
 import { PLACE_SCORE_CSS, placeMarkerHtml, placeMarkerVisual, placeScoreHtml } from './place-map-marker.tsx';
 import { UNPINNED_NOTE, mappable, servicePoints } from './map-geometry.ts';
+import { planIsland } from './tile-preload.ts';
 
 /**
  * Where the page thinks it lives.
@@ -77,6 +78,12 @@ export interface MapHandle {
   recentre: () => void;
   /** Flips the satellite sheet. The document keeps the state; this asks it to change. */
   toggleSatellite: () => void;
+  /**
+   * Fetches this area's tiles now, so the map still draws when the signal
+   * goes. Progress arrives through `onPreloadProgress`; `planIsland` in
+   * `tile-preload.ts` says what it will cost before anybody presses it.
+   */
+  preload: () => void;
 }
 
 export interface WebTerrainMapProps {
@@ -113,6 +120,8 @@ export interface WebTerrainMapProps {
   meetingPoint?: { lat: number; lng: number; label: string } | null;
   driftPoints?: CoastalDriftPoint[];
   onSelectDriftPoint?: (point: CoastalDriftPoint) => void;
+  /** How the tile download started by `MapHandle.preload` is going. */
+  onPreloadProgress?: (progress: { done: number; total: number; finished: boolean }) => void;
 }
 
 /**
@@ -268,6 +277,70 @@ function start(){
     window.__zoom=function(d){ map.zoomTo(map.getZoom()+d,{duration:200}); };
 
     /*
+      FETCHING THE ISLAND BEFORE THE SIGNAL GOES.
+
+      The cache above keeps what was looked at. That is no help to somebody
+      who steps off the boat, loses signal at the first hill, and has never
+      opened the map - the cache is empty exactly when the map is needed.
+      This walks a list of tiles on purpose while there is still a bar.
+
+      It is handed COORDINATES, not URLs, and builds the URLs from the style
+      it has actually loaded. The vector template is only known after
+      MapLibre has resolved the TileJSON at tiles.openfreemap.org/planet, so
+      a URL guessed in TypeScript would be a URL that misses the cache.
+
+      Every request goes through the intercepted fetch above, which is the
+      whole point: it lands in the same IndexedDB the map reads from, so
+      nothing here needs to know how the cache works.
+    */
+    window.__preload=function(tiles){
+      var templates=[], seen={};
+      function addTemplate(u){ if(u && u.indexOf('{z}')>=0 && !seen['t'+u]){ seen['t'+u]=1; templates.push(u); } }
+      try {
+        var style=map.getStyle();
+        for(var id in style.sources){
+          var live=null; try{ live=map.getSource(id); }catch(e){}
+          var list=(live&&live.tiles)||style.sources[id].tiles;
+          if(list&&list.length) addTemplate(list[0]);
+        }
+      } catch(e){}
+      // The satellite sheet is only a style source once somebody has turned
+      // it on. Offline is a poor moment to discover that, so it goes anyway.
+      addTemplate(SAT);
+      if(!templates.length){ post({type:'preload',done:0,total:0,finished:true}); return; }
+
+      var urls=[];
+      for(var i=0;i<tiles.length;i++){
+        var t=tiles[i];
+        for(var j=0;j<templates.length;j++){
+          var span=Math.pow(2,t.z);
+          var u=templates[j]
+            .split('{z}').join(String(t.z))
+            .split('{x}').join(String(t.x))
+            .split('{-y}').join(String(span-1-t.y))
+            .split('{y}').join(String(t.y));
+          if(!seen[u]){ seen[u]=1; urls.push(u); }
+        }
+      }
+
+      var total=urls.length, done=0, next=0, LANES=6;
+      function step(){
+        if(next>=urls.length) return Promise.resolve();
+        var u=urls[next]; next+=1;
+        // A tile that will not come is not a reason to stop: the rest of the
+        // island is still worth having, and the map draws what it has.
+        return fetch(u).catch(function(){}).then(function(){
+          done+=1;
+          if(done%8===0||done===total) post({type:'preload',done:done,total:total,finished:done===total});
+          return step();
+        });
+      }
+      post({type:'preload',done:0,total:total,finished:false});
+      var lanes=[]; for(var k=0;k<LANES;k++) lanes.push(step());
+      Promise.all(lanes).then(function(){ post({type:'preload',done:total,total:total,finished:true}); });
+    };
+
+    /*
       THE MAP MOVES LIKE A MAP.
 
       Drag to pan anywhere, pinch to zoom, double-tap to zoom in - all of it
@@ -419,7 +492,7 @@ document.head.appendChild(s);
  * which is why that drawing is kept rather than deleted.
  */
 export function WebTerrainMap({
-  area, places, highlightedPlaceIds, onSelect, shops = [], onSelectShop, here, height, hour = 12, explored = [], inlineSatellite = true, handleRef, onFallback, partyMembers = [], meetingPoint = null, driftPoints = [], onSelectDriftPoint,
+  area, places, highlightedPlaceIds, onSelect, shops = [], onSelectShop, here, height, hour = 12, explored = [], inlineSatellite = true, handleRef, onFallback, partyMembers = [], meetingPoint = null, driftPoints = [], onSelectDriftPoint, onPreloadProgress,
 }: WebTerrainMapProps & { onFallback?: () => void }) {
   const web = React.useRef<WebView>(null);
   // `true;` on the end: injectJavaScript warns about a non-boolean result.
@@ -431,7 +504,11 @@ export function WebTerrainMap({
     zoomOut: () => zoom(-1),
     toggleSatellite: () => { web.current?.injectJavaScript('window.__sat&&window.__sat();true;'); },
     recentre: () => { web.current?.injectJavaScript('window.__home&&window.__home();true;'); },
-  }), [zoom]);
+    preload: () => {
+      const tiles = JSON.stringify(planIsland(area.bbox).tiles);
+      web.current?.injectJavaScript(`window.__preload&&window.__preload(${tiles});true;`);
+    },
+  }), [zoom, area.bbox]);
   const byId = React.useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
   const shopsById = React.useMemo(() => new Map(shops.map((shop) => [shop.id, shop])), [shops]);
   const driftById = React.useMemo(() => new Map(driftPoints.map((point) => [String(point.id), point])), [driftPoints]);
@@ -483,7 +560,7 @@ export function WebTerrainMap({
   }, [partyMembers, meetingPoint]);
 
   const onMessage = React.useCallback((event: WebViewMessageEvent) => {
-    let message: { type?: string; id?: string; error?: string };
+    let message: { type?: string; id?: string; error?: string; done?: number; total?: number; finished?: boolean };
     try { message = JSON.parse(event.nativeEvent.data) as typeof message; } catch { return; }
     if (message.type === 'select' && message.id) {
       const place = byId.get(message.id);
@@ -494,11 +571,13 @@ export function WebTerrainMap({
     } else if (message.type === 'selectDrift' && message.id) {
       const point = driftById.get(message.id);
       if (point) onSelectDriftPoint?.(point);
+    } else if (message.type === 'preload' && typeof message.total === 'number') {
+      onPreloadProgress?.({ done: message.done ?? 0, total: message.total, finished: message.finished === true });
     } else if (message.type === 'error') {
       // One honest exit: the drawing below still carries the pins.
       onFallback?.();
     }
-  }, [byId, shopsById, driftById, onSelect, onSelectShop, onSelectDriftPoint, onFallback]);
+  }, [byId, shopsById, driftById, onSelect, onSelectShop, onSelectDriftPoint, onFallback, onPreloadProgress]);
 
   return (
     <View style={{ height, backgroundColor: color.brandSoft }}>
