@@ -149,6 +149,9 @@ import {
   arriveAtQuest, getAllProgress, getProgress, joinQuest, leaveQuest, resolveVerification, submitProof,
 } from './quest-service.ts';
 import { hostStandings, travellerStandings } from './standing-service.ts';
+import {
+  LOAD_WINDOW_DAYS, visitorDaysFor, visitorsByPlaceFor, wasteByQuestFor,
+} from './island-load-service.ts';
 import { treeImpactForUser } from './tree-impact-service.ts';
 import { medalsFor } from './medal-service.ts';
 import { consoleRoutes } from './console/routes.ts';
@@ -4226,6 +4229,37 @@ app.get('/impact/trees', (c) => {
 app.get('/impact/community', (c) => {
   const year = num(c.req.query('year'), new Date().getFullYear());
   return ok(c, { year, metrics: getCommunityImpact(db, year) });
+});
+
+/**
+ * What the island carried, and what came back out.
+ *
+ * THE TWO UTILITIES SIZED BY THE SAME FACT. The water plant and the rubbish
+ * rounds both need to know how many people are on the island, and neither
+ * has that in advance. This is the one place that does, because a check-in
+ * is geofenced and a quest is joined before anybody arrives.
+ *
+ * THREE READS, NOT ONE FIGURE, because they answer different questions and
+ * a caller planning a round needs all three: `visitors` is the island by
+ * day, `pressure` is where those people were (the proxy that picks which
+ * bins matter, since nobody has surveyed a bin), and `waste` is what came
+ * back out, with the count of work nobody weighed printed beside the
+ * kilograms rather than under them.
+ *
+ * `days` IS CLAMPED. It reaches a window subtraction and a scan of the
+ * ledger, and a caller asking for ten thousand days would be asking this
+ * object to read its whole history on a public path.
+ */
+app.get('/impact/island', (c) => {
+  const days = Math.min(Math.max(num(c.req.query('days'), LOAD_WINDOW_DAYS), 1), 365);
+  const year = num(c.req.query('year'), new Date().getFullYear());
+  const now = new Date();
+  return ok(c, {
+    days,
+    visitors: visitorDaysFor(db, now, days),
+    pressure: visitorsByPlaceFor(db, now, days),
+    waste: wasteByQuestFor(db, year),
+  });
 });
 
 // ---------------------------------------------------------------------------
