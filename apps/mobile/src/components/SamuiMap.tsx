@@ -395,6 +395,8 @@ export interface SamuiMapProps {
    * screen that holds this ref must still cope with it never being filled.
    */
   mapRef?: React.Ref<MapHandle>;
+  /** How the tile download started by `MapHandle.preload` is going. */
+  onPreloadProgress?: (progress: { done: number; total: number; finished: boolean }) => void;
   /** False where the screen draws its own satellite button over the map. */
   inlineSatellite?: boolean;
   places: ScoredPlace[];
@@ -542,6 +544,7 @@ export function SamuiMap(props: SamuiMapProps) {
         height={height}
         explored={props.explored}
         handleRef={props.mapRef}
+        onPreloadProgress={props.onPreloadProgress}
         inlineSatellite={props.inlineSatellite}
         partyMembers={props.partyMembers}
         meetingPoint={props.meetingPoint}

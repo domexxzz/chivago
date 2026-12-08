@@ -4,8 +4,8 @@
  */
 
 import React from 'react';
-import { Modal, Platform, Pressable, View } from 'react-native';
-import { ArrowLeft, Layers3, Map as MapIcon, Minus, Plus, Satellite } from 'lucide-react-native';
+import { ActivityIndicator, Modal, Platform, Pressable, Text, View } from 'react-native';
+import { ArrowLeft, Check, DownloadCloud, Layers3, Map as MapIcon, Minus, Plus, Satellite } from 'lucide-react-native';
 import type { ScoredPlace } from '@chivago/core';
 import type { Shop } from '../../api/shops.ts';
 import type { LayerKey } from '../../state/store.tsx';
@@ -19,6 +19,7 @@ export function ExpandedMap({
   expandedMap, closeExpandedMap, expandedMapContent, windowWidth, windowHeight, fullMapControlTop,
   selectedPlace, selectedShop, onOpenPlace, onOpenShop, onNavigate, onNavigateShop,
   layers, onToggleLayer, expandedLayers, setExpandedLayers, expandedZoom, expandedSat, setExpandedSat,
+  preload = null, onPreload, preloadMegabytes,
 }: {
   expandedMap: boolean;
   closeExpandedMap: () => void;
@@ -39,7 +40,13 @@ export function ExpandedMap({
   expandedZoom: React.RefObject<MapHandle | null>;
   expandedSat: boolean;
   setExpandedSat: React.Dispatch<React.SetStateAction<boolean>>;
+  /** The island download: null when none has been started on this map. */
+  preload?: { done: number; total: number; finished: boolean } | null;
+  onPreload?: () => void;
+  /** Rough size of that download, already formatted. See `tile-preload.ts`. */
+  preloadMegabytes?: string;
 }) {
+  const downloading = preload != null && !preload.finished;
   return (
     <Modal visible={expandedMap} animationType="fade" presentationStyle="overFullScreen" statusBarTranslucent onRequestClose={closeExpandedMap}>
     <View style={{ flex: 1, backgroundColor: '#EAF7FB' }}>
@@ -114,6 +121,47 @@ export function ExpandedMap({
             accessibilityLabel={t({ en: 'Satellite imagery', th: 'ภาพถ่ายดาวเทียม', zh: '卫星影像' })}
             style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: expandedSat ? color.brand : color.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: expandedSat ? color.brand : '#E2EEF4', elevation: 5, shadowColor: '#123B64', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }}
           ><Satellite size={25} color={expandedSat ? color.surface : '#12283D'} strokeWidth={2.5} /></Pressable>
+          {/*
+            KEEP THE ISLAND, while there is still a bar of signal.
+
+            The map already keeps every tile it has drawn, so this is not a
+            new cache - it is the same one, filled on purpose instead of by
+            luck. It matters because the person who needs it most has just
+            stepped off the boat and never opened the map before losing
+            signal, which is exactly the case the kept-what-was-seen cache
+            cannot help with.
+          */}
+          {onPreload ? (
+            <Pressable
+              onPress={onPreload}
+              disabled={downloading}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: downloading, busy: downloading }}
+              accessibilityLabel={preload?.finished
+                ? t({ en: 'Island map saved for offline use', th: 'บันทึกแผนที่เกาะไว้ใช้ออฟไลน์แล้ว', zh: '离线地图已保存' })
+                : t({
+                  en: `Save this island for offline use, about ${preloadMegabytes ?? '4'} megabytes`,
+                  th: `บันทึกแผนที่เกาะนี้ไว้ใช้ตอนไม่มีสัญญาณ ประมาณ ${preloadMegabytes ?? '4'} เมกะไบต์`,
+                  zh: `保存本岛地图供离线使用，约 ${preloadMegabytes ?? '4'} MB`,
+                })}
+              style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: preload?.finished ? color.brand : color.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: preload?.finished ? color.brand : '#E2EEF4', opacity: downloading ? 0.6 : 1, elevation: 5, shadowColor: '#123B64', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }}
+            >
+              {downloading
+                ? <ActivityIndicator color="#12283D" />
+                : preload?.finished
+                  ? <Check size={25} color={color.surface} strokeWidth={3} />
+                  : <DownloadCloud size={25} color="#12283D" strokeWidth={2.5} />}
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+      {/*
+        The count, not a bar: a bar that fills in jumps reads as broken, and
+        the honest thing to show is how many of the island's tiles are in.
+      */}
+      {downloading && preload && preload.total > 0 ? (
+        <View style={{ position: 'absolute', right: 16, bottom: (selectedPlace || selectedShop ? 218 : 42) + 254, backgroundColor: color.surface, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: '#E2EEF4' }}>
+          <Text style={{ fontSize: 13, color: '#12283D' }}>{`${preload.done}/${preload.total}`}</Text>
         </View>
       ) : null}
       <View style={{ position: 'absolute', left: 16, bottom: selectedPlace || selectedShop ? 156 : Platform.OS === 'web' ? 24 : 42, gap: 12 }}>
