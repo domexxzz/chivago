@@ -196,6 +196,7 @@ export function HomeScreen({
             onOpenStays={onOpenStays}
             onOpenSummon={onOpenSummon}
             onOpenCommunity={onOpenCommunity}
+            onOpenCampus={onOpenCampus}
             onOpenMarket={onOpenMarket ?? onOpenWallet}
             keptClear={keptClear.doors}
           />

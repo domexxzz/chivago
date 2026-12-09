@@ -7,7 +7,8 @@
 import React from 'react';
 import { Image, Pressable, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 import { type Localised, strings } from '@chivago/core';
-import { type LucideIcon } from 'lucide-react-native';
+import { ShieldAlert, type LucideIcon } from 'lucide-react-native';
+import { IS_CIVICLINK } from '../../config/civiclink.ts';
 import { color, gutter } from '../../theme/index.ts';
 import { t } from '../../i18n/locale.ts';
 import { WIDE_TABS_AT } from '../../components/Shell.tsx';
@@ -38,11 +39,11 @@ import menuCommunityArt from '../../../assets/menu-community-v1.png';
 
 export function Doors({
   onOpenMap, onOpenQuests, onOpenWallet, onOpenConcierge, onOpenImpact, onOpenSafety, onOpenParty,
-  onOpenStays, onOpenMarket, onOpenSummon, onOpenCommunity, keptClear,
+  onOpenStays, onOpenMarket, onOpenSummon, onOpenCommunity, onOpenCampus, keptClear,
 }: {
   onOpenMap: () => void; onOpenQuests: () => void; onOpenWallet: () => void; onOpenConcierge: () => void;
   onOpenImpact: () => void; onOpenSafety: () => void; onOpenParty: () => void; onOpenStays?: () => void;
-  onOpenMarket: () => void; onOpenSummon?: () => void; onOpenCommunity?: () => void;
+  onOpenMarket: () => void; onOpenSummon?: () => void; onOpenCommunity?: () => void; onOpenCampus?: () => void;
   /** Measures the row for the floating Chivar Bot to keep off. See `keep-clear-bands.ts`. */
   keptClear?: KeptClear;
 }) {
@@ -53,7 +54,17 @@ export function Doors({
     accessibilityName?: Localised;
     onPress: () => void;
   };
-  const doors: Door[] = [
+  const doors: Door[] = IS_CIVICLINK
+    ? [
+      { art: menuMapArt, name: strings.tabs.map, onPress: onOpenMap },
+      { icon: ShieldAlert, name: { en: 'Campus SOS', th: 'แจ้งเหตุ SOS', zh: '校园 SOS' }, onPress: onOpenSafety },
+      {
+        art: menuCommunityArt,
+        name: { en: 'Campus services', th: 'บริการมหาวิทยาลัย', zh: '校园服务' },
+        onPress: onOpenCampus ?? onOpenConcierge,
+      },
+    ]
+    : [
     { art: menuMapArt, name: strings.tabs.map, onPress: onOpenMap },
     { art: menuStaysArt, name: strings.ask.context, onPress: onOpenStays ?? onOpenConcierge },
     { art: menuQuestsArt, name: strings.tabs.quests, onPress: onOpenQuests },

@@ -73,6 +73,7 @@ import { api } from '../api/client.ts';
 import { looksLikeOperatorCredentials, openOperatorConsole } from '../api/operator-console.ts';
 import { adoptKey } from '../api/account.ts';
 import { setLoggedIn } from '../state/auth.ts';
+import { IS_CIVICLINK } from '../config/civiclink.ts';
 import { color, onFill } from '../theme/index.ts';
 import { LOCALES, LOCALE_NAMES, setLocale, t, useLocale } from '../i18n/locale.ts';
 import { GoogleIcon, LineIcon } from '../components/brand-marks.tsx';
@@ -247,18 +248,28 @@ export function LoginScreen({
 
           {/* Brand Logo & Tagline */}
           <View style={styles.brandingContainer}>
-            <Image
-              source={chivagoColorLogo}
-              style={[
-                styles.logoImage,
-                isSmallMobile && styles.logoImageSmall,
-                isShort && styles.logoImageShort,
-                isWide && styles.logoImageWide,
-              ]}
-              resizeMode="contain"
-              accessibilityLabel="ChivarGo"
-            />
-            <Text style={styles.taglineText}>{t({ en: 'GO FURTHER TOGETHER', th: 'เดินทางไปด้วยกันให้ไกลกว่าเดิม', zh: '同行致远' })}</Text>
+            {IS_CIVICLINK ? (
+              <Text style={{ fontSize: isSmallMobile ? 24 : 30, fontWeight: '800', color: '#FFFFFF', letterSpacing: -0.5 }}>
+                Chivar CivicLink
+              </Text>
+            ) : (
+              <Image
+                source={chivagoColorLogo}
+                style={[
+                  styles.logoImage,
+                  isSmallMobile && styles.logoImageSmall,
+                  isShort && styles.logoImageShort,
+                  isWide && styles.logoImageWide,
+                ]}
+                resizeMode="contain"
+                accessibilityLabel="ChivarGo"
+              />
+            )}
+            <Text style={styles.taglineText}>
+              {IS_CIVICLINK
+                ? t({ en: 'SEE · REPORT · CLOSE', th: 'เห็น · แจ้ง · ปิดงาน', zh: '发现 · 上报 · 闭环' })
+                : t({ en: 'GO FURTHER TOGETHER', th: 'เดินทางไปด้วยกันให้ไกลกว่าเดิม', zh: '同行致远' })}
+            </Text>
           </View>
 
           {/*
@@ -321,14 +332,22 @@ export function LoginScreen({
             </Svg> : null}
             <View style={styles.cardHeadingContainer}>
               <Text style={[styles.cardWelcomeHeading, isSmallMobile && styles.welcomeHeadingSmall]}>
-                {t({ en: 'Start by looking around', th: 'เริ่มจากดูเกาะก่อนก็ได้', zh: '先四处看看' })}
+                {IS_CIVICLINK
+                  ? t({ en: 'RMUTT Campus CivicLink', th: 'ระบบบริการแคมปัส มทร.ธัญบุรี', zh: 'RMUTT 校园服务系统' })
+                  : t({ en: 'Start by looking around', th: 'เริ่มจากดูเกาะก่อนก็ได้', zh: '先四处看看' })}
               </Text>
               <Text style={[styles.cardWelcomeSubtitle, isSmallMobile && styles.welcomeSubtitleSmall]}>
-                {t({ en: 'Traveller and business sign-in', th: 'เข้าสู่ระบบสำหรับนักท่องเที่ยวและผู้ประกอบการ', zh: '旅行者与商家登录' })}
+                {IS_CIVICLINK
+                  ? t({ en: 'Student, staff, and campus services', th: 'สำหรับนักศึกษา บุคลากร และเจ้าหน้าที่', zh: '面向学生、教职工与校园服务' })
+                  : t({ en: 'Traveller and business sign-in', th: 'เข้าสู่ระบบสำหรับนักท่องเที่ยวและผู้ประกอบการ', zh: '旅行者与商家登录' })}
               </Text>
               <View style={styles.travelStamp} pointerEvents="none">
                 <Compass size={24} color={color.brandDeep} strokeWidth={1.8} />
-                <Text style={styles.travelStampText}>{t({ en: 'THAILAND\nTRAVEL', th: 'เที่ยว\nไทย', zh: '泰国\n旅行' })}</Text>
+                <Text style={styles.travelStampText}>
+                  {IS_CIVICLINK
+                    ? t({ en: 'RMUTT\nCAMPUS', th: 'มทร.\nธัญบุรี', zh: 'RMUTT\n校园' })
+                    : t({ en: 'THAILAND\nTRAVEL', th: 'เที่ยว\nไทย', zh: '泰国\n旅行' })}
+                </Text>
               </View>
               <View style={styles.coralSpark} pointerEvents="none"><View style={styles.coralRayTall} /><View style={styles.coralRayShort} /><View style={styles.coralDot} /></View>
             </View>

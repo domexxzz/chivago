@@ -26,6 +26,7 @@ import { Platform, Pressable, Text, View, useWindowDimensions } from 'react-nati
 import { AREAS } from '@chivago/core';
 import { Check, ChevronDown, Globe, MapPin } from 'lucide-react-native';
 import { setArea, useArea } from '../state/area.ts';
+import { IS_CIVICLINK } from '../config/civiclink.ts';
 import { LOCALES, LOCALE_NAMES, setLocale, t, useLocale, type Locale } from '../i18n/locale.ts';
 import { color, gutter, platformShadow, shadow } from '../theme/index.ts';
 import { ProfileButton } from './ProfileButton.tsx';
@@ -136,24 +137,39 @@ export function TopBar({
         }),
       }}
     >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={words.area(t(area.name))}
-        aria-expanded={open === 'area'}
-        onPress={() => toggle('area')}
-        style={({ pressed }) => ({
-          flexShrink: 1, minWidth: 0, minHeight: CONTROL, borderRadius: CONTROL / 2,
-          paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 6,
-          ...surface,
-          ...(pressed ? { backgroundColor: color.bg } : null),
-        })}
-      >
-        <MapPin size={17} color={color.brand} strokeWidth={2.2} />
-        <Text numberOfLines={1} style={{ flexShrink: 1, color: color.text, fontSize: 14, fontWeight: '800' }}>
-          {t(area.name)}
-        </Text>
-        <Turned open={open === 'area'} />
-      </Pressable>
+      {IS_CIVICLINK ? (
+        <View
+          style={{
+            flexShrink: 1, minWidth: 0, minHeight: CONTROL, borderRadius: CONTROL / 2,
+            paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 6,
+            ...surface,
+          }}
+        >
+          <MapPin size={17} color={color.brand} strokeWidth={2.2} />
+          <Text numberOfLines={1} style={{ flexShrink: 1, color: color.text, fontSize: 14, fontWeight: '800' }}>
+            {t(area.name)}
+          </Text>
+        </View>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={words.area(t(area.name))}
+          aria-expanded={open === 'area'}
+          onPress={() => toggle('area')}
+          style={({ pressed }) => ({
+            flexShrink: 1, minWidth: 0, minHeight: CONTROL, borderRadius: CONTROL / 2,
+            paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 6,
+            ...surface,
+            ...(pressed ? { backgroundColor: color.bg } : null),
+          })}
+        >
+          <MapPin size={17} color={color.brand} strokeWidth={2.2} />
+          <Text numberOfLines={1} style={{ flexShrink: 1, color: color.text, fontSize: 14, fontWeight: '800' }}>
+            {t(area.name)}
+          </Text>
+          <Turned open={open === 'area'} />
+        </Pressable>
+      )}
 
       <View style={{ flex: 1 }} pointerEvents="none" />
 
@@ -201,7 +217,7 @@ export function TopBar({
         />
       ) : null}
 
-      {open === 'area' ? (
+      {open === 'area' && !IS_CIVICLINK ? (
         <Choices label={words.areas()} side={{ left: gutter }} width={Math.min(280, windowWidth - gutter * 2)}>
           {AREAS.map((option) => (
             <Choice

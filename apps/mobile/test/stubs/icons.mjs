@@ -108,6 +108,7 @@ export const Send = Icon;
 export const Settings = Icon;
 export const Share2 = Icon;
 export const Shield = Icon;
+export const ShieldAlert = Icon;
 export const ShieldCheck = Icon;
 export const Ship = Icon;
 export const Shirt = Icon;

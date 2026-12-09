@@ -18,6 +18,7 @@ import React from 'react';
 import { Pressable, View } from 'react-native';
 import { MapPin } from 'lucide-react-native';
 import { AREAS, type AreaKey } from '@chivago/core';
+import { IS_CIVICLINK } from '../config/civiclink.ts';
 import { color, onFill, platformShadow, radius } from '../theme/index.ts';
 import { Label } from './Type.tsx';
 import { t } from '../i18n/locale.ts';
@@ -30,6 +31,7 @@ export function AreaSwitch({
   /** `light` sits on a white ground; `inverted` sits on the brand hero. */
   tone?: 'light' | 'inverted';
 }) {
+  if (IS_CIVICLINK) return null;
   return (
     <View
       accessibilityRole="tablist"

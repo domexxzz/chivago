@@ -6,8 +6,9 @@ import React from 'react';
 import { Animated, Image, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-import { Backpack, ChevronLeft, House, Leaf, Map as MapIcon, PawPrint, Sparkles, UserRound, Users } from 'lucide-react-native';
+import { Backpack, ChevronLeft, House, Leaf, Map as MapIcon, PawPrint, ShieldAlert, Sparkles, UserRound, Users } from 'lucide-react-native';
 import { strings } from '@chivago/core';
+import { IS_CIVICLINK } from '../config/civiclink.ts';
 import { color, gutter, headerGutter, layout, motion, onFill, platformShadow, radius, ruleStrong, ruleStrongTop, shadow } from '../theme/index.ts';
 import { Body, Heading, Label, Thai } from './Type.tsx';
 import { IconButton } from './Button.tsx';
@@ -354,13 +355,19 @@ export function TabBar({
 }) {
   const { width } = useWindowDimensions();
   const floating = width >= WIDE_TABS_AT;
-  const entries = [
-    { key: 'home', label: t(strings.tabs.home), menuIcon: 'home' as MenuIconKey, selected: active === 'home' && !localPicksActive, onPress: () => onChange('home') },
-    { key: 'map', label: t(strings.tabs.map), menuIcon: 'map' as MenuIconKey, selected: active === 'map' && !localPicksActive, onPress: () => onChange('map') },
-    { key: 'game', label: t({ en: 'Game', th: 'เกม', zh: '游戏' }), menuIcon: 'game-and-quest' as MenuIconKey, selected: active === 'quests' && !localPicksActive, onPress: () => onChange('quests') },
-    { key: 'collect', label: t(strings.tabs.game), menuIcon: 'my-backpack' as MenuIconKey, selected: active === 'game' && !localPicksActive, onPress: () => onChange('game') },
-    { key: 'local-picks', label: t({ en: 'Local Picks', th: 'ร้านเด็ด', zh: '本地精选' }), menuIcon: 'local-picks' as MenuIconKey, selected: localPicksActive, onPress: onOpenLocalPicks },
-  ];
+  const entries = IS_CIVICLINK
+    ? [
+      { key: 'home', label: t(strings.tabs.home), menuIcon: 'home' as MenuIconKey, selected: active === 'home' && !localPicksActive, onPress: () => onChange('home') },
+      { key: 'map', label: t(strings.tabs.map), menuIcon: 'map' as MenuIconKey, selected: active === 'map' && !localPicksActive, onPress: () => onChange('map') },
+      { key: 'safety', label: t({ en: 'Campus SOS', th: 'แจ้งเหตุ SOS', zh: '校园 SOS' }), menuIcon: undefined, Icon: ShieldAlert, selected: active === 'safety' && !localPicksActive, onPress: () => onChange('safety') },
+    ]
+    : [
+      { key: 'home', label: t(strings.tabs.home), menuIcon: 'home' as MenuIconKey, selected: active === 'home' && !localPicksActive, onPress: () => onChange('home') },
+      { key: 'map', label: t(strings.tabs.map), menuIcon: 'map' as MenuIconKey, selected: active === 'map' && !localPicksActive, onPress: () => onChange('map') },
+      { key: 'game', label: t({ en: 'Game', th: 'เกม', zh: '游戏' }), menuIcon: 'game-and-quest' as MenuIconKey, selected: active === 'quests' && !localPicksActive, onPress: () => onChange('quests') },
+      { key: 'collect', label: t(strings.tabs.game), menuIcon: 'my-backpack' as MenuIconKey, selected: active === 'game' && !localPicksActive, onPress: () => onChange('game') },
+      { key: 'local-picks', label: t({ en: 'Local Picks', th: 'ร้านเด็ด', zh: '本地精选' }), menuIcon: 'local-picks' as MenuIconKey, selected: localPicksActive, onPress: onOpenLocalPicks },
+    ];
   return (
     <View
       style={floating ? {
@@ -377,7 +384,14 @@ export function TabBar({
         ...platformShadow('0 -3px 12px rgba(0, 91, 187, 0.08)', { shadowColor: '#005BBB', shadowOffset: { width: 0, height: -3 }, shadowOpacity: 0.08, shadowRadius: 12, elevation: 6 }),
       }}
     >
-      {entries.map(({ key, label, menuIcon, selected: isActive, onPress }) => {
+      {entries.map(({ key, label, menuIcon, Icon, selected: isActive, onPress }: {
+        key: string;
+        label: string;
+        menuIcon?: MenuIconKey;
+        Icon?: typeof House;
+        selected: boolean;
+        onPress: () => void;
+      }) => {
         const fg = isActive ? '#005BBB' : '#52749D';
         return (
           <Pressable
@@ -405,7 +419,7 @@ export function TabBar({
               push every label 3px down the bar.
             */}
             <View style={{ height: layout.tabIconSize - 3, alignItems: 'center', justifyContent: 'center' }}>
-              <MenuIcon name={menuIcon} size={layout.tabIconSize} />
+              {menuIcon ? <MenuIcon name={menuIcon} size={layout.tabIconSize} /> : Icon ? <Icon size={22} color={fg} strokeWidth={2.2} /> : null}
             </View>
             <Label
               size={key === 'local-picks' || key === 'collect' ? 9 : 10}
@@ -490,6 +504,7 @@ export function NavigationRail({
     : pressed ? color.brandSoft : 'transparent');
   const ink = (selected: boolean) => (selected ? onFill.brand : color.neutral700);
   const pushedActive = backpackActive || connectAppActive || communityActive || profileActive;
+  const railOrder: PrimaryTabKey[] = IS_CIVICLINK ? ['home', 'map'] : RAIL_TAB_ORDER;
   const entries: {
     key: string;
     Icon: typeof House;
@@ -497,7 +512,7 @@ export function NavigationRail({
     label: string;
     selected: boolean;
     onPress: () => void;
-  }[] = RAIL_TAB_ORDER.map((key) => {
+  }[] = railOrder.map((key) => {
     const backpack = key === 'game' && onOpenBackpack !== undefined;
     return {
       key,
@@ -512,13 +527,19 @@ export function NavigationRail({
     };
   });
   const extraEntries: typeof entries = [
-    ...(onOpenCommunity ? [{
+    ...(IS_CIVICLINK ? [{
+      key: 'safety', Icon: ShieldAlert,
+      label: t({ en: 'Campus SOS', th: 'แจ้งเหตุ SOS', zh: '校园 SOS' }),
+      selected: active === 'safety' && !pushedActive,
+      onPress: () => onChange('safety'),
+    }] : []),
+    ...(!IS_CIVICLINK && onOpenCommunity ? [{
       key: 'community', Icon: Users, menuIcon: 'community' as MenuIconKey,
       label: t({ en: 'Community', th: 'คอมมูนิตี้', zh: '社区' }),
       selected: communityActive,
       onPress: () => { if (!communityActive) onOpenCommunity(); },
     }] : []),
-    ...(onOpenConnectApp ? [{
+    ...(onOpenConnectApp && !IS_CIVICLINK ? [{
       key: 'local-picks', Icon: Sparkles, menuIcon: 'local-picks' as MenuIconKey,
       label: t({ en: 'Local Picks', th: 'ร้านเด็ดในพื้นที่', zh: '本地精选' }),
       selected: connectAppActive,
@@ -549,8 +570,8 @@ export function NavigationRail({
       }}
     >
       <View style={{ paddingHorizontal: expanded ? 10 : 0, paddingBottom: 22, alignItems: expanded ? 'flex-start' : 'center' }}>
-        <Heading size={expanded ? 20 : 14} colour={color.brandDeep}>ChivarGo</Heading>
-        {expanded ? <Label size={9} tracking={0.14} colour={color.neutral600} style={{ marginTop: 3 }}>{t({ en: 'EXPLORE TOGETHER', th: 'ออกเดินทางไปด้วยกัน', zh: '一起探索' })}</Label> : null}
+        <Heading size={expanded ? (IS_CIVICLINK ? 18 : 20) : 13} colour={color.brandDeep}>{IS_CIVICLINK ? 'Chivar CivicLink' : 'ChivarGo'}</Heading>
+        {expanded ? <Label size={9} tracking={0.14} colour={color.neutral600} style={{ marginTop: 3 }}>{IS_CIVICLINK ? t({ en: 'RMUTT CAMPUS', th: 'ระบบบริการแคมปัส', zh: '校园服务' }) : t({ en: 'EXPLORE TOGETHER', th: 'ออกเดินทางไปด้วยกัน', zh: '一起探索' })}</Label> : null}
       </View>
       <View style={{ gap: 8 }}>
         {entries.map(({ key, Icon, menuIcon, label, selected, onPress }) => {
@@ -573,9 +594,11 @@ export function NavigationRail({
       </View>
       {expanded ? (
         <View style={{ marginTop: 'auto', padding: 12, borderRadius: 16, backgroundColor: color.brandSoft }}>
-          <Label size={9} tracking={0.1} colour={color.brand}>ChivarGo</Label>
+          <Label size={9} tracking={0.1} colour={color.brand}>{IS_CIVICLINK ? 'Chivar CivicLink' : 'ChivarGo'}</Label>
           <Body size={13} colour={color.neutral700} style={{ marginTop: 4 }}>
-            {t({ en: 'Explore local. Travel safely.', th: 'เที่ยวท้องถิ่น เดินทางปลอดภัย', zh: '探索本地，安心旅行。' })}
+            {IS_CIVICLINK
+              ? t({ en: 'Campus map · Services · SOS', th: 'แผนที่ · บริการมหาวิทยาลัย · SOS', zh: '校园地图 · 校园服务 · SOS' })
+              : t({ en: 'Explore local. Travel safely.', th: 'เที่ยวท้องถิ่น เดินทางปลอดภัย', zh: '探索本地，安心旅行。' })}
           </Body>
         </View>
       ) : null}

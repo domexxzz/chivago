@@ -11,10 +11,11 @@
 import React from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { DEFAULT_AREA, areaByKey, isAreaKey, type Area, type AreaKey } from '@chivago/core';
+import { CIVICLINK_AREA, IS_CIVICLINK } from '../config/civiclink.ts';
 
 const SLOT = 'chivago.area';
 
-let current: AreaKey = DEFAULT_AREA;
+let current: AreaKey = IS_CIVICLINK ? CIVICLINK_AREA : DEFAULT_AREA;
 const listeners = new Set<() => void>();
 
 /** The area named in the page URL, on the web. Null anywhere else, or when it is not one we have. */
@@ -100,6 +101,11 @@ const announce = () => { listeners.forEach((l) => l()); };
 
 /** Resolve the area once at start-up: the URL, else the stored choice, else the default. */
 export async function loadArea(): Promise<AreaKey> {
+  if (IS_CIVICLINK) {
+    current = CIVICLINK_AREA;
+    announce();
+    return current;
+  }
   const fromUrl = areaFromUrl();
   current = fromUrl ?? (await readStored()) ?? DEFAULT_AREA;
   const token = eventFromUrl();
@@ -115,6 +121,7 @@ export const getArea = (): AreaKey => current;
 
 /** Change area. Persists, then tells every subscriber. */
 export function setArea(next: AreaKey): void {
+  if (IS_CIVICLINK && next !== CIVICLINK_AREA) return;
   if (next === current) return;
   current = next;
   void persist(next);
