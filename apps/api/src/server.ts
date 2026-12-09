@@ -95,6 +95,7 @@ import { monstersInArea } from './monster-service.ts';
 import { reportSighting, routesForArea } from './transit-service.ts';
 import { queueFor, reportQueue, takesQueueReports } from './canteen-service.ts';
 import { forgetStudent, saveStudent, studentOf } from './student-service.ts';
+import { campusCareCaseForUser, campusCareCasesForUser, createCampusCareCase } from './campus-care-service.ts';
 import { hostQuestById, setHostCampus } from './host-quest-service.ts';
 import { reviewsInArea } from './place-review-service.ts';
 import {
@@ -2083,6 +2084,20 @@ app.put('/campus/student', async (c) => {
 app.delete('/campus/student', (c) => {
   forgetStudent(db, userId(c));
   return ok(c, { removed: true });
+});
+
+/** Campus Care: submit a campus issue and follow only the caller's own cases. */
+app.get('/campus/care', (c) => ok(c, { cases: campusCareCasesForUser(db, userId(c)) }));
+app.post('/campus/care', async (c) => {
+  const body = await boundedJson(c, 16 * 1024).catch((err) => {
+    if (err instanceof SyntaxError) return null;
+    throw err;
+  });
+  return ok(c, { case: createCampusCareCase(db, userId(c), body) });
+});
+app.get('/campus/care/:id', (c) => {
+  const found = campusCareCaseForUser(db, userId(c), c.req.param('id'));
+  return found ? ok(c, { case: found }) : fail(c, 'CAMPUS_CARE_NOT_FOUND', 'No such Campus Care case.', 404);
 });
 
 // ---------------------------------------------------------------------------

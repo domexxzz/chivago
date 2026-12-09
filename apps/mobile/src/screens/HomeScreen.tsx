@@ -73,6 +73,7 @@ export { DOOR_MIN } from './home/doors.tsx';
 
 export function HomeScreen({
   onOpenMap, onOpenQuests, onOpenWallet, onOpenMarket, onOpenFair, onOpenCampus, onOpenBuildings,
+  onOpenCampusCare,
   onOpenImpact, onOpenConcierge, onOpenSafety, onOpenParty, onOpenProfile, onOpenPlace, onOpenStays, onOpenSummon, onOpenCommunity,
   onOpenDebrisReport, onToast, now = new Date(),
 }: {
@@ -107,6 +108,8 @@ export function HomeScreen({
   onOpenFair?: () => void;
   /** A university's booking and services. Optional for the same reason. */
   onOpenCampus?: () => void;
+  /** Submit and follow a Campus Care case. */
+  onOpenCampusCare?: () => void;
   /** The campus's mapped buildings. Optional, and offered only where some are. */
   onOpenBuildings?: () => void;
   /** Photographing washed-up rubbish. The card draws itself only where somebody reads the reports. */
@@ -197,6 +200,7 @@ export function HomeScreen({
             onOpenSummon={onOpenSummon}
             onOpenCommunity={onOpenCommunity}
             onOpenCampus={onOpenCampus}
+            onOpenCampusCare={onOpenCampusCare}
             onOpenMarket={onOpenMarket ?? onOpenWallet}
             keptClear={keptClear.doors}
           />

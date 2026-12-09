@@ -103,6 +103,7 @@ const EVIDENCE_LAYER: Record<string, string> = {
   'ConciergeScreen.tsx': 'answers about the real island',
   'FairScreen.tsx': 'where a stall is, on the organiser’s plan',
   'CampusServicesScreen.tsx': 'a university’s own services, and a health line is not play',
+  'CampusCareScreen.tsx': 'a real maintenance report and its staff decision are operational evidence, not play',
   /*
     Home is the hard case and it lands here on purpose.
 

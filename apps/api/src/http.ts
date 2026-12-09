@@ -21,6 +21,7 @@ import { InsufficientPoints } from './wallet-service.ts';
 import { InvalidTransition, OutsideGeofence } from './quest-service.ts';
 import { OutsideQuestHours, QuestNotJoinable } from './host-quest-service.ts';
 import { InvalidStudent } from './student-service.ts';
+import { CampusCareError } from './campus-care-service.ts';
 import { SelfVisitQuotaReached } from './visit-service.ts';
 import { FixTooCoarse, ImpossibleTravel, MockedLocation } from './presence-service.ts';
 import { TooSoonAfterArrival } from './quest-service.ts';
@@ -269,6 +270,9 @@ export function handleError(c: Context, err: unknown) {
   }
   if (err instanceof InvalidStudent) {
     return fail(c, 'STUDENT_INVALID', 'Choose a faculty and a year, and agree to how they are used.', 400);
+  }
+  if (err instanceof CampusCareError) {
+    return fail(c, err.code, err.message, err.status);
   }
   if (err instanceof OutsideQuestHours) {
     return fail(c, 'OUTSIDE_QUEST_HOURS', 'Check-in opens half an hour before the activity and closes when it ends.', 409);

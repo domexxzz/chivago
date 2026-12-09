@@ -599,6 +599,7 @@ describe('an answer, arriving', () => {
     // inquiry-service test); the screen is `stays`. Unmapped, the tap fell
     // through to Home, where there is no answer to read.
     assert.equal(parseDeepLink({ screen: 'inquiry', inquiryId: 'i1' })?.screen, 'stays');
+    assert.deepEqual(parseDeepLink({ screen: 'campusCare', caseId: 'care-1' }), { screen: 'campusCare', caseId: 'care-1', questId: undefined, notificationId: undefined });
   });
 
   test('a screen the phone does not know is ignored, not guessed at', () => {

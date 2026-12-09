@@ -37,6 +37,7 @@ import type { NavDestination } from './src/navigation/session.ts';
 import { ALL_OF_THE_FAIR, FairScreen, type FairView } from './src/screens/FairScreen.tsx';
 import { ALL_OF_THE_CAMPUS, BuildingsScreen, type BuildingsView } from './src/screens/BuildingsScreen.tsx';
 import { CampusServicesScreen } from './src/screens/CampusServicesScreen.tsx';
+import { CampusCareScreen } from './src/screens/CampusCareScreen.tsx';
 import { PlaceScreen } from './src/screens/PlaceScreen.tsx';
 import { MissionsScreen } from './src/screens/MissionsScreen.tsx';
 import { QuestDetailScreen } from './src/screens/QuestDetail.tsx';
@@ -248,6 +249,8 @@ export default function App() {
     } else if (link.screen === 'stays') {
       // An operator answered. The thread is where the answer is.
       nav.push('stays');
+    } else if (link.screen === 'campusCare') {
+      nav.push('campusCare');
     } else {
       nav.selectTab('home');
     }
@@ -649,6 +652,7 @@ export default function App() {
             onOpenMarket={() => nav.push('market')}
             onOpenFair={openFair}
             onOpenCampus={() => nav.push('campus')}
+            onOpenCampusCare={() => nav.push('campusCare')}
             onOpenBuildings={openBuildings}
             onOpenImpact={() => nav.push('impact')}
             onOpenConcierge={() => nav.push('concierge')}
@@ -666,6 +670,9 @@ export default function App() {
 
       case 'debrisReport':
         return <DebrisReportScreen onBack={nav.pop} onToast={toast.show} />;
+
+      case 'campusCare':
+        return <CampusCareScreen onBack={nav.pop} onToast={toast.show} />;
 
       case 'localPicks':
         return (

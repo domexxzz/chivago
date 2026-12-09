@@ -2030,6 +2030,22 @@ export const NOTIFICATIONS = {
       '还没有人阅读你关于 {place} 的申诉。它仍在队列中，我们没有忘记。',
     ),
   },
+  campus_care_assigned: {
+    title: t('Campus Care assigned', 'Campus Care มีผู้รับผิดชอบแล้ว', 'Campus Care 已指派'),
+    body: t(
+      '{number} is now with {assignee}.',
+      '{number} มอบหมายให้ {assignee} แล้ว',
+      '{number} 已指派给 {assignee}。',
+    ),
+  },
+  campus_care_closed: {
+    title: t('Campus Care case closed', 'Campus Care ปิดงานแล้ว', 'Campus Care 已结案'),
+    body: t('{number}: {outcome}', '{number}: {outcome}', '{number}：{outcome}'),
+  },
+  campus_care_dismissed: {
+    title: t('Campus Care case updated', 'Campus Care อัปเดตผลแล้ว', 'Campus Care 案件已更新'),
+    body: t('{number}: {outcome}', '{number}: {outcome}', '{number}：{outcome}'),
+  },
   quest_rejected: {
     title: t('Proof needs another look', 'หลักฐานต้องส่งใหม่', '证据需要重新提交'),
     body: t(

@@ -39,11 +39,11 @@ import menuCommunityArt from '../../../assets/menu-community-v1.png';
 
 export function Doors({
   onOpenMap, onOpenQuests, onOpenWallet, onOpenConcierge, onOpenImpact, onOpenSafety, onOpenParty,
-  onOpenStays, onOpenMarket, onOpenSummon, onOpenCommunity, onOpenCampus, keptClear,
+  onOpenStays, onOpenMarket, onOpenSummon, onOpenCommunity, onOpenCampus, onOpenCampusCare, keptClear,
 }: {
   onOpenMap: () => void; onOpenQuests: () => void; onOpenWallet: () => void; onOpenConcierge: () => void;
   onOpenImpact: () => void; onOpenSafety: () => void; onOpenParty: () => void; onOpenStays?: () => void;
-  onOpenMarket: () => void; onOpenSummon?: () => void; onOpenCommunity?: () => void; onOpenCampus?: () => void;
+  onOpenMarket: () => void; onOpenSummon?: () => void; onOpenCommunity?: () => void; onOpenCampus?: () => void; onOpenCampusCare?: () => void;
   /** Measures the row for the floating Chivar Bot to keep off. See `keep-clear-bands.ts`. */
   keptClear?: KeptClear;
 }) {
@@ -60,8 +60,8 @@ export function Doors({
       { icon: ShieldAlert, name: { en: 'Campus SOS', th: 'แจ้งเหตุ SOS', zh: '校园 SOS' }, onPress: onOpenSafety },
       {
         art: menuCommunityArt,
-        name: { en: 'Campus services', th: 'บริการมหาวิทยาลัย', zh: '校园服务' },
-        onPress: onOpenCampus ?? onOpenConcierge,
+        name: { en: 'Campus Care', th: 'แจ้งเรื่อง', zh: '校园报修' },
+        onPress: onOpenCampusCare ?? onOpenCampus ?? onOpenConcierge,
       },
     ]
     : [

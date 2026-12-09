@@ -27,6 +27,7 @@ import type {
   PartyQuestProgressSummary, CoastalIntelligence, AdventureOverview,
   ActivityQrVerification, AdventureEvidence, PetMemory, TravelCycleResult, TravelEvent, TravelJournalEntry,
   PetGesture, PetProgression, SeasonOverview, TravelTrip, AccommodationPublicDetail,
+  CampusCareCase, CampusCareCategory,
 } from '@chivago/core';
 import type {
   AirHistory, AreaWeather, BoardEntry, Explored, Fix, Headway, MedalsView, PlaceCourts, PlaceStalls, SelfVisitResult, SelfVisitSummary, TransitRoute,
@@ -926,6 +927,11 @@ export const api = {
   saveStudent: (body: StudentProfile & { consentVersion: string }) =>
     put<{ student: StudentProfile }>('/campus/student', body),
   forgetStudent: () => call<{ removed: boolean }>('/campus/student', { method: 'DELETE' }, undefined, true),
+  campusCare: () => get<{ cases: CampusCareCase[] }>('/campus/care'),
+  campusCareCase: (id: string) => get<{ case: CampusCareCase }>(`/campus/care/${encodeURIComponent(id)}`),
+  submitCampusCare: (body: {
+    area: 'rmutt'; category: CampusCareCategory; title: string; description: string; location: string;
+  }) => post<{ case: CampusCareCase }>('/campus/care', body),
   /** Give a place up. Only before arriving. */
   leaveQuest: (id: string) => post<{ left: boolean }>(`/quests/${id}/leave`),
   /** `pos` is null only while the fence is open; see state/server-config.ts `locationOff`. */

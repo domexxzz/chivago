@@ -68,6 +68,7 @@ export * from './medals.ts';
 export * from './transit.ts';
 export * from './host-quest.ts';
 export * from './campus-services.ts';
+export * from './campus-care.ts';
 export * from './room-reminder.ts';
 export * from './student.ts';
 export * from './proof-assist.ts';

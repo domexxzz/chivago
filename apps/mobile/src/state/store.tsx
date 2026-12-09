@@ -43,6 +43,7 @@ export type ScreenKey =
   | 'companion' | 'passport' | 'account' | 'party' | 'findParty' | 'game' | 'adventure' | 'journal' | 'season'
   | 'mascots' | 'mascot' | 'fashion' | 'profile' | 'medals' | 'stays' | 'fair' | 'campus' | 'buildings'
   | 'summon' | 'editProfile' | 'connectApp' | 'community' | 'shop' | 'shopManage' | 'localPicks' | 'miniGame'
+  | 'campusCare'
   /** Photograph washed-up rubbish for the municipality. Reached from Home, only where somebody reads it. */
   | 'debrisReport'
   /** Turn-by-turn, full screen. Reached from the way banner on the map. */
@@ -118,7 +119,7 @@ const OWNING_TAB: Record<ScreenKey, TabKey> = {
   // no tab owns. `impact` in particular has no tab of its own any more.
   concierge: 'home', impact: 'home',
   // A fair's market (docs/66) is a card on Home, so Home stays lit behind it.
-  fair: 'home', campus: 'home', buildings: 'home',
+  fair: 'home', campus: 'home', campusCare: 'home', buildings: 'home',
   // The debris report is a card on Home too.
   debrisReport: 'home',
   quests: 'quests', quest: 'quests',

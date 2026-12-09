@@ -3409,6 +3409,44 @@ export function migrate(db: DB): string[] {
   applied.push('debris_case_events');
 
   /*
+    Campus Care cases and their append-only decisions.
+    -------------------------------------------------
+    The reporter owns the case row, so account deletion removes it. Staff see
+    only the campus, never the reporter id; the app can still follow the case
+    through the authenticated user relationship. Every state change is an
+    event so reassignment and closure never rewrite history.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS campus_care_cases (
+      id            TEXT PRIMARY KEY,
+      number        TEXT NOT NULL UNIQUE,
+      user_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      area          TEXT NOT NULL CHECK (area = 'rmutt'),
+      category      TEXT NOT NULL CHECK (category IN ('facility','cleanliness','accessibility','it','other')),
+      title         TEXT NOT NULL,
+      description   TEXT NOT NULL,
+      location      TEXT NOT NULL,
+      status        TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','assigned','closed','dismissed')),
+      assignee      TEXT,
+      submitted_at  TEXT NOT NULL,
+      updated_at    TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_campus_care_user ON campus_care_cases(user_id, submitted_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_campus_care_desk ON campus_care_cases(area, status, updated_at DESC);
+
+    CREATE TABLE IF NOT EXISTS campus_care_events (
+      id       TEXT PRIMARY KEY,
+      case_id  TEXT NOT NULL REFERENCES campus_care_cases(id) ON DELETE CASCADE,
+      at       TEXT NOT NULL,
+      action   TEXT NOT NULL CHECK (action IN ('submitted','assigned','closed','dismissed')),
+      actor    TEXT NOT NULL,
+      note     TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_campus_care_events_case ON campus_care_events(case_id, at);
+  `);
+  applied.push('campus_care');
+
+  /*
     What came off the beach when a debris case was closed (board F7).
     -----------------------------------------------------------------
     One row a case, written once, by the officer who weighed it. `weight_kg`
