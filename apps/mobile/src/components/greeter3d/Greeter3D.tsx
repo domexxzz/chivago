@@ -216,7 +216,13 @@ export function Greeter3D({
     const hour = hourFrom(window.location.search) ?? new Date().getHours();
     const light = lightingFor(hour);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
+    } catch {
+      setFailed(true);
+      return undefined;
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(el.clientWidth || 320, height);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
