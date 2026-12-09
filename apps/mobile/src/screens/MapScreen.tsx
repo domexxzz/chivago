@@ -16,7 +16,7 @@ import {
 } from '@chivago/core';
 import { api } from '../api/client.ts';
 import { SHOP_CATEGORIES, shopOpenNow, type Shop } from '../api/shops.ts';
-import { areaOfPlace, buildingById, buildingsIn, fairById, fairLots, fairsIn, inArea, type DropOffPoint } from '@chivago/core';
+import { areaOfPlace, fairById, fairLots, fairsIn, inArea, type DropOffPoint } from '@chivago/core';
 import { useArea } from '../state/area.ts';
 import { useHere } from '../state/here.ts';
 import { useOnline } from '../state/online.ts';
@@ -52,6 +52,7 @@ import { ExpandedMap, useIslandPreload } from './map/expanded-map.tsx';
 import { MomentBar, useMoment } from './map/moment-bar.tsx';
 import { RecommendedPlaces } from './map/recommended.tsx';
 import { MapSheet, type SheetStop } from './map/sheet.tsx';
+import { useCampusJourney } from './map/campus-journey.tsx';
 
 // Stable empties: a fresh `[]` each render re-ran the map's marker effect.
 const NO_QUESTS: Quest[] = [];
@@ -319,20 +320,6 @@ export function MapScreen({
     return lot ? { ...lot } : null;
   }, [lots, fairFocus]);
   /*
-    The campus's buildings, and the one asked for. Static data, so this never
-    waits on /places - and only for the campus the building is on.
-  */
-  const buildingsHere = React.useMemo(() => {
-    const all = buildingsIn(area.key);
-    return all.length > 0 ? all : null;
-  }, [area.key]);
-  // A fresh object per ask, so asking for the same building again, after
-  // panning away, flies back to it.
-  const buildingShown = React.useMemo(() => {
-    const b = buildingFocus ? buildingById(buildingFocus.id) : null;
-    return b && b.area === area.key ? { ...b } : null;
-  }, [buildingFocus, area.key]);
-  /*
     A BUILDING ASKED FOR OPENS THE MAP FULL SCREEN.
 
     The tab's map flies to it too now, but the full screen is the one with a
@@ -390,6 +377,7 @@ export function MapScreen({
     if (!here || !wayTo) return null;
     return [[here.lng, here.lat], [wayTo.lng, wayTo.lat]];
   }, [route, here, wayTo]);
+  const campus = useCampusJourney({ areaKey: area.key, externalFocus: buildingFocus, here, way, onChoose: () => { setSelectedPlace(null); setSelectedShop(null); } });
 
   /*
     WHICH NAMES ON THE ISLAND MAY BE TAPPED.
@@ -449,8 +437,8 @@ export function MapScreen({
     explored={explored.data?.places ?? NO_EXPLORED}
     stops={busStops}
     here={here}
-    way={way}
-    wayIsRoute={route !== null}
+    way={campus.way}
+    wayIsRoute={route !== null && way !== null}
     fairLots={lots}
     fairFocus={lotShown}
     /*
@@ -458,8 +446,8 @@ export function MapScreen({
       directory's "See on the map" landed on a map that had never been told
       what to draw when only the expanded one had them.
     */
-    buildings={buildingsHere}
-    buildingFocus={buildingShown}
+    buildings={campus.buildings}
+    buildingFocus={campus.focus}
     driftPoints={driftLayer ? visibleDriftPoints : []}
     onSelectDriftPoint={onSelectDriftPoint}
     interactive
@@ -568,6 +556,7 @@ export function MapScreen({
           ) : null}
           {mode === 'map' ? (
             <>
+              {campus.panel}
               <DriftPanel
                 driftMode={driftMode}
                 driftExpired={driftExpired}
