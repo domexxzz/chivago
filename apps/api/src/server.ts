@@ -2203,6 +2203,14 @@ app.get('/boats/holds', (c) => ok(c, { holds: holdsFor(db, userId(c)) }));
  * 409 for `already-held`, because the traveller's own earlier hold is not a
  * bad request and not a missing thing - it is the state the server is in,
  * and the app should show that hold rather than an error.
+ *
+ * THREE CODES RATHER THAN ONE `CONFLICT`, and `test:scripts` is what asked:
+ * every code the API answers with needs its own sentence in
+ * `apps/mobile/src/i18n/api-errors.ts` or an untranslated code reaches
+ * somebody as a raw string. One shared code would have forced one sentence
+ * across "nobody has stated a sailing", "the boat is full" and "you already
+ * hold seats" - three different things to be told, two of which are not the
+ * traveller's mistake at all.
  */
 app.post('/boats/:crossingId/holds', async (c) => {
   const body = await c.req.json().catch(() => ({})) as {
@@ -2221,12 +2229,12 @@ app.post('/boats/:crossingId/holds', async (c) => {
   switch (result.because) {
     case 'unknown-crossing': return fail(c, 'NOT_FOUND', 'No such crossing', 404);
     case 'unknown-sailing': return fail(c, 'NOT_FOUND', 'That is not a stated sailing on this crossing', 404);
-    case 'none-stated': return fail(c, 'CONFLICT', 'No sailing has been stated for this crossing yet', 409);
+    case 'none-stated': return fail(c, 'NO_SAILING_STATED', 'No sailing has been stated for this crossing yet', 409);
     case 'not-that-day': return fail(c, 'BAD_REQUEST', 'That sailing does not run on that day', 400);
     case 'past': return fail(c, 'BAD_REQUEST', 'departDate must be today or later, and departTime HH:MM', 400);
     case 'bad-party': return fail(c, 'BAD_REQUEST', `seats must be a whole number from 1 to ${SEATS_PER_HOLD_MAX}`, 400);
-    case 'full': return fail(c, 'CONFLICT', 'That sailing is full', 409);
-    case 'already-held': return fail(c, 'CONFLICT', 'You already hold seats on that sailing', 409);
+    case 'full': return fail(c, 'SAILING_FULL', 'That sailing is full', 409);
+    case 'already-held': return fail(c, 'ALREADY_HELD', 'You already hold seats on that sailing', 409);
     default: return ok(c, result);
   }
 });
