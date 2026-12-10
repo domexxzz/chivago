@@ -6,6 +6,9 @@
 import type { Context, Hono } from 'hono';
 import type { DB } from '../db.ts';
 import {
+  DebrisRunError, cancelDebrisRun, carryCaseOnRun, dropCaseFromRun, landDebrisRun, openDebrisRun, runsForDesk,
+} from '../debris-boat-service.ts';
+import {
   DebrisDeskError, assignDebrisCase, closeDebrisCase, debrisCaseForDesk, debrisDesk, debrisDeskScope, dismissDebrisCase,
   readDebrisAfterPhotoForDesk, readDebrisPhotoForDesk, type DebrisDeskScope,
 } from '../debris-desk-service.ts';
@@ -37,7 +40,9 @@ export function mountDebrisDesk(app: Hono, deps: Deps): void {
   const casePage = (c: Context, s: HostSession, scope: DebrisDeskScope, caseId: string, problem?: string, status: 200 | 400 | 409 | 413 | 415 = 200) => {
     const detail = debrisCaseForDesk(db, scope, caseId);
     if (!detail) return c.html(messagePage(localeFor(c), 'notFound', 'notInYourQueue', DESK), 404);
-    return c.html(debrisCasePage({ ...chromeOf(c, s), detail, csrf: csrfFor(s), problem }), status);
+    return c.html(debrisCasePage({
+      ...chromeOf(c, s), detail, csrf: csrfFor(s), problem, runs: runsForDesk(db, scope),
+    }), status);
   };
 
   app.get('/debris', (c) => {
@@ -46,7 +51,7 @@ export function mountDebrisDesk(app: Hono, deps: Deps): void {
     if (scope.length === 0) {
       return c.html(debrisNotYoursPage({ ...chromeOf(c, session), municipality: session.hostType === 'municipality' }), 403);
     }
-    return c.html(debrisDeskPage({ ...chromeOf(c, session), desk: debrisDesk(db, scope) }));
+    return c.html(debrisDeskPage({ ...chromeOf(c, session), desk: debrisDesk(db, scope), csrf: csrfFor(session) }));
   });
 
   // Registered before `/debris/:id` for the reader, though the segment count already keeps them apart.
@@ -146,6 +151,104 @@ export function mountDebrisDesk(app: Hono, deps: Deps): void {
       return casePage(c, session, scope, caseId, problem, err.code === 'NOT_OPEN' ? 409 : 400);
     }
   });
+
+
+  /*
+    The boat half (CHV-36). Every one of these writes down something a person
+    arranged; none of them asks a boat for anything, so there is nothing here
+    that reaches outside the island's own records.
+
+    Registered before `/debris/:id` would matter if the segment counts
+    collided; they do not, but these stay together for reading.
+  */
+  const runProblem = (err: DebrisRunError, locale: Locale): string => {
+    const said = (en: string, th: string, zh: string) => (locale === 'en' ? en : locale === 'zh' ? zh : th);
+    return {
+      BOAT_REQUIRED: said('Say which boat.', 'ระบุว่าเรือลำไหน', '请说明哪条船。'),
+      ARRANGED_BY_REQUIRED: said(
+        'Say who arranged it: a run with no name behind it is a rumour.',
+        'ระบุว่าใครเป็นคนนัด เที่ยวเรือที่ไม่มีชื่อคนนัดคือข่าวลือ',
+        '请说明是谁安排的：没有负责人的船趟只是传闻。'),
+      REASON_REQUIRED: said(
+        'Say why no boat came: the next officer needs to know.',
+        'ระบุว่าทำไมเรือไม่มา เจ้าหน้าที่คนถัดไปต้องรู้',
+        '请说明船为何未到：下一位值班人员需要知道。'),
+      DAY_HAS_PASSED: said('That day has gone by.', 'วันนั้นผ่านไปแล้ว', '那天已经过去了。'),
+      REACHABLE_ON_FOOT: said(
+        'That one can be reached on foot, so it stays on the land list.',
+        'เคสนั้นเดินเข้าถึงได้ จึงอยู่ในรายการฝั่งบกตามเดิม',
+        '那个案件可步行到达，因此仍留在陆上清单中。'),
+      RUN_IS_OVER: said('That run is finished.', 'เที่ยวเรือนั้นจบแล้ว', '那趟船已结束。'),
+      ALREADY_ON_A_RUN: said('That case is already on a boat.', 'เคสนั้นอยู่บนเที่ยวเรืออื่นแล้ว', '那个案件已在另一趟船上。'),
+      WEIGHT_OUT_OF_RANGE: said(
+        'Check the weight: that is more than a boat carries.',
+        'ตรวจน้ำหนักอีกครั้ง มากกว่าที่เรือบรรทุกได้',
+        '请核对重量：超过船的载量。'),
+      NOT_YOUR_ISLAND: said('That run belongs to another island.', 'เที่ยวเรือนั้นเป็นของเกาะอื่น', '那趟船属于其他岛。'),
+      NO_SUCH_RUN: said('No such run.', 'ไม่พบเที่ยวเรือนี้', '找不到该船趟。'),
+      NO_SUCH_CASE: said('No such case on your island.', 'ไม่พบเคสนี้บนเกาะของคุณ', '在您的岛上找不到该案件。'),
+    }[err.code];
+  };
+
+  /** Shared by every boat route: the token, the scope, and the officer's name. */
+  const boatAct = (
+    run: (scope: ReturnType<typeof debrisDeskScope>, actor: string, form: Record<string, unknown>, c: Context) => void,
+    backTo: (c: Context) => string,
+  ) => async (c: Context) => {
+    const session = currentSession(c)!;
+    const form = await c.req.parseBody();
+    if (!csrfValid(session, form.csrf)) {
+      return c.html(messagePage(localeFor(c), 'sessionExpired', 'signInAgain', DESK), 403);
+    }
+    const scope = debrisDeskScope(db, session);
+    try {
+      run(scope, session.reviewer ?? session.hostName, form, c);
+      return c.redirect(backTo(c), 303);
+    } catch (err) {
+      if (!(err instanceof DebrisRunError)) throw err;
+      const locale = localeFor(c);
+      const caseId = c.req.param('caseId');
+      // A refusal about one case belongs on that case's page; the rest on the queue.
+      if (caseId) return casePage(c, session, scope, caseId, runProblem(err, locale), 400);
+      return c.html(
+        debrisDeskPage({ ...chromeOf(c, session), desk: debrisDesk(db, scope), csrf: csrfFor(session), problem: runProblem(err, locale) }),
+        400,
+      );
+    }
+  };
+
+  app.post('/debris/boats', boatAct((scope, actor, form) => {
+    openDebrisRun(db, scope, {
+      // One island per desk today, so the run belongs to the scope's island;
+      // a desk that ever sees two will need to ask which.
+      area: scope[0]!,
+      plannedFor: String(form.plannedFor ?? ''),
+      boatName: String(form.boatName ?? ''),
+      saidBy: 'officer',
+      landingName: String(form.landingName ?? ''),
+      arrangedBy: String(form.arrangedBy ?? actor),
+    });
+  }, () => DESK));
+
+  app.post('/debris/boats/:runId/land', boatAct((scope, actor, form, c) => {
+    landDebrisRun(db, scope, c.req.param('runId') ?? '', {
+      weightKg: Number(form.weightKg),
+      landingName: String(form.landingName ?? ''),
+    }, actor);
+  }, () => DESK));
+
+  app.post('/debris/boats/:runId/cancel', boatAct((scope, actor, form, c) => {
+    cancelDebrisRun(db, scope, c.req.param('runId') ?? '', String(form.reason ?? ''), actor);
+  }, () => DESK));
+
+  // The case comes from the path; which boat comes from the officer's choice on the form.
+  app.post('/debris/boats/carry/:caseId', boatAct((scope, actor, form, c) => {
+    carryCaseOnRun(db, scope, String(form.runId ?? ''), c.req.param('caseId') ?? '', actor);
+  }, (c) => `${DESK}/${c.req.param('caseId')}`));
+
+  app.post('/debris/boats/:runId/off/:caseId', boatAct((scope, actor, _form, c) => {
+    dropCaseFromRun(db, scope, c.req.param('runId') ?? '', c.req.param('caseId') ?? '', actor);
+  }, (c) => `${DESK}/${c.req.param('caseId')}`));
 
   app.get('/debris/after/:caseId', async (c) => {
     const session = currentSession(c)!;

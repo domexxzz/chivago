@@ -169,6 +169,12 @@ export const TRAVELLER_TABLES = [
   // with seats already held would also be showing an operator a passenger
   // list for a sailing nobody is coming to.
   'seat_holds',
+  // A boat run is the municipality's note of an arrangement for cases that
+  // only a boat reaches (CHV-36). It goes with those cases: a demo opening
+  // with a boat already arranged would be showing an officer a run somebody
+  // agreed to for rubbish that, after this reset, is not on any beach.
+  // Before `debris_cases`, which `debris_run_cases` points at.
+  'debris_run_cases', 'debris_boat_runs',
   // A debris report is a traveller's photograph and their word about a beach,
   // and the case it opened exists only because they sent it - so both go, with
   // the officer's decisions about it, everything that points at a case first.
