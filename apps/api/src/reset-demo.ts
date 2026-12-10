@@ -245,6 +245,10 @@ export const KEPT_TABLES = [
   // it. A planting is a partner's photographed, append-only evidence, never a
   // traveller's to lose; a quest's locked plan belongs to the quest.
   'organisations', 'org_sponsorships', 'claim_adjustments', 'tree_plantings', 'quest_plan_locks',
+  // A body's beach-reward budget is the same kind of record as a sponsorship
+  // (CHV-35): money a municipality declared, not traveller state. A reset
+  // clears the vouchers that went out and keeps the budget they came from.
+  'debris_reward_funds',
   // Kept, and a reset never reaches them: it refuses to run while either has
   // a row. See checkNothingCited.
   'statement_countersignatures', 'statement_uses',

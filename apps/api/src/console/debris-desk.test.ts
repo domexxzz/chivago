@@ -370,3 +370,132 @@ describe('THE BOAT HALF OF THE DESK, AND THE PROMISES IT MUST NOT MAKE (CHV-36)'
     assert.equal((await get(shop, '/debris')).status, 403);
   });
 });
+
+/**
+ * The cost page (CHV-35). The desk half of "what did the money do", and the
+ * claims this page must not make while making them.
+ */
+describe('WHAT THE MONEY DID, AND WHAT THAT DOES NOT PROVE (CHV-35)', () => {
+  const org = (id: string, en: string, th: string, kind = 'municipality') =>
+    db.prepare('INSERT INTO organisations (id, name_en, name_th, kind, created_at) VALUES (?,?,?,?,?)')
+      .run(id, en, th, kind, new Date().toISOString());
+
+  test('with no budget recorded it says so, rather than drawing a page of zeroes', async () => {
+    const token = await signIn(KEY.sichang);
+    const page = await (await get(token, '/debris/value')).text();
+    assert.match(page, /No body has recorded a reward budget/i);
+    // A zero budget beside a zero spend reads as a programme that achieved
+    // nothing, which is not what "nobody has funded one" means.
+    assert.doesNotMatch(page, /0 THB\/kg/);
+  });
+
+  test('an officer records a budget and the page reports against it', async () => {
+    const token = await signIn(KEY.sichang);
+    org('org-sichang', 'Ko Sichang Municipality', 'เทศบาลเมืองเกาะสีชัง');
+
+    const res = await post(token, '/debris/value/fund', { orgId: 'org-sichang', fundedTHB: '20000', basis: 'declared' });
+    assert.equal(res.status, 303);
+
+    const page = await (await get(token, '/debris/value')).text();
+    assert.match(page, /20,000 THB/);
+    assert.match(page, /Declared, not signed/);
+    assert.match(page, /Budget left/);
+  });
+
+  test('THE PERIOD IS PRINTED, because a figure quoted without one is how this goes wrong', async () => {
+    const token = await signIn(KEY.sichang);
+    org('org-sichang', 'Ko Sichang Municipality', 'เทศบาลเมืองเกาะสีชัง');
+    await post(token, '/debris/value/fund', { orgId: 'org-sichang', fundedTHB: '5000', basis: 'signed' });
+
+    const page = await (await get(token, '/debris/value')).text();
+    assert.match(page, /\d{4}-\d{2}-01 → \d{4}-\d{2}-\d{2}/, 'the page states figures with no period on them');
+    assert.match(page, /Signed/);
+  });
+
+  test('THE PAGE SAYS THE REWARDS DID NOT CAUSE THE KILOGRAMS', async () => {
+    const token = await signIn(KEY.sichang);
+    org('org-sichang', 'Ko Sichang Municipality', 'เทศบาลเมืองเกาะสีชัง');
+    await post(token, '/debris/value/fund', { orgId: 'org-sichang', fundedTHB: '5000', basis: 'declared' });
+
+    const page = await (await get(token, '/debris/value')).text();
+    assert.match(page, /caused the kilograms/i);
+    assert.match(page, /no reward involved/i);
+    // And the page must not deliver the verdict the ticket's title invites.
+    for (const verdict of [/good value/i, /value for money/i, /worth it/i, /return on investment/i, /\bROI\b/]) {
+      assert.doesNotMatch(page, verdict, 'the page delivered a verdict instead of the figures');
+    }
+  });
+
+  test('and that reporting earns nothing — the claim the whole funnel rests on', async () => {
+    const token = await signIn(KEY.sichang);
+    org('org-sichang', 'Ko Sichang Municipality', 'เทศบาลเมืองเกาะสีชัง');
+    await post(token, '/debris/value/fund', { orgId: 'org-sichang', fundedTHB: '5000', basis: 'declared' });
+
+    assert.match(await (await get(token, '/debris/value')).text(), /report earns anything/i);
+  });
+
+  test('a body that is not on the books is refused, with a reason', async () => {
+    const token = await signIn(KEY.sichang);
+    const res = await post(token, '/debris/value/fund', { orgId: 'org-nope', fundedTHB: '100', basis: 'declared' });
+    assert.equal(res.status, 400);
+    assert.match(await res.text(), /No such body/i);
+  });
+
+  test('a negative budget is refused, with a reason', async () => {
+    const token = await signIn(KEY.sichang);
+    org('org-sichang', 'Ko Sichang Municipality', 'เทศบาลเมืองเกาะสีชัง');
+    const res = await post(token, '/debris/value/fund', { orgId: 'org-sichang', fundedTHB: '-5', basis: 'declared' });
+    assert.equal(res.status, 400);
+    assert.match(await res.text(), /zero or more/i);
+  });
+
+  test('THE ISLAND COMES FROM THE LOGIN, never from the form', async () => {
+    const token = await signIn(KEY.sichang);
+    org('org-sichang', 'Ko Sichang Municipality', 'เทศบาลเมืองเกาะสีชัง');
+    // A posted `area` for somebody else's island must change nothing.
+    await post(token, '/debris/value/fund', {
+      orgId: 'org-sichang', fundedTHB: '7000', basis: 'declared', area: 'samui',
+    });
+    const where = db.prepare('SELECT area FROM debris_reward_funds WHERE org_id = ?').get('org-sichang') as { area: string };
+    assert.equal(where.area, 'koh-sichang');
+  });
+
+  test('ANOTHER ISLAND’S BUDGET IS NOT READABLE from this desk by query string', async () => {
+    const token = await signIn(KEY.sichang);
+    org('org-elsewhere', 'Somebody else', 'ที่อื่น');
+    db.prepare(`INSERT INTO debris_reward_funds (org_id, area, funded_thb, basis, started_at, created_by)
+                VALUES ('org-elsewhere','samui',999999,'signed',?,'x')`).run(new Date().toISOString());
+
+    const page = await (await get(token, '/debris/value?org=org-elsewhere')).text();
+    assert.doesNotMatch(page, /999,999/, 'a query string read another island’s budget');
+    assert.match(page, /No body has recorded a reward budget/i);
+  });
+
+  test('a shop cannot open it or post to it, and gets no figures', async () => {
+    const shop = await signIn(KEY.shop);
+    assert.equal((await get(shop, '/debris/value')).status, 403);
+    assert.equal((await post(shop, '/debris/value/fund', { orgId: 'org-x', fundedTHB: '1', basis: 'declared' })).status, 403);
+  });
+
+  test('a forged post is refused', async () => {
+    const token = await signIn(KEY.sichang);
+    org('org-sichang', 'Ko Sichang Municipality', 'เทศบาลเมืองเกาะสีชัง');
+    const res = await post(token, '/debris/value/fund',
+      { orgId: 'org-sichang', fundedTHB: '100', basis: 'declared' }, 'not-the-token');
+    assert.equal(res.status, 403);
+    const kept = db.prepare('SELECT COUNT(*) AS n FROM debris_reward_funds').get() as { n: number };
+    assert.equal(kept.n, 0, 'a forged post recorded a budget');
+  });
+
+  test('the desk links to it, so an officer can find it', async () => {
+    const token = await signIn(KEY.sichang);
+    assert.match(await (await get(token, '/debris')).text(), /href="\/console\/debris\/value"/);
+  });
+
+  test('“value” is read as the page and not as a case id', async () => {
+    const token = await signIn(KEY.sichang);
+    const res = await get(token, '/debris/value');
+    assert.equal(res.status, 200);
+    assert.doesNotMatch(await res.text(), /notInYourQueue|not in your queue/i);
+  });
+});

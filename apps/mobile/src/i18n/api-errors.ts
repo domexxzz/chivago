@@ -157,6 +157,14 @@ const EXACT: Readonly<Record<string, Localised>> = {
   RUN_IS_OVER: message('That boat run is finished. Use the next one.', 'เที่ยวเรือนั้นจบแล้ว ใช้เที่ยวถัดไป', '那趟船已结束，请用下一趟。'),
   ALREADY_ON_A_RUN: message('That case is already on a boat.', 'เคสนั้นอยู่บนเที่ยวเรืออื่นแล้ว', '那个案件已在另一趟船上。'),
   WEIGHT_OUT_OF_RANGE: message('Check the weight: that is more than a boat carries.', 'ตรวจน้ำหนักอีกครั้ง มากกว่าที่เรือบรรทุกได้', '请核对重量：超过船的载量。'),
+  // The reward-budget desk (CHV-35). Console-only, like the boat codes above,
+  // and here because the registry's rule is every code the backend throws.
+  NO_SUCH_ORG: message(
+    'No such body. Pick one that is on the books rather than typing a name.',
+    'ไม่มีหน่วยงานนี้ เลือกจากที่มีในระบบ ไม่ใช่พิมพ์ชื่อเอง',
+    '没有此机构。请从系统中选择，而不是自行输入名称。'),
+  AMOUNT_INVALID: message('A budget is zero or more.', 'งบต้องเป็นศูนย์หรือมากกว่า', '预算须为零或以上。'),
+  AREA_INVALID: message('Say which island.', 'ระบุว่าเกาะไหน', '请说明是哪个岛。'),
   PHOTO_LIMIT: message('The photo limit has been reached.', 'เพิ่มรูปภาพครบจำนวนสูงสุดแล้ว', '已达到照片数量上限。'),
   STORIES_CLOSED: message('Stories are not available here right now.', 'ยังไม่สามารถเพิ่มเรื่องราวที่นี่ได้ในขณะนี้', '此处暂时无法发布故事。'),
   STORY_QUOTA: message('The story limit has been reached for now.', 'เพิ่มเรื่องราวครบจำนวนที่กำหนดแล้ว', '目前已达到故事数量上限。'),
