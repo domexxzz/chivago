@@ -76,8 +76,13 @@ export interface MapHandle {
   zoomOut: () => void;
   /** Back to the whole area, after wandering off it. */
   recentre: () => void;
-  /** Flips the satellite sheet. The document keeps the state; this asks it to change. */
-  toggleSatellite: () => void;
+  /**
+   * Flips the satellite sheet. The document keeps the state; this asks it to
+   * change. OPTIONAL because the browser's map (`TerrainMap.tsx`) ships no
+   * satellite sheet at all - and the control that asks for one is drawn on
+   * phones only - so a handle there leaves it out rather than answer falsely.
+   */
+  toggleSatellite?: () => void;
   /**
    * Fetches this area's tiles now, so the map still draws when the signal
    * goes. Progress arrives through `onPreloadProgress`; `planIsland` in

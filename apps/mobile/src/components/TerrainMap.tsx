@@ -22,6 +22,11 @@
 import React from 'react';
 import { View } from 'react-native';
 import type { Shop } from '../api/shops.ts';
+import type { MapHandle } from './WebTerrainMap.tsx';
+import { planIsland } from './tile-preload.ts';
+import {
+  installTileCache, runPreload, templatesFromStyle, tileUrls, type PreloadProgress,
+} from './tile-cache-web.ts';
 import type { Area } from '@chivago/core';
 import type * as maplibregl from 'maplibre-gl';
 import {
@@ -566,6 +571,7 @@ export function TerrainMap({
   buildings = null, buildingFocus = null,
   partyMembers = [], meetingPoint = null,
   driftPoints = [], onSelectDriftPoint,
+  mapRef, onPreloadProgress,
 }: {
   places: ScoredPlace[];
   highlightedPlaceIds?: ReadonlySet<string>;
@@ -583,6 +589,14 @@ export function TerrainMap({
   interactive?: boolean;
   /** Apply the larger map controls only while the map is expanded. */
   fullScreenControls?: boolean;
+  /**
+   * A handle on this map, for controls the SCREEN draws rather than the map.
+   * The same shape the WebView map hands back, so the expanded map can call
+   * one thing on either platform.
+   */
+  mapRef?: React.Ref<MapHandle>;
+  /** How the tile download started by `MapHandle.preload` is going. */
+  onPreloadProgress?: (progress: PreloadProgress) => void;
   /** See SamuiMap's `inset`: the controls and legend step clear of it. */
   inset?: { top: number; bottom: number };
   onPickCoordinate?: (point: { lat: number; lng: number }) => void;
@@ -654,6 +668,44 @@ export function TerrainMap({
   // same heading the compass and reduced motion give, not the intro's swing.
   const settledBearing = React.useRef(0);
   const map = React.useRef<MapLibreMap | null>(null);
+
+  /*
+    THE TILE CACHE, and the island fetched on purpose - on the web.
+
+    The phone's map carries both inside the page it injects; this one had
+    neither, so chivargo.com kept no tiles at all. `tile-cache-web.ts` says
+    why, and holds everything that decides anything.
+
+    Installed on mount rather than at module load: patching a global is the
+    sort of thing that should happen when a map actually exists, and the
+    second map to mount finds it already done.
+  */
+  React.useEffect(() => { installTileCache(); }, []);
+  const preloading = React.useRef(false);
+  const progressRef = React.useRef(onPreloadProgress);
+  progressRef.current = onPreloadProgress;
+  const areaRef = React.useRef(area);
+  areaRef.current = area;
+
+  React.useImperativeHandle(mapRef, (): MapHandle => ({
+    zoomIn: () => { map.current?.zoomTo((map.current?.getZoom() ?? 0) + 1, { duration: 200 }); },
+    zoomOut: () => { map.current?.zoomTo((map.current?.getZoom() ?? 0) - 1, { duration: 200 }); },
+    // No satellite sheet on this map - the control that asks for one is drawn
+    // on phones only - so the handle leaves it out rather than answer falsely.
+    recentre: () => { window.dispatchEvent(new Event('chivago-map-reset')); },
+    preload: () => {
+      const live = map.current;
+      const bbox = areaRef.current?.bbox;
+      const report = progressRef.current;
+      if (!live || !bbox) { report?.({ done: 0, total: 0, finished: true }); return; }
+      // One at a time. A second press mid-download would double every lane.
+      if (preloading.current) return;
+      preloading.current = true;
+      const urls = tileUrls(templatesFromStyle(live), planIsland(bbox).tiles);
+      void runPreload(urls, (progress) => report?.(progress), (url) => fetch(url))
+        .finally(() => { preloading.current = false; });
+    },
+  }), [mapRef]);
   const hereRef = React.useRef(here);
   hereRef.current = here;
   // Read by the first-view fit, which is set up once but runs when the map loads.
