@@ -198,7 +198,7 @@ export function MapScreen({
     Null on the web and on the drawn island: neither answers to it, and the
     buttons are not offered where they would do nothing.
   */
-  const islandPreload = useIslandPreload(area);
+  const islandPreload = useIslandPreload(area, !diorama);
   /*
     Whether the expanded map is showing satellite.
 
