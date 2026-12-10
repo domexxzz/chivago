@@ -273,6 +273,21 @@ export function lastSeenMinAgo(
  */
 export type Bookability = 'reservable' | 'request-only' | 'not-yet';
 
+/**
+ * How many seats one traveller may ask for on one sailing.
+ *
+ * A LIMIT ON THE REQUEST, NOT A STATEMENT ABOUT THE BOAT. No boat here has
+ * been counted, so twelve is not a capacity and must never be shown as one -
+ * a picker that stops at twelve on an uncounted boat is stopping because
+ * this is as large a party as one person may ask for in one go, not because
+ * the thirteenth seat is taken. The screen is held to that by a test.
+ *
+ * It lives in core rather than in the service so that the screen offering
+ * the choice and the server checking it read the same number; the mobile app
+ * cannot import from `apps/api`.
+ */
+export const SEATS_PER_HOLD_MAX = 12;
+
 /*
   WHAT THE SERVER SENDS AND THE SCREEN DRAWS.
 

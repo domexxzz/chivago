@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement as h } from 'react';
 
-import type { CrossingToday, SeatHold } from '@chivago/core';
+import { SEATS_PER_HOLD_MAX, type CrossingToday, type SeatHold } from '@chivago/core';
 import { BoatScreen } from '../src/screens/BoatScreen.tsx';
 import { __setAreaForTests } from '../src/state/area.ts';
 import { __setLocaleForTests } from '../src/i18n/locale.ts';
@@ -236,5 +236,86 @@ describe('the words are the traveller’s own language', () => {
     });
     assert.match(ui.text(), /จ่ายที่ท่าเรือ/);
     assert.match(ui.text(), /ไม่ใช่ที่นั่งที่กันไว้แล้ว/);
+  });
+});
+
+describe('HOW MANY PEOPLE, AND THE TWELVE THAT IS NOT A CAPACITY', () => {
+  /** A boat somebody HAS counted, with room to spare. */
+  const counted = (left: number) => crossing({
+    seatsLeft: left,
+    bookability: 'reservable',
+    says: {
+      departures: crossing().says.departures,
+      holding: { en: 'Seats can be held. Pay at the pier.', th: 'กันที่นั่งได้ จ่ายที่ท่าเรือ', zh: '可预留座位。请在码头付款。' },
+    },
+  });
+
+  test('it starts at one, and one reads as "a seat" rather than "1 seats"', async () => {
+    const { ui } = await mount({ 'GET /areas/koh-sichang/boats': { crossings: [crossing()], piers: [PIER] } });
+    assert.ok(ui.find('Hold a seat on the 16:00'), 'the button did not start in the singular');
+    assert.doesNotMatch(ui.text(), /\b1 seats\b/);
+  });
+
+  test('asking for more people sends that number, not one', async () => {
+    const { ui, calls } = await mount({
+      'GET /areas/koh-sichang/boats': { crossings: [crossing()], piers: [PIER] },
+      'POST /boats/x-sichang/holds': {
+        hold: hold({ seats: 3 }), because: null,
+        says: { en: 'Asked for. Pay at the pier.', th: 'ส่งคำขอแล้ว จ่ายที่ท่าเรือ', zh: '已请求。请在码头付款。' },
+      },
+    });
+    await ui.press('One more person on the 16:00');
+    await ui.press('One more person on the 16:00');
+    await ui.press('Hold 3 seats on the 16:00');
+    const sent = calls.find((c) => c.path === '/boats/x-sichang/holds');
+    assert.ok(sent, 'nothing was sent');
+    assert.equal((sent.body as { seats: number }).seats, 3);
+  });
+
+  test('it will not go below one person', async () => {
+    const { ui } = await mount({ 'GET /areas/koh-sichang/boats': { crossings: [crossing()], piers: [PIER] } });
+    await ui.press('One fewer person on the 16:00');
+    await ui.press('One fewer person on the 16:00');
+    assert.ok(ui.find('Hold a seat on the 16:00'), 'it went below one');
+  });
+
+  test('IT STOPS AT TWELVE WITHOUT CLAIMING THE BOAT HOLDS TWELVE', async () => {
+    const { ui } = await mount({ 'GET /areas/koh-sichang/boats': { crossings: [crossing()], piers: [PIER] } });
+    // This boat is uncounted: seatsLeft is null. Twelve is how large a party
+    // one person may ask for, and saying so as though it were the boat's
+    // capacity would be the screen inventing the one number nobody has.
+    for (let i = 0; i < 20; i += 1) await ui.press('One more person on the 16:00');
+    assert.ok(ui.find(`Hold ${SEATS_PER_HOLD_MAX} seats on the 16:00`), 'it did not stop at the limit');
+    const said = ui.text();
+    assert.doesNotMatch(
+      said, new RegExp(`${SEATS_PER_HOLD_MAX}\\s*(seats left|on this boat|places)`, 'i'),
+      'the request limit was worded as the boat’s capacity',
+    );
+    assert.match(said, /ask for up to|at a time|per request/i, 'nothing said the limit is on the request');
+  });
+
+  test('on a counted boat it stops at the seats that are actually left', async () => {
+    const { ui } = await mount({ 'GET /areas/koh-sichang/boats': { crossings: [counted(3)], piers: [PIER] } });
+    for (let i = 0; i < 8; i += 1) await ui.press('One more person on the 16:00');
+    assert.ok(ui.find('Hold 3 seats on the 16:00'), 'it offered to ask for more seats than the boat has left');
+  });
+
+  test('a counted boat with one seat left offers exactly that one', async () => {
+    const { ui } = await mount({ 'GET /areas/koh-sichang/boats': { crossings: [counted(1)], piers: [PIER] } });
+    await ui.press('One more person on the 16:00');
+    assert.ok(ui.find('Hold a seat on the 16:00'), 'it went past the single seat left');
+  });
+
+  test('each crossing counts its own party', async () => {
+    const other = crossing({
+      crossing: { ...crossing().crossing, id: 'x-other' },
+      next: { at: '09:30', days: 'daily', saidBy: 'sign', readOn: '2026-12-19', note: null },
+    });
+    const { ui } = await mount({
+      'GET /areas/koh-sichang/boats': { crossings: [crossing(), other], piers: [PIER] },
+    });
+    await ui.press('One more person on the 16:00');
+    assert.ok(ui.find('Hold 2 seats on the 16:00'), 'the raised count did not stick');
+    assert.ok(ui.find('Hold a seat on the 09:30'), 'raising one crossing raised the other too');
   });
 });

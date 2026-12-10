@@ -25,20 +25,20 @@
 
 import { randomUUID } from 'node:crypto';
 import {
-  BOAT_CROSSINGS, bookability, canHold, crossingsIn, isSailingTime, islandDateKey,
-  nextSailing, sailsOn, sayBookability, sayDepartures, seatsLeft, statedSailings,
+  BOAT_CROSSINGS, SEATS_PER_HOLD_MAX, bookability, canHold, crossingsIn, isSailingTime,
+  islandDateKey, nextSailing, sailsOn, sayBookability, sayDepartures, seatsLeft, statedSailings,
   type AreaKey, type Bilingual, type BoatCrossing, type BoatSailing,
   type CrossingToday, type SeatHold,
 } from '@chivago/core';
 
 export type { CrossingToday, SeatHold };
+export { SEATS_PER_HOLD_MAX };
 import { row, rows, transact, type DB } from './db.ts';
 
 /** What the catalogue of crossings is, so a test can hand in its own. */
 export type BoatCatalogue = readonly BoatCrossing[];
 
-/** How many seats one traveller may hold on one sailing. */
-export const SEATS_PER_HOLD_MAX = 12;
+
 
 /**
  * The crossings serving an area, with today's state.

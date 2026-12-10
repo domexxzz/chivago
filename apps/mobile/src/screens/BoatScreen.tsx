@@ -26,7 +26,8 @@ import React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Anchor, Ship, Clock, MapPin, Users } from 'lucide-react-native';
 import {
-  islandDateKey, type Bilingual, type BoatPier, type CrossingToday, type SeatHold,
+  SEATS_PER_HOLD_MAX, islandDateKey,
+  type Bilingual, type BoatPier, type CrossingToday, type SeatHold,
 } from '@chivago/core';
 import { api } from '../api/client.ts';
 import { PushHeader } from '../components/Shell.tsx';
@@ -39,14 +40,30 @@ import { t } from '../i18n/locale.ts';
 
 /** A card, as on the quest and campus pages. */
 const CARD = 24;
-/** One traveller, until the screen has a party picker worth the name. */
-const PARTY = 1;
+/**
+ * How large a party the picker may offer on one crossing.
+ *
+ * `SEATS_PER_HOLD_MAX` is a limit on the REQUEST and says nothing about the
+ * boat, so it only ever applies on a boat nobody has counted. Where somebody
+ * HAS counted, the seats actually left are the smaller, truer limit and win.
+ * Never the other way round: offering a thirteenth seat on a boat with three
+ * left would be the picker contradicting the one real number on the screen.
+ */
+const partyCeiling = (seatsLeft: number | null): number =>
+  seatsLeft === null ? SEATS_PER_HOLD_MAX : Math.max(1, Math.min(seatsLeft, SEATS_PER_HOLD_MAX));
 
 export function BoatScreen({ onBack, onToast }: { onBack: () => void; onToast: (m: string) => void }) {
   const area = useArea();
   const boats = useAsync(() => api.boats(area.key), [area.key]);
   const holds = useAsync(() => api.boatHolds(), []);
   const [working, setWorking] = React.useState<string | null>(null);
+  /*
+    A party PER CROSSING, not one for the screen. Two crossings on a page are
+    two different decisions - the 09:30 with a friend and the 16:00 alone is
+    an ordinary day - and a single shared number would silently carry one
+    choice onto the other sailing.
+  */
+  const [party, setParty] = React.useState<Record<string, number>>({});
   /*
     The server's last word, kept so it can be shown where it belongs rather
     than flashed in a toast. A refusal here is usually not a failure - "you
@@ -59,11 +76,11 @@ export function BoatScreen({ onBack, onToast }: { onBack: () => void; onToast: (
   const crossings = boats.data?.crossings ?? [];
   const piers = boats.data?.piers ?? [];
 
-  const ask = async (today: CrossingToday) => {
+  const ask = async (today: CrossingToday, seats: number) => {
     const sailing = today.next;
     if (!sailing) return;
     setWorking(today.crossing.id);
-    const res = await api.holdSeats(today.crossing.id, islandDateKey(new Date()), sailing.at, PARTY);
+    const res = await api.holdSeats(today.crossing.id, islandDateKey(new Date()), sailing.at, seats);
     setWorking(null);
     // A refusal arrives with `says` in the body; a transport failure does not.
     if (res.ok) {
@@ -107,7 +124,9 @@ export function BoatScreen({ onBack, onToast }: { onBack: () => void; onToast: (
               key={today.crossing.id}
               today={today}
               busy={working === today.crossing.id}
-              onAsk={() => { void ask(today); }}
+              seats={Math.min(party[today.crossing.id] ?? 1, partyCeiling(today.seatsLeft))}
+              onSeats={(n) => setParty((p) => ({ ...p, [today.crossing.id]: n }))}
+              onAsk={(n) => { void ask(today, n); }}
             />
           ))
         )}
@@ -177,8 +196,13 @@ function NotSurveyedYet({ piers }: { piers: BoatPier[] }) {
 }
 
 /** One crossing: when it goes, who said so, and what asking for a seat means. */
-function Crossing({ today, busy, onAsk }: { today: CrossingToday; busy: boolean; onAsk: () => void }) {
+function Crossing({ today, busy, seats, onSeats, onAsk }: {
+  today: CrossingToday; busy: boolean; seats: number;
+  onSeats: (n: number) => void; onAsk: (n: number) => void;
+}) {
   const canAsk = today.bookability !== 'not-yet' && today.next !== null;
+  const ceiling = partyCeiling(today.seatsLeft);
+  const at = today.next?.at ?? '';
 
   return (
     <View style={{ marginTop: 14, backgroundColor: color.surface, borderRadius: CARD, padding: 18, ...shadow.sm }}>
@@ -206,17 +230,114 @@ function Crossing({ today, busy, onAsk }: { today: CrossingToday; busy: boolean;
       </View>
 
       {canAsk ? (
-        <Button
-          label={`Hold a seat on the ${today.next?.at}`}
-          thai={`ขอที่นั่งรอบ ${today.next?.at}`}
-          chinese={`预订 ${today.next?.at} 班次座位`}
-          accessibilityLabel={`Hold a seat on the ${today.next?.at}`}
-          busy={busy}
-          onPress={onAsk}
-          style={{ marginTop: 14 }}
-        />
+        <>
+          <Party
+            at={at}
+            seats={seats}
+            ceiling={ceiling}
+            onSeats={onSeats}
+            /*
+              Said ONLY where the ceiling is the request limit rather than a
+              counted boat. On a counted boat the seats-left line above is
+              already the true number and this would argue with it.
+            */
+            limitIsTheRequest={today.seatsLeft === null && seats >= ceiling}
+          />
+          <Button
+            /*
+              "a seat" at one, never "1 seats". The count also goes in the
+              label rather than only in the picker, so the thing being
+              pressed states what it is about to ask for.
+            */
+            label={seats === 1 ? `Hold a seat on the ${at}` : `Hold ${seats} seats on the ${at}`}
+            thai={seats === 1 ? `ขอที่นั่งรอบ ${at}` : `ขอ ${seats} ที่นั่ง รอบ ${at}`}
+            chinese={seats === 1 ? `预订 ${at} 班次座位` : `预订 ${at} 班次 ${seats} 个座位`}
+            accessibilityLabel={seats === 1 ? `Hold a seat on the ${at}` : `Hold ${seats} seats on the ${at}`}
+            busy={busy}
+            onPress={() => onAsk(seats)}
+            style={{ marginTop: 12 }}
+          />
+        </>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * How many people, as a stepper rather than a field.
+ *
+ * A stepper and not a text field because the only valid answers are a short
+ * run of small whole numbers, and because a field lets somebody type 40 and
+ * read a refusal - the picker simply never offers the party the server would
+ * turn down. The buttons name the sailing in their labels ("One more person
+ * on the 16:00") so that a screen reader on a page with two crossings is
+ * never ambiguous about which boat is being added to.
+ */
+function Party({ at, seats, ceiling, limitIsTheRequest, onSeats }: {
+  at: string; seats: number; ceiling: number; limitIsTheRequest: boolean;
+  onSeats: (n: number) => void;
+}) {
+  const step = (to: number) => onSeats(Math.max(1, Math.min(to, ceiling)));
+
+  return (
+    <View style={{ marginTop: 14 }}>
+      <Label size={11} tracking={0.08} colour={color.neutral700}>
+        {t({ en: 'How many people', th: 'กี่คน', zh: '几位' })}
+      </Label>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8 }}>
+        <Step
+          label={`One fewer person on the ${at}`}
+          sign="−"
+          disabled={seats <= 1}
+          onPress={() => step(seats - 1)}
+        />
+        <Body size={14} style={{ minWidth: 28, textAlign: 'center' }}>{String(seats)}</Body>
+        <Step
+          label={`One more person on the ${at}`}
+          sign="+"
+          disabled={seats >= ceiling}
+          onPress={() => step(seats + 1)}
+        />
+      </View>
+      {limitIsTheRequest ? (
+        /*
+          THE SENTENCE THAT KEEPS TWELVE OFF THE BOAT. Nobody has counted
+          this boat, so the only honest thing twelve can be about is the
+          request. Worded so it cannot be read as "the boat takes twelve",
+          which is the number this app does not have.
+        */
+        <Body size={13} colour={color.neutral700} style={{ marginTop: 8 }}>
+          {t({
+            en: `You can ask for up to ${SEATS_PER_HOLD_MAX} people at a time. That is a limit on the request, not on the boat — nobody has counted this one.`,
+            th: `ขอได้ครั้งละไม่เกิน ${SEATS_PER_HOLD_MAX} คน เป็นข้อจำกัดของการขอ ไม่ใช่ของเรือ — เรือลำนี้ยังไม่มีใครนับ`,
+            zh: `每次最多可请求 ${SEATS_PER_HOLD_MAX} 人。这是请求的上限，不是船的上限 — 这条船无人清点过。`,
+          })}
+        </Body>
+      ) : null}
+    </View>
+  );
+}
+
+/** One side of the stepper. Disabled rather than hidden, so the row never jumps. */
+function Step({ label, sign, disabled, onPress }: {
+  label: string; sign: string; disabled: boolean; onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
+        backgroundColor: pressed && !disabled ? color.brandSoft : color.bg,
+        borderWidth: 1, borderColor: disabled ? color.neutral200 : color.neutral300,
+        opacity: disabled ? 0.45 : 1,
+      })}
+    >
+      <Body size={14} colour={disabled ? color.neutral400 : color.text}>{sign}</Body>
+    </Pressable>
   );
 }
 
