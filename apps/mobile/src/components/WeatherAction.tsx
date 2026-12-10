@@ -54,6 +54,16 @@ import { formatDecimal } from '../i18n/format.ts';
   inline, so the day the tokens grow a red pair there are two places to
   change and a grep that finds them.
 */
+/*
+  WHAT THE MARK COSTS THE BAR. Exported because `top-bar.test.ts` adds them up
+  against the row's budget: this pill sits next to a name of unbounded length,
+  and a roomier pill is a shorter name rather than a wider bar.
+*/
+export const WEATHER_PILL_PAD = 9;
+export const WEATHER_PILL_GAP = 4;
+/** Icon, gap, padding, border and the widest face ("27°"). */
+export const WEATHER_PILL_WIDTH = WEATHER_PILL_PAD * 2 + 2 + 19 + WEATHER_PILL_GAP + 28;
+
 const WARNED_FILL = '#FFECEB';
 const WARNED_INK = '#8A1B14';
 
@@ -190,13 +200,20 @@ export function WeatherPill({ state, onOpen }: { state: WeatherAction; onOpen: (
   const unsure = state.kind === 'unknown';
   const faded = state.kind === 'stale' || state.kind === 'loading';
 
-  // What it says instead of a temperature, which is the part a reader reads
-  // first and the part a wrong icon would be hiding behind.
-  const face = warned
-    ? t({ en: 'Alert', th: 'เตือน', zh: '预警' })
-    : unsure
-      ? '—'
-      : state.temp ?? '—';
+  /*
+    THE FACE IS A TEMPERATURE OR A DASH, AND NEVER A WORD.
+
+    It used to say "Alert" when warned, which made the warned mark the widest
+    thing in the bar - and the bar pays for width out of the area's name (see
+    the budget in TopBar.tsx). So the one state where you most want to read
+    BOTH the warning and where you are was the state that mangled the name.
+
+    Nothing is lost by dropping the word: the mark turns red and carries a
+    warning triangle, the band directly under the bar says it in full
+    sentences, and the spoken label here still opens with the warning. A
+    fourth telling, two characters wide, was not worth the name.
+  */
+  const face = unsure ? '—' : state.temp ?? '—';
 
   return (
     <Pressable
@@ -211,8 +228,8 @@ export function WeatherPill({ state, onOpen }: { state: WeatherAction; onOpen: (
       ].filter(Boolean).join(' · ')}
       onPress={onOpen}
       style={({ pressed }) => ({
-        minHeight: 44, borderRadius: 22, paddingHorizontal: 11,
-        flexDirection: 'row', alignItems: 'center', gap: 5,
+        minHeight: 44, borderRadius: 22, paddingHorizontal: WEATHER_PILL_PAD,
+        flexDirection: 'row', alignItems: 'center', gap: WEATHER_PILL_GAP,
         backgroundColor: warned ? color.accent2 : pressed ? color.bg : unsure ? color.neutral200 : color.brandSoft,
         borderWidth: 1,
         borderColor: warned ? color.accent2 : unsure ? color.neutral400 : color.brandSoft,
@@ -228,7 +245,7 @@ export function WeatherPill({ state, onOpen }: { state: WeatherAction; onOpen: (
       />
       <Text style={{
         color: warned ? color.surface : faded || unsure ? color.neutral700 : color.text,
-        fontSize: warned ? 12 : 14,
+        fontSize: 14,
         fontWeight: '800',
       }}>{face}</Text>
     </Pressable>

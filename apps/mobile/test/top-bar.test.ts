@@ -3,7 +3,11 @@ import { afterEach, beforeEach, describe, test } from 'node:test';
 import { createElement as h, type ReactElement } from 'react';
 import { act, type ReactTestInstance } from 'react-test-renderer';
 
-import { TopBar } from '../src/components/TopBar.tsx';
+import {
+  NAME_FLOOR, NARROW_PHONE, TopBar, topBarNameWidth,
+} from '../src/components/TopBar.tsx';
+import { WEATHER_PILL_WIDTH } from '../src/components/WeatherAction.tsx';
+import { AREAS } from '@chivago/core';
 import { HomeScreen } from '../src/screens/HomeScreen.tsx';
 import { MapScreen } from '../src/screens/MapScreen.tsx';
 import { MissionsScreen } from '../src/screens/MissionsScreen.tsx';
@@ -268,5 +272,51 @@ describe('the area is a button on every tab', () => {
     assert.deepEqual(asked, ['language']);
     assert.equal(ui.labels().includes('Close menu'), false, 'the bar opened a list its screen did not');
     ui.unmount();
+  });
+});
+
+describe('THE AREA NAME IS NOT WHAT PAYS WHEN THE ROW RUNS OUT OF WIDTH', () => {
+  /*
+    The bug this pins, found by looking at the live site on a phone rather
+    than by any test here: `flexShrink` defaults to 0 in React Native, so the
+    mark, the language and the profile never yield a pixel and the area's
+    name absorbs the whole overflow on its own. It had gone to "Koh Sic…",
+    and a temperature in the mark instead of "—" took it further.
+
+    These are arithmetic, not rendering - the test renderer does not lay
+    flexbox out, so there is no width to read off a mounted bar. That is the
+    point: the numbers are the contract, and a fifth control or a roomier
+    mark fails here rather than on somebody's phone.
+  */
+
+  test('the longest area name fits on the narrowest phone, with the mark showing a temperature', () => {
+    const left = topBarNameWidth(NARROW_PHONE, WEATHER_PILL_WIDTH);
+    assert.ok(
+      left >= NAME_FLOOR,
+      `the area name gets ${left}px on a ${NARROW_PHONE}px phone, under the ${NAME_FLOOR}px floor. `
+      + 'Something was added to the bar or given more room; take it back out of that control, not the name.',
+    );
+  });
+
+  test('and the floor is enough for every area this app ships', () => {
+    // 14px at weight 800 runs about 8px a character across the three scripts.
+    // Deliberately generous: a floor that only just clears today's longest
+    // name is a floor the next area walks through.
+    const longest = AREAS.flatMap((a) => [a.name.en, a.name.th, a.name.zh ?? ''])
+      .reduce((worst, name) => (name.length > worst.length ? name : worst), '');
+    assert.ok(
+      longest.length * 8 <= NAME_FLOOR,
+      `"${longest}" needs about ${longest.length * 8}px and the floor is ${NAME_FLOOR}px`,
+    );
+  });
+
+  test('a mark that grew would be caught, not absorbed', () => {
+    // The guard is only a guard if it can fail. 24px wider is one more
+    // character and a little padding - the size of change that used to go in
+    // unnoticed.
+    assert.ok(
+      topBarNameWidth(NARROW_PHONE, WEATHER_PILL_WIDTH + 24) < NAME_FLOOR,
+      'the budget has so much slack that growing the mark would not trip it',
+    );
   });
 });

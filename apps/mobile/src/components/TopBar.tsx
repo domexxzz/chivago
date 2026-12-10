@@ -45,6 +45,57 @@ const ON_BUTTON: Record<Locale, string> = { en: 'EN', th: LOCALE_NAMES.th, zh: L
 export const TOP_BAR_HEIGHT = 60;
 const CONTROL = 44;
 
+/*
+  THE BAR HAS A WIDTH BUDGET, AND THE AREA NAME WAS PAYING ALL OF IT.
+
+  Four controls sit in this row and only one of them has text of unbounded
+  length. In React Native `flexShrink` defaults to 0, so the three on the
+  right never give a pixel - which means every pixel the row is over goes out
+  of the area's name, silently, however far that has to go. On a 375px phone
+  with the weather mark added it went to "Koh Sic…", and with a temperature
+  showing rather than "—" it went further still.
+
+  That is not a cosmetic bug so much as a missing rule: the row had no
+  statement of who yields when it does not fit. These numbers are that
+  statement, `topBarNameWidth` computes what is left for the name, and
+  `top-bar.test.ts` fails if a fifth control, a re-added icon or a roomier
+  pill ever pushes the name back under `NAME_FLOOR`. The fix is one thing;
+  the ratchet is what keeps it fixed.
+
+  WHAT WAS CUT, and why each is a loss worth taking:
+  - The MapPin in front of the name. The chevron already says this opens a
+    list, the spoken label already says "Area:", and every row of the list
+    that opens still carries a pin - so the pin still does its work where it
+    has room to.
+  - The gap between controls, 6 to 4. They are pill-shaped and bordered;
+    they do not need six points of air to read as separate.
+  - Two points of padding inside the area button.
+*/
+export const BAR_GAP = 4;
+/** What the area control costs before its name: padding, chevron, and the gap to it. */
+export const AREA_CHROME = 8 * 2 + 6 + 14;
+/**
+ * The language control, measured at its widest word.
+ *
+ * Its padding is the mark's padding, which is not tidiness: they are the two
+ * bordered pills in this row, and a row whose controls each picked their own
+ * number is how the budget got spent without anyone deciding to spend it.
+ */
+export const PILL_PAD = 9;
+export const LANGUAGE_WIDTH = PILL_PAD * 2 + 2 + 16 + 5 + 20 + 14;
+/** The narrowest phone this app is laid out for. */
+export const NARROW_PHONE = 375;
+/**
+ * What the longest area name needs at 14px/800. "Koh Sichang" is the longest
+ * the five areas have in any of the three languages; the floor is that plus a
+ * little, so the next area added does not land exactly on the line.
+ */
+export const NAME_FLOOR = 96;
+
+/** What is left for the area's name on a phone this wide, given the mark's width. */
+export const topBarNameWidth = (width: number, markWidth: number): number =>
+  width - gutter * 2 - BAR_GAP * 4 - AREA_CHROME - markWidth - LANGUAGE_WIDTH - CONTROL;
+
 const words = {
   area: (name: string) => t({ en: `Area: ${name}`, th: `พื้นที่: ${name}`, zh: `区域：${name}` }),
   language: (name: string) => t({ en: `Language: ${name}`, th: `ภาษา: ${name}`, zh: `语言：${name}` }),
@@ -123,7 +174,7 @@ export function TopBar({
         paddingHorizontal: gutter,
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 6,
+        gap: BAR_GAP,
         zIndex: 1000,
         elevation: 18,
         ...(floating ? null : {
@@ -143,12 +194,11 @@ export function TopBar({
         onPress={() => toggle('area')}
         style={({ pressed }) => ({
           flexShrink: 1, minWidth: 0, minHeight: CONTROL, borderRadius: CONTROL / 2,
-          paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 6,
+          paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 6,
           ...surface,
           ...(pressed ? { backgroundColor: color.bg } : null),
         })}
       >
-        <MapPin size={17} color={color.brand} strokeWidth={2.2} />
         <Text numberOfLines={1} style={{ flexShrink: 1, color: color.text, fontSize: 14, fontWeight: '800' }}>
           {t(area.name)}
         </Text>
@@ -165,7 +215,7 @@ export function TopBar({
         aria-expanded={open === 'language'}
         onPress={() => toggle('language')}
         style={({ pressed }) => ({
-          height: CONTROL, borderRadius: CONTROL / 2, paddingHorizontal: 11,
+          height: CONTROL, borderRadius: CONTROL / 2, paddingHorizontal: PILL_PAD,
           flexDirection: 'row', alignItems: 'center', gap: 5,
           backgroundColor: pressed ? color.bg : color.surface,
           borderWidth: 1, borderColor: color.neutral300,
