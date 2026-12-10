@@ -1,7 +1,7 @@
 /** Campus Care: one report, one accountable case, and an append-only history. */
 import { randomUUID } from 'node:crypto';
 import {
-  CAMPUS_CARE_CATEGORIES, CAMPUS_CARE_LIMITS,
+  CAMPUS_CARE_CATEGORIES, CAMPUS_CARE_LIMITS, CAMPUS_CARE_PILOT_TARGET_HOURS,
   type CampusCareAction, type CampusCareCase, type CampusCareCategory, type CampusCareEvent, type CampusCareStatus,
 } from '@chivago/core';
 import { row, rows, transact, type DB } from './db.ts';
@@ -36,7 +36,7 @@ export class CampusCareError extends Error {
 interface CaseRow {
   id: string; number: string; user_id: string; area: 'rmutt'; category: CampusCareCategory;
   title: string; description: string; location: string; status: CampusCareStatus;
-  assignee: string | null; submitted_at: string; updated_at: string;
+  assignee: string | null; target_at: string | null; submitted_at: string; updated_at: string; photo_count: number;
 }
 
 interface EventRow { at: string; action: CampusCareAction; actor: string; note: string }
@@ -46,9 +46,22 @@ const clean = (value: unknown, max: number): string => {
   return Array.from(value.replace(/[\u200B-\u200D\u2060\uFEFF]/g, '').trim()).slice(0, max).join('');
 };
 
-const eventsFor = (db: DB, caseId: string): CampusCareEvent[] => rows<EventRow>(db.prepare(
-  'SELECT at, action, actor, note FROM campus_care_events WHERE case_id = ? ORDER BY at, id',
-).all(caseId));
+const eventsFor = (db: DB, caseId: string): CampusCareEvent[] => rows<EventRow>(db.prepare(`
+  SELECT at, action, actor, note FROM (
+    SELECT at, action, actor, note, id FROM campus_care_events WHERE case_id = ?
+    UNION ALL
+    SELECT at, 'started' AS action, actor, note, id FROM campus_care_progress_events WHERE case_id = ?
+  ) ORDER BY at,
+    CASE action
+      WHEN 'submitted' THEN 0
+      WHEN 'assigned' THEN 1
+      WHEN 'started' THEN 2
+      WHEN 'closed' THEN 3
+      WHEN 'dismissed' THEN 3
+      ELSE 4
+    END,
+    id
+`).all(caseId, caseId));
 
 const view = (db: DB, found: CaseRow): CampusCareCase => ({
   id: found.id,
@@ -60,12 +73,16 @@ const view = (db: DB, found: CaseRow): CampusCareCase => ({
   location: found.location,
   status: found.status,
   assignee: found.assignee,
+  targetAt: found.target_at,
+  photoUrl: found.photo_count > 0 ? `/campus/care/${found.id}/photo` : null,
   submittedAt: found.submitted_at,
   updatedAt: found.updated_at,
   events: eventsFor(db, found.id),
 });
 
-const CASE_COLUMNS = 'id, number, user_id, area, category, title, description, location, status, assignee, submitted_at, updated_at';
+const CASE_COLUMNS = `id, number, user_id, area, category, title, description, location, status, assignee,
+  target_at, submitted_at, updated_at,
+  (SELECT COUNT(*) FROM campus_care_photos photo WHERE photo.case_id = campus_care_cases.id) AS photo_count`;
 
 /** A person's own cases. Identity never leaves this query. */
 export const campusCareCasesForUser = (db: DB, userId: string): CampusCareCase[] => rows<CaseRow>(db.prepare(
@@ -84,13 +101,20 @@ const dayPrefix = (now: Date): string => {
   return `RMUTT-CARE-${bangkok}-`;
 };
 
-export function createCampusCareCase(db: DB, userId: string, raw: unknown, now = new Date()): CampusCareCase {
+export function createCampusCareCase(
+  db: DB,
+  userId: string,
+  raw: unknown,
+  now = new Date(),
+  photo?: { bytes: Buffer; mime: 'image/jpeg' | 'image/png' | 'image/webp' },
+): CampusCareCase {
   const body = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
   const category = CAMPUS_CARE_CATEGORIES.find((value) => value === body.category);
+  const targetHours = category ? CAMPUS_CARE_PILOT_TARGET_HOURS[category] : null;
   const title = clean(body.title, CAMPUS_CARE_LIMITS.title);
   const description = clean(body.description, CAMPUS_CARE_LIMITS.description);
   const location = clean(body.location, CAMPUS_CARE_LIMITS.location);
-  if (!category || title.length < 3 || description.length < 10 || location.length < 2 || body.area !== 'rmutt') {
+  if (!category || targetHours === null || title.length < 3 || description.length < 10 || location.length < 2 || body.area !== 'rmutt') {
     throw new CampusCareError('CAMPUS_CARE_INVALID_CASE', 'Choose a category and describe the issue and its campus location.');
   }
 
@@ -102,6 +126,7 @@ export function createCampusCareCase(db: DB, userId: string, raw: unknown, now =
 
   const id = randomUUID();
   const at = now.toISOString();
+  const targetAt = new Date(now.getTime() + targetHours * 60 * 60_000).toISOString();
   transact(db, () => {
     const prefix = dayPrefix(now);
     const sequence = (row<{ n: number | null }>(db.prepare(
@@ -110,13 +135,17 @@ export function createCampusCareCase(db: DB, userId: string, raw: unknown, now =
     const number = `${prefix}${String(sequence).padStart(4, '0')}`;
     db.prepare(
       `INSERT INTO campus_care_cases
-       (id, number, user_id, area, category, title, description, location, status, assignee, submitted_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,'open',NULL,?,?)`,
-    ).run(id, number, userId, 'rmutt', category, title, description, location, at, at);
+       (id, number, user_id, area, category, title, description, location, status, assignee, target_at, submitted_at, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,'open',NULL,?,?,?)`,
+    ).run(id, number, userId, 'rmutt', category, title, description, location, targetAt, at, at);
     db.prepare(
       `INSERT INTO campus_care_events (id, case_id, at, action, actor, note)
        VALUES (?,?,?,?,?,?)`,
     ).run(randomUUID(), id, at, 'submitted', 'reporter', '');
+    if (photo) db.prepare(
+      `INSERT INTO campus_care_photos (case_id, mime_type, bytes, byte_size, created_at)
+       VALUES (?,?,?,?,?)`,
+    ).run(id, photo.mime, photo.bytes, photo.bytes.byteLength, at);
   });
   return campusCareCaseForUser(db, userId, id)!;
 }
@@ -135,6 +164,26 @@ const inScope = (db: DB, scope: CampusCareDeskScope, caseId: string): CaseRow | 
     `SELECT ${CASE_COLUMNS} FROM campus_care_cases WHERE id = ? AND area = 'rmutt'`,
   ).get(caseId)) ?? null;
 };
+
+export const campusCarePhotoForDesk = (db: DB, scope: CampusCareDeskScope, caseId: string): CampusCarePhoto | null => {
+  if (scope.length === 0) return null;
+  return row<CampusCarePhoto>(db.prepare(
+    `SELECT photo.bytes, photo.mime_type AS mime
+     FROM campus_care_photos photo
+     JOIN campus_care_cases item ON item.id = photo.case_id
+     WHERE photo.case_id = ? AND item.area = 'rmutt'`,
+  ).get(caseId)) ?? null;
+};
+
+export interface CampusCarePhoto { bytes: Buffer; mime: string }
+
+export const campusCarePhotoForUser = (db: DB, userId: string, caseId: string): CampusCarePhoto | null =>
+  row<CampusCarePhoto>(db.prepare(
+    `SELECT photo.bytes, photo.mime_type AS mime
+     FROM campus_care_photos photo
+     JOIN campus_care_cases item ON item.id = photo.case_id
+     WHERE photo.case_id = ? AND item.user_id = ?`,
+  ).get(caseId, userId)) ?? null;
 
 export const campusCareDeskCases = (db: DB, scope: CampusCareDeskScope): CampusCareCase[] => {
   if (scope.length === 0) return [];
@@ -162,7 +211,14 @@ function decide(
   transact(db, () => {
     const current = inScope(db, scope, caseId);
     if (!current) throw new CampusCareError('CAMPUS_CARE_NOT_FOUND', 'No such case on this desk.');
-    const allowed = action === 'assigned' ? current.status === 'open' : current.status === 'open' || current.status === 'assigned';
+    const started = row<{ id: string }>(db.prepare(
+      'SELECT id FROM campus_care_progress_events WHERE case_id = ? LIMIT 1',
+    ).get(caseId));
+    const allowed = action === 'assigned'
+      ? current.status === 'open'
+      : action === 'closed'
+        ? current.status === 'assigned' && Boolean(started)
+        : current.status === 'open' || current.status === 'assigned';
     if (!allowed) throw new CampusCareError('CAMPUS_CARE_NOT_OPEN', `This case is ${current.status}.`);
     const at = now.toISOString();
     const nextAssignee = action === 'assigned' ? assignee : current.assignee;
@@ -182,6 +238,36 @@ function decide(
     });
   });
   return campusCareCaseForDesk(db, scope, caseId)!;
+}
+
+export function startCampusCareCase(
+  db: DB, scope: CampusCareDeskScope, id: string, actor: string, noteRaw: unknown, now = new Date(),
+): CampusCareCase {
+  const actorClean = clean(actor, 100) || 'console';
+  const note = clean(noteRaw, CAMPUS_CARE_LIMITS.note);
+  transact(db, () => {
+    const current = inScope(db, scope, id);
+    if (!current) throw new CampusCareError('CAMPUS_CARE_NOT_FOUND', 'No such case on this desk.');
+    const alreadyStarted = row<{ id: string }>(db.prepare(
+      'SELECT id FROM campus_care_progress_events WHERE case_id = ? LIMIT 1',
+    ).get(id));
+    if (current.status !== 'assigned' || alreadyStarted) {
+      throw new CampusCareError('CAMPUS_CARE_NOT_OPEN', 'This case cannot start work from its current stage.');
+    }
+    const at = now.toISOString();
+    db.prepare('INSERT INTO campus_care_progress_events (id, case_id, at, actor, note) VALUES (?,?,?,?,?)')
+      .run(randomUUID(), id, at, actorClean, note);
+    db.prepare('UPDATE campus_care_cases SET updated_at = ? WHERE id = ?').run(at, id);
+    enqueue(db, {
+      userId: current.user_id,
+      kind: 'campus_care_started',
+      params: { number: current.number, assignee: current.assignee ?? '' },
+      data: { screen: 'campusCare', caseId: id },
+      dedupeKey: `campus-care:${id}:started`,
+      now,
+    });
+  });
+  return campusCareCaseForDesk(db, scope, id)!;
 }
 
 export const assignCampusCareCase = (db: DB, scope: CampusCareDeskScope, id: string, actor: string, assignee: unknown, now = new Date()) =>

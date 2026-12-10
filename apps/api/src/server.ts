@@ -95,7 +95,7 @@ import { monstersInArea } from './monster-service.ts';
 import { reportSighting, routesForArea } from './transit-service.ts';
 import { queueFor, reportQueue, takesQueueReports } from './canteen-service.ts';
 import { forgetStudent, saveStudent, studentOf } from './student-service.ts';
-import { campusCareCaseForUser, campusCareCasesForUser, createCampusCareCase } from './campus-care-service.ts';
+import { campusCareCaseForUser, campusCareCasesForUser, campusCarePhotoForUser, createCampusCareCase } from './campus-care-service.ts';
 import { hostQuestById, setHostCampus } from './host-quest-service.ts';
 import { reviewsInArea } from './place-review-service.ts';
 import {
@@ -2089,6 +2089,26 @@ app.delete('/campus/student', (c) => {
 /** Campus Care: submit a campus issue and follow only the caller's own cases. */
 app.get('/campus/care', (c) => ok(c, { cases: campusCareCasesForUser(db, userId(c)) }));
 app.post('/campus/care', async (c) => {
+  if ((c.req.header('content-type') ?? '').includes('multipart/form-data')) {
+    const form = await boundedForm(c, MAX_BYTES + 64 * 1024);
+    const file = form.get('photo');
+    let photo: { bytes: Buffer; mime: 'image/jpeg' | 'image/png' | 'image/webp' } | undefined;
+    if (file instanceof File) {
+      const bytes = Buffer.from(await file.arrayBuffer());
+      try {
+        const detected = sniff(bytes);
+        photo = { bytes, mime: detected.mime as 'image/jpeg' | 'image/png' | 'image/webp' };
+      } catch (error) {
+        if (error instanceof UnsupportedUpload) return fail(c, 'CAMPUS_CARE_PHOTO_INVALID', error.message, 400);
+        throw error;
+      }
+    }
+    const body = {
+      area: form.get('area'), category: form.get('category'), title: form.get('title'),
+      description: form.get('description'), location: form.get('location'),
+    };
+    return ok(c, { case: createCampusCareCase(db, userId(c), body, new Date(), photo) });
+  }
   const body = await boundedJson(c, 16 * 1024).catch((err) => {
     if (err instanceof SyntaxError) return null;
     throw err;
@@ -2098,6 +2118,12 @@ app.post('/campus/care', async (c) => {
 app.get('/campus/care/:id', (c) => {
   const found = campusCareCaseForUser(db, userId(c), c.req.param('id'));
   return found ? ok(c, { case: found }) : fail(c, 'CAMPUS_CARE_NOT_FOUND', 'No such Campus Care case.', 404);
+});
+app.get('/campus/care/:id/photo', (c) => {
+  const photo = campusCarePhotoForUser(db, userId(c), c.req.param('id'));
+  return photo
+    ? c.body(new Uint8Array(photo.bytes), 200, { 'content-type': photo.mime, 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' })
+    : fail(c, 'CAMPUS_CARE_PHOTO_NOT_FOUND', 'No photo for this Campus Care case.', 404);
 });
 
 // ---------------------------------------------------------------------------

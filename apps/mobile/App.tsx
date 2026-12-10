@@ -28,7 +28,7 @@ import {
   useAccount, useLayers, useNav, useNotifications, useProfile, useSos, useToast, type ScreenKey,
 } from './src/state/store.tsx';
 import type { DeepLink } from './src/notifications/push.ts';
-import { AiGuideButton, NavigationRail, ScreenTransition, SosBanner, TabBar, Toast, WIDE_TABS_AT } from './src/components/Shell.tsx';
+import { AiGuideButton, GlobalSosButton, NavigationRail, ScreenTransition, SosBanner, TabBar, Toast, WIDE_TABS_AT } from './src/components/Shell.tsx';
 import { LoadingState } from './src/components/States.tsx';
 import { OnboardingScreen } from './src/screens/Onboarding.tsx';
 import { MapScreen } from './src/screens/MapScreen.tsx';
@@ -37,7 +37,7 @@ import type { NavDestination } from './src/navigation/session.ts';
 import { ALL_OF_THE_FAIR, FairScreen, type FairView } from './src/screens/FairScreen.tsx';
 import { ALL_OF_THE_CAMPUS, BuildingsScreen, type BuildingsView } from './src/screens/BuildingsScreen.tsx';
 import { CampusServicesScreen } from './src/screens/CampusServicesScreen.tsx';
-import { CampusCareScreen } from './src/screens/CampusCareScreen.tsx';
+import { CampusCareCasesScreen, CampusCareReportScreen } from './src/screens/CampusCareScreen.tsx';
 import { PlaceScreen } from './src/screens/PlaceScreen.tsx';
 import { MissionsScreen } from './src/screens/MissionsScreen.tsx';
 import { QuestDetailScreen } from './src/screens/QuestDetail.tsx';
@@ -46,6 +46,8 @@ import { MarketScreen } from './src/screens/MarketScreen.tsx';
 import { AskScreen } from './src/screens/AskScreen.tsx';
 import { ImpactScreen } from './src/screens/ImpactScreen.tsx';
 import { HomeScreen } from './src/screens/HomeScreen.tsx';
+import { CivicLinkHomeScreen } from './src/screens/CivicLinkHomeScreen.tsx';
+import { IS_CIVICLINK } from './src/config/civiclink.ts';
 import { LocalPicksScreen } from './src/screens/LocalPicksScreen.tsx';
 import { MiniGameScreen } from './src/screens/MiniGameScreen.tsx';
 import type { MiniGameKey } from './src/games/index.ts';
@@ -210,8 +212,13 @@ export default function App() {
   // The campus building asked for, kept beside the fair's lot and for the same
   // reason: the map follows the request, and the way back finds the same list.
   const [buildingFocus, setBuildingFocus] = React.useState<{ id: string } | null>(null);
+  const clearBuildingFocus = React.useCallback(() => setBuildingFocus(null), []);
   const [buildingsView, setBuildingsView] = React.useState<BuildingsView>(ALL_OF_THE_CAMPUS);
   const openBuildings = () => { setBuildingsView(ALL_OF_THE_CAMPUS); nav.push('buildings'); };
+  const [campusCareLocation, setCampusCareLocation] = React.useState('');
+  const [campusCareFocus, setCampusCareFocus] = React.useState<string | null>(null);
+  const openCampusReport = (location = '') => { setCampusCareLocation(location); nav.reset('campusReport'); };
+  const openCampusCases = (caseId: string | null = null) => { setCampusCareFocus(caseId); nav.reset('campusCases'); };
   // The language. Resolved once before the first screen (stored choice, else
   // the phone's), and a change re-renders from here, which reaches every
   // t() below: nothing in this tree is memoised against its parent.
@@ -250,7 +257,7 @@ export default function App() {
       // An operator answered. The thread is where the answer is.
       nav.push('stays');
     } else if (link.screen === 'campusCare') {
-      nav.push('campusCare');
+      openCampusCases(link.caseId ?? null);
     } else {
       nav.selectTab('home');
     }
@@ -488,8 +495,9 @@ export default function App() {
             onOpenFair={openFair}
             onBackToFair={() => nav.push('fair')}
             buildingFocus={buildingFocus}
-            onClearBuilding={() => setBuildingFocus(null)}
+            onClearBuilding={clearBuildingFocus}
             onOpenBuildings={openBuildings}
+            onReportBuilding={(location) => openCampusReport(location)}
           />
         );
 
@@ -644,7 +652,16 @@ export default function App() {
         );
 
       case 'home':
-        return (
+        return IS_CIVICLINK ? (
+          <CivicLinkHomeScreen
+            onOpenMap={() => nav.selectTab('map')}
+            onOpenReport={() => openCampusReport()}
+            onOpenCases={() => openCampusCases()}
+            onOpenServices={() => nav.push('campus')}
+            onOpenBuildings={openBuildings}
+            onOpenSafety={() => nav.selectTab('safety')}
+          />
+        ) : (
           <HomeScreen
             onOpenMap={() => nav.selectTab('map')}
             onOpenQuests={() => { setMissionsInitialSection('quests'); nav.selectTab('quests'); }}
@@ -652,7 +669,7 @@ export default function App() {
             onOpenMarket={() => nav.push('market')}
             onOpenFair={openFair}
             onOpenCampus={() => nav.push('campus')}
-            onOpenCampusCare={() => nav.push('campusCare')}
+            onOpenCampusCare={() => openCampusReport()}
             onOpenBuildings={openBuildings}
             onOpenImpact={() => nav.push('impact')}
             onOpenConcierge={() => nav.push('concierge')}
@@ -672,7 +689,11 @@ export default function App() {
         return <DebrisReportScreen onBack={nav.pop} onToast={toast.show} />;
 
       case 'campusCare':
-        return <CampusCareScreen onBack={nav.pop} onToast={toast.show} />;
+      case 'campusCases':
+        return <CampusCareCasesScreen onOpenReport={() => openCampusReport()} highlightCaseId={campusCareFocus} />;
+
+      case 'campusReport':
+        return <CampusCareReportScreen initialLocation={campusCareLocation} onOpenCases={() => openCampusCases()} onSubmitted={(caseId) => openCampusCases(caseId)} />;
 
       case 'localPicks':
         return (
@@ -962,6 +983,10 @@ export default function App() {
               connectAppActive={nav.tabOwner === 'localPicks'}
               onOpenProfile={() => nav.reset('profile')}
               profileActive={nav.screen === 'profile'}
+              onOpenCampusReport={() => openCampusReport()}
+              campusReportActive={nav.screen === 'campusReport'}
+              onOpenCampusCases={() => openCampusCases()}
+              campusCasesActive={nav.screen === 'campusCases' || nav.screen === 'campusCare'}
             />
           ) : null}
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -984,7 +1009,10 @@ export default function App() {
           moved up to 120. There is nothing to move it above here: the page
           below is a browser and the app cannot see what is under the button.
         */}
-        {showTabs && nav.screen !== 'concierge' && nav.screen !== 'safety' && nav.screen !== 'miniGame' ? (
+        {showTabs && IS_CIVICLINK && nav.screen !== 'safety' ? (
+          <GlobalSosButton wide={wideShell} onPress={() => nav.selectTab('safety')} />
+        ) : null}
+        {showTabs && !IS_CIVICLINK && nav.screen !== 'concierge' && nav.screen !== 'safety' && nav.screen !== 'miniGame' ? (
           <AiGuideButton wide={wideShell} onPress={() => nav.push('concierge')} />
         ) : null}
 
@@ -994,6 +1022,12 @@ export default function App() {
             onChange={nav.selectTab}
             onOpenLocalPicks={() => nav.reset('localPicks')}
             localPicksActive={nav.tabOwner === 'localPicks'}
+            onOpenCampusReport={() => openCampusReport()}
+            campusReportActive={nav.screen === 'campusReport'}
+            onOpenCampusCases={() => openCampusCases()}
+            campusCasesActive={nav.screen === 'campusCases' || nav.screen === 'campusCare'}
+            onOpenProfile={() => nav.reset('profile')}
+            profileActive={nav.screen === 'profile'}
           />
         ) : null}
 

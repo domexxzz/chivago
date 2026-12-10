@@ -3428,6 +3428,7 @@ export function migrate(db: DB): string[] {
       location      TEXT NOT NULL,
       status        TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','assigned','closed','dismissed')),
       assignee      TEXT,
+      target_at     TEXT,
       submitted_at  TEXT NOT NULL,
       updated_at    TEXT NOT NULL
     );
@@ -3443,7 +3444,25 @@ export function migrate(db: DB): string[] {
       note     TEXT NOT NULL DEFAULT ''
     );
     CREATE INDEX IF NOT EXISTS idx_campus_care_events_case ON campus_care_events(case_id, at);
+
+    CREATE TABLE IF NOT EXISTS campus_care_progress_events (
+      id       TEXT PRIMARY KEY,
+      case_id  TEXT NOT NULL REFERENCES campus_care_cases(id) ON DELETE CASCADE,
+      at       TEXT NOT NULL,
+      actor    TEXT NOT NULL,
+      note     TEXT NOT NULL DEFAULT ''
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_campus_care_started_once ON campus_care_progress_events(case_id);
+
+    CREATE TABLE IF NOT EXISTS campus_care_photos (
+      case_id    TEXT PRIMARY KEY REFERENCES campus_care_cases(id) ON DELETE CASCADE,
+      mime_type  TEXT NOT NULL CHECK (mime_type IN ('image/jpeg','image/png','image/webp')),
+      bytes      BLOB NOT NULL,
+      byte_size  INTEGER NOT NULL CHECK (byte_size > 0),
+      created_at TEXT NOT NULL
+    );
   `);
+  if (addColumn(db, 'campus_care_cases', 'target_at', 'TEXT')) applied.push('campus_care_cases.target_at');
   applied.push('campus_care');
 
   /*

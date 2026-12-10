@@ -482,6 +482,8 @@ export interface SamuiMapProps {
    */
   buildings?: readonly CampusBuilding[] | null;
   buildingFocus?: CampusBuilding | null;
+  /** A mapped campus building was tapped. */
+  onSelectBuilding?: (building: CampusBuilding) => void;
   /** Consented party positions. Never populated from public invitation data. */
   partyMembers?: { userId: string; displayName: string; profilePhotoUrl: string | null; lat: number; lng: number; you: boolean }[];
   meetingPoint?: { lat: number; lng: number; label: string } | null;
@@ -550,6 +552,9 @@ export function SamuiMap(props: SamuiMapProps) {
         meetingPoint={props.meetingPoint}
         driftPoints={props.driftPoints}
         onSelectDriftPoint={props.onSelectDriftPoint}
+        buildings={props.buildings}
+        buildingFocus={props.buildingFocus}
+        onSelectBuilding={props.onSelectBuilding}
         onFallback={onFallback}
       />
     );

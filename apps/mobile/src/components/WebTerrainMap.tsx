@@ -30,7 +30,7 @@
 import React from 'react';
 import { View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
-import { strings, type Area, type ExploredPlace, type ScoredPlace } from '@chivago/core';
+import { strings, UNNAMED_KIND, type Area, type CampusBuilding, type ExploredPlace, type ScoredPlace } from '@chivago/core';
 import { MapLegend } from './map-parts.tsx';
 import { chivagoStyle } from './terrain-style.ts';
 import type { CoastalDriftPoint } from './coastal-drift.ts';
@@ -120,6 +120,9 @@ export interface WebTerrainMapProps {
   meetingPoint?: { lat: number; lng: number; label: string } | null;
   driftPoints?: CoastalDriftPoint[];
   onSelectDriftPoint?: (point: CoastalDriftPoint) => void;
+  buildings?: readonly CampusBuilding[] | null;
+  buildingFocus?: CampusBuilding | null;
+  onSelectBuilding?: (building: CampusBuilding) => void;
   /** How the tile download started by `MapHandle.preload` is going. */
   onPreloadProgress?: (progress: { done: number; total: number; finished: boolean }) => void;
 }
@@ -136,8 +139,9 @@ function page(style: unknown, pins: { id: string; lat: number; lng: number; labe
   box: { minLat: number; maxLat: number; minLng: number; maxLng: number },
   inlineSatellite: boolean,
   partyMembers: WebTerrainMapProps['partyMembers'] = [], meetingPoint: WebTerrainMapProps['meetingPoint'] = null,
-  driftPoints: WebTerrainMapProps['driftPoints'] = []): string {
-  const data = JSON.stringify({ style, pins, shopPins, centre, here, box, inlineSatellite, partyMembers, meetingPoint, driftPoints }).replace(/</g, '\\u003c');
+  driftPoints: WebTerrainMapProps['driftPoints'] = [],
+  buildingPins: { id: string; lat: number; lng: number; label: string; focused: boolean }[] = []): string {
+  const data = JSON.stringify({ style, pins, shopPins, centre, here, box, inlineSatellite, partyMembers, meetingPoint, driftPoints, buildingPins }).replace(/</g, '\\u003c');
   return `<!doctype html>
 <html><head>
 <meta charset="utf-8">
@@ -175,6 +179,9 @@ function page(style: unknown, pins: { id: string; lat: number; lng: number; labe
     display:flex;align-items:center;justify-content:center;background:var(--drift-colour);color:#102a3a;
     font:800 12px/1 system-ui,sans-serif;box-shadow:0 4px 11px rgba(4,25,39,.42)}
   .drift-point:focus-visible{outline:3px solid #8fe7ff;outline-offset:2px}
+  .building-pin{min-width:34px;height:34px;padding:0 8px;border:3px solid #fff;border-radius:11px;background:#005BBB;color:#fff;
+    font:800 13px/1 system-ui,sans-serif;box-shadow:0 4px 11px rgba(4,25,39,.42);cursor:pointer}
+  .building-pin.focused{background:#F15A3A;box-shadow:0 0 0 4px #F2B84B,0 4px 11px rgba(4,25,39,.42)}
   /* Bigger than MapLibre's default: these are pressed with a thumb, not a mouse. */
   .maplibregl-ctrl-group button{width:40px;height:40px}
   /*
@@ -441,6 +448,13 @@ function start(){
       el.addEventListener('click',function(){ post({type:'selectShop',id:p.id}); });
       new maplibregl.Marker({element:el,anchor:'bottom'}).setLngLat([p.lng,p.lat]).addTo(map);
     });
+    (D.buildingPins||[]).forEach(function(p){
+      var el=document.createElement('button');
+      el.type='button'; el.className='building-pin'+(p.focused?' focused':''); el.textContent='B';
+      el.setAttribute('aria-label',p.label);
+      el.addEventListener('click',function(event){ event.preventDefault(); event.stopPropagation(); post({type:'selectBuilding',id:p.id}); });
+      new maplibregl.Marker({element:el,anchor:'center'}).setLngLat([p.lng,p.lat]).addTo(map);
+    });
     (D.driftPoints||[]).forEach(function(p){
       var el=document.createElement('button');
       el.type='button'; el.className='drift-point'; el.textContent=String(p.rank);
@@ -492,7 +506,7 @@ document.head.appendChild(s);
  * which is why that drawing is kept rather than deleted.
  */
 export function WebTerrainMap({
-  area, places, highlightedPlaceIds, onSelect, shops = [], onSelectShop, here, height, hour = 12, explored = [], inlineSatellite = true, handleRef, onFallback, partyMembers = [], meetingPoint = null, driftPoints = [], onSelectDriftPoint, onPreloadProgress,
+  area, places, highlightedPlaceIds, onSelect, shops = [], onSelectShop, here, height, hour = 12, explored = [], inlineSatellite = true, handleRef, onFallback, partyMembers = [], meetingPoint = null, driftPoints = [], onSelectDriftPoint, buildings = [], buildingFocus = null, onSelectBuilding, onPreloadProgress,
 }: WebTerrainMapProps & { onFallback?: () => void }) {
   const web = React.useRef<WebView>(null);
   // `true;` on the end: injectJavaScript warns about a non-boolean result.
@@ -512,9 +526,14 @@ export function WebTerrainMap({
   const byId = React.useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
   const shopsById = React.useMemo(() => new Map(shops.map((shop) => [shop.id, shop])), [shops]);
   const driftById = React.useMemo(() => new Map(driftPoints.map((point) => [String(point.id), point])), [driftPoints]);
+  const buildingsById = React.useMemo(() => new Map((buildings ?? []).map((building) => [building.id, building])), [buildings]);
 
   const html = React.useMemo(() => {
-    const centre: [number, number] = here
+    // An explicit directory request outranks the live-location dot: opening
+    // "see on map" must put the requested building in the initial viewport.
+    const centre: [number, number] = buildingFocus
+      ? [buildingFocus.lng, buildingFocus.lat]
+      : here
       ? [here.lng, here.lat]
       : [area.center.lng, area.center.lat];
     return page(
@@ -547,12 +566,16 @@ export function WebTerrainMap({
       partyMembers,
       meetingPoint,
       driftPoints,
+      (buildings ?? []).map((building) => ({
+        id: building.id, lat: building.lat, lng: building.lng,
+        label: t(building.name ?? UNNAMED_KIND[building.kind]), focused: building.id === buildingFocus?.id,
+      })),
     );
     // `here` moves constantly while watched; re-rendering the whole document
     // for every fix would tear the map down mid-pan. The dot is placed from
     // the position the map STARTED with, and the map is not rebuilt for it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [area.key, places, highlightedPlaceIds, shops, hour, driftPoints]);
+  }, [area.key, places, highlightedPlaceIds, shops, hour, driftPoints, buildings, buildingFocus?.id]);
 
   React.useEffect(() => {
     const data = JSON.stringify({ members: partyMembers, meeting: meetingPoint }).replace(/</g, '\\u003c');
@@ -571,13 +594,16 @@ export function WebTerrainMap({
     } else if (message.type === 'selectDrift' && message.id) {
       const point = driftById.get(message.id);
       if (point) onSelectDriftPoint?.(point);
+    } else if (message.type === 'selectBuilding' && message.id) {
+      const building = buildingsById.get(message.id);
+      if (building) onSelectBuilding?.(building);
     } else if (message.type === 'preload' && typeof message.total === 'number') {
       onPreloadProgress?.({ done: message.done ?? 0, total: message.total, finished: message.finished === true });
     } else if (message.type === 'error') {
       // One honest exit: the drawing below still carries the pins.
       onFallback?.();
     }
-  }, [byId, shopsById, driftById, onSelect, onSelectShop, onSelectDriftPoint, onFallback, onPreloadProgress]);
+  }, [byId, shopsById, driftById, buildingsById, onSelect, onSelectShop, onSelectDriftPoint, onSelectBuilding, onFallback, onPreloadProgress]);
 
   return (
     <View style={{ height, backgroundColor: color.brandSoft }}>

@@ -5,7 +5,7 @@ import type { HostSession } from '../host-auth.ts';
 import { boundedForm, BodyTooLarge } from '../http.ts';
 import {
   CampusCareError, assignCampusCareCase, campusCareCaseForDesk, campusCareDeskCases, campusCareDeskScope,
-  closeCampusCareCase, dismissCampusCareCase,
+  campusCarePhotoForDesk, closeCampusCareCase, dismissCampusCareCase, startCampusCareCase,
 } from '../campus-care-service.ts';
 import type { Locale } from './i18n.ts';
 import { campusCareCasePage, campusCareDeniedPage, campusCareDeskPage } from './campus-care.ts';
@@ -40,8 +40,15 @@ export function mountCampusCare(app: Hono, deps: Deps): void {
     return c.html(campusCareDeskPage({ ...chrome(c, session), cases: campusCareDeskCases(db, scope) }));
   });
   app.get('/campus-care/:id', (c) => drawCase(c, currentSession(c)!, c.req.param('id') ?? ''));
+  app.get('/campus-care/:id/photo', (c) => {
+    const session = currentSession(c)!;
+    const photo = campusCarePhotoForDesk(db, campusCareDeskScope(db, session), c.req.param('id') ?? '');
+    return photo
+      ? c.body(new Uint8Array(photo.bytes), 200, { 'content-type': photo.mime, 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' })
+      : c.body('Not found', 404);
+  });
 
-  const decide = (action: 'assign' | 'close' | 'dismiss') => async (c: Context) => {
+  const decide = (action: 'assign' | 'start' | 'close' | 'dismiss') => async (c: Context) => {
     const session = currentSession(c)!;
     const id = c.req.param('id') ?? '';
     let form: FormData;
@@ -57,6 +64,7 @@ export function mountCampusCare(app: Hono, deps: Deps): void {
     const actor = session.reviewer ?? session.hostName;
     try {
       if (action === 'assign') assignCampusCareCase(db, scope, id, actor, form.get('assignee'));
+      else if (action === 'start') startCampusCareCase(db, scope, id, actor, form.get('note'));
       else if (action === 'close') closeCampusCareCase(db, scope, id, actor, form.get('note'));
       else dismissCampusCareCase(db, scope, id, actor, form.get('note'));
       afterDecision?.();
@@ -68,6 +76,7 @@ export function mountCampusCare(app: Hono, deps: Deps): void {
     }
   };
   app.post('/campus-care/:id/assign', decide('assign'));
+  app.post('/campus-care/:id/start', decide('start'));
   app.post('/campus-care/:id/close', decide('close'));
   app.post('/campus-care/:id/dismiss', decide('dismiss'));
 }

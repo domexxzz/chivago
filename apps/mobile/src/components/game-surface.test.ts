@@ -116,6 +116,7 @@ const EVIDENCE_LAYER: Record<string, string> = {
     later — which is a different change, made deliberately, on the card.
   */
   'HomeScreen.tsx': 'a hub that carries measured claims beside play',
+  'CivicLinkHomeScreen.tsx': 'campus services, emergency access and accountable case reporting are civic work, not play',
   /*
     Onboarding started on the game list and moved here on inspection.
 

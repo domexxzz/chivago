@@ -33,6 +33,7 @@
 import React from 'react';
 import * as SecureStore from 'expo-secure-store';
 import type { Localised } from '@chivago/core';
+import { IS_CIVICLINK } from '../config/civiclink.ts';
 
 export type Locale = 'en' | 'th' | 'zh';
 
@@ -59,7 +60,7 @@ export const localeTag = (): string => LOCALE_TAGS[current];
 
 const SLOT = 'chivago.locale';
 
-let current: Locale = 'en';
+let current: Locale = IS_CIVICLINK ? 'th' : 'en';
 const listeners = new Set<() => void>();
 
 export const getLocale = (): Locale => current;
@@ -182,7 +183,7 @@ async function persist(locale: Locale): Promise<void> {
 export async function loadLocale(deviceTags?: readonly string[]): Promise<Locale> {
   const stored = await readStored();
   const requested = typeof window !== 'undefined' ? new URLSearchParams(window.location?.search ?? '').get('lang') : null;
-  current = isLocale(requested) ? requested : stored ?? deviceLocale(deviceTags);
+  current = isLocale(requested) ? requested : stored ?? (IS_CIVICLINK ? 'th' : deviceLocale(deviceTags));
   if (!stored || isLocale(requested)) await persist(current);
   listeners.forEach((l) => l());
   return current;

@@ -563,7 +563,7 @@ export function TerrainMap({
   tales, onOpenStory, stops = [], interactive = true, fullScreenControls = false,
   onPickCoordinate, selectedCoordinate = null, inset,
   here = null, way = null, wayIsRoute = false, fairLots = null, fairFocus = null,
-  buildings = null, buildingFocus = null,
+  buildings = null, buildingFocus = null, onSelectBuilding,
   partyMembers = [], meetingPoint = null,
   driftPoints = [], onSelectDriftPoint,
 }: {
@@ -623,6 +623,8 @@ export function TerrainMap({
   buildings?: readonly CampusBuilding[] | null;
   /** The one asked for on the directory screen: marked, named, and flown to. */
   buildingFocus?: CampusBuilding | null;
+  /** Opens the campus action panel for a building marker. */
+  onSelectBuilding?: (building: CampusBuilding) => void;
   partyMembers?: { userId: string; displayName: string; profilePhotoUrl: string | null; lat: number; lng: number; you: boolean }[];
   meetingPoint?: { lat: number; lng: number; label: string } | null;
   driftPoints?: CoastalDriftPoint[];
@@ -2109,13 +2111,20 @@ export function TerrainMap({
       const el = document.createElement('div');
       el.className = `cg-bld${on ? ' cg-bld-on' : ''}`;
       el.innerHTML = on ? `<span class="cg-lot-tag">${esc(name)}</span><i></i>` : '<i></i>';
-      el.setAttribute('role', 'img');
+      el.setAttribute('role', onSelectBuilding ? 'button' : 'img');
       el.setAttribute('aria-label', name);
+      if (onSelectBuilding) {
+        el.tabIndex = 0;
+        el.addEventListener('click', () => onSelectBuilding(b));
+        el.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' || event.key === ' ') onSelectBuilding(b);
+        });
+      }
       if (on) el.style.zIndex = '4';
       bldMarks.current.push(new Marker({ element: el, anchor: 'center' }).setLngLat([b.lng, b.lat]).addTo(m));
     }
     return clear;
-  }, [buildings, buildingFocus]);
+  }, [buildings, buildingFocus, onSelectBuilding]);
 
   /* Fly to the building asked for, on the same terms as a lot. */
   React.useEffect(() => {

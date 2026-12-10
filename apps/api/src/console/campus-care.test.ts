@@ -83,10 +83,14 @@ describe('Campus Care workflow', () => {
     const token = await signIn(KEY.campus);
     await post(token, `/campus-care/${caseId}/assign`, { assignee: 'Facilities' });
     assert.equal((await post(token, `/campus-care/${caseId}/close`, { note: '' })).status, 400);
+    assert.equal((await post(token, `/campus-care/${caseId}/close`, { note: 'Lamp replaced and tested.' })).status, 409);
+    assert.equal((await post(token, `/campus-care/${caseId}/start`, { note: 'Technician is on site.' })).status, 303);
     assert.equal((await post(token, `/campus-care/${caseId}/close`, { note: 'Lamp replaced and tested.' })).status, 303);
     const mine = campusCareCaseForUser(db, 'reporter-secret', caseId)!;
     assert.equal(mine.status, 'closed');
+    assert.deepEqual(mine.events.map((event) => event.action), ['submitted', 'assigned', 'started', 'closed']);
     assert.equal(mine.events.at(-1)?.note, 'Lamp replaced and tested.');
+    assert.ok(inbox(db, 'reporter-secret').some((item) => item.kind === 'campus_care_started'));
     assert.ok(inbox(db, 'reporter-secret').some((item) => item.kind === 'campus_care_closed'));
     assert.equal((await post(token, `/campus-care/${caseId}/close`, { note: 'again' })).status, 409);
   });

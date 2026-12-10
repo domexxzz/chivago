@@ -929,9 +929,17 @@ export const api = {
   forgetStudent: () => call<{ removed: boolean }>('/campus/student', { method: 'DELETE' }, undefined, true),
   campusCare: () => get<{ cases: CampusCareCase[] }>('/campus/care'),
   campusCareCase: (id: string) => get<{ case: CampusCareCase }>(`/campus/care/${encodeURIComponent(id)}`),
-  submitCampusCare: (body: {
+  submitCampusCare: async (body: {
     area: 'rmutt'; category: CampusCareCategory; title: string; description: string; location: string;
-  }) => post<{ case: CampusCareCase }>('/campus/care', body),
+  }, photo?: { uri: string; mimeType?: string | null; file?: Blob | null }) => {
+    if (!photo) return post<{ case: CampusCareCase }>('/campus/care', body);
+    const form = new FormData();
+    for (const [key, value] of Object.entries(body)) form.append(key, value);
+    if (photo.file) form.append('photo', photo.file, 'campus-care.jpg');
+    else if (Platform.OS === 'web') form.append('photo', await fetch(photo.uri).then((response) => response.blob()), 'campus-care.jpg');
+    else form.append('photo', { uri: photo.uri, name: 'campus-care.jpg', type: photo.mimeType ?? 'image/jpeg' } as unknown as Blob);
+    return upload<{ case: CampusCareCase }>('/campus/care', form);
+  },
   /** Give a place up. Only before arriving. */
   leaveQuest: (id: string) => post<{ left: boolean }>(`/quests/${id}/leave`),
   /** `pos` is null only while the fence is open; see state/server-config.ts `locationOff`. */

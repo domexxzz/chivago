@@ -2038,6 +2038,14 @@ export const NOTIFICATIONS = {
       '{number} 已指派给 {assignee}。',
     ),
   },
+  campus_care_started: {
+    title: t('Campus Care work started', 'Campus Care เริ่มดำเนินการแล้ว', 'Campus Care 已开始处理'),
+    body: t(
+      '{number} is now being handled by {assignee}.',
+      '{number} อยู่ระหว่างดำเนินการโดย {assignee}',
+      '{number} 正由 {assignee} 处理中。',
+    ),
+  },
   campus_care_closed: {
     title: t('Campus Care case closed', 'Campus Care ปิดงานแล้ว', 'Campus Care 已结案'),
     body: t('{number}: {outcome}', '{number}: {outcome}', '{number}：{outcome}'),

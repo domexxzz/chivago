@@ -17,6 +17,7 @@ import { Pressable, TextInput, View } from 'react-native';
 import { Clock3, MapPin, Search, X } from 'lucide-react-native';
 import { buildingById, buildingsIn, UNNAMED_KIND, type AreaKey, type CampusBuilding } from '@chivago/core';
 import { Body, Heading, Label } from '../../components/Type.tsx';
+import { Button } from '../../components/Button.tsx';
 import type { Here } from '../../state/here.ts';
 import { t } from '../../i18n/locale.ts';
 import { color, radius, shadow, space } from '../../theme/index.ts';
@@ -57,13 +58,15 @@ const searchText = (building: CampusBuilding): string =>
 
 /** Keeps campus-only map state out of the already size-ratcheted MapScreen. */
 export function useCampusJourney({
-  areaKey, externalFocus, here, way, onChoose,
+  areaKey, externalFocus, here, way, onChoose, onClearExternal, onReport,
 }: {
   areaKey: AreaKey;
   externalFocus: { id: string } | null;
   here: Here | null;
   way: [number, number][] | null;
   onChoose: () => void;
+  onClearExternal?: () => void;
+  onReport?: (location: string) => void;
 }) {
   const buildings = React.useMemo(() => {
     const all = buildingsIn(areaKey);
@@ -75,31 +78,40 @@ export function useCampusJourney({
   }, [externalFocus, areaKey]);
   const [target, setTarget] = React.useState<CampusBuilding | null>(null);
   React.useEffect(() => { setTarget(null); }, [areaKey]);
+  const select = React.useCallback((building: CampusBuilding) => {
+    onChoose();
+    onClearExternal?.();
+    setTarget({ ...building });
+  }, [onChoose, onClearExternal]);
+  const selected = external ?? target;
   const campusWay = React.useMemo<[number, number][] | null>(() => (
-    here && target && !way ? [[here.lng, here.lat], [target.lng, target.lat]] : null
-  ), [here, target, way]);
+    here && selected && !way ? [[here.lng, here.lat], [selected.lng, selected.lat]] : null
+  ), [here, selected, way]);
   return {
     buildings,
-    focus: external ?? target,
+    focus: selected,
     way: way ?? campusWay,
+    select,
     panel: buildings ? (
       <CampusJourney
         buildings={buildings}
         here={here}
-        target={target}
-        onTarget={(building) => { onChoose(); setTarget(building); }}
+        target={selected}
+        onTarget={(building) => { onChoose(); onClearExternal?.(); setTarget(building); }}
+        onReport={onReport}
       />
     ) : null,
   };
 }
 
 export function CampusJourney({
-  buildings, here, target, onTarget,
+  buildings, here, target, onTarget, onReport,
 }: {
   buildings: readonly CampusBuilding[];
   here: Here | null;
   target: CampusBuilding | null;
   onTarget: (building: CampusBuilding | null) => void;
+  onReport?: (location: string) => void;
 }) {
   const [query, setQuery] = React.useState('');
   const [budget, setBudget] = React.useState<(typeof BUDGETS)[number]>(10);
@@ -211,24 +223,23 @@ export function CampusJourney({
       </View>
 
       {target ? (
-        <View style={{ marginTop: space.s3, padding: space.s3, paddingRight: 76, borderRadius: radius.md, backgroundColor: color.brandSoft, flexDirection: 'row', alignItems: 'center', gap: space.s2 }}>
-          <MapPin size={19} color={color.brand} />
-          <View style={{ flex: 1 }}>
-            <Body size={13} style={{ fontWeight: '800' }}>{buildingName(target)}</Body>
+        <View style={{ marginTop: space.s3, padding: space.s3, borderRadius: radius.md, backgroundColor: color.brandSoft }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s2 }}><MapPin size={19} color={color.brand} />
+          <View style={{ flex: 1 }}><Body size={13} style={{ fontWeight: '800' }}>{buildingName(target)}</Body>
             <Body size={13} colour={targetMinutes !== null && targetMinutes <= budget ? color.accent700 : color.neutral700}>
               {targetMinutes === null
                 ? t({ en: 'Open location to compare walking time.', th: 'เปิดตำแหน่งเพื่อเทียบเวลาเดิน', zh: '开启定位以比较步行时间。' })
                 : targetMinutes <= budget
                   ? t({ en: `Estimated ${targetMinutes} min · within your ${budget}-min budget`, th: `ประมาณ ${targetMinutes} นาที · ทันในเวลา ${budget} นาที`, zh: `预计${targetMinutes}分钟 · 在${budget}分钟预算内` })
                   : t({ en: `Estimated ${targetMinutes} min · over your ${budget}-min budget`, th: `ประมาณ ${targetMinutes} นาที · เกินเวลา ${budget} นาที`, zh: `预计${targetMinutes}分钟 · 超出${budget}分钟预算` })}
-            </Body>
-          </View>
+            </Body></View>
           <Pressable
             onPress={() => onTarget(null)}
             accessibilityRole="button"
             accessibilityLabel={t({ en: 'Clear campus destination', th: 'ยกเลิกจุดหมายในมหาวิทยาลัย', zh: '清除校内目的地' })}
             hitSlop={8}
-          ><X size={19} color={color.neutral700} /></Pressable>
+          ><X size={19} color={color.neutral700} /></Pressable></View>
+          {onReport ? <Button label={t({ en: 'Report an issue here', th: 'แจ้งปัญหาที่นี่', zh: '报告此处问题' })} onPress={() => onReport(buildingName(target))} height={42} style={{ marginTop: space.s3 }} /> : null}
         </View>
       ) : !here ? (
         <Body size={13} colour={color.neutral700} style={{ marginTop: space.s3 }}>

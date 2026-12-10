@@ -6,7 +6,7 @@ import React from 'react';
 import { Animated, Image, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-import { Backpack, ChevronLeft, House, Leaf, Map as MapIcon, PawPrint, ShieldAlert, Sparkles, UserRound, Users } from 'lucide-react-native';
+import { Backpack, ChevronLeft, CirclePlus, ClipboardList, House, Leaf, Map as MapIcon, PawPrint, ShieldCheck, Sparkles, UserRound, Users } from 'lucide-react-native';
 import { strings } from '@chivago/core';
 import { IS_CIVICLINK } from '../config/civiclink.ts';
 import { color, gutter, headerGutter, layout, motion, onFill, platformShadow, radius, ruleStrong, ruleStrongTop, shadow } from '../theme/index.ts';
@@ -347,19 +347,30 @@ export const WIDE_TABS_AT = 940;
 
 export function TabBar({
   active, onChange, onOpenLocalPicks, localPicksActive = false,
+  onOpenCampusReport, campusReportActive = false, onOpenCampusCases, campusCasesActive = false,
+  onOpenProfile, profileActive = false,
 }: {
   active: TabKey;
   onChange: (tab: TabKey) => void;
   onOpenLocalPicks: () => void;
   localPicksActive?: boolean;
+  onOpenCampusReport?: () => void;
+  campusReportActive?: boolean;
+  onOpenCampusCases?: () => void;
+  campusCasesActive?: boolean;
+  onOpenProfile?: () => void;
+  profileActive?: boolean;
 }) {
   const { width } = useWindowDimensions();
   const floating = width >= WIDE_TABS_AT;
+  const civicSubscreen = campusReportActive || campusCasesActive || profileActive;
   const entries = IS_CIVICLINK
     ? [
-      { key: 'home', label: t(strings.tabs.home), menuIcon: 'home' as MenuIconKey, selected: active === 'home' && !localPicksActive, onPress: () => onChange('home') },
+      { key: 'home', label: t(strings.tabs.home), menuIcon: 'home' as MenuIconKey, selected: active === 'home' && !localPicksActive && !civicSubscreen, onPress: () => onChange('home') },
       { key: 'map', label: t(strings.tabs.map), menuIcon: 'map' as MenuIconKey, selected: active === 'map' && !localPicksActive, onPress: () => onChange('map') },
-      { key: 'safety', label: t({ en: 'Campus SOS', th: 'แจ้งเหตุ SOS', zh: '校园 SOS' }), menuIcon: undefined, Icon: ShieldAlert, selected: active === 'safety' && !localPicksActive, onPress: () => onChange('safety') },
+      { key: 'campus-report', label: t({ en: 'Report', th: 'แจ้ง', zh: '报告' }), menuIcon: undefined, Icon: CirclePlus, selected: campusReportActive, onPress: () => onOpenCampusReport?.() },
+      { key: 'campus-cases', label: t({ en: 'My cases', th: 'เรื่องของฉัน', zh: '我的案件' }), menuIcon: undefined, Icon: ClipboardList, selected: campusCasesActive, onPress: () => onOpenCampusCases?.() },
+      { key: 'profile', label: t({ en: 'Me', th: 'ฉัน', zh: '我的' }), menuIcon: undefined, Icon: UserRound, selected: profileActive, onPress: () => onOpenProfile?.() },
     ]
     : [
       { key: 'home', label: t(strings.tabs.home), menuIcon: 'home' as MenuIconKey, selected: active === 'home' && !localPicksActive, onPress: () => onChange('home') },
@@ -419,7 +430,11 @@ export function TabBar({
               push every label 3px down the bar.
             */}
             <View style={{ height: layout.tabIconSize - 3, alignItems: 'center', justifyContent: 'center' }}>
-              {menuIcon ? <MenuIcon name={menuIcon} size={layout.tabIconSize} /> : Icon ? <Icon size={22} color={fg} strokeWidth={2.2} /> : null}
+              {menuIcon ? <MenuIcon name={menuIcon} size={layout.tabIconSize} /> : Icon ? (
+                key === 'campus-report'
+                  ? <View style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: color.accent2 }}><Icon size={23} color="#FFFFFF" strokeWidth={2.5} /></View>
+                  : <Icon size={22} color={fg} strokeWidth={2.2} />
+              ) : null}
             </View>
             <Label
               size={key === 'local-picks' || key === 'collect' ? 9 : 10}
@@ -471,6 +486,7 @@ export function NavigationRail({
   onOpenConnectApp, connectAppActive = false,
   onOpenCommunity, communityActive = false,
   onOpenProfile, profileActive = false,
+  onOpenCampusReport, campusReportActive = false, onOpenCampusCases, campusCasesActive = false,
 }: {
   active: TabKey;
   onChange: (tab: TabKey) => void;
@@ -487,6 +503,10 @@ export function NavigationRail({
   /** Public guest profile for visitors; personal actions remain account-gated. */
   onOpenProfile?: () => void;
   profileActive?: boolean;
+  onOpenCampusReport?: () => void;
+  campusReportActive?: boolean;
+  onOpenCampusCases?: () => void;
+  campusCasesActive?: boolean;
 }) {
   const { width } = useWindowDimensions();
   const expanded = width >= 1200;
@@ -503,7 +523,7 @@ export function NavigationRail({
     ? color.brand
     : pressed ? color.brandSoft : 'transparent');
   const ink = (selected: boolean) => (selected ? onFill.brand : color.neutral700);
-  const pushedActive = backpackActive || connectAppActive || communityActive || profileActive;
+  const pushedActive = backpackActive || connectAppActive || communityActive || profileActive || campusReportActive || campusCasesActive;
   const railOrder: PrimaryTabKey[] = IS_CIVICLINK ? ['home', 'map'] : RAIL_TAB_ORDER;
   const entries: {
     key: string;
@@ -527,12 +547,10 @@ export function NavigationRail({
     };
   });
   const extraEntries: typeof entries = [
-    ...(IS_CIVICLINK ? [{
-      key: 'safety', Icon: ShieldAlert,
-      label: t({ en: 'Campus SOS', th: 'แจ้งเหตุ SOS', zh: '校园 SOS' }),
-      selected: active === 'safety' && !pushedActive,
-      onPress: () => onChange('safety'),
-    }] : []),
+    ...(IS_CIVICLINK ? [
+      { key: 'campus-report', Icon: CirclePlus, label: t({ en: 'Report', th: 'แจ้ง', zh: '报告' }), selected: campusReportActive, onPress: () => onOpenCampusReport?.() },
+      { key: 'campus-cases', Icon: ClipboardList, label: t({ en: 'My cases', th: 'เรื่องของฉัน', zh: '我的案件' }), selected: campusCasesActive, onPress: () => onOpenCampusCases?.() },
+    ] : []),
     ...(!IS_CIVICLINK && onOpenCommunity ? [{
       key: 'community', Icon: Users, menuIcon: 'community' as MenuIconKey,
       label: t({ en: 'Community', th: 'คอมมูนิตี้', zh: '社区' }),
@@ -726,6 +744,25 @@ export function SosBanner({ onPress }: { onPress: () => void }) {
       </Animated.View>
     </Pressable>
   );
+}
+
+/** Permanent emergency entrance for CivicLink, visible before an alert exists. */
+export function GlobalSosButton({ onPress, wide = false }: { onPress: () => void; wide?: boolean }) {
+  return <Pressable
+    onPress={onPress}
+    accessibilityRole="button"
+    accessibilityLabel={`${strings.safety.title.en}. ${strings.safety.title.th}`}
+    style={({ pressed }) => ({
+      position: 'absolute', right: wide ? 28 : 16, bottom: wide ? 28 : layout.tabBarHeight + 22,
+      minWidth: wide ? 112 : 62, height: 54, paddingHorizontal: wide ? 16 : 12, borderRadius: 27,
+      flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center',
+      backgroundColor: pressed ? '#A52A23' : color.accent2,
+      ...platformShadow('0 5px 16px rgba(180, 48, 40, 0.28)', { shadowColor: '#B43028', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.28, shadowRadius: 16, elevation: 8 }),
+    })}
+  >
+    <ShieldCheck size={22} color="#FFFFFF" strokeWidth={2.4} />
+    <Label size={10} colour="#FFFFFF">SOS</Label>
+  </Pressable>;
 }
 
 /**

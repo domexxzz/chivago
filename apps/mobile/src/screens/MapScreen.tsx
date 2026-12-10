@@ -62,7 +62,7 @@ export function MapScreen({
   layers, onToggleLayer, onPlanDay, onOpenPlace, onOpenQuest, onSeeAllQuests,
   onAskConcierge, onOpenStays, onOpenShop, onNavigateShop, onNavigateDropOff, onToast,
   onOpenProfile, wayTo = null, onClearWay, onNavigate, recommendedPlaces = [], onClearRecommendations, fairFocus = null, onClearFair, onOpenFair, onBackToFair,
-  buildingFocus = null, onOpenBuildings, onClearBuilding,
+  buildingFocus = null, onOpenBuildings, onClearBuilding, onReportBuilding,
 }: {
   layers: Record<LayerKey, boolean>;
   onToggleLayer: (key: LayerKey) => void;
@@ -105,6 +105,8 @@ export function MapScreen({
   onOpenBuildings?: () => void;
   /** Let go of that building: the big map has been closed, and the ask is spent. */
   onClearBuilding?: () => void;
+  /** Starts a Campus Care report with this mapped building already filled in. */
+  onReportBuilding?: (location: string) => void;
 }) {
   const area = useArea();
   const [offlineStamp, setOfflineStamp] = React.useState<string | null>(null);
@@ -377,7 +379,13 @@ export function MapScreen({
     if (!here || !wayTo) return null;
     return [[here.lng, here.lat], [wayTo.lng, wayTo.lat]];
   }, [route, here, wayTo]);
-  const campus = useCampusJourney({ areaKey: area.key, externalFocus: buildingFocus, here, way, onChoose: () => { setSelectedPlace(null); setSelectedShop(null); } });
+  const chooseCampusBuilding = React.useCallback(() => { setSelectedPlace(null); setSelectedShop(null); }, []);
+  const campus = useCampusJourney({
+    areaKey: area.key, externalFocus: buildingFocus, here, way,
+    onChoose: chooseCampusBuilding,
+    onClearExternal: onClearBuilding,
+    onReport: onReportBuilding,
+  });
 
   /*
     WHICH NAMES ON THE ISLAND MAY BE TAPPED.
@@ -448,6 +456,7 @@ export function MapScreen({
     */
     buildings={campus.buildings}
     buildingFocus={campus.focus}
+    onSelectBuilding={campus.select}
     driftPoints={driftLayer ? visibleDriftPoints : []}
     onSelectDriftPoint={onSelectDriftPoint}
     interactive

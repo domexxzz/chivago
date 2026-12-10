@@ -28,21 +28,30 @@ before(async () => {
 describe('Campus Care API', () => {
   let caseId = '';
   test('refuses a vague or non-campus report', async () => {
-    for (const body of [{}, { ...valid(), area: 'koh-sichang' }, { ...valid(), description: 'short' }]) {
+    for (const body of [{}, { ...valid(), area: 'koh-sichang' }, { ...valid(), description: 'short' }, { ...valid(), category: 'other' }]) {
       const response = await call(one, 'POST', '/campus/care', body);
       assert.equal(response.status, 400);
       assert.equal((await json(response)).code, 'CAMPUS_CARE_INVALID_CASE');
     }
   });
 
-  test('creates a numbered case and returns an append-only submitted event', async () => {
-    const response = await call(one, 'POST', '/campus/care', valid());
+  test('creates a numbered case with a private photo and an append-only submitted event', async () => {
+    const form = new FormData();
+    for (const [key, value] of Object.entries(valid())) form.append(key, String(value));
+    form.append('photo', new File([new Uint8Array([0xff, 0xd8, 0xff, 0x00])], 'evidence.jpg', { type: 'image/jpeg' }));
+    const response = await app.request('/campus/care', { method: 'POST', headers: { 'x-chivago-device-key': one }, body: form });
     assert.equal(response.status, 200);
     const item = (await json(response)).data.case;
     caseId = item.id;
     assert.match(item.number, /^RMUTT-CARE-\d{8}-0001$/);
     assert.equal(item.status, 'open');
+    assert.equal(item.photoUrl, `/campus/care/${item.id}/photo`);
+    assert.equal(new Date(item.targetAt).getTime() - new Date(item.submittedAt).getTime(), 24 * 60 * 60_000);
     assert.deepEqual(item.events.map((event: any) => event.action), ['submitted']);
+    const ownPhoto = await call(one, 'GET', item.photoUrl);
+    assert.equal(ownPhoto.status, 200);
+    assert.equal(ownPhoto.headers.get('content-type'), 'image/jpeg');
+    assert.equal((await call(two, 'GET', item.photoUrl)).status, 404);
   });
 
   test('a second person cannot list or guess the first person’s case', async () => {
@@ -65,5 +74,6 @@ describe('Campus Care API', () => {
     assert.equal((await call(one, 'DELETE', '/profile')).status, 200);
     assert.equal((db.prepare('SELECT COUNT(*) n FROM campus_care_cases').get() as { n: number }).n, 0);
     assert.equal((db.prepare('SELECT COUNT(*) n FROM campus_care_events').get() as { n: number }).n, 0);
+    assert.equal((db.prepare('SELECT COUNT(*) n FROM campus_care_photos').get() as { n: number }).n, 0);
   });
 });
