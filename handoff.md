@@ -1,44 +1,67 @@
 # Handoff — ChivarGo
 
-Written 6 Dec 2026 · for the next session (another Claude)
-Earlier versions are in git history: `git show HEAD:handoff.md` (26 Nov, and the place to look for the
+Written 6 Dec 2026 · **revised 10 Dec** after reading December's 33 merged pull requests, which this page
+had missed entirely — see §4 and §11.
+Earlier versions are in git history: `git show 84d58ae:handoff.md` (26 Nov, and the place to look for the
 story-media detail this page compresses) · `git show a62c071:handoff.md` (23 Nov) · `git show 502354f:handoff.md` (17 Nov)
 
 ---
 
 ## 0. The one thing that matters
 
-**41 days to the final (Sat 16 Jan 2027). 10 days to the Finalist Orientation (Wed 16 Dec 2026).**
+**37 days to the final (Sat 16 Jan 2027). 6 days to the Finalist Orientation (Wed 16 Dec 2026).**
 
-Nothing is on fire. Production is healthy, the fence is closed, the drift model has been running hourly
-without a gap, and `main` is green.
+Nothing is on fire. Production is healthy, the fence is closed, the drift model runs hourly on a real cron
+since #351, and `main` is green.
 
-The choice worth making is **a field day on Koh Sichang**, and it is not a code task.
-
-Here is why it outranks everything else on this page. The loop the whole pitch rests on is **already built,
-end to end, and has never run once with real data**:
+The choice worth making is still **a field day on Koh Sichang**. The loop the whole pitch rests on:
 
 ```
-particle run, hourly  →  archived in drift_runs  →  somebody walks a beach
-→  host weighs the bag  →  proofs.weight_kg  →  coastalCalibration() pairs the weight
-with the run that was standing at that moment  →  /console/coastal prints Spearman rho
+particle run, hourly (cron 7 * * * *)  →  archived in drift_runs  →  somebody walks a shoreline
+→  weight entered at submission  →  proofs.weight_kg  →  coastalCalibration() pairs it with the run
+standing at that moment  →  /console/coastal prints Spearman rho
 ```
 
-`/console/coastal` exists and is wired (`apps/api/src/console/routes.ts:1049`). What is missing is one
+`/console/coastal` exists and is wired (`apps/api/src/console/routes.ts:1064`). What is missing is one
 number: `CalibrationSet.paired`, which is **0**, because no weighed cleanup has ever happened inside a run
 we kept. `coastal-calibration.ts` says it in its own words:
 
 > *"THIS IS THE NUMBER THAT HAS TO GROW BEFORE `calibrated: false` CAN EVER CHANGE, and it is not the
 > number of cleanups."*
 
-And the code sets its own floor: `MIN_SEGMENTS_FOR_AGREEMENT = 6`. Fewer than six ranked shorelines and a
-correlation is a coin toss.
+### Read `docs/89` before planning that day, because this section used to be wrong
 
-So: **one day, six or more beaches, bags weighed, a host approving in the console.** The run already names
-where to go — หาดถ้ำจ๊อกค่อก, หาดท่าวัง, หาดถ้ำพัง lead every recent ranking, which is eight segments, over
-the floor. That single day turns an empty calibration sheet into the one screen a satellite operator cannot
-produce, because imagery and a current model can say where debris ought to land and **only somebody who
-walked the beach can say how much was there**.
+The 6 December version of this page said "one day, six or more beaches" and named three beaches from a
+17 November run. **`docs/89-the-field-day-th.md` (on `docs/the-ships-and-the-partner`, PR #367) checked every
+premise against the files and four of them did not survive.** All four were re-verified from the code before
+this revision:
+
+1. **There are no six beaches.** The run cuts the coast into **43 segments** and names only three beaches
+   between them. `MIN_SEGMENTS_FOR_AGREEMENT = 6` (`coastal-calibration.ts:126`) counts **segments**, which
+   can all sit on one beach.
+2. **The five published quests cannot reach six segments, and are not close.** `SG-02` and `SG-04` carry
+   identical coordinates, so five quests are **four pins**, and those four are nearest only segments 13, 18
+   and 35. `complete: []` in the state machine means one person finishes one quest once, so six segments
+   cannot come from one quest either. **Six pins have to exist before anybody walks**, and the console
+   cannot make them: `isHostQuestArea()` (`host-quest.ts:72`) admits only areas with `university: true`,
+   which `koh-sichang` does not set. The only route is `seed.ts` plus `ACTIVE_QUEST_CODES`
+   (`seed.ts:1342`), because `repo.ts:306` filters published quests by `q.code IN (...)`.
+3. **The archive has no cron, even though the model now does.** #351 made the model run hourly; it did not
+   change where runs are kept. `recordDriftRun()` still has exactly one caller in the repository, inside the
+   `GET /console/coastal` handler (`console/routes.ts:1076`). **If nobody opens that page while people are
+   walking, every proof comes out unpaired** — the zero the day exists to remove.
+4. **Weight is written at submission, not at approval.** `INSERT INTO proofs ... weight_kg` lives in
+   `submitProof()` (`quest-service.ts:466`); the host-side check is marked *"Advisory only"*
+   (`review-service.ts:173`) and `null` yields `'unknown'`, not `'fail'`. A host can approve a proof with no
+   weight, **there is no path to add it afterwards**, and the comparison filters on `weight_kg IS NOT NULL`.
+
+A fifth thing is operational: the ranking **changes every hour**. The top six of 17 November and of
+7 December share **no segment at all**. Do not freeze a list of beaches in any document; `docs/89` §3 gives
+a morning procedure instead.
+
+That day is still what turns an empty calibration sheet into the one screen a satellite operator cannot
+produce — imagery and a current model can say where debris ought to land, and **only somebody who walked
+the shoreline can say how much was there**. But it needs §2 of `docs/89` done first, and that part is code.
 
 Everything else below is smaller than that.
 
@@ -48,7 +71,7 @@ Everything else below is smaller than that.
 
 - **ChivarGo** — a travel app built for **Spark Hack PTT Season 2**. Semi-final was 22 Nov 2026.
   **Final: เสาร์ 16 ม.ค. 2570 / Sat 16 Jan 2027** — verified from the organiser's own PDF, do not
-  re-litigate it (see §10).
+  re-litigate it (see §11).
 - **Judging, from §9.3 of the official document:**
   | Weight | Criterion | What is inside it |
   | --- | --- | --- |
@@ -67,7 +90,7 @@ Everything else below is smaller than that.
 - GitHub: **`domexxzz/chivago`** — public. (Not `electiction/chivago`; I got that wrong repeatedly.)
 - Cloudflare account `dometeenlek@gmail.com` · Workers paid, $5/month
 - **`chivago.fly.dev` is NXDOMAIN on purpose.** The move to Cloudflare was deliberate and is documented in
-  `docs/71`. It is not an outage. See §10.
+  `docs/71`. It is not an outage. See §11.
 
 ---
 
@@ -84,45 +107,128 @@ Everything else below is smaller than that.
 6. **Say what you are about to change, and what it will affect, before you touch anything** —
    *"ก่อนจะทำอะไร บอกก่อนจะแก้อะไรบ้าง ถ้าแก้แล้วจะส่งผลอะไรบ้าง"*. Standing instruction, stated this session
 7. **Verify the primary source before editing, not after** — *"ยังก่อนเอาให้ชัวร์ก่อน"*. Also this session,
-   and §10 is why
+   and §11 is why
 
 ---
 
 ## 3. Repo state
 
 ```
-branch: docs/the-numbers-after-the-research   (82 behind origin/main, 10 ahead)
-main:   9e8c735   5 Dec   Merge PR #366 fix/tab-bar-stays-at-the-foot
+branch: docs/the-numbers-after-the-research   (main merged in on 10 Dec, nothing uncommitted)
+main:   f4c7ccc   9 Dec   Merge PR #369 chore/expo-sdk-58
 live:   healthy — /health 200, /config {fenceOff:false, storiesAutoApprove:true, aiAssist:false}
-drift:  issued 2026-12-06T19:05+07:00 · sichang-rk2-sensitivity-v2 · 5133 sims · calibrated: false
+drift:  published hourly by the Worker's own cron since #351 · calibrated: false
 ```
 
-**12 files uncommitted on this branch.** Nothing here is half-finished; it is all written and tested.
+Everything in the table below is **committed and pushed** on this branch, in PR #331, which is green and
+CLEAN. The table is kept because it says what each change was for.
 
 | File | State |
 | --- | --- |
-| `packages/core/src/world-prior.ts` + `.test.ts` | **new**, 751 lines + 18 tests. §6 |
+| `packages/core/src/world-prior.ts` + `.test.ts` | **new**, 751 lines + 18 tests. §7 |
 | `docs/88-the-chain-th.md` | **new**, the chain of problems and the five dimensions |
 | `docs/87-we-leave-income-not-homework-th.md` | **new**, + the 16 Dec Orientation row |
 | `docs/01-build-status.md` | rewritten top block — it had been stale since 15 Sept and understated the project about fourfold |
 | `docs/68-spark-hack-sichang-th.md` | the submitted document: furnace three-source table, real quest codes, the full 50/20/30 table |
-| `docs/68-spark-hack-sichang-video-th.md` | partially fixed — **:20 and :67 are still wrong, see §7** |
-| `docs/85-the-waste-problem-th.md` | partially fixed — **:294 and :334 still wrong, see §7** |
+| `docs/68-spark-hack-sichang-video-th.md` | partially fixed — **:20 and :67 are still wrong, see §8** |
+| `docs/85-the-waste-problem-th.md` | partially fixed — **:294 and :334 still wrong, see §8** |
 | `scripts/demo-day.mjs` | **a real bug fixed**: step 4 spawned `src/server.ts`, which binds no port since the Durable Object split, so the demo died after 30 s. Now spawns `server-node.ts` |
 | `apps/api/src/reset-demo.ts` · `seed.ts` · `bootstrap-koh-sichang.ts` | comment corrections only — a documented `--area` flag that does not exist, a "Koh Samui" header, a "Fly volume" reference |
 
-**13 open pull requests**, oldest from 28 Sept. The two that matter:
-- **[#331](https://github.com/domexxzz/chivago/pull/331)** is this branch. Open, mergeable, and its
-  description is stale — it predates everything in the table above.
-- **[#338](https://github.com/domexxzz/chivago/pull/338)** `feat/sichang-glass-ferry` (SC-06/SC-07), open
-  since 2 Dec. Touches the same quest ground as §7.
+**13 open pull requests**, oldest from 28 Sept. Read in full on 10 Dec; a merge order that works:
 
-Others: #361 #335 #329 #324 #238 **#194** (proof photographs reach the server as files — still reads like a
-live bug) #174 #151 #99 #98 #97.
+| Order | PR | Why |
+| --- | --- | --- |
+| 1 | **[#331](https://github.com/domexxzz/chivago/pull/331)** | this branch. Green, CLEAN, base `main` |
+| 2 | **[#367](https://github.com/domexxzz/chivago/pull/367)** | `docs/89` + `docs/90` + four corrections. **Its base is #331's branch**, not `main`, so it has to follow |
+| 3 | **[#194](https://github.com/domexxzz/chivago/pull/194)** | the live bug that matters most on stage: a host sees a blank square |
+| 4 | **[#338](https://github.com/domexxzz/chivago/pull/338)** | `SC-06`/`SC-07`, the glass-and-ferry reframe. Unpublished on purpose |
+| 5 | **[#329](https://github.com/domexxzz/chivago/pull/329)** | last, because it edits `handoff.md` (+98/−12) and **will conflict with #331** |
+
+Also open: #361 (from Codex, 27 files, CONFLICTING, unrelated to the island) · #324 · #238 · #174 · #151 ·
+#99 #98 #97 (all three from early Oct, mergeability UNKNOWN).
+
+**Document numbers already collide**: #324 adds `docs/81-the-architecture-diagram.md` while #331 carries
+`docs/81-what-the-research-changed-th.md`; #174 adds `docs/70-cloudflare-in-front.md` while #329 edits
+`docs/70-infrastructure-and-bmc-th.md`.
+
+**Four issues have been open since 29 Oct**, untouched: the Sinthani logo missing in production (the column
+and the value are both absent from the database), a row created while the fence was open carrying no mark
+of its own, two new cards nobody has seen on a real device, and raw colour numbers instead of theme tokens
+in four screens.
 
 ---
 
-## 4. The PoC — it passes, and here is the proof
+## 4. December, which the 6 December version of this page missed entirely
+
+**Thirty-three pull requests merged in December**, all but one under the `domexxzz` account, and none of
+them appeared on this page before 10 December. The author filter was the mistake: `electiction` has 91
+pull requests here (87 merged, 4 open, **none ever closed unmerged**), and December's work is not under
+that name.
+
+### The four that change what you do
+
+**[#351](https://github.com/domexxzz/chivago/pull/351) — the Worker runs the drift model itself, hourly.**
+This is the one that corrects this page. The model was ported out of the private
+`electiction/chivargo-sichang` repository and **now lives here**: `apps/api/src/drift-model.ts` (347 lines),
+`drift-forcing.ts` (SMOC currents in 16 cells, wind from Open-Meteo, refusing a moved cell, changed units,
+a missing hour, a redirect or an oversized body) and `drift-publish.ts` (checks its own output with the
+console's `parseDriftRun`, stores to R2, serves with `max-age=300`). The cron is
+`"triggers": { "crons": ["7 * * * *"] }` in `wrangler.jsonc:263`, in the Worker rather than the Durable
+Object so *"half a second of arithmetic never sits in front of an SOS"*. A live run measured **1.5 s wall,
+0.77 s CPU** against a 30 s limit. Every failure path falls through to the committed 17 November file, and a
+failed run stores nothing.
+
+> The reason it was built is the reason it matters: showing the band at the final *"would otherwise need
+> someone to re-run the model by hand and deploy within six hours of the demo"*.
+
+**It did not give the archive a cron.** `recordDriftRun()` still has one caller, in the `/console/coastal`
+handler. §0 item 3 is unaffected by #351 and remains the trap for the field day.
+
+**[#328](https://github.com/domexxzz/chivago/pull/328) — one photograph becomes one case, and somebody with
+a scale closes it.** Thirty-three files: `DebrisReportScreen.tsx` (333), `DebrisCaseSteps.tsx`,
+`packages/core/src/debris-report.ts` (355), `debris-report-service.ts` (263), `debris-desk-service.ts`
+(453), `console/debris-desk.ts` (298), `migrations.ts` +137, `fence.ts` +19. It implements the proposal's
+"one report's journey", boards F1–F7.
+
+**Read this before planning the field day.** `debris-desk-service.ts:367` closes a case with its own
+`weightKg`, which is a **second path for a weighed kilogram** that does not go through `proofs.weight_kg`.
+`docs/89` was written assuming there is only one. Whether the calibration table can read a debris case is
+an open question nobody has answered, and it is worth half an hour before anybody books a boat.
+
+**[#337](https://github.com/domexxzz/chivago/pull/337) — a quote becomes a booking, and a fee hangs on the
+traveller.** The business model moved from inquiry to booking with a fee while this page was still
+describing commission rates. Anything said on stage about how money reaches us should be read against this
+PR and `docs/84` together, not against `docs/84` alone.
+
+**[#368](https://github.com/domexxzz/chivago/pull/368) — fetch the island before the signal goes.** Offline
+map preload. On an island, during a demo, on venue wifi, this is not a nicety.
+
+### The rest, in groups
+
+- **A full UX pass, roughly twenty PRs** (#339–#366): the free way in comes first, a visitor is asked the
+  same three questions as a member, `HomeScreen` splits into a file per section, `MapScreen` into a file per
+  piece, every screen takes its colours from tokens rather than declaring its own, one top bar on every tab.
+  Several are labelled **"UX item 9/10/11"**, so a numbered UX list exists somewhere that this page does not
+  have.
+- **#333** — points, what the market charges, and the four Spark Lab answers.
+- **#348** — the 3D island stops drawing a drift run past its own window (which is why the band had been
+  correctly hidden before #351 gave it fresh runs).
+- **#352 is by `Fanta1049`** — accommodation marketplace and room media uploads. **There is a third person
+  working in this repository**, which no earlier version of this page mentioned, and #353 existed only to
+  make `main` pass CI again after it landed.
+
+### Where the satellite repository stands
+
+`electiction/chivargo-sichang` ("Chivargo Koh Sichang satellite, coastal-current and field-survey
+prototype") is **private**, has no pull requests, and its last commit is 20 November. Its newer work —
+contamination-watch tab, contamination report map, seven-day forecast horizon, backtracking beached debris
+to choose survey points — **has not been ported here**. #351 took only the six-hour window from it. Nothing
+in this repository depends on it any more, but nothing has brought the rest of it across either.
+
+---
+
+## 5. The PoC — it passes, and here is the proof
 
 Run on this machine, not claimed:
 
@@ -146,7 +252,7 @@ after this session, api 2,400, mobile 1,193, tokens 16) · 219 API routes · 109
 
 ---
 
-## 5. The AI, against the five dimensions
+## 6. The AI, against the five dimensions
 
 `docs/88` §4 picks **five** dimensions as ours out of the ten in §3 — the numbers jump because they are
 positions in that list of ten, not a separate count.
@@ -173,7 +279,7 @@ writes those refusals into the files themselves, not into slides.
 
 ---
 
-## 6. What the research rounds found
+## 7. What the research rounds found
 
 `packages/core/src/world-prior.ts` is the new module. The architecture, in one line: **the world lends a
 prior, Koh Sichang corrects it, and the parameter file per area is what scales — not the model.**
@@ -221,7 +327,7 @@ which independently corroborates the TEI ≤6 t/day figure `docs/68` now uses as
 
 This fills the 🔴 in `docs/88` §3 row 2 and reframes dimension ② entirely: the ships are not only a fee that
 goes uncollected, they are a waste source on the scale of the island itself. **It is not written into any
-document yet** (§7).
+document yet** (§8).
 
 ### 🟢 PTT — which appeared 0 times in our documents, against a 30% criterion
 
@@ -250,35 +356,40 @@ Management Act; public hearing 18 Mar 2024; expected 2027. `docs/87` marking it 
 
 ---
 
-## 7. What is left
+## 8. What is left
+
+**Items 1–6 of the 6 December list are done**, in PR #367: the cargo-ship numbers and the drift model are
+in `docs/88`, PTT is in `docs/68`, the video script at `:20`/`:67` is fixed and the honesty costs about
+three seconds of a three-minute cap, and `docs/85`'s four errors are corrected — including the CEWT quote,
+whose dropped clauses turned out to be the three that most support us. What follows is what is actually
+left.
 
 ### A Claude can do these alone
 
-1. **Write the cargo-ship numbers into `docs/88` §3 and §5**, and the PTT findings into the Execution
-   Readiness section of `docs/68`. This is the highest-value writing left and it is sitting in §6 of this
-   page only.
-2. **`docs/68-spark-hack-sichang-video-th.md` — most urgent, because it leaves the building.**
-   `:20` still says travellers get Green Points to redeem at shops; the live `SG-01..SG-05` pack awards
-   **EXP only, `rewardPoints: 0`**. `:67` admits every seeded partner shop is on Samui with none on Koh
-   Sichang.
-3. **`docs/85-the-waste-problem-th.md`** — `:294` still says *"หาเทศบัญญัติไม่พบ"* though three bylaws with
-   real rates were found; `:334` still lists the bylaw as something to request; `:290` attributes 90% where
-   it should be 1%; `:161` is a truncated CEWT quote. Add the full TEI waste chain.
-4. **Remove or correct "ซีแพค"** at `docs/84:185`, `docs/85:52`, `docs/85:184`.
-5. **`docs/88` §6 does not mention the drift model at all** — it lists only the Bot and the proof assist.
-   Add the model and the AI × five-dimension table from §5 of this page.
-6. **`docs/87` §3/§4** — move the host role from ร้านค้า/ที่พัก to ยุวมัคคุเทศก์ · ธนาคารขยะ ·
-   ศูนย์บริหารจัดการขยะชุมชน · จุดคัดแยกหมู่ 1; cut *"แต้มที่ลูกค้าเอามาใช้ที่ร้าน"* from the §2 cell; add the
-   separated จุดส่งของ / จุดใช้แต้ม topology.
-7. **A field-day checklist** — which six beaches, what to weigh, what the host taps, in what order.
-8. **Rehearse `/console/coastal` with synthetic paired data** so somebody has seen the page populated before
+1. **🔴 Six quests, or the field day returns an empty table.** The blocker in §0 item 2. Add six quests to
+   `packages/core/src/seed.ts` and their codes to `ACTIVE_QUEST_CODES` (`seed.ts:1342`), one per shoreline
+   segment, pins from `docs/89` §2. **Two consequences to handle in the same change**, neither optional:
+   `packages/core/src/sichang.test.ts:153` pins the published EXP total at exactly **800**, so it fails the
+   moment a sixth quest is published and **the deck's own "5 quests · up to 800 XP" has to change with
+   it**; and publishing needs `POST /internal/open-area` plus **an eyes-on check in the app**, because
+   `repo.ts:288` records the allow-list once publishing **0 of 16 quests** to production on 14 November.
+2. **🔴 `/console/coastal` defaults its period to the calendar year** (`console/routes.ts:293`:
+   `${year}-01-01` … `${year}-12-31`). **A December field day is invisible on that page in January**
+   unless `?from=` is passed. The final is 16 January. Either change the default or write the query string
+   into the demo script, but do not discover this on stage.
+3. **Answer whether a debris case can feed the calibration table.** #328 gives a weighed kilogram a second
+   home (`debris-desk-service.ts:367`) and `docs/89` assumes there is only one. Half an hour of reading
+   settles it, and it may change what people are asked to do on the island.
+4. **Rehearse `/console/coastal` with synthetic paired data** so somebody has seen the page populated before
    the day it matters.
-9. **Build `area-parameters.ts`** — layer ③ of §6's architecture, one parameter set per `AreaKey`. Do **not**
+5. **Build `area-parameters.ts`** — layer ③ of §7's architecture, one parameter set per `AreaKey`. Do **not**
    change the `AreaKey` type; 10+ files import it and the risk is not worth it.
-10. **Commit this branch and refresh #331's description.** The branch is 82 behind main.
-11. Four older build items: un-pilot one drop-off point and add one Koh Sichang merchant offer; make
-    `weight_kg` required at host confirmation (`evidence.ts:54` is `weightKg: number | null`); build the
-    municipal report page or cut the claim from the video script; write `sec_56_1` rules in `indicator.ts`.
+6. **Remove or correct "ซีแพค"** at `docs/84:185`, `docs/85:52`, `docs/85:184`.
+7. **Reconcile `docs/84` with #337**, which turned an inquiry into a booking carrying a fee while `docs/84`
+   still describes commission rates.
+8. Four older build items: un-pilot one drop-off point and add one Koh Sichang merchant offer; make
+   `weight_kg` required at host confirmation (`evidence.ts:54` is `weightKg: number | null`); build the
+   municipal report page or cut the claim from the video script; write `sec_56_1` rules in `indicator.ts`.
 
 ### Needs the owner — nobody else can
 
@@ -307,7 +418,7 @@ contribution"* — so this is a prior decision, not an escaped bug. **Ask before
 
 ---
 
-## 8. This machine
+## 9. This machine
 
 - **Node v22.12.0, but `engines` wants `>=22.15`.** `node:sqlite` therefore needs `--experimental-sqlite` on
   every manual invocation, and **CI uses `node-version: 24`** in all five places in `.github/workflows/`.
@@ -327,12 +438,14 @@ contribution"* — so this is a prior decision, not an escaped bug. **Ask before
 
 ---
 
-## 9. Where to look
+## 10. Where to look
 
 | Topic | File |
 | --- | --- |
-| **The calibration join — the crown jewel** | `apps/api/src/coastal-calibration.ts` (read the whole header) · `console/coastal.ts` · route at `console/routes.ts:1049` |
-| The drift model and its sidecar | `apps/api/src/drift-sidecar.ts` · live output at `https://chivargo.com/islands/koh-sichang.drift.json` |
+| **The calibration join — the crown jewel** | `apps/api/src/coastal-calibration.ts` (read the whole header) · `console/coastal.ts` · route at `console/routes.ts:1064`, archive call at `:1076` |
+| **The drift model itself** (since #351, December) | `apps/api/src/drift-model.ts` · `drift-forcing.ts` · `drift-publish.ts` · cron in `wrangler.jsonc:263` · `drift-sidecar.ts` for the fall-through · live output at `https://chivargo.com/islands/koh-sichang.drift.json` |
+| **Debris cases** (since #328, December) | `packages/core/src/debris-report.ts` · `apps/api/src/debris-report-service.ts` · `debris-desk-service.ts` (weight closes a case at `:367`) · `console/debris-desk.ts` · `apps/mobile/src/screens/DebrisReportScreen.tsx` |
+| **The field day, and the host's own sheet** | `docs/89-the-field-day-th.md` · `docs/90-the-host-sheet-th.md` — both on `docs/the-ships-and-the-partner`, PR #367, **not yet on `main`** |
 | World priors | `packages/core/src/world-prior.ts` — start at `unreadSources()` and `priorNote` |
 | The fence, and everything it governs | `apps/api/src/fence.ts` — **read the header before believing `autoApprove` means what it sounds like**; it is a deprecated alias of `storiesAutoApprove`, and proof is never auto-approved |
 | Evidence and its refusals | `indicator.ts` (there is no `fits`; the nearest thing to yes is `conditional`) · `esg.ts` (NO CARBON FIGURE) · `evidence.ts` · `countersign.ts` · `evidence-level.ts` |
@@ -384,7 +497,7 @@ command, and a failed deploy has twice been read as a success that way. `--max-w
 
 ---
 
-## 10. My mistakes this session — do not repeat them
+## 11. My mistakes this session — do not repeat them
 
 Written down because each one cost the owner time, and each is the kind of mistake the next session is set
 up to make again.
@@ -412,6 +525,22 @@ up to make again.
    position in the list of ten in §3. Say where the numbers come from.
 9. **I told the owner Thailand had no published ocean-leakage fraction.** It does — 7% of plastic generated
    in 2019 — and a second, harder search round found it. **One search round is not an absence.**
+
+### Added 10 December, after reading December's pull requests
+
+10. **I wrote "six beaches" when the code counts segments**, and named three beaches from a run that was
+    three weeks old. `docs/89` caught all of it. The ranking moves every hour; the top six of 17 November
+    and of 7 December share no segment at all. **Do not freeze a list of places in a document.**
+11. **I told the owner the drift model lives in a private repository and the next session would not find
+    it.** Wrong since #351 on 3 December: `drift-model.ts`, `drift-forcing.ts` and `drift-publish.ts` are
+    in this repository, with an hourly cron in `wrangler.jsonc`. I had written this page from a branch
+    without December's `main` and then reported the absence as a fact.
+12. **I filtered the pull-request list by one account and reported the result as the whole repository.**
+    `electiction` has 91; December's 33 are under `domexxzz`, and one is under `Fanta1049`, who I had not
+    known existed. **When counting anything on GitHub here, do not pass `--author`.**
+
+The shape of all three is the same: I reported what a narrowed view showed as though it were what is
+there. The fix is cheap — widen the query, re-read `main`, check the date of what you are quoting.
 
 ### What this codebase is, in case the thread is lost
 
