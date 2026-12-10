@@ -4,10 +4,15 @@
  * SOS desk's: a forged "assign" would tell a reporter somebody is coming.
  */
 import type { Context, Hono } from 'hono';
+import { islandDateKey } from '@chivago/core';
 import type { DB } from '../db.ts';
 import {
   DebrisRunError, cancelDebrisRun, carryCaseOnRun, dropCaseFromRun, landDebrisRun, openDebrisRun, runsForDesk,
 } from '../debris-boat-service.ts';
+import {
+  DebrisFundError, debrisValueFor, fundDebrisRewards, rewardFundersFor,
+} from '../debris-value-service.ts';
+import { listOrganisations } from '../organisation-service.ts';
 import {
   DebrisDeskError, assignDebrisCase, closeDebrisCase, debrisCaseForDesk, debrisDesk, debrisDeskScope, dismissDebrisCase,
   readDebrisAfterPhotoForDesk, readDebrisPhotoForDesk, type DebrisDeskScope,
@@ -16,6 +21,7 @@ import type { HostSession } from '../host-auth.ts';
 import { BodyTooLarge, boundedForm } from '../http.ts';
 import { MAX_BYTES, UnsupportedUpload } from '../uploads.ts';
 import { debrisCasePage, debrisDeskPage, debrisNotYoursPage } from './debris-desk.ts';
+import { debrisValuePage } from './debris-value.ts';
 import type { Locale } from './i18n.ts';
 import { messagePage } from './views.ts';
 
@@ -52,6 +58,77 @@ export function mountDebrisDesk(app: Hono, deps: Deps): void {
       return c.html(debrisNotYoursPage({ ...chromeOf(c, session), municipality: session.hostType === 'municipality' }), 403);
     }
     return c.html(debrisDeskPage({ ...chromeOf(c, session), desk: debrisDesk(db, scope), csrf: csrfFor(session) }));
+  });
+
+  /*
+    The cost page (CHV-35), registered BEFORE `/debris/:id` because `value` is
+    a single segment and that route would otherwise read it as a case id.
+  */
+  const monthTo = (now: Date) => {
+    const to = islandDateKey(now);
+    return { from: `${to.slice(0, 7)}-01`, to };
+  };
+
+  const valuePage = (c: Context, s: HostSession, area: string, problem?: string, status: 200 | 400 | 403 = 200) => {
+    const bodies = rewardFundersFor(db, area);
+    const asked = c.req.query('org');
+    // The asked-for body only if it funds THIS island: a query string must not
+    // read another island's budget into this desk's page.
+    const chosen = bodies.find((b) => b.id === asked) ?? bodies[0] ?? null;
+    const period = {
+      from: c.req.query('from') || monthTo(new Date()).from,
+      to: c.req.query('to') || monthTo(new Date()).to,
+    };
+    return c.html(debrisValuePage({
+      ...chromeOf(c, s),
+      area,
+      report: chosen ? debrisValueFor(db, chosen.id, area, period) : null,
+      bodies,
+      fundable: listOrganisations(db),
+      csrf: csrfFor(s),
+      problem,
+    }), status);
+  };
+
+  app.get('/debris/value', (c) => {
+    const session = currentSession(c)!;
+    const scope = debrisDeskScope(db, session);
+    if (scope.length === 0) {
+      return c.html(debrisNotYoursPage({ ...chromeOf(c, session), municipality: session.hostType === 'municipality' }), 403);
+    }
+    return valuePage(c, session, scope[0]!);
+  });
+
+  app.post('/debris/value/fund', async (c) => {
+    const session = currentSession(c)!;
+    const scope = debrisDeskScope(db, session);
+    if (scope.length === 0) {
+      return c.html(debrisNotYoursPage({ ...chromeOf(c, session), municipality: session.hostType === 'municipality' }), 403);
+    }
+    const form = await c.req.parseBody();
+    if (!csrfValid(session, form.csrf)) {
+      return c.html(messagePage(localeFor(c), 'sessionExpired', 'signInAgain', `${DESK}/value`), 403);
+    }
+    /*
+      The island comes from the SCOPE, never from the form. A posted `area`
+      would let a desk record a budget against somebody else's island, and the
+      only reason the form carries one is to be ignored here.
+    */
+    const area = scope[0]!;
+    try {
+      fundDebrisRewards(db, {
+        orgId: String(form.orgId ?? ''),
+        area,
+        fundedTHB: Number(form.fundedTHB),
+        basis: form.basis === 'signed' ? 'signed' : 'declared',
+      }, session.reviewer ?? session.hostName);
+    } catch (err) {
+      if (err instanceof DebrisFundError) {
+        return valuePage(c, session, area, fundProblem(err, localeFor(c)), 400);
+      }
+      throw err;
+    }
+    return c.redirect('/console/debris/value', 303);
   });
 
   // Registered before `/debris/:id` for the reader, though the segment count already keeps them apart.
@@ -161,6 +238,18 @@ export function mountDebrisDesk(app: Hono, deps: Deps): void {
     Registered before `/debris/:id` would matter if the segment counts
     collided; they do not, but these stay together for reading.
   */
+  const fundProblem = (err: DebrisFundError, locale: Locale): string => {
+    const said = (en: string, th: string, zh: string) => (locale === 'en' ? en : locale === 'zh' ? zh : th);
+    return {
+      NO_SUCH_ORG: said(
+        'No such body. Pick one that is on the books rather than typing a name.',
+        'ไม่มีหน่วยงานนี้ เลือกจากที่มีในระบบ ไม่ใช่พิมพ์ชื่อเอง',
+        '没有此机构。请从系统中选择，而不是自行输入名称。'),
+      AMOUNT_INVALID: said('A budget is zero or more.', 'งบต้องเป็นศูนย์หรือมากกว่า', '预算须为零或以上。'),
+      AREA_INVALID: said('Say which island.', 'ระบุว่าเกาะไหน', '请说明是哪个岛。'),
+    }[err.code];
+  };
+
   const runProblem = (err: DebrisRunError, locale: Locale): string => {
     const said = (en: string, th: string, zh: string) => (locale === 'en' ? en : locale === 'zh' ? zh : th);
     return {

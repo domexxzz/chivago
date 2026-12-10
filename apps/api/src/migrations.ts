@@ -3871,6 +3871,50 @@ export function migrate(db: DB): string[] {
   `);
   applied.push('debris_boat_runs');
 
+  /*
+    A body's beach-reward money, and whose money each reward was. CHV-35.
+    ---------------------------------------------------------
+    The ticket's reason is that a municipality funding this out of tourism tax
+    has to show its finance people what the money did. Two gaps stopped it.
+
+    WHOSE MONEY. A voucher recorded the shop and the price and not who paid,
+    so no body could total its own spending. `vouchers.funded_by` closes that,
+    and `quest_coupon_rewards.funded_by_org` is where it comes from when the
+    coupon is issued. Nullable, because almost every voucher in this database
+    is a traveller spending their own points at a shop and no body funded it -
+    and a default would make that a lie rather than an absence.
+
+    THE REWARD IS NOT FOR REPORTING. It hangs off a QUEST, which is work
+    somebody did and a reviewer approved, and never off a debris report. The
+    reporting screen promises "reporting earns no points, and that is why the
+    municipality can trust it", with tests holding it; money that paid for
+    reports would buy the island a stream of reports it could not use.
+
+    THE BUDGET. `debris_reward_funds` is per body per island, the shape
+    `org_sponsorships` already uses for a quest, down to `basis` - declared
+    money and signed money are not the same money and the report says which.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS debris_reward_funds (
+      org_id     TEXT NOT NULL REFERENCES organisations(id) ON DELETE CASCADE,
+      area       TEXT NOT NULL,
+      funded_thb INTEGER NOT NULL CHECK (funded_thb >= 0),
+      basis      TEXT NOT NULL DEFAULT 'declared' CHECK (basis IN ('declared','signed')),
+      started_at TEXT NOT NULL,
+      created_by TEXT,
+      PRIMARY KEY (org_id, area)
+    );
+    CREATE INDEX IF NOT EXISTS idx_debris_reward_funds_area ON debris_reward_funds(area);
+  `);
+  applied.push('debris_reward_funds');
+
+  if (hasTable(db, 'vouchers') && addColumn(db, 'vouchers', 'funded_by', 'TEXT')) {
+    applied.push('vouchers.funded_by');
+  }
+  if (hasTable(db, 'quest_coupon_rewards') && addColumn(db, 'quest_coupon_rewards', 'funded_by_org', 'TEXT')) {
+    applied.push('quest_coupon_rewards.funded_by_org');
+  }
+
   return applied;
 }
 

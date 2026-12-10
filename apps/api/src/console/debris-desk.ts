@@ -185,6 +185,10 @@ export function debrisDeskPage(c: Chrome & { desk: DebrisDesk; csrf: string; pro
   const usable = f.opened + f.merged;
   const body = html`
     <h1>${L(locale, 'Debris reports', 'รายงานขยะ', '垃圾报告')}</h1>
+    <p><a href="/console/debris/value">${L(locale,
+      'Reward spending and what the island recorded →',
+      'เงินรางวัลและขยะที่เกาะบันทึกได้ →',
+      '奖励支出与岛上记录的数量 →')}</a></p>
     ${c.problem ? html`<div class="card" style="border-color:var(--color-accent);color:var(--color-accent-700)">${c.problem}</div>` : ''}
     <p class="muted">${L(locale,
       'Ranked by severity × people × access. The desk suggests an order; you decide, and you can always change it.',

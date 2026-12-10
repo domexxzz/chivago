@@ -53,6 +53,7 @@ export * from './presence.ts';
 export * from './drop-off.ts';
 export * from './debris-report.ts';
 export * from './debris-boat.ts';
+export * from './debris-value.ts';
 export * from './wayfinding.ts';
 export {
   ROUTER, ROUTE_MAX_M, beyondRouter, decodePolyline, detourRatio, formatDuration, parseRoute,
