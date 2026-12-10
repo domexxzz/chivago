@@ -1,0 +1,418 @@
+/**
+ * Getting to the island by boat, and booking a seat on one.
+ *
+ * CHV-30. The ticket asks for boat booking, and the sprint plan (docs/85 §7)
+ * says to copy the thinking in `transit.ts` - which is this, in its own
+ * words: *"a route invented from the shape of the roads would be believed -
+ * somebody would stand at a stop that is not a stop - and the first thing
+ * the app would have taught its users is that it makes things up."*
+ *
+ * A boat is worse than a bus for exactly this reason. Nobody publishes a
+ * timetable for the Si Racha crossing in any form this app can fetch. What
+ * exists is a sign at the pier, a man selling tickets, and what passengers
+ * remember. Those are three different kinds of fact and the app has no
+ * business flattening them into one row of times, because the reader's
+ * decision is "do I go to the pier now, or at four" and being wrong means
+ * sleeping on the mainland.
+ *
+ * SO WHO SAID SO IS A FIELD, NOT A FOOTNOTE. `SaidBy` is on every sailing
+ * and every fare. `departures` cannot hold a time at all unless somebody who
+ * runs the crossing stated it - a passenger's memory goes in `BoatSighting`,
+ * the same shape `transit.ts` uses for bus reports, and is never promoted
+ * into a schedule by any code in this file.
+ *
+ * WHAT IS NOT KNOWN IS NULL, AND NULL IS NOT A DEFAULT. Seats, fares and
+ * crossing time are each null until somebody says a number. A boat with
+ * `seats: null` is not a boat with no seats - it is a boat whose capacity
+ * nobody has told us, which is why `seatsLeft` returns null for it rather
+ * than a figure, and why `bookability` calls it `request-only`.
+ *
+ * AND THE APP CANNOT TAKE MONEY. There is no payment channel in this
+ * codebase (docs/85 §3, re-checked 10 Dec: the only `promptpay` in the repo
+ * describes OTHER people's payment pages). A boat booking is therefore a
+ * seat held to be paid for at the pier, and `BoatFare` exists to SHOW a
+ * price, never to charge one.
+ *
+ * The data itself arrives from the field trip of 18-20 Dec
+ * (docs/87-field-trip-18-20-dec-th.md), which is why the seed in this file
+ * holds the one pier that is already surveyed and no sailing times at all.
+ */
+
+import type { AreaKey } from './areas.ts';
+import type { Bilingual } from './types.ts';
+import { islandDateKey, ISLAND_TZ } from './wallet.ts';
+
+// ---------------------------------------------------------------------------
+// Who said so
+// ---------------------------------------------------------------------------
+
+/**
+ * Where a stated fact came from.
+ *
+ * Not a confidence score. Each of these is a different person with a
+ * different standing to speak, and the UI says which one out loud:
+ *
+ *   - `operator`  the business that runs the boat, or whoever sells its tickets
+ *   - `sign`      a notice at the pier - the operator publishing, in paint
+ *   - `crew`      the people on the boat
+ *   - `passenger` somebody who rode it and remembers
+ *
+ * The first three are the operator speaking in one voice or another. The
+ * fourth is a report about the past, and the difference is the whole file.
+ */
+export type SaidBy = 'operator' | 'sign' | 'crew' | 'passenger';
+
+/** Whether this source is the operator speaking, in any of its voices. */
+export const isFromTheOperator = (who: SaidBy): boolean => who !== 'passenger';
+
+/** A stated fact and who stated it, with the day it was heard. */
+export interface Stated<T> {
+  value: T;
+  saidBy: SaidBy;
+  /** The island day this was read or heard, `YYYY-MM-DD`. Staleness is visible. */
+  readOn: string;
+  /** Named so a reader can go and check it, as `transit.ts` requires. */
+  source: string;
+}
+
+// ---------------------------------------------------------------------------
+// The pieces
+// ---------------------------------------------------------------------------
+
+/** Which end of the crossing a pier is. */
+export type PierSide = 'mainland' | 'island';
+
+export interface BoatPier {
+  id: string;
+  /**
+   * As somebody standing at it would say it.
+   *
+   * English is optional on purpose: asking a ticket seller at Tha Lang to
+   * translate their own pier's name is how a name gets invented. Null means
+   * nobody has given one, not that it has none.
+   */
+  name: { th: string; en: string | null; zh?: string };
+  side: PierSide;
+  lat: number;
+  lng: number;
+  /**
+   * The OpenStreetMap way or node, so the position can be checked rather
+   * than believed. Null for a pier positioned by a phone's own GPS on the
+   * field trip, which is honest but not independently checkable.
+   */
+  osm: string | null;
+  area: AreaKey;
+  source: string;
+}
+
+export interface BoatOperator {
+  id: string;
+  /** As they write it themselves. See `BoatPier.name` for why `en` is nullable. */
+  name: { th: string; en: string | null; zh?: string };
+  /**
+   * A business contact they have published - a shopfront number, a LINE
+   * official account. Never a private phone, which the field form forbids
+   * collecting at all.
+   */
+  contact: string | null;
+  source: string;
+}
+
+/** What it costs, shown and never charged. See the file header. */
+export interface BoatFare {
+  adultThb: number;
+  childThb: number | null;
+  /** Hiring the whole boat, where that is offered. */
+  wholeBoatThb: number | null;
+  /** What the fare does not cover, in the operator's own words. */
+  excludes: Bilingual | null;
+}
+
+/** `HH:MM`, 24-hour, island local time. */
+export const isSailingTime = (s: unknown): s is string =>
+  typeof s === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s);
+
+export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+
+/** One departure the operator has stated. */
+export interface BoatSailing {
+  /** `HH:MM` island time. */
+  at: string;
+  /** `'daily'`, or the days it runs. An empty list is not a sailing. */
+  days: 'daily' | Weekday[];
+  /**
+   * Which voice of the operator said it. Never `'passenger'` - the type is
+   * narrowed here rather than checked at the call site, so a report cannot
+   * become a sailing by being assigned to the wrong field.
+   */
+  saidBy: Exclude<SaidBy, 'passenger'>;
+  readOn: string;
+  /** "Cancelled in strong wind", in their words. */
+  note: Bilingual | null;
+}
+
+/**
+ * The timetable, or the stated absence of one.
+ *
+ * `unpublished` exists for the same reason `transit.ts` gives for its own:
+ * so that having no timetable is a recorded fact rather than a gap somebody
+ * fills by accident. It carries `asOf` because "nobody had published one" is
+ * a claim about a day, and an undated one rots quietly.
+ */
+export type BoatDepartures =
+  | { kind: 'unpublished'; asOf: string; source: string }
+  | { kind: 'stated'; sailings: BoatSailing[] };
+
+export interface BoatCrossing {
+  id: string;
+  operatorId: string;
+  fromPierId: string;
+  toPierId: string;
+  /** The area this crossing serves, for the screen that frames one area. */
+  area: AreaKey;
+  departures: BoatDepartures;
+  /** Minutes, when somebody who runs it said so. */
+  crossingMinutes: Stated<number> | null;
+  /** Seats per sailing. Null until an operator states a number - see `seatsLeft`. */
+  seats: Stated<number> | null;
+  fare: Stated<BoatFare> | null;
+  source: string;
+}
+
+/** One passenger saying they rode, or saw, a boat leave. Never a schedule. */
+export interface BoatSighting {
+  crossingId: string;
+  pierId: string;
+  /** ISO instant. */
+  at: string;
+}
+
+// ---------------------------------------------------------------------------
+// What can honestly be said
+// ---------------------------------------------------------------------------
+
+/** The sailings an operator has stated. Empty when none has. */
+export const statedSailings = (c: BoatCrossing): BoatSailing[] =>
+  c.departures.kind === 'stated' ? c.departures.sailings.filter((s) => runsOnAnyDay(s)) : [];
+
+/** A sailing nobody runs on any day is not a sailing. */
+const runsOnAnyDay = (s: BoatSailing): boolean => s.days === 'daily' || s.days.length > 0;
+
+/**
+ * The island's day of the week, whatever the phone's clock says.
+ *
+ * Asked of `Intl` directly rather than computed from a date string. A boat
+ * that runs at 06.30 leaves on the island's Monday while a phone in Europe
+ * still says Sunday, and deriving the day from UTC gets that backwards for
+ * exactly the early sailing somebody is up at dawn to catch.
+ */
+const islandWeekday = (at: Date): Weekday =>
+  new Intl.DateTimeFormat('en-US', { timeZone: ISLAND_TZ, weekday: 'short' })
+    .format(at).slice(0, 3).toLowerCase() as Weekday;
+
+const minutesOfDay = (hhmm: string): number => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h! * 60 + m!;
+};
+
+const islandMinutesNow = (at: Date): number => {
+  const hhmm = new Intl.DateTimeFormat('en-GB', {
+    timeZone: ISLAND_TZ, hour: '2-digit', minute: '2-digit', hour12: false,
+  }).format(at);
+  return minutesOfDay(hhmm.replace('24:', '00:'));
+};
+
+/** Whether a stated sailing runs on the island's day of `at`. */
+export const sailsOn = (s: BoatSailing, at: Date): boolean =>
+  s.days === 'daily' || s.days.includes(islandWeekday(at));
+
+/**
+ * The next sailing today, from STATED times only.
+ *
+ * Returns null when there is none left today, and null when nobody has
+ * stated any - and those two are deliberately the same answer here, because
+ * the difference belongs in words (`sayDepartures`) and not in a time a
+ * caller might render. Nothing in this function reads `BoatSighting`: a
+ * passenger's report of this morning's boat is not a promise about this
+ * afternoon's.
+ */
+export function nextSailing(c: BoatCrossing, now: Date = new Date()): BoatSailing | null {
+  const minutes = islandMinutesNow(now);
+  return statedSailings(c)
+    .filter((s) => sailsOn(s, now) && minutesOfDay(s.at) >= minutes)
+    .sort((a, b) => minutesOfDay(a.at) - minutesOfDay(b.at))[0] ?? null;
+}
+
+/** The most recent passenger report for a crossing today, in whole minutes ago. */
+export function lastSeenMinAgo(
+  sightings: BoatSighting[], crossingId: string, now: Date = new Date(),
+): number | null {
+  const today = islandDateKey(now);
+  const times = sightings
+    .filter((s) => s.crossingId === crossingId)
+    .map((s) => new Date(s.at))
+    .filter((d) => !Number.isNaN(d.getTime()) && islandDateKey(d) === today && d.getTime() <= now.getTime());
+  if (times.length === 0) return null;
+  const last = Math.max(...times.map((d) => d.getTime()));
+  return Math.floor((now.getTime() - last) / 60_000);
+}
+
+/**
+ * How a seat on this crossing may be held.
+ *
+ *   - `reservable`   an operator stated both a timetable and a capacity, so
+ *                    seats can be counted and a held seat means something
+ *   - `request-only` there are stated sailings but no stated capacity, so the
+ *                    app can pass on a request and must not call it a seat
+ *   - `not-yet`      nobody who runs it has stated a sailing at all
+ *
+ * The middle one is the case this island is actually in, and collapsing it
+ * into either neighbour is the mistake this type exists to prevent: calling
+ * it `reservable` promises a seat nobody counted, and calling it `not-yet`
+ * hides a boat that genuinely runs.
+ */
+export type Bookability = 'reservable' | 'request-only' | 'not-yet';
+
+export const bookability = (c: BoatCrossing): Bookability =>
+  statedSailings(c).length === 0 ? 'not-yet' : c.seats === null ? 'request-only' : 'reservable';
+
+/**
+ * Seats still free on a sailing, or null when capacity is unknown.
+ *
+ * Null is not zero and not "plenty". A screen that reads null has to say it
+ * does not know, which is why this returns it rather than a number the
+ * reader would act on.
+ */
+export function seatsLeft(c: BoatCrossing, seatsTaken: number): number | null {
+  if (c.seats === null) return null;
+  return Math.max(0, c.seats.value - Math.max(0, seatsTaken));
+}
+
+/** Whether this many more seats can be held on a sailing. */
+export function canHold(c: BoatCrossing, seatsTaken: number, wanted: number): boolean {
+  if (!Number.isInteger(wanted) || wanted < 1) return false;
+  if (bookability(c) === 'not-yet') return false;
+  const left = seatsLeft(c, seatsTaken);
+  // `request-only`: nobody counted the seats, so nothing here can refuse one.
+  // The refusal, if there is one, happens at the pier - and the words the
+  // reader sees must say so.
+  return left === null ? true : left >= wanted;
+}
+
+// ---------------------------------------------------------------------------
+// The words
+// ---------------------------------------------------------------------------
+
+const WHO: Record<SaidBy, Bilingual> = {
+  operator: { en: 'the operator', th: 'ผู้ประกอบการ', zh: '船家' },
+  sign: { en: 'the sign at the pier', th: 'ป้ายที่ท่าเรือ', zh: '码头的告示牌' },
+  crew: { en: 'the crew', th: 'ลูกเรือ', zh: '船员' },
+  passenger: { en: 'a passenger', th: 'ผู้โดยสาร', zh: '乘客' },
+};
+
+/** Who said it, for a line that has to name its source. */
+export const sayWho = (who: SaidBy): Bilingual => WHO[who];
+
+/**
+ * The sentence to put on screen about this crossing's times.
+ *
+ * Every branch names who knows it. `transit.ts` gives the reason and it
+ * holds here: *"a confident number is exactly when a reader stops asking
+ * where it came from."*
+ */
+export function sayDepartures(c: BoatCrossing, now: Date = new Date()): Bilingual {
+  if (c.departures.kind === 'unpublished') {
+    return {
+      en: 'Nobody who runs this crossing has published a timetable. Ask at the pier.',
+      th: 'ยังไม่มีผู้ประกอบการรายไหนประกาศรอบเรือ ถามที่ท่าเรือได้',
+      zh: '经营这条航线的人都没有公布班次。请在码头询问。',
+    };
+  }
+  const next = nextSailing(c, now);
+  if (next === null) {
+    const stated = statedSailings(c);
+    if (stated.length === 0) {
+      return {
+        en: 'No sailing times have been stated for this crossing.',
+        th: 'ยังไม่มีใครบอกรอบเรือของเส้นทางนี้',
+        zh: '这条航线还没有人说明班次。',
+      };
+    }
+    return {
+      en: 'No more sailings stated for today.',
+      th: 'วันนี้ไม่มีรอบที่บอกไว้อีกแล้ว',
+      zh: '今天没有更多已说明的班次了。',
+    };
+  }
+  const who = sayWho(next.saidBy);
+  return {
+    en: `Next stated sailing ${next.at}, according to ${who.en} on ${next.readOn}.`,
+    th: `รอบถัดไปที่บอกไว้ ${next.at} ตาม${who.th} อ่านเมื่อ ${next.readOn}`,
+    zh: `下一班已说明的班次 ${next.at}，据${who.zh}于 ${next.readOn} 所述。`,
+  };
+}
+
+/** What holding a seat on this crossing actually gets you. */
+export function sayBookability(c: BoatCrossing): Bilingual {
+  switch (bookability(c)) {
+    case 'reservable':
+      return {
+        en: 'Hold a seat here, then pay at the pier. This app takes no payment.',
+        th: 'จองที่นั่งได้ที่นี่ แล้วไปจ่ายที่ท่าเรือ แอปนี้ไม่ได้รับเงิน',
+        zh: '可在此预留座位，到码头付款。本应用不收款。',
+      };
+    case 'request-only':
+      return {
+        en: 'Nobody has stated how many seats this boat takes, so this sends a request, not a reserved seat. Pay at the pier.',
+        th: 'ยังไม่มีใครบอกว่าเรือลำนี้รับได้กี่ที่ อันนี้จึงเป็นการแจ้งความต้องการ ไม่ใช่ที่นั่งที่กันไว้แล้ว จ่ายที่ท่าเรือ',
+        zh: '没有人说明这艘船能载多少人，因此这是一次请求，而不是已预留的座位。到码头付款。',
+      };
+    case 'not-yet':
+      return {
+        en: 'No sailing has been stated for this crossing yet, so there is nothing to hold.',
+        th: 'ยังไม่มีรอบเรือที่ใครบอกไว้ จึงยังจองอะไรไม่ได้',
+        zh: '这条航线还没有已说明的班次，因此暂时无法预留。',
+      };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// What is surveyed today
+// ---------------------------------------------------------------------------
+
+/**
+ * ONE PIER, AND IT IS THE ONE ALREADY ON THE MAP.
+ *
+ * `sc-pier` in `seed.ts` is Tha Lang, positioned from OpenStreetMap way
+ * 40354093 and photographed by the team. That is checkable, so it is here.
+ *
+ * The mainland pier, the operators, the times and the fares are NOT here,
+ * because on the day this file was written nobody on this team had stood at
+ * the Si Racha end and written any of them down. That is what the field trip
+ * of 18-20 Dec is for (docs/87). An empty list is the honest answer and a
+ * plausible one would not be.
+ */
+export const BOAT_PIERS: readonly BoatPier[] = [
+  {
+    id: 'pier-tha-lang',
+    name: { th: 'ท่าเรือเกาะสีชัง (ท่าล่าง)', en: 'Tha Lang pier', zh: '塔朗码头' },
+    side: 'island',
+    lat: 13.161443,
+    lng: 100.810441,
+    osm: 'way/40354093',
+    area: 'koh-sichang',
+    source: 'OpenStreetMap way 40354093; the same position sc-pier uses in seed.ts',
+  },
+];
+
+/** Nobody surveyed yet. See BOAT_PIERS. */
+export const BOAT_OPERATORS: readonly BoatOperator[] = [];
+
+/** Nobody surveyed yet. See BOAT_PIERS. */
+export const BOAT_CROSSINGS: readonly BoatCrossing[] = [];
+
+export const piersIn = (area: AreaKey, piers: readonly BoatPier[] = BOAT_PIERS): BoatPier[] =>
+  piers.filter((p) => p.area === area);
+
+export const crossingsIn = (area: AreaKey, crossings: readonly BoatCrossing[] = BOAT_CROSSINGS): BoatCrossing[] =>
+  crossings.filter((c) => c.area === area);

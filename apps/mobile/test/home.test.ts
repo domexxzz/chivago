@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test, describe, afterEach, beforeEach } from 'node:test';
 import { createElement as h } from 'react';
-import { Dimensions } from 'react-native';
+import { Dimensions, View } from 'react-native';
 
 import {
   DOOR_MIN, HomeScreen, islandAverage, questOrder, weakestProvenance,
@@ -12,8 +12,7 @@ import { control, resetControl } from './stubs/native.mjs';
 import * as fx from './fixtures.ts';
 import { __setAreaForTests } from '../src/state/area.ts';
 import { getKeepClear, setKeepClear } from '../src/state/keep-clear.ts';
-import { HOME_DOORS, HOME_PLACES_LINK, useKeepClearBands } from '../src/screens/home/keep-clear-bands.ts';
-import { Conditions } from '../src/screens/home/conditions.tsx';
+import { HOME_DOORS, useKeepClearBands } from '../src/screens/home/keep-clear-bands.ts';
 
 /**
  * Home.
@@ -282,14 +281,23 @@ describe('what Home says', () => {
     });
   });
 
-  test('it leads with the measured condition and names its provenance', async () => {
+  test('the area average has left Home, and each place still carries its own score', async () => {
+    /*
+      It used to lead with the average of every measured place, out of 100,
+      under the provenance of the stalest reading in it. The owner cut it
+      (docs/86): an aggregate with no breakdown behind it was the weakest
+      version of this product's best argument, and 240pt of the first screen.
+      The numbers that CAN be interrogated did not move - they are on each
+      place row here, and on the map and the place screen behind them.
+    */
     const s = server(routes()); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, props));
     const said = ui.text();
 
-    assert.match(said, /82/, 'the island score is missing');
-    assert.match(said, /Updated daily/, 'the provenance is not stated');
-    assert.match(said, /Average score across 1 place/, 'it did not say how many places it averaged');
+    assert.match(said, /82/, "the place's own score went with the average");
+    assert.doesNotMatch(said, /Average score across/, 'the area average is back on Home');
+    assert.doesNotMatch(said, /Healthy Score · area average/, 'the score card is back on Home');
+    assert.doesNotMatch(said, /\/100/, 'the ring is back on Home');
     ui.unmount();
   });
 
@@ -379,9 +387,15 @@ describe('what Home says', () => {
     };
     const s = server(routes({ '/areas/samui/weather': sky })); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, props));
-    // The chip and the warning are on the folded line; the rest is behind it.
-    assert.match(ui.text(), /OBSERVED/, 'the folded line does not say it was observed');
-    assert.match(ui.text(), /TMD: คลื่นลมแรงบริเวณอ่าวไทย/, 'the warning was folded away');
+    /*
+      The warning is on the page without anybody pressing anything; the
+      figures are behind the mark in the bar (docs/86). The reading KIND
+      moved behind the press with them: a corner mark saying OBSERVED would
+      be four more characters in a 44pt target, and nobody boards a boat on
+      whether a number was measured or modelled - they board it on the
+      warning, which is why that is the part that stayed on the page.
+    */
+    assert.match(ui.text(), /TMD: คลื่นลมแรงบริเวณอ่าวไทย/, 'the warning hid behind the mark');
     await ui.press(/^Today’s weather & sea/);
     const said = ui.text();
     assert.match(said, /OBSERVED/, 'an instrument reading is not labelled as a forecast');
@@ -537,7 +551,6 @@ describe('one endpoint dying does not take the screen with it', () => {
     const ui = await mountScreen(h(HomeScreen, props));
     const said = ui.text();
 
-    assert.match(said, /Conditions are unavailable/, 'it did not admit the conditions failed');
     assert.ok(ui.find('Wallet'), 'a dead /places took the doors with it');
     assert.match(said, /Could not load places/, 'the places list did not say it failed');
     ui.unmount();
@@ -678,41 +691,47 @@ describe('the door row fits the width it is given', () => {
  * that reads as the app being broken, so both directions are pinned here.
  */
 describe('the floating Chivar Bot and Home', () => {
-  test('HOME LETS GO OF ITS DOORS AND THE LINK OVER THEM WHEN IT LEAVES', async () => {
+  test('HOME LETS GO OF ITS DOOR ROW WHEN IT LEAVES', async () => {
     /*
-      Home tells the launcher where its door row and the "See every place"
-      link are, so the launcher does not come to rest on either. Those bands
-      mean nothing on any other screen, and a launcher still dodging them
-      there would be sitting somewhere chosen for a page no longer on screen.
+      Home tells the launcher where its door row is, so the launcher does not
+      come to rest on it. That band means nothing on any other screen, and a
+      launcher still dodging it there would be sitting somewhere chosen for a
+      page no longer on screen.
+
+      IT USED TO BE TWO BANDS. The other was "See every place" in the score
+      card, which the launcher came to rest on once it was kept off the doors
+      alone. The card left Home (docs/86) and took that band with it; the
+      band itself is still wired for whatever shows the card next, and the
+      test below holds its release.
     */
     const s = server(routes()); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, props));
-    setKeepClear(HOME_PLACES_LINK, { top: 603, bottom: 647 });
     setKeepClear(HOME_DOORS, { top: 681, bottom: 901 });
-    assert.equal(getKeepClear().length, 2);
+    assert.equal(getKeepClear().length, 1);
     ui.unmount();
     assert.deepEqual(getKeepClear(), []);
   });
 
-  test('A LINK THAT GOES TAKES ITS BAND WITH IT, WHILE HOME STAYS', async () => {
+  test('A CONTROL THAT GOES TAKES ITS BAND WITH IT, WHILE THE SCREEN STAYS', async () => {
     /*
-      "See every place" is only there once the places have loaded. When a
-      reload fails it goes, and a band left behind would keep the launcher
-      off a link that is no longer on screen.
+      A band is released by the control's OWN ref hearing it go, not by the
+      screen unmounting. That is what lets a row disappear mid-screen - a
+      reload that failed, a card this area does not have - without leaving
+      the launcher dodging something nobody can see.
+
+      It used to be proved on "See every place" in the score card, which has
+      left Home (docs/86). The door row is Home's one measured control now,
+      so the same machinery is proved on that instead of on nothing.
     */
-    type Places = Parameters<typeof Conditions>[0]['places'];
-    const loaded: Places = { data: [fx.place()], loading: false, error: null, reload: () => {} };
-    const failed: Places = { ...loaded, data: null, error: 'NETWORK' };
-    function Card({ places }: { places: Places }) {
+    function Row({ shown }: { shown: boolean }) {
       const kept = useKeepClearBands();
-      return h(Conditions, { places, onOpenMap: () => {}, keptClear: kept.placesLink });
+      return shown ? h(View, { ref: kept.doors.ref, onLayout: kept.doors.onLayout }) : null;
     }
-    const ui = await mountScreen(h(Card, { places: loaded }));
-    assert.ok(ui.find(/See every place|ดูทุกสถานที่/));
-    setKeepClear(HOME_PLACES_LINK, { top: 603, bottom: 647 });
-    act(() => { ui.renderer.update(h(Card, { places: failed })); });
-    assert.equal(ui.find(/See every place|ดูทุกสถานที่/), undefined);
-    assert.deepEqual(getKeepClear(), []);
+    const ui = await mountScreen(h(Row, { shown: true }));
+    setKeepClear(HOME_DOORS, { top: 603, bottom: 647 });
+    assert.equal(getKeepClear().length, 1);
+    act(() => { ui.renderer.update(h(Row, { shown: false })); });
+    assert.deepEqual(getKeepClear(), [], 'the band outlived the control it was measured from');
     ui.unmount();
   });
 });

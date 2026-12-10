@@ -164,6 +164,11 @@ export const TRAVELLER_TABLES = [
   // And a queue report is the same thing about the food court: somebody's word
   // about a moment, which a demo should not open with.
   'canteen_queue_reports',
+  // A held seat on a boat is the traveller's own intention to travel (CHV-30),
+  // so it goes with their check-ins and their sightings. A demo that opened
+  // with seats already held would also be showing an operator a passenger
+  // list for a sailing nobody is coming to.
+  'seat_holds',
   // A debris report is a traveller's photograph and their word about a beach,
   // and the case it opened exists only because they sent it - so both go, with
   // the officer's decisions about it, everything that points at a case first.

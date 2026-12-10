@@ -1,5 +1,5 @@
 /**
- * The row of doors under the conditions card: the map, stays, quests, the
+ * The row of doors: the map, stays, quests, the
  * backpack, deals, the party, and the two that only appear where they have
  * somewhere to go.
  */

@@ -53,9 +53,9 @@ export function SectionHead({
 }
 
 /**
- * The rubbish report. The sea and sky that sat above it are folded into the
- * conditions card now; the report draws itself only where somebody reads the
- * reports, so it comes with its opener or not at all.
+ * The rubbish report. The sea and sky that sat above it are behind the
+ * weather mark in the bar now (docs/86); the report draws itself only where
+ * somebody reads the reports, so it comes with its opener or not at all.
  */
 export function Shore({ onOpenDebrisReport }: { onOpenDebrisReport?: () => void }) {
   if (!onOpenDebrisReport) return null;

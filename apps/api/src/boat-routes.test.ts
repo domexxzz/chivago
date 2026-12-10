@@ -1,0 +1,123 @@
+import { strict as assert } from 'node:assert';
+import { test, describe, before } from 'node:test';
+
+/**
+ * The boat routes, over HTTP. CHV-30.
+ *
+ * `boat-service.test.ts` proves the mechanism. This proves the two things
+ * only the real middleware chain can show, and `transit-routes.test.ts`
+ * records why that distinction is worth a second test file: its own first
+ * version registered a write above `app.use('*', auth)`, Hono matched in
+ * registration order, and every sighting landed on one fallback account
+ * while the unit tests stayed green.
+ *
+ * So: a hold must be filed under the traveller who asked for it, and one
+ * traveller must not be able to cancel another's seats over the wire.
+ */
+
+delete process.env.CHIVAGO_OPEN_IDENTITY;
+process.env.CHIVAGO_DB = ':memory:';
+
+const { app } = await import('./server-node.ts');
+
+const json = async (res: Response | Promise<Response>) =>
+  (await (await res).json()) as { ok: boolean; data?: any; code?: string };
+
+const send = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
+  app.request(path, {
+    method,
+    headers: { 'content-type': 'application/json', ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+const register = async (label: string): Promise<string> => {
+  const res = await json(await send('POST', '/devices', { label }));
+  assert.ok(res.ok, `could not register ${label}`);
+  return res.data.deviceKey as string;
+};
+
+const asMe = (key: string) => ({ 'x-chivago-device-key': key });
+
+let riderA = '';
+let riderB = '';
+
+before(async () => {
+  riderA = await register('boat-rider-a');
+  riderB = await register('boat-rider-b');
+});
+
+describe('what an area says about its boats', () => {
+  test('the pilot island answers its surveyed pier and no invented crossing', async () => {
+    const res = await json(await send('GET', '/areas/koh-sichang/boats'));
+    assert.ok(res.ok);
+    assert.deepEqual(res.data.crossings, [], 'a crossing arrived without a survey behind it');
+    assert.equal(res.data.piers.length, 1);
+    assert.equal(res.data.piers[0].id, 'pier-tha-lang');
+    assert.equal(res.data.piers[0].osm, 'way/40354093', 'the position cannot be checked');
+  });
+
+  test('an area with no pier answers an empty list, not an error', async () => {
+    const res = await json(await send('GET', '/areas/samui/boats'));
+    assert.ok(res.ok);
+    assert.deepEqual(res.data.piers, []);
+    assert.deepEqual(res.data.crossings, []);
+  });
+
+  test('an area that does not exist is a 404', async () => {
+    const res = await send('GET', '/areas/atlantis/boats');
+    assert.equal(res.status, 404);
+  });
+
+  test('it is readable without a device key, like the rest of /areas', async () => {
+    const res = await send('GET', '/areas/koh-sichang/boats');
+    assert.equal(res.status, 200, 'a public area route asked for authentication');
+  });
+});
+
+describe('holding a seat, over the wire', () => {
+  test('a crossing nobody has surveyed is a 404, not a hold', async () => {
+    const res = await send('POST', '/boats/x-sichang/holds',
+      { departDate: '2026-12-19', departTime: '16:00', seats: 2 }, asMe(riderA));
+    assert.equal(res.status, 404, 'it held a seat on a boat that does not exist');
+    assert.equal((await json(res)).code, 'NOT_FOUND');
+  });
+
+  test('a request with no sailing in it is refused before anything else', async () => {
+    const res = await send('POST', '/boats/x-sichang/holds', { seats: 2 }, asMe(riderA));
+    assert.equal(res.status, 400);
+    assert.equal((await json(res)).code, 'BAD_REQUEST');
+  });
+
+  test('a hold needs a device key: the write sits below the auth middleware', async () => {
+    const res = await send('POST', '/boats/x-sichang/holds',
+      { departDate: '2026-12-19', departTime: '16:00' });
+    assert.notEqual(res.status, 404,
+      'an unauthenticated write reached the handler and was answered as a missing crossing');
+    assert.equal(res.status, 401);
+  });
+});
+
+describe('a hold is the traveller’s own', () => {
+  test('each traveller reads only their own list, and reads it signed in', async () => {
+    const mine = await json(await send('GET', '/boats/holds', undefined, asMe(riderA)));
+    assert.ok(mine.ok);
+    assert.deepEqual(mine.data.holds, [], 'somebody else’s hold showed up in this list');
+
+    const theirs = await json(await send('GET', '/boats/holds', undefined, asMe(riderB)));
+    assert.deepEqual(theirs.data.holds, []);
+
+    const anonymous = await send('GET', '/boats/holds');
+    assert.equal(anonymous.status, 401, 'one traveller’s holds were readable without a key');
+  });
+
+  test('cancelling a hold that is not yours is a 404, which is also what a missing one is', async () => {
+    const res = await send('DELETE', '/boats/holds/not-a-real-hold', undefined, asMe(riderB));
+    assert.equal(res.status, 404);
+    assert.equal((await json(res)).code, 'NOT_FOUND');
+  });
+
+  test('a cancellation needs a device key too', async () => {
+    const res = await send('DELETE', '/boats/holds/not-a-real-hold');
+    assert.equal(res.status, 401);
+  });
+});

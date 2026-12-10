@@ -41,6 +41,26 @@ const EXACT: Readonly<Record<string, Localised>> = {
   TOO_FAR: message('You need to be at the place to check in.', 'คุณต้องอยู่ที่สถานที่จึงจะเช็กอินได้', '请到达该地点后再签到。'),
   TOO_MANY_REGISTRATIONS: message('Too many attempts. Please try again later.', 'มีการลองหลายครั้งเกินไป กรุณาลองใหม่ภายหลัง', '尝试次数过多，请稍后再试。'),
   BAD_REQUEST: message('Check the information and try again.', 'ตรวจสอบข้อมูลแล้วลองอีกครั้ง', '请检查信息后重试。'),
+  // The boat (CHV-30). Three codes, not one `CONFLICT`, because two of these
+  // three are not the traveller's mistake and should not read like one: the
+  // boat being full is the boat's answer, and a crossing with no stated
+  // sailing is this app not knowing yet. Each says what to do instead, and
+  // none of them promises a paid ticket - the app cannot take money.
+  NO_SAILING_STATED: message(
+    'Nobody who runs this boat has given its times yet. Ask at the pier.',
+    'ยังไม่มีผู้ให้บริการเรือลำนี้บอกเวลารอบมา ถามที่ท่าเรือได้เลย',
+    '尚无船家提供此航班时间，请到码头询问。',
+  ),
+  SAILING_FULL: message(
+    'This sailing is full. Try another time, or ask at the pier.',
+    'รอบนี้เต็มแล้ว ลองรอบอื่น หรือถามที่ท่าเรือ',
+    '此班次已满，请换其他时间或到码头询问。',
+  ),
+  ALREADY_HELD: message(
+    'You already have seats on this sailing.',
+    'คุณจองที่นั่งรอบนี้ไว้แล้ว',
+    '你已预订此班次的座位。',
+  ),
   // `POST /internal/open-area` with an area key that is not one of ours. An
   // operator's mistake, not a traveller's, but every code the API can answer
   // with needs a sentence here or `test:scripts` fails - and an untranslated
