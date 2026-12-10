@@ -58,13 +58,21 @@ export function expandTemplate(template: string, tile: TileCoord): string {
     .split('{y}').join(String(tile.y));
 }
 
-/** Every tile of every template, in the order the tiles came, without repeats. */
-export function tileUrls(templates: readonly string[], tiles: readonly TileCoord[]): string[] {
+/**
+ * Every tile of every source, in the order the tiles came, without repeats.
+ *
+ * A source is skipped for the zooms it does not serve; see `TileSource`.
+ * The plan still asks for the whole range, because the range is about what
+ * somebody wants to look at, and each source answers for as much of it as
+ * it has.
+ */
+export function tileUrls(templates: readonly TileSource[], tiles: readonly TileCoord[]): string[] {
   const seen = new Set<string>();
   const urls: string[] = [];
   for (const tile of tiles) {
-    for (const template of templates) {
-      const url = expandTemplate(template, tile);
+    for (const source of templates) {
+      if (tile.z > source.maxZoom) continue;
+      const url = expandTemplate(source.url, tile);
       if (!seen.has(url)) { seen.add(url); urls.push(url); }
     }
   }
@@ -86,6 +94,23 @@ export interface StyleReader {
   getSource: (id: string) => unknown;
 }
 
+/**
+ * A tile source to fetch from: where its tiles live, and how deep it goes.
+ *
+ * `maxZoom` is not decoration. Measured against the live site on 10 Dec
+ * 2026, ignoring it cost a download two different kinds of waste at once:
+ * the elevation sheet stops at 15, so 66 requests for zoom 16 came back
+ * 404; and the vector sheet stops at 14, so 90 tiles at 15 and 16 came back
+ * 200, went into the cache, and will never be read - MapLibre asks that
+ * source for zoom 14 and stretches it. Both are the same mistake, which is
+ * fetching past what a source serves.
+ */
+export interface TileSource {
+  url: string;
+  /** Deepest zoom this source serves. `Infinity` where the style does not say. */
+  maxZoom: number;
+}
+
 /** The first tile template of a source, if it is the kind of source that has one. */
 function tilesOf(source: unknown): string | undefined {
   if (typeof source !== 'object' || source === null) return undefined;
@@ -93,6 +118,20 @@ function tilesOf(source: unknown): string | undefined {
   if (!Array.isArray(tiles)) return undefined;
   const first = tiles[0];
   return typeof first === 'string' ? first : undefined;
+}
+
+/**
+ * How deep a source goes.
+ *
+ * The live source is asked first for the same reason its template is: a
+ * source declared as a TileJSON URL only learns its own depth once that
+ * document resolves. No answer means no limit, which is the safe way round
+ * - an unknown depth fetches what the plan asked for, as before.
+ */
+function maxZoomOf(source: unknown): number | undefined {
+  if (typeof source !== 'object' || source === null) return undefined;
+  const value = (source as { maxzoom?: unknown }).maxzoom;
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
 /**
@@ -105,23 +144,25 @@ function tilesOf(source: unknown): string | undefined {
  * the one holding the resolved template; the style's own entry is the
  * fallback for sources that carry their tiles inline.
  */
-export function templatesFromStyle(map: StyleReader, extra: readonly string[] = []): string[] {
-  const templates: string[] = [];
+export function templatesFromStyle(map: StyleReader, extra: readonly string[] = []): TileSource[] {
+  const templates: TileSource[] = [];
   const seen = new Set<string>();
-  const add = (url: string | undefined) => {
+  const add = (url: string | undefined, maxZoom: number | undefined) => {
     if (!url || !url.includes('{z}') || seen.has(url)) return;
     seen.add(url);
-    templates.push(url);
+    templates.push({ url, maxZoom: maxZoom ?? Infinity });
   };
   try {
     const sources = map.getStyle()?.sources ?? {};
     for (const id of Object.keys(sources)) {
       let live: unknown;
       try { live = map.getSource(id); } catch { live = undefined; }
-      add(tilesOf(live) ?? tilesOf(sources[id]));
+      const from = tilesOf(live) !== undefined ? live : sources[id];
+      add(tilesOf(from), maxZoomOf(from) ?? maxZoomOf(live) ?? maxZoomOf(sources[id]));
     }
   } catch { /* a map still loading has no style; the extras below still go. */ }
-  for (const url of extra) add(url);
+  // An extra is a template nobody declared, so nobody said how deep it goes.
+  for (const url of extra) add(url, undefined);
   return templates;
 }
 

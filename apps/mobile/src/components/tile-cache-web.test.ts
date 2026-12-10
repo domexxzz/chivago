@@ -21,6 +21,8 @@ import {
 import { planIsland, type TileCoord } from './tile-preload.ts';
 
 const VECTOR = 'https://tiles.openfreemap.org/planet/{z}/{x}/{y}.pbf';
+/** A source with no stated depth, which is what most of these tests are about. */
+const any = (url: string) => ({ url, maxZoom: Infinity });
 const SAT = 'https://server.arcgisonline.com/tile/{z}/{y}/{x}';
 
 describe('a tile coordinate becomes a URL', () => {
@@ -53,7 +55,7 @@ describe('the list of URLs to fetch', () => {
   const tiles: TileCoord[] = [{ z: 10, x: 1, y: 2 }, { z: 10, x: 1, y: 3 }];
 
   it('is every template for every tile', () => {
-    const urls = tileUrls([VECTOR, SAT], tiles);
+    const urls = tileUrls([any(VECTOR), any(SAT)], tiles);
     assert.equal(urls.length, 4);
   });
 
@@ -64,7 +66,7 @@ describe('the list of URLs to fetch', () => {
       leave every vector tile and no hillshade - a map, but not the one the
       ordering was designed to leave behind.
     */
-    const urls = tileUrls([VECTOR, SAT], tiles);
+    const urls = tileUrls([any(VECTOR), any(SAT)], tiles);
     assert.match(urls[0]!, /openfreemap.*\/10\/1\/2/);
     assert.match(urls[1]!, /arcgisonline/);
     assert.match(urls[2]!, /openfreemap.*\/10\/1\/3/);
@@ -72,7 +74,7 @@ describe('the list of URLs to fetch', () => {
 
   it('never asks for the same URL twice', () => {
     // Two sources can share a template; a tile fetched twice is a tile paid for twice.
-    const urls = tileUrls([VECTOR, VECTOR], tiles);
+    const urls = tileUrls([any(VECTOR), any(VECTOR)], tiles);
     assert.equal(urls.length, 2);
     assert.equal(new Set(urls).size, urls.length);
   });
@@ -80,9 +82,78 @@ describe('the list of URLs to fetch', () => {
   it('every URL of a real island plan is one the cache will keep', () => {
     // The cache only stores map data; a template the regex misses would be
     // fetched, shown, and gone again the moment the signal went.
-    const urls = tileUrls([VECTOR], planIsland({ minLat: 13.14, maxLat: 13.18, minLng: 100.78, maxLng: 100.83 }).tiles);
+    const urls = tileUrls([any(VECTOR)], planIsland({ minLat: 13.14, maxLat: 13.18, minLng: 100.78, maxLng: 100.83 }).tiles);
     assert.ok(urls.length > 50, `only ${urls.length} tiles planned`);
     assert.ok(urls.every(isMapData), 'a planned tile falls outside the cached hosts');
+  });
+});
+
+describe('nothing is fetched past what a source serves', () => {
+  /*
+    MEASURED ON THE LIVE SITE, 10 Dec 2026, Koh Sichang. The plan runs to
+    zoom 16 and every source was asked for all of it, which went wrong in
+    two different ways at once:
+
+      elevation (terrarium), maxzoom 15 - 66 requests at zoom 16, all 404.
+      vector (openfreemap), maxzoom 14  - 90 tiles at 15 and 16, all 200,
+                                          cached, and never read again.
+
+    The second is the one worth the comment. A 404 is loud; a 200 for a
+    tile MapLibre will never ask for is a download somebody paid for on
+    island data, sitting in a cache that has a size limit, doing nothing.
+    MapLibre stops at that source's maxzoom and stretches what it has.
+  */
+  const tiles: TileCoord[] = [
+    { z: 14, x: 1, y: 1 }, { z: 15, x: 2, y: 2 }, { z: 16, x: 4, y: 4 },
+  ];
+
+  it('A SOURCE IS ASKED ONLY FOR THE ZOOMS IT HAS', () => {
+    const urls = tileUrls([{ url: VECTOR, maxZoom: 14 }], tiles);
+    assert.deepEqual(urls, ['https://tiles.openfreemap.org/planet/14/1/1.pbf']);
+  });
+
+  it('each source is cut at its own depth, not at the shallowest', () => {
+    // The elevation sheet goes one zoom deeper than the vector one. Cutting
+    // both at 14 would throw away hillshade the terrain map really draws.
+    const urls = tileUrls([
+      { url: VECTOR, maxZoom: 14 },
+      { url: 'https://elevation.test/{z}/{x}/{y}.png', maxZoom: 15 },
+    ], tiles);
+    // z14 from both, z15 from the elevation sheet alone, z16 from neither.
+    assert.equal(urls.length, 3);
+    assert.match(urls[2]!, /elevation\.test\/15\//);
+    assert.ok(!urls.some((u) => /\/16\//.test(u)), 'zoom 16 is past both of them');
+  });
+
+  it('a source that never says how deep it goes is fetched as asked', () => {
+    // Being wrong this way costs a request. Being wrong the other way
+    // silently stops saving an island that would have saved fine.
+    assert.equal(tileUrls([any(VECTOR)], tiles).length, 3);
+  });
+
+  it('reads the depth off the live source, where the TileJSON lands', () => {
+    const found = templatesFromStyle({
+      getStyle: () => ({ sources: { vector: { url: 'https://tiles.openfreemap.org/planet' } } }),
+      getSource: () => ({ tiles: [VECTOR], maxzoom: 14 }),
+    });
+    assert.deepEqual(found, [{ url: VECTOR, maxZoom: 14 }]);
+  });
+
+  it('a style that states no depth gives a source with no limit', () => {
+    const found = templatesFromStyle({
+      getStyle: () => ({ sources: { vector: { tiles: [VECTOR] } } }),
+      getSource: () => undefined,
+    });
+    assert.equal(found[0]!.maxZoom, Infinity);
+  });
+
+  it('the real island plan loses its deepest vector tiles and keeps the rest', () => {
+    const plan = planIsland({ minLat: 13.14, maxLat: 13.18, minLng: 100.78, maxLng: 100.83 });
+    const asked = tileUrls([{ url: VECTOR, maxZoom: 14 }], plan.tiles);
+    const everything = tileUrls([any(VECTOR)], plan.tiles);
+    assert.ok(asked.length < everything.length, 'the cap changed nothing');
+    assert.ok(asked.every((u) => Number(u.match(/planet\/(\d+)\//)![1]) <= 14), 'something past 14 got through');
+    assert.ok(asked.some((u) => /planet\/14\//.test(u)), 'zoom 14 itself must still go');
   });
 });
 
@@ -94,7 +165,7 @@ describe('which templates the map is really drawing from', () => {
 
   it('takes the first template of each source that has one', () => {
     const found = templatesFromStyle(style({ vector: { tiles: [VECTOR] }, hills: { tiles: ['https://a.test/{z}/{x}/{y}.png'] } }));
-    assert.deepEqual(found, [VECTOR, 'https://a.test/{z}/{x}/{y}.png']);
+    assert.deepEqual(found.map((t) => t.url), [VECTOR, 'https://a.test/{z}/{x}/{y}.png']);
   });
 
   it('PREFERS THE LIVE SOURCE, because that is where the resolved template is', () => {
@@ -109,12 +180,12 @@ describe('which templates the map is really drawing from', () => {
       getStyle: () => ({ sources: { vector: { url: 'https://tiles.openfreemap.org/planet' } } }),
       getSource: () => ({ tiles: [VECTOR] }),
     });
-    assert.deepEqual(found, [VECTOR]);
+    assert.deepEqual(found.map((t) => t.url), [VECTOR]);
   });
 
   it('skips sources that carry no tiles at all', () => {
     // GeoJSON sources - the pins, the route line - are data, not tiles.
-    assert.deepEqual(templatesFromStyle(style({ pins: { type: 'geojson', data: {} }, vector: { tiles: [VECTOR] } })), [VECTOR]);
+    assert.deepEqual(templatesFromStyle(style({ pins: { type: 'geojson', data: {} }, vector: { tiles: [VECTOR] } })).map((t) => t.url), [VECTOR]);
   });
 
   it('skips a URL with no {z} in it', () => {
@@ -122,7 +193,7 @@ describe('which templates the map is really drawing from', () => {
   });
 
   it('adds the extras, and never the same template twice', () => {
-    assert.deepEqual(templatesFromStyle(style({ vector: { tiles: [VECTOR] } }), [VECTOR, SAT]), [VECTOR, SAT]);
+    assert.deepEqual(templatesFromStyle(style({ vector: { tiles: [VECTOR] } }), [VECTOR, SAT]).map((t) => t.url), [VECTOR, SAT]);
   });
 
   it('A MAP THAT IS STILL LOADING COSTS NOTHING BUT THE EXTRAS', () => {
@@ -132,7 +203,7 @@ describe('which templates the map is really drawing from', () => {
       getStyle: () => { throw new Error('style not done'); },
       getSource: () => undefined,
     }, [SAT]);
-    assert.deepEqual(found, [SAT]);
+    assert.deepEqual(found.map((t) => t.url), [SAT]);
   });
 
   it('a source that throws when asked is skipped, not fatal', () => {
@@ -140,7 +211,7 @@ describe('which templates the map is really drawing from', () => {
       getStyle: () => ({ sources: { bad: { tiles: [VECTOR] } } }),
       getSource: () => { throw new Error('gone'); },
     });
-    assert.deepEqual(found, [VECTOR], 'the style entry should still answer');
+    assert.deepEqual(found.map((t) => t.url), [VECTOR], 'the style entry should still answer');
   });
 });
 

@@ -300,13 +300,22 @@ function start(){
     */
     window.__preload=function(tiles){
       var templates=[], seen={};
-      function addTemplate(u){ if(u && u.indexOf('{z}')>=0 && !seen['t'+u]){ seen['t'+u]=1; templates.push(u); } }
+      /*
+        A source is taken with the depth it serves, and asked for no more.
+        Measured on the web map, which does the same thing in
+        tile-cache-web.ts: ignoring maxzoom made every download fetch 66
+        elevation tiles that 404 and 90 vector tiles that come back 200 and
+        are never read, because MapLibre stops asking that source at 14 and
+        stretches what it has. No stated depth means no limit.
+      */
+      function addTemplate(u,mz){ if(u && u.indexOf('{z}')>=0 && !seen['t'+u]){ seen['t'+u]=1; templates.push({u:u,mz:(typeof mz==='number'&&isFinite(mz))?mz:Infinity}); } }
       try {
         var style=map.getStyle();
         for(var id in style.sources){
           var live=null; try{ live=map.getSource(id); }catch(e){}
-          var list=(live&&live.tiles)||style.sources[id].tiles;
-          if(list&&list.length) addTemplate(list[0]);
+          var from=(live&&live.tiles&&live.tiles.length)?live:style.sources[id];
+          var list=from&&from.tiles;
+          if(list&&list.length) addTemplate(list[0], from.maxzoom);
         }
       } catch(e){}
       // The satellite sheet is only a style source once somebody has turned
@@ -318,8 +327,9 @@ function start(){
       for(var i=0;i<tiles.length;i++){
         var t=tiles[i];
         for(var j=0;j<templates.length;j++){
+          if(t.z>templates[j].mz) continue;
           var span=Math.pow(2,t.z);
-          var u=templates[j]
+          var u=templates[j].u
             .split('{z}').join(String(t.z))
             .split('{x}').join(String(t.x))
             .split('{-y}').join(String(span-1-t.y))
