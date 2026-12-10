@@ -248,7 +248,9 @@ describe('order ahead on Home', () => {
       assert.match(said, /Ready in about 5 min/);
       assert.ok(ui.labels().includes('Order ahead'));
       assert.ok(said.indexOf('Where to go today?') < said.indexOf('Order food ahead'), 'under the header');
-      assert.ok(said.indexOf('Order food ahead') < said.indexOf('Average score across'), 'above the area\'s conditions');
+      // Above everything the campus did not open the app for. It used to be
+      // measured against the area's score card, which left Home (docs/86).
+      assert.ok(said.indexOf('Order food ahead') < said.indexOf('Places in this area'), 'above the rest of the page');
       ui.unmount();
     } finally { net.restore(); __setAreaForTests('samui'); }
   });

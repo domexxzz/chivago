@@ -1,6 +1,5 @@
 /**
- * Where Home's door row and the link over it are, for the floating Chivar
- * Bot to keep off.
+ * Where Home's door row is, for the floating Chivar Bot to keep off.
  *
  * The launcher rests a fixed distance up from the bottom of the window and
  * the doors sit a fixed distance down from the top, so on a tall enough
@@ -8,10 +7,12 @@
  * quarters of Deals. Home measures what it needs left alone and hands each
  * band to `state/keep-clear.ts`; the launcher rests above or below them.
  *
- * THE LINK AS WELL AS THE DOORS. Kept off the doors alone, the launcher came
- * to rest on "See every place" in the conditions card. That link ends 34
- * above the door row and the launcher is 78 tall, so the only clear spot in
- * its column is above the link, and the launcher has to be told about both.
+ * IT USED TO BE TWO BANDS. Kept off the doors alone, the launcher came to
+ * rest on "See every place" in the area's score card just above them. That
+ * card left Home in the redesign (docs/86), so the doors are the one band
+ * here now - but the machinery is still a map of bands, because the next
+ * control Home has to protect will want exactly this and the shape cost
+ * nothing to keep.
  *
  * MEASURED AGAINST THE SCROLL CONTENT, not the window. The band that matters
  * is where a control is when Home opens, before anybody scrolls. Measuring
@@ -26,10 +27,10 @@
  * down without either changing size, which their own layouts would never
  * see.
  *
- * LET GO WHEN A CONTROL GOES, and so when Home does. The link is only there
- * once the places have loaded; while they load, or when they fail, a band
- * left where it was would keep the launcher off a link that is not on
- * screen. Each control's ref hears it go, Home leaving included, so the
+ * LET GO WHEN A CONTROL GOES, and so when Home does. A control can leave
+ * mid-screen - a row an area does not have, a list that failed to reload -
+ * and a band left where it was would keep the launcher off something nobody
+ * can see. Each control's ref hears it go, Home leaving included, so the
  * release lives there and nowhere else.
  */
 
@@ -39,8 +40,14 @@ import { setKeepClear } from '../../state/keep-clear.ts';
 
 /** The names Home's bands are held under. */
 export const HOME_DOORS = 'home-doors';
-export const HOME_PLACES_LINK = 'home-places-link';
-type Band = typeof HOME_DOORS | typeof HOME_PLACES_LINK;
+/*
+  IT USED TO BE TWO. The other was "See every place" in the area's score
+  card, which left Home with that card (docs/86) and took its band with it.
+  The machinery below is still a map of bands rather than one ref, because
+  the next control Home has to keep the launcher off will want the same
+  thing and the shape cost nothing to keep.
+*/
+type Band = typeof HOME_DOORS;
 
 /** What a measured control takes: where to find it, and when it moved. */
 export interface KeptClear { ref: React.RefCallback<ViewInstance>; onLayout: () => void }
@@ -72,7 +79,7 @@ export function useKeepClearBands() {
       },
       onLayout: measure,
     });
-    return { doors: keep(HOME_DOORS), placesLink: keep(HOME_PLACES_LINK) };
+    return { doors: keep(HOME_DOORS) };
   }, [measure]);
 
   return { scroll: { ref: scrollRef, onContentSizeChange: measure }, ...kept };

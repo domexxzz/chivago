@@ -1,22 +1,37 @@
 /**
  * Home.
  *
- * Every travel app opens the same way: a hero photograph, a search bar, and a
- * grid of twelve icons. That Home is aspirational — it shows you a beach you
- * are not on and asks where you would like to go.
+ * THE REDESIGN (docs/86). This file used to open by arguing that a hero
+ * photograph and a grid of icons is the aspirational Home every travel app
+ * has, and that this one leads with what is TRUE instead. The argument was
+ * sound and the file did not keep it: the render order underneath was hero,
+ * search field, icon grid - the thing it said it was not. The owner cut the
+ * two blocks that were paying for that gap and the comment goes with them.
  *
- * This one opens with what is TRUE on the island right now, because measured
- * conditions are the only thing this product has that the others do not, and
- * burying them under a stock sunset would be throwing away the argument on the
- * first screen a judge sees.
+ * WHAT LEFT. The score card (the area average out of 100, with the sea and
+ * sky folded under it) and the greeter card. The per-place scores are not
+ * gone - they are on the map and on every place row, where a number has a
+ * breakdown behind it. An average nobody can interrogate was the weakest
+ * version of this product's best argument, and it was 240pt tall.
  *
- * The order is the argument, the same way it is on the sponsor page:
+ * THE WEATHER DID NOT LEAVE. It moved UP, to a mark in the bar
+ * (`components/WeatherAction.tsx`), with a band across the page for the two
+ * states a mark is too small to carry: an official warning, and not knowing.
+ * Read that file before touching either - the rule it keeps is the reason
+ * this screen is allowed to be quiet on an ordinary day.
  *
- *   0. Order ahead                only where a food court takes orders ahead
- *                                 (docs/65): on a campus at noon, food first
- *   1. What is true here now      the measured score out of 100, and the sea
- *                                 and sky folded to one line under it
- *   2. Where to go                the row of doors, then three places
+ * The order now:
+ *
+ *   0. Anything that must not wait   the warning band, when there is one
+ *   1. Order ahead                   only where a food court takes orders
+ *                                    ahead (docs/65): on a campus, food first
+ *   2. Where to go                   the row of doors, then three places
+ *   3. How to get here               the bus or the boat
+ *
+ * ONE COLUMN AT EVERY WIDTH. There was a two-column layout past 980pt, with
+ * the score card beside the doors. With the score card gone there is nothing
+ * to put beside anything, and a single column is what is left rather than a
+ * decision to lay out wide screens differently.
  *
  * AND THEN IT STOPS. Home was 3,323px on a 390x844 phone - eleven blocks and
  * fifty tap targets - because every new screen got a door AND a card here
@@ -36,8 +51,9 @@
  * photo is the same number the map pin carries.
  *
  * INDEPENDENT FAILURE. Each block loads on its own `useAsync`, so a dead
- * /places does not blank the screen — the conditions block says it is down and
- * everything else still works. A Home that white-screens because one endpoint
+ * /places does not blank the screen — the places list says it could not load
+ * and every door still works, while a dead /weather shows in the bar and the
+ * band and nowhere else. A Home that white-screens because one endpoint
  * failed is the worst screen in an app to lose, because it is the one someone
  * opens when they are lost.
  *
@@ -46,22 +62,20 @@
  */
 
 import React from 'react';
-import { ScrollView, View, useWindowDimensions } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { areaOfPlace, buildingsIn, campusServicesFor, fairsIn, stallPlacesIn } from '@chivago/core';
 import { useArea } from '../state/area.ts';
-import { GreeterCard } from '../components/GreeterCard.tsx';
 import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
-import { color, gutter } from '../theme/index.ts';
+import { color } from '../theme/index.ts';
 import { TopBar, useTopBarPanel } from '../components/TopBar.tsx';
 import { Hero } from './home/hero.tsx';
-import { Conditions } from './home/conditions.tsx';
 import { Doors } from './home/doors.tsx';
 import { useKeepClearBands } from './home/keep-clear-bands.ts';
 import { Bus, Shore } from './home/sections.tsx';
 import { Places } from './home/places.tsx';
 import { TopCards } from './home/top-cards.tsx';
-import { SeaAndSkyCard } from '../components/SeaAndSky.tsx';
+import { WeatherBand, WeatherPill, WeatherSheet, useWeatherAction } from '../components/WeatherAction.tsx';
 
 /*
   Still exported from here, because this is where everything that tests
@@ -116,7 +130,6 @@ export function HomeScreen({
   /** Injected so the greeting is testable rather than whatever the clock says. */
   now?: Date;
 }) {
-  const { width: viewportWidth } = useWindowDimensions();
   /*
     WHICH LIST UNDER THE BAR IS OPEN, held here rather than in the bar.
 
@@ -126,7 +139,6 @@ export function HomeScreen({
     the page moves under it, and only the ScrollView knows that it did.
   */
   const bar = useTopBarPanel();
-  const dashboard = viewportWidth >= 980;
   const keptClear = useKeepClearBands();
   const places = useAsync(() => api.places(), []);
   /*
@@ -145,6 +157,21 @@ export function HomeScreen({
   const courts = React.useMemo(() => stallPlacesIn(area.key), [area.key]);
   // A fair on in this area (docs/66), offered at the top with the food court.
   const fair = React.useMemo(() => (onOpenFair ? fairsIn(area.key)[0] ?? null : null), [area.key, onOpenFair]);
+  // Where the campus cards draw, which is also the only thing left that pulls
+  // itself up over the hero's bottom edge. Same condition `TopCards` uses to
+  // decide whether it draws at all, so the hero's foot cannot disagree with it.
+  const campus = campusServicesFor(area.key) ? onOpenCampus : undefined;
+  const directory = buildingsIn(area.key).length > 0 ? onOpenBuildings : undefined;
+  const lifted = courts.length > 0 || fair !== null || campus !== undefined || directory !== undefined;
+
+  /*
+    THE WEATHER, READ ONCE HERE. The mark in the bar and the band on the page
+    are two views of one answer; two reads would let the corner say "28°"
+    while the page said the forecast could not be reached.
+  */
+  const weather = useWeatherAction(area.key);
+  const [skyOpen, setSkyOpen] = React.useState(false);
+  const openSky = React.useCallback(() => setSkyOpen(true), []);
 
   return (
     <ScrollView {...keptClear.scroll}
@@ -161,8 +188,28 @@ export function HomeScreen({
         Home's old one had a menu of its own; everything in it is a tab or one
         of the doors below, so it went rather than moved.
       */}
-      <TopBar panel={bar.panel} onPanel={bar.setPanel} onOpenProfile={onOpenProfile} />
-      <Hero now={now} area={area} onOpenConcierge={onOpenConcierge} />
+      <TopBar
+        panel={bar.panel}
+        onPanel={bar.setPanel}
+        onOpenProfile={onOpenProfile}
+        /*
+          The weather goes in `action`, which TopBar's own header names as the
+          one place a tab may put a control of its own. Home is the only tab
+          that passes one here: the Map already spends that slot on its
+          map-or-list switch, and two controls in it would be the four
+          different headers that slot exists to have ended.
+        */
+        action={<WeatherPill state={weather} onOpen={openSky} />}
+      />
+      {/*
+        ABOVE THE HERO, not under it, and never behind the mark's press. A
+        warning, or the fact that nothing could be read, is the one thing on
+        this screen somebody may be about to board a boat on. It draws nothing
+        at all when the check ran and found nothing - which is most days, and
+        is what the move bought.
+      */}
+      <WeatherBand state={weather} onOpen={openSky} />
+      <Hero now={now} area={area} onOpenConcierge={onOpenConcierge} lifted={lifted} />
       {/*
         Order ahead, first thing under the header, in an area with a food court
         that takes orders ahead (docs/65): at noon on a campus, food is what a
@@ -173,40 +220,26 @@ export function HomeScreen({
         courts={courts}
         fair={fair}
         onOpenFair={onOpenFair}
-        onOpenCampus={campusServicesFor(area.key) ? onOpenCampus : undefined}
+        onOpenCampus={campus}
         // Offered only where a building is actually mapped: a directory that
         // opens on nothing is worse than no card at all.
-        onOpenBuildings={buildingsIn(area.key).length > 0 ? onOpenBuildings : undefined}
+        onOpenBuildings={directory}
       />
-      <View style={dashboard ? { flexDirection: 'row', alignItems: 'flex-start', gap: 18, paddingHorizontal: gutter, marginTop: -42 } : undefined}>
-        <View style={dashboard ? { flex: 0.9, minWidth: 0 } : undefined}>
-          <Conditions places={here} onOpenMap={onOpenMap} overHero={!dashboard && courts.length === 0 && fair === null} keptClear={keptClear.placesLink}>
-            <SeaAndSkyCard area={area.key} folded />
-          </Conditions>
-        </View>
-        <View style={dashboard ? { flex: 1.1, minWidth: 0, paddingTop: 38 } : undefined}>
-          <Doors
-            onOpenMap={onOpenMap}
-            onOpenQuests={onOpenQuests}
-            onOpenWallet={onOpenWallet}
-            onOpenConcierge={onOpenConcierge}
-            onOpenImpact={onOpenImpact}
-            onOpenSafety={onOpenSafety}
-            onOpenParty={onOpenParty}
-            onOpenStays={onOpenStays}
-            onOpenSummon={onOpenSummon}
-            onOpenCommunity={onOpenCommunity}
-            onOpenMarket={onOpenMarket ?? onOpenWallet}
-            keptClear={keptClear.doors}
-          />
-          <Shore onOpenDebrisReport={onOpenDebrisReport} />
-        </View>
-      </View>
-      {/*
-        The island's greeter, where the screen stops reporting and starts
-        suggesting. Draws nothing in an area without one - see GreeterCard.
-      */}
-      <GreeterCard area={area.key} />
+      <Doors
+        onOpenMap={onOpenMap}
+        onOpenQuests={onOpenQuests}
+        onOpenWallet={onOpenWallet}
+        onOpenConcierge={onOpenConcierge}
+        onOpenImpact={onOpenImpact}
+        onOpenSafety={onOpenSafety}
+        onOpenParty={onOpenParty}
+        onOpenStays={onOpenStays}
+        onOpenSummon={onOpenSummon}
+        onOpenCommunity={onOpenCommunity}
+        onOpenMarket={onOpenMarket ?? onOpenWallet}
+        keptClear={keptClear.doors}
+      />
+      <Shore onOpenDebrisReport={onOpenDebrisReport} />
       <Places places={here} onOpenMap={onOpenMap} onOpenPlace={onOpenPlace ?? onOpenMap} />
       {/*
         How to get here. Somebody who is not here yet needs it before
@@ -215,6 +248,11 @@ export function HomeScreen({
       */}
       <Bus areaKey={area.key} onToast={onToast} />
       <View style={{ height: 32 }} />
+      {/*
+        The figures behind the mark: the real card, unfolded, in a sheet. Last
+        child so it lies over the page rather than in it.
+      */}
+      <WeatherSheet area={area.key} open={skyOpen} onClose={() => setSkyOpen(false)} />
     </ScrollView>
   );
 }

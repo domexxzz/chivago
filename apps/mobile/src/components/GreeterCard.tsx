@@ -1,5 +1,12 @@
 /**
- * The island's greeter, on Home.
+ * The island's greeter.
+ *
+ * NOTHING RENDERS THIS TODAY. The owner took it off Home in the redesign
+ * (docs/86), with the score card. The reasoning below about WHERE on Home it
+ * sat is kept as the record of why it was never a hero - but it is no longer
+ * on Home at all. `GreeterMark`, the greeter standing beside the headline in
+ * the hero, is a different component and is NOT affected: ChangChang is still
+ * the first thing on the screen, just not a card of her own.
  *
  * WHERE IT SITS AND WHY IT IS NOT AT THE TOP. Home's header says the order is
  * the argument: what is true here now, then where to go, then what you can do.

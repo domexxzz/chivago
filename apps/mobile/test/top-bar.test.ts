@@ -73,15 +73,33 @@ function radios(root: ReactTestInstance): ReactTestInstance[] {
   return [...byLabel.values()];
 }
 
-const SAME_BAR =['Area: Koh Samui', 'Language: English', 'Profile'];
+const SAME_BAR = ['Area: Koh Samui', 'Language: English', 'Profile'];
+
+/** The expected bar, where one slot may be matched by shape rather than by text. */
+function assertBar(root: ReactTestInstance, expected: Array<string | RegExp>) {
+  const found = barLabels(root);
+  assert.equal(found.length, expected.length, `the bar wears ${found.join(' | ')}`);
+  for (const [i, want] of expected.entries()) {
+    const got = found[i] ?? '';
+    if (typeof want === 'string') assert.equal(got, want);
+    else assert.match(got, want, `slot ${i} of the bar`);
+  }
+}
 
 describe('every tab wears the same top bar', () => {
-  const tabs: Array<[string, () => ReactElement, string[]]> = [
+  const tabs: Array<[string, () => ReactElement, Array<string | RegExp>]> = [
     ['Home', () => h(HomeScreen, {
       onOpenMap: noop, onOpenQuests: noop, onOpenQuest: noop, onOpenWallet: noop,
       onOpenPassport: noop, onOpenImpact: noop, onOpenConcierge: noop, onOpenSafety: noop,
       onOpenParty: noop, onOpenProfile: noop, now: new Date('2026-09-02T02:00:00Z'),
-    } as Parameters<typeof HomeScreen>[0]), SAME_BAR],
+    /*
+      Home's own control is the weather mark (docs/86), in the same slot the
+      Map puts its switch: one control, in the one place a tab may add one.
+      Matched by shape, because WHAT it says is four states' worth of text
+      and `home-answers-now.test.ts` is where each of those is pinned. With
+      no routes answering, it is the state that could read nothing.
+    */
+    } as Parameters<typeof HomeScreen>[0]), ['Area: Koh Samui', /^Today’s weather & sea · /, 'Language: English', 'Profile']],
     // The Map's own switch sits between the area and the language: the one
     // control a tab may add, in the one place it may add it.
     ['Map', () => h(MapScreen, {
@@ -100,7 +118,7 @@ describe('every tab wears the same top bar', () => {
     test(`${name}: the area, then the language, then the profile`, async () => {
       restore = server({}).restore;
       const ui = await mountScreen(element());
-      assert.deepEqual(barLabels(ui.root), expected);
+      assertBar(ui.root, expected);
       ui.unmount();
     });
   }
