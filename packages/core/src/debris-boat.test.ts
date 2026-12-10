@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 
 import {
   MAX_LANDED_KG, canCarry, landingPlace, plannedRunIsStale, runRefusalReason,
-  sayRun, sayWhoArranged, type DebrisBoatRun,
+  sayCaseOnBoat, sayRun, sayWhoArranged, type DebrisBoatRun,
 } from './debris-boat.ts';
 
 const run = (over: Partial<DebrisBoatRun> = {}): DebrisBoatRun => ({
@@ -127,5 +127,39 @@ describe('what came off the boat', () => {
   test('a boat landing may be far heavier than a beach scale, but not absurd', () => {
     assert.ok(MAX_LANDED_KG > 1000, 'a boat carries more than one beach weighing');
     assert.ok(MAX_LANDED_KG <= 20000, 'past this it is a typo, not a landing');
+  });
+});
+
+describe('WHAT THE PERSON WHO REPORTED THE PILE IS TOLD', () => {
+  /*
+    The reporter used to see "a team is assigned" for a pile that needs a boat
+    on Saturday - true, and useless, because it reads as somebody walking
+    there today. These are the words that replace it, and most of what matters
+    about them is what they leave out.
+  */
+  test('it gives the day, so the waiting has a shape', () => {
+    const said = sayCaseOnBoat('2026-12-19');
+    assert.match(said.th, /19/);
+    assert.match(said.en, /19/);
+  });
+
+  test('IT DOES NOT PROMISE THE BOAT WILL COME: an arrangement is not a timetable', () => {
+    const said = sayCaseOnBoat('2026-12-19');
+    for (const lang of ['en', 'th'] as const) {
+      assert.doesNotMatch(said[lang], /we will send|dispatch|guarantee|เราจะส่ง|รับรอง|แน่นอน/i, `${lang} overpromises`);
+    }
+    assert.match(said.en, /arranged|planned/i);
+  });
+
+  test('and it says why nobody has walked there, because that is the question the reporter has', () => {
+    const said = sayCaseOnBoat('2026-12-19');
+    assert.match(said.en, /boat/i);
+    assert.match(said.th, /เรือ/);
+  });
+
+  test('every language is filled in: a reporter reading Chinese is not shown English', () => {
+    const said = sayCaseOnBoat('2026-12-19');
+    assert.ok((said.zh ?? '').length > 0);
+    assert.ok(said.th.length > 0 && said.en.length > 0);
   });
 });

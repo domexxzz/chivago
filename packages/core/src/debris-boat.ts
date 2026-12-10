@@ -143,6 +143,34 @@ export const sayRun = (run: DebrisBoatRun): Bilingual => {
   };
 };
 
+/**
+ * What the person who reported the pile is told, once a boat is arranged.
+ *
+ * THIS IS THE ONE SENTENCE A TRAVELLER SEES ABOUT ANY OF THIS, and what it
+ * leaves out is the point of it.
+ *
+ * It does not name the boat. That name is hearsay - something an officer was
+ * told on the telephone, with `operatorId` still null because nobody has
+ * surveyed it - and printing a real person's boat to a stranger on the
+ * strength of hearsay is not something this app gets to do. The reporter does
+ * not need it either: what they are actually asking is "why has nobody been
+ * to my beach", and the answer is the boat and the day.
+ *
+ * It does not name the officer who arranged it. `arrangedBy` is municipality
+ * staff; it belongs on the desk, beside the decision, not in a traveller's
+ * app.
+ *
+ * And it does not promise. "A boat is arranged" is what happened; "a boat
+ * will come" is a promise this app cannot keep, for a vessel it has no
+ * relationship with. The reporter who is told the second one and then watches
+ * the day pass learns not to report again.
+ */
+export const sayCaseOnBoat = (plannedFor: string): Bilingual => ({
+  en: `Only a boat reaches this one. One is arranged for ${plannedFor}.`,
+  th: `กองนี้เข้าถึงได้ทางเรือเท่านั้น มีเรือนัดไว้วันที่ ${plannedFor}`,
+  zh: `此处只有船能到达。已安排 ${plannedFor} 的船。`,
+});
+
 /** Who arranged it and what they were told the boat is called. */
 export const sayWhoArranged = (run: DebrisBoatRun): string =>
   `${run.boat.name} · ${run.arrangedBy}`;

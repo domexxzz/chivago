@@ -22,7 +22,7 @@ const shot = () => ({ canceled: false, assets: [{ uri: 'file:///beach.jpg', mime
 const view = (over: Partial<DebrisReportView> = {}): DebrisReportView => ({
   id: 'r1', submittedAt: '2026-11-23T03:26:00.000Z', takenAt: '2026-11-23T03:26:00.000Z',
   kinds: ['foam'], amount: 'strand', access: 'climb', verdict: 'opened', rejectReason: null,
-  case: { number: 'KS-2611-0142', status: 'open', openedAt: '2026-11-23T03:26:00.000Z', reporters: 1, collection: null },
+  case: { number: 'KS-2611-0142', status: 'open', openedAt: '2026-11-23T03:26:00.000Z', reporters: 1, collection: null, boat: null },
   ...over,
 });
 
@@ -190,7 +190,7 @@ describe('what the screens do not promise', () => {
 
 describe('after sending', () => {
   test('the case number, the others who saw the same pile, and that it earned nothing - on purpose', async () => {
-    const merged = view({ verdict: 'merged', case: { number: 'KS-2611-0142', status: 'open', openedAt: '2026-11-23T03:00:00.000Z', reporters: 4, collection: null } });
+    const merged = view({ verdict: 'merged', case: { number: 'KS-2611-0142', status: 'open', openedAt: '2026-11-23T03:00:00.000Z', reporters: 4, collection: null, boat: null } });
     const { ui } = await atQuestions({ 'POST /debris-reports': merged });
     await answerAndSend(ui);
     assert.match(ui.text(), /KS-2611-0142/);
@@ -217,6 +217,78 @@ describe('after sending', () => {
     assert.ok(ui.text().includes(DEBRIS_REJECT_REASON.outside_area.en), ui.text());
     assert.ok(ui.find('Take it again'));
     assert.doesNotMatch(ui.text(), /KS-/);
+    ui.unmount();
+  });
+});
+
+describe('A BOAT ARRANGED FOR MY PILE, AND THE WORDS ARE THE SERVER’S (CHV-36)', () => {
+  /*
+    Before this, a pile on Saturday's boat told its reporter "a team is
+    assigned" - true, and read as somebody walking there today. The screen
+    renders the sentence the server sends, because that sentence is where
+    "arranged, not promised" lives; a screen free to shorten it would
+    eventually write "a boat is coming", and that is a promise this app
+    cannot keep.
+  */
+  const onBoat = view({
+    access: 'boat_only',
+    case: {
+      number: 'KS-2612-0007', status: 'assigned', openedAt: '2026-12-18T03:00:00.000Z', reporters: 2,
+      collection: null,
+      boat: {
+        plannedFor: '2026-12-19',
+        says: {
+          en: 'Only a boat reaches this one. One is arranged for 2026-12-19.',
+          th: 'กองนี้เข้าถึงได้ทางเรือเท่านั้น มีเรือนัดไว้วันที่ 2026-12-19',
+          zh: '此处只有船能到达。已安排 2026-12-19 的船。',
+        },
+      },
+    },
+  });
+
+  test('the day is on the screen, in the server’s own sentence', async () => {
+    const { ui } = await atQuestions({ 'POST /debris-reports': onBoat });
+    await ui.press('A heap');
+    await ui.press('Only seen from a boat');
+    await ui.press('Send report');
+    assert.match(ui.text(), /2026-12-19/);
+    assert.match(ui.text(), /arranged for/i);
+    ui.unmount();
+  });
+
+  test('IT REPLACES “a team is assigned”, which was the misleading part', async () => {
+    const { ui } = await atQuestions({ 'POST /debris-reports': onBoat });
+    await ui.press('A heap');
+    await ui.press('Only seen from a boat');
+    await ui.press('Send report');
+    assert.doesNotMatch(
+      ui.text(), /Team assigned/i,
+      'the pile still reads as though somebody is walking there today',
+    );
+    ui.unmount();
+  });
+
+  test('and the screen writes no sentence of its own about the boat', async () => {
+    const { ui } = await atQuestions({ 'POST /debris-reports': onBoat });
+    await ui.press('A heap');
+    await ui.press('Only seen from a boat');
+    await ui.press('Send report');
+    // Anything the screen invented would have to say one of these, and the
+    // server's sentence says none of them.
+    for (const promise of [/is coming/i, /will arrive/i, /will be collected on/i]) {
+      assert.doesNotMatch(ui.text(), promise, 'the screen promised something the server did not say');
+    }
+    ui.unmount();
+  });
+
+  test('with no boat arranged the steps read as before', async () => {
+    const waiting = view({ access: 'boat_only' });
+    const { ui } = await atQuestions({ 'POST /debris-reports': waiting });
+    await ui.press('A heap');
+    await ui.press('Only seen from a boat');
+    await ui.press('Send report');
+    assert.doesNotMatch(ui.text(), /arranged for/i);
+    assert.match(ui.text(), /boat team/i);
     ui.unmount();
   });
 });

@@ -13,7 +13,7 @@ import { beforeEach, describe, test } from 'node:test';
 import { setBlobStore, type BlobStore } from './blob-store.ts';
 import { openTestDb, type DB } from './db-node.ts';
 import { debrisCaseForDesk, debrisDesk, dismissDebrisCase } from './debris-desk-service.ts';
-import { submitDebrisReport } from './debris-report-service.ts';
+import { debrisReportFor, submitDebrisReport } from './debris-report-service.ts';
 import {
   DebrisRunError, cancelDebrisRun, carryCaseOnRun, dropCaseFromRun, landDebrisRun,
   openDebrisRun, runsForDesk, runForCase,
@@ -328,5 +328,80 @@ describe('an island sees its own, at sea as on land', () => {
     ]) {
       assert.throws(act, (e: DebrisRunError) => e.code === 'NOT_YOUR_ISLAND' || e.code === 'NO_SUCH_RUN');
     }
+  });
+});
+
+describe('WHAT THE PERSON WHO REPORTED THE PILE SEES', () => {
+  /*
+    The gap this closes: the island knew a pile was on Saturday's boat while
+    the reporter saw only "a team is assigned" - true, and read as somebody
+    walking there today. Two of these tests are about the boat appearing; the
+    other three are about it disappearing when it must.
+  */
+  const reportOf = async (): Promise<{ reportId: string; caseId: string }> => {
+    const view = await send('ana', NORTH_COAST);
+    const caseId = (db.prepare('SELECT case_id FROM debris_reports WHERE id = ?').get(view.id) as { case_id: string }).case_id;
+    return { reportId: view.id, caseId };
+  };
+
+  test('a pile with no boat arranged shows no boat, rather than an empty one', async () => {
+    const { reportId } = await reportOf();
+    assert.equal(debrisReportFor(db, 'ana', reportId, NOW)!.case!.boat, null);
+  });
+
+  test('once a boat is arranged the reporter is told the day', async () => {
+    const { reportId, caseId } = await reportOf();
+    const run = openRun();
+    carryCaseOnRun(db, SICHANG, run.id, caseId, 'สุชาติ', NOW);
+
+    const boat = debrisReportFor(db, 'ana', reportId, NOW)!.case!.boat!;
+    assert.equal(boat.plannedFor, '2026-12-19');
+    assert.match(boat.says.th, /19/);
+  });
+
+  test('THE REPORTER IS NOT TOLD THE BOAT’S NAME NOR WHO ARRANGED IT', async () => {
+    const { reportId, caseId } = await reportOf();
+    const run = openRun();
+    carryCaseOnRun(db, SICHANG, run.id, caseId, 'สุชาติ', NOW);
+
+    const whole = JSON.stringify(debrisReportFor(db, 'ana', reportId, NOW));
+    assert.doesNotMatch(whole, /เรือพี่ชาติ/, 'the boat’s name, which is hearsay, reached a traveller');
+    assert.doesNotMatch(whole, /สุชาติ/, 'a municipality officer’s name reached a traveller');
+  });
+
+  test('a run that was called off leaves no boat behind: the pile is waiting again', async () => {
+    const { reportId, caseId } = await reportOf();
+    const run = openRun();
+    carryCaseOnRun(db, SICHANG, run.id, caseId, 'สุชาติ', NOW);
+    cancelDebrisRun(db, SICHANG, run.id, 'เรือเสีย', 'สุชาติ', at(20));
+
+    const view = debrisReportFor(db, 'ana', reportId, at(21))!;
+    assert.equal(view.case!.boat, null, 'the reporter is still waiting for a boat that is not coming');
+    assert.equal(view.case!.status, 'open');
+  });
+
+  test('A DAY THAT HAS GONE BY IS NOT SHOWN AS A BOAT THAT IS COMING', async () => {
+    const { reportId, caseId } = await reportOf();
+    const run = openRun();
+    carryCaseOnRun(db, SICHANG, run.id, caseId, 'สุชาติ', NOW);
+
+    // The day itself: still today's boat.
+    assert.ok(debrisReportFor(db, 'ana', reportId, at(26))!.case!.boat, 'the boat vanished on its own day');
+    // Two days later, nobody closed it. The reporter must not read a past date as news.
+    assert.equal(
+      debrisReportFor(db, 'ana', reportId, at(72))!.case!.boat, null,
+      'the reporter is shown a boat for a day that has already passed',
+    );
+  });
+
+  test('and a landed run stops showing a boat, because the rubbish is gone', async () => {
+    const { reportId, caseId } = await reportOf();
+    const run = openRun();
+    carryCaseOnRun(db, SICHANG, run.id, caseId, 'สุชาติ', NOW);
+    landDebrisRun(db, SICHANG, run.id, { weightKg: 240, landingName: 'ท่าเรือเกาะลอย' }, 'สุชาติ', at(26));
+
+    const view = debrisReportFor(db, 'ana', reportId, at(27))!;
+    assert.equal(view.case!.status, 'closed');
+    assert.equal(view.case!.boat, null, 'a collected pile still advertises a boat');
   });
 });
