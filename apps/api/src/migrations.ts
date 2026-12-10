@@ -3707,6 +3707,78 @@ export function migrate(db: DB): string[] {
     `);
   }
 
+  /*
+    A seat held on something that leaves at a time. CHV-30, and CHV-28 later.
+    ---------------------------------------------------------------------
+    ONE TABLE, BECAUSE THE SPRINT PLAN COUNTED THREE BOOKING ENGINES IN THE
+    BACKLOG (docs/85 §1: CHV-28 a guide, CHV-30 a boat, CHV-31 both at once)
+    and they are the same engine with different cargo. Written as three they
+    would be three tables that cancel in three different ways, and the first
+    traveller to cancel half a package would find out which. `resource_kind`
+    is the seam the guide plugs into without a fourth.
+
+    This is NOT `accommodation_reservations`, which allocates a physical room
+    across a RANGE of dates, and not `bookings`, which records a completed
+    stay a commission may be billed on. This one holds capacity on a single
+    departure. Three different facts, three tables - the comment above the
+    accommodation table makes the same distinction for the same reason.
+
+    `was_counted` IS THE HONEST COLUMN. Nobody has published how many people
+    the Si Racha boats take (packages/core/src/boat.ts), so most of these
+    rows are a request passed to an operator, not a seat anybody counted. It
+    records what was true WHEN THE ROW WAS WRITTEN: the day an operator
+    finally states a capacity, yesterday's requests must not quietly become
+    reservations somebody is relying on.
+
+    A CANCELLATION IS A STATE CHANGE AND CANNOT BE TAKEN BACK, which is the
+    one rule all three tables share - `bookings` puts it in a trigger for the
+    same reason it is in one here, because a service can be bypassed and a
+    hand-edited row is exactly when this matters.
+
+    ON DELETE CASCADE through `users`: a hold is something a person did, and
+    `DELETE /profile` leans on these keys.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS seat_holds (
+      id            TEXT PRIMARY KEY,
+      resource_kind TEXT NOT NULL CHECK (resource_kind IN ('boat','guide')),
+      resource_id   TEXT NOT NULL,
+      user_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      -- The island's date and the stated departure, not an instant: the
+      -- sailing is "07:30 on the 19th" to everybody who sells or rides it.
+      depart_date   TEXT NOT NULL,
+      depart_time   TEXT NOT NULL,
+      seats         INTEGER NOT NULL CHECK (seats > 0),
+      was_counted   INTEGER NOT NULL CHECK (was_counted IN (0, 1)),
+      status        TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'cancelled')),
+      created_at    TEXT NOT NULL,
+      cancelled_at  TEXT,
+      cancelled_by  TEXT CHECK (cancelled_by IS NULL OR cancelled_by IN ('traveller', 'operator')),
+      CHECK ((status = 'open' AND cancelled_at IS NULL AND cancelled_by IS NULL)
+        OR (status = 'cancelled' AND cancelled_at IS NOT NULL AND cancelled_by IS NOT NULL))
+    );
+    CREATE INDEX IF NOT EXISTS idx_seat_holds_departure
+      ON seat_holds(resource_kind, resource_id, depart_date, depart_time, status);
+    CREATE INDEX IF NOT EXISTS idx_seat_holds_traveller
+      ON seat_holds(user_id, created_at DESC);
+
+    CREATE TRIGGER IF NOT EXISTS seat_holds_cancellation_is_set_once
+      BEFORE UPDATE OF cancelled_at ON seat_holds
+      WHEN OLD.cancelled_at IS NOT NULL AND OLD.cancelled_at IS NOT NEW.cancelled_at
+      BEGIN SELECT RAISE(ABORT, 'a cancellation cannot be taken back'); END;
+
+    CREATE TRIGGER IF NOT EXISTS seat_holds_departure_is_written_once
+      BEFORE UPDATE ON seat_holds
+      WHEN OLD.resource_kind IS NOT NEW.resource_kind
+        OR OLD.resource_id IS NOT NEW.resource_id
+        OR OLD.depart_date IS NOT NEW.depart_date
+        OR OLD.depart_time IS NOT NEW.depart_time
+        OR OLD.seats IS NOT NEW.seats
+        OR OLD.was_counted IS NOT NEW.was_counted
+      BEGIN SELECT RAISE(ABORT, 'which sailing, how many seats and whether they were counted are written once'); END;
+  `);
+  applied.push('seat_holds');
+
   return applied;
 }
 

@@ -93,6 +93,7 @@ import { debrisReader, fenceOff, publicConfig } from './fence.ts';
 import { boardFeed, type BoardEntry } from '@chivago/core';
 import { monstersInArea } from './monster-service.ts';
 import { reportSighting, routesForArea } from './transit-service.ts';
+import { SEATS_PER_HOLD_MAX, cancelHold, crossingsForArea, holdSeats, holdsFor } from './boat-service.ts';
 import { queueFor, reportQueue, takesQueueReports } from './canteen-service.ts';
 import { forgetStudent, saveStudent, studentOf } from './student-service.ts';
 import { hostQuestById, setHostCampus } from './host-quest-service.ts';
@@ -129,7 +130,7 @@ import {
   STORY_FORM_MAX_BYTES, StoryTooLarge, locateStoryMedia, storiesAt, storiesInArea, storiesOpen,
   storyEtag, submitStory,
 } from './story-service.ts';
-import { AREAS, areaByKey, inArea, isAreaKey, isHostQuestArea, type AreaKey, type TravelLocation } from '@chivago/core';
+import { AREAS, areaByKey, inArea, isAreaKey, isHostQuestArea, piersIn, type AreaKey, type TravelLocation } from '@chivago/core';
 import { openArea, refreshPhotos, refreshText } from './area-opening.ts';
 import { TEN_PULL_SIZE } from '@chivago/core';
 import { isLang } from '@chivago/core';
@@ -2165,6 +2166,84 @@ app.get('/areas/:key/transit', (c) => {
   if (!isAreaKey(key)) return fail(c, 'NOT_FOUND', 'No such area', 404);
   const routes = routesForArea(db, key);
   return ok(c, { routes, campus: routes.filter((r) => r.kind === 'campus') }, { total: routes.length });
+});
+
+/**
+ * The boats to this area, and a seat held on one. CHV-30.
+ *
+ * BESIDE `/areas/:key/transit` ON PURPOSE, and below the CORS middleware for
+ * the reason written above it. These are the same shape of answer - content
+ * from the seed, plus the small part this server actually knows - and the
+ * same discipline: the wording that keeps a stated sailing apart from a
+ * remembered one lives in core (`sayDepartures`), never here.
+ *
+ * It answers an empty list for every area today, because nobody on this team
+ * has stood at the Si Racha pier and written the sailings down yet
+ * (docs/87-field-trip-18-20-dec-th.md). An empty list is the answer; a
+ * plausible timetable would be a traveller missing the last boat.
+ */
+app.get('/areas/:key/boats', (c) => {
+  const key = c.req.param('key');
+  if (!isAreaKey(key)) return fail(c, 'NOT_FOUND', 'No such area', 404);
+  const crossings = crossingsForArea(db, key);
+  return ok(c, { crossings, piers: piersIn(key) }, { total: crossings.length });
+});
+
+/** This traveller's own held seats, newest first. */
+app.get('/boats/holds', (c) => ok(c, { holds: holdsFor(db, userId(c)) }));
+
+/**
+ * Hold seats on a stated sailing.
+ *
+ * EVERY REFUSAL CARRIES THE WORDS, not just a code: the one that matters is
+ * `full`, and on a boat nobody has counted it cannot happen - so a client
+ * that rendered its own copy of these sentences would end up promising a
+ * reserved seat on a request. `says` comes from core and the client shows it.
+ *
+ * 409 for `already-held`, because the traveller's own earlier hold is not a
+ * bad request and not a missing thing - it is the state the server is in,
+ * and the app should show that hold rather than an error.
+ */
+app.post('/boats/:crossingId/holds', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as {
+    departDate?: unknown; departTime?: unknown; seats?: unknown;
+  };
+  if (typeof body.departDate !== 'string' || typeof body.departTime !== 'string') {
+    return fail(c, 'BAD_REQUEST', 'departDate and departTime are required', 400);
+  }
+  const result = holdSeats(db, {
+    userId: userId(c),
+    crossingId: c.req.param('crossingId'),
+    departDate: body.departDate,
+    departTime: body.departTime,
+    seats: typeof body.seats === 'number' ? body.seats : 1,
+  });
+  switch (result.because) {
+    case 'unknown-crossing': return fail(c, 'NOT_FOUND', 'No such crossing', 404);
+    case 'unknown-sailing': return fail(c, 'NOT_FOUND', 'That is not a stated sailing on this crossing', 404);
+    case 'none-stated': return fail(c, 'CONFLICT', 'No sailing has been stated for this crossing yet', 409);
+    case 'not-that-day': return fail(c, 'BAD_REQUEST', 'That sailing does not run on that day', 400);
+    case 'past': return fail(c, 'BAD_REQUEST', 'departDate must be today or later, and departTime HH:MM', 400);
+    case 'bad-party': return fail(c, 'BAD_REQUEST', `seats must be a whole number from 1 to ${SEATS_PER_HOLD_MAX}`, 400);
+    case 'full': return fail(c, 'CONFLICT', 'That sailing is full', 409);
+    case 'already-held': return fail(c, 'CONFLICT', 'You already hold seats on that sailing', 409);
+    default: return ok(c, result);
+  }
+});
+
+/**
+ * Give the seats back.
+ *
+ * Somebody else's hold answers 404, the same as one that does not exist: the
+ * service does not distinguish them and neither does this, because telling a
+ * caller that a hold exists but is not theirs is an answer about another
+ * person's travel.
+ */
+app.delete('/boats/holds/:holdId', (c) => {
+  const result = cancelHold(db, { userId: userId(c), holdId: c.req.param('holdId') });
+  if (result.because === 'unknown-hold') return fail(c, 'NOT_FOUND', 'No such hold', 404);
+  if (result.because === 'already-cancelled') return ok(c, result);
+  return ok(c, result);
 });
 
 /**
