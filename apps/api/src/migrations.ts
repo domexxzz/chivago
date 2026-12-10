@@ -3779,6 +3779,98 @@ export function migrate(db: DB): string[] {
   `);
   applied.push('seat_holds');
 
+  /*
+    Boat runs for the cases nobody can walk to. CHV-36.
+    ---------------------------------------------------------
+    TWO TABLES, because a run and a case are not the same thing and the
+    relationship between them changes: a case joins a run, may come off it
+    again before the boat goes, and the run itself may never happen.
+
+    A RUN IS A NOTE OF AN ARRANGEMENT, NOT AN ORDER THIS APP GAVE. So the
+    columns that matter are the human ones - `boat_name` as the officer was
+    given it, `arranged_by` as the person who made the call. `operator_id`
+    is nullable and stays null until that boat is one somebody has surveyed
+    into BOAT_OPERATORS; the app never fills it in by guessing from a name.
+
+    `landing_pier_id` and `landing_name` are the same pair in the other
+    direction: the pier when the place is one we have surveyed, the words
+    otherwise, and neither when nobody has said yet. The CHECK keeps them
+    from both being set, which would leave two answers to one question.
+
+    CANCELLING IS NOT LANDING, and the difference is the whole point of
+    keeping them apart. A landed run took the rubbish away, so its cases are
+    closed. A cancelled run means the boat never came and the rubbish is
+    still on that beach, so its cases go back on the waiting list - a
+    cancellation that quietly closed them would erase a real pile from the
+    island's record.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS debris_boat_runs (
+      id              TEXT PRIMARY KEY,
+      area            TEXT NOT NULL,
+      planned_for     TEXT NOT NULL,
+      boat_name       TEXT NOT NULL,
+      operator_id     TEXT,
+      said_by         TEXT NOT NULL CHECK (said_by IN ('officer','operator')),
+      read_on         TEXT NOT NULL,
+      landing_pier_id TEXT,
+      landing_name    TEXT NOT NULL DEFAULT '',
+      arranged_by     TEXT NOT NULL,
+      status          TEXT NOT NULL DEFAULT 'planned'
+                      CHECK (status IN ('planned','landed','cancelled')),
+      opened_at       TEXT NOT NULL,
+      -- Set together, and only when the boat actually landed.
+      landed_at       TEXT,
+      landed_by       TEXT,
+      weight_kg       REAL,
+      -- Set together, and only when the run was called off. Words required:
+      -- the officer who reads this next needs to know why no boat came.
+      cancelled_at    TEXT,
+      cancelled_by    TEXT,
+      cancel_reason   TEXT,
+      CHECK (NOT (landing_pier_id IS NOT NULL AND landing_name <> '')),
+      CHECK ((status = 'landed') = (landed_at IS NOT NULL)),
+      CHECK ((status = 'landed') = (weight_kg IS NOT NULL)),
+      CHECK ((status = 'cancelled') = (cancelled_at IS NOT NULL)),
+      CHECK ((status = 'cancelled') = (cancel_reason IS NOT NULL))
+    );
+    CREATE INDEX IF NOT EXISTS idx_debris_runs_area ON debris_boat_runs(area, status, planned_for DESC);
+
+    CREATE TABLE IF NOT EXISTS debris_run_cases (
+      id         TEXT PRIMARY KEY,
+      run_id     TEXT NOT NULL REFERENCES debris_boat_runs(id) ON DELETE CASCADE,
+      case_id    TEXT NOT NULL REFERENCES debris_cases(id),
+      added_at   TEXT NOT NULL,
+      added_by   TEXT NOT NULL,
+      -- A case taken off a run is MARKED OFF, NOT DELETED. The desk's rule is
+      -- that every decision is written down with the name of whoever made it,
+      -- and deciding a pile is not going on Thursday's boat after all is one
+      -- of those decisions. The debris_case_events table cannot hold it:
+      -- its CHECK allows assigned, dismissed and closed, and none of those
+      -- is what happened, so the trail for the boat half lives here.
+      removed_at TEXT,
+      removed_by TEXT,
+      CHECK ((removed_at IS NULL) = (removed_by IS NULL))
+    );
+    CREATE INDEX IF NOT EXISTS idx_debris_run_cases_run ON debris_run_cases(run_id);
+    -- One run at a time per case - but only counting the ones still on. A pile
+    -- cannot be on two boats, and a desk showing it on both would send two
+    -- crews to the same rock; a pile taken off Thursday's boat, though, must
+    -- be free to go on Friday's.
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_debris_run_cases_one
+      ON debris_run_cases(case_id) WHERE removed_at IS NULL;
+
+    -- Which boat and who arranged it are written once. A run edited after
+    -- the fact is a record of what somebody wishes had been arranged.
+    CREATE TRIGGER IF NOT EXISTS debris_runs_arrangement_is_written_once
+      BEFORE UPDATE ON debris_boat_runs
+      WHEN OLD.boat_name IS NOT NEW.boat_name
+        OR OLD.arranged_by IS NOT NEW.arranged_by
+        OR OLD.planned_for IS NOT NEW.planned_for
+      BEGIN SELECT RAISE(ABORT, 'which boat, who arranged it and for when are written once'); END;
+  `);
+  applied.push('debris_boat_runs');
+
   return applied;
 }
 

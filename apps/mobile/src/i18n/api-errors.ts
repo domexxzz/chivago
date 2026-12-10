@@ -143,6 +143,20 @@ const EXACT: Readonly<Record<string, Localised>> = {
   WEIGHT_REQUIRED: message('Weigh it first: the weight in kilograms, as the scale read.', 'ชั่งก่อน ใส่น้ำหนักเป็นกิโลกรัมตามที่ตาชั่งอ่านได้', '请先称重：填写秤上读数（公斤）。'),
   OUTCOME_REQUIRED: message('Say what is left on the sand: nothing, or how much.', 'ระบุว่าเหลืออะไรบนหาด ไม่เหลือ หรือเหลือมากแค่ไหน', '请说明沙滩上还剩什么：没有，或剩多少。'),
   LEFT_REQUIRED: message('Say how much is left, so the rest goes back on the queue.', 'ระบุว่าเหลือมากแค่ไหน ส่วนที่เหลือจะกลับเข้าคิว', '请说明剩余多少，以便重新排队。'),
+  // The boat half of the desk (debris-boat-service.ts, CHV-36). Console-only
+  // as well: an officer writes down the boat somebody arranged, and these are
+  // the refusals they can meet. Kept in the traveller's words all the same,
+  // because that is this registry's rule, and none of them blames a reporter.
+  NO_SUCH_RUN: message('No such boat run.', 'ไม่พบเที่ยวเรือนี้', '找不到该船趟。'),
+  NO_SUCH_CASE: message('No such case on this island.', 'ไม่พบเคสนี้บนเกาะนี้', '此岛上找不到该案件。'),
+  NOT_YOUR_ISLAND: message('That belongs to another island.', 'รายการนั้นเป็นของเกาะอื่น', '那属于其他岛。'),
+  BOAT_REQUIRED: message('Say which boat.', 'ระบุว่าเรือลำไหน', '请说明哪条船。'),
+  ARRANGED_BY_REQUIRED: message('Say who arranged it: a run with no name behind it is a rumour.', 'ระบุว่าใครเป็นคนนัด เที่ยวเรือที่ไม่มีชื่อคนนัดคือข่าวลือ', '请说明是谁安排的：没有负责人的船趟只是传闻。'),
+  DAY_HAS_PASSED: message('That day has gone by.', 'วันนั้นผ่านไปแล้ว', '那天已经过去了。'),
+  REACHABLE_ON_FOOT: message('This one can be reached on foot, so it stays on the land list.', 'เคสนี้เดินเข้าถึงได้ จึงอยู่ในรายการฝั่งบกตามเดิม', '此处可步行到达，因此仍留在陆上清单中。'),
+  RUN_IS_OVER: message('That boat run is finished. Use the next one.', 'เที่ยวเรือนั้นจบแล้ว ใช้เที่ยวถัดไป', '那趟船已结束，请用下一趟。'),
+  ALREADY_ON_A_RUN: message('That case is already on a boat.', 'เคสนั้นอยู่บนเที่ยวเรืออื่นแล้ว', '那个案件已在另一趟船上。'),
+  WEIGHT_OUT_OF_RANGE: message('Check the weight: that is more than a boat carries.', 'ตรวจน้ำหนักอีกครั้ง มากกว่าที่เรือบรรทุกได้', '请核对重量：超过船的载量。'),
   PHOTO_LIMIT: message('The photo limit has been reached.', 'เพิ่มรูปภาพครบจำนวนสูงสุดแล้ว', '已达到照片数量上限。'),
   STORIES_CLOSED: message('Stories are not available here right now.', 'ยังไม่สามารถเพิ่มเรื่องราวที่นี่ได้ในขณะนี้', '此处暂时无法发布故事。'),
   STORY_QUOTA: message('The story limit has been reached for now.', 'เพิ่มเรื่องราวครบจำนวนที่กำหนดแล้ว', '目前已达到故事数量上限。'),

@@ -12,6 +12,7 @@ import {
   DEBRIS_ACCESS_LABEL, DEBRIS_AMOUNTS, DEBRIS_AMOUNT_LABEL, DEBRIS_KINDS, DEBRIS_KIND_LABEL,
   type DebrisAccess, type DebrisCaseStatus, type Localised,
 } from '@chivago/core';
+import type { DebrisRunForDesk } from '../debris-boat-service.ts';
 import type { DebrisDesk, DebrisDeskCase, DebrisDeskCaseDetail } from '../debris-desk-service.ts';
 import { html, layout, type Raw } from './html.ts';
 import type { Locale } from './i18n.ts';
@@ -84,12 +85,107 @@ const section = (title: string, note: string, cases: DebrisDeskCase[], empty: st
     ${cases.length === 0 ? html`<div class="muted">${empty}</div>` : caseRows(cases, locale, withPriority)}
   </div>`;
 
-export function debrisDeskPage(c: Chrome & { desk: DebrisDesk }): string {
+/* --------------------------------------------------------- boats (CHV-36) -- */
+
+/*
+  THE BOAT HALF OF THE DESK. `desk.boat` above says which piles only a boat
+  reaches; this says which boat, and where it puts the rubbish ashore.
+
+  Two things this card must never do. It must not read as though the app
+  sends a boat - every sentence here says somebody arranged one. And it must
+  not show a run whose day has gone as though a boat were still coming: a
+  stale run is drawn as a question to answer, because the officer reading it
+  is the only person who knows whether the boat came.
+*/
+
+const landedAt = (r: DebrisRunForDesk, locale: Locale): string =>
+  r.landingPierId !== null ? r.landingPierId
+    : r.landingName !== '' ? r.landingName
+      : L(locale, 'not said yet', 'ยังไม่ได้ระบุ', '尚未说明');
+
+const runRow = (r: DebrisRunForDesk, locale: Locale, csrf: string): Raw => html`
+  <div class="card" style="margin-top:10px${r.stale ? ';border-color:var(--color-accent)' : ''}">
+    <div><strong>${r.plannedFor}</strong> · ${r.boat.name}</div>
+    <div class="muted" style="margin-top:4px">
+      ${L(locale, 'arranged by', 'ผู้นัด', '安排人')} ${r.arrangedBy} ·
+      ${L(locale, 'ashore at', 'ขึ้นฝั่งที่', '卸岸地点')} ${landedAt(r, locale)} ·
+      ${r.cases} ${L(locale, 'cases', 'เคส', '案件')}
+    </div>
+    ${r.status === 'landed' ? html`
+      <div class="muted" style="margin-top:6px">${L(locale,
+        `Landed. ${r.weightKg ?? 0} kg came off.`,
+        `ขึ้นฝั่งแล้ว ได้ ${r.weightKg ?? 0} กก.`,
+        `已卸岸，共 ${r.weightKg ?? 0} 公斤。`)}</div>` : ''}
+    ${r.status === 'cancelled' ? html`
+      <div class="muted" style="margin-top:6px">${L(locale, 'Called off:', 'ยกเลิก:', '已取消：')} ${r.cancelReason ?? ''}
+        <div>${L(locale,
+          'The rubbish is still on those beaches: the cases went back on the waiting list.',
+          'ขยะยังอยู่บนหาด เคสกลับเข้ารายการรอแล้ว',
+          '垃圾仍在那些海滩上：案件已回到等待清单。')}</div>
+      </div>` : ''}
+    ${r.stale ? html`
+      <div style="margin-top:8px;color:var(--color-accent-700)">${L(locale,
+        'This day has gone by and nobody closed it. Did the boat come?',
+        'วันที่นัดผ่านไปแล้วและยังไม่มีใครปิด เรือมาหรือไม่',
+        '约定的日期已过而无人结案。船来了吗？')}</div>` : ''}
+    ${r.status === 'planned' ? html`
+      <div style="display:flex;flex-wrap:wrap;gap:16px;margin-top:10px">
+        <form method="post" action="/console/debris/boats/${r.id}/land">
+          <input type="hidden" name="csrf" value="${csrf}">
+          <label class="muted">${L(locale, 'Weight ashore (kg)', 'น้ำหนักที่ขึ้นฝั่ง (กก.)', '卸岸重量（公斤）')}
+            <input name="weightKg" type="number" min="0" step="0.1" required style="width:90px">
+          </label>
+          <label class="muted">${L(locale, 'Where', 'ที่ไหน', '地点')}
+            <input name="landingName" type="text" maxlength="120">
+          </label>
+          <button type="submit">${L(locale, 'It landed', 'ขึ้นฝั่งแล้ว', '已卸岸')}</button>
+        </form>
+        <form method="post" action="/console/debris/boats/${r.id}/cancel">
+          <input type="hidden" name="csrf" value="${csrf}">
+          <label class="muted">${L(locale, 'Why not', 'เหตุผล', '原因')}
+            <input name="reason" type="text" maxlength="200" required>
+          </label>
+          <button type="submit">${L(locale, 'It is not coming', 'เรือไม่มา', '船不来了')}</button>
+        </form>
+      </div>` : ''}
+  </div>`;
+
+const boatsCard = (runs: DebrisRunForDesk[], locale: Locale, csrf: string, today: string): Raw => html`
+  <div class="card" style="margin-top:20px">
+    <div class="kicker">${L(locale, 'Boats arranged', 'เรือที่นัดไว้', '已安排的船')}</div>
+    <div class="muted" style="margin:4px 0 12px">${L(locale,
+      'Written down here after somebody arranges it by phone or at the pier. This app does not book boats and takes no money for them.',
+      'บันทึกไว้ที่นี่หลังมีคนนัดกับเจ้าของเรือทางโทรศัพท์หรือที่ท่า แอปนี้ไม่ได้จองเรือและไม่รับเงินค่าเรือ',
+      '由人通过电话或在码头安排后记录于此。本应用不预订船，也不收取船费。')}</div>
+    ${runs.length === 0
+      ? html`<div class="muted">${L(locale,
+        'No boat arranged yet.', 'ยังไม่ได้นัดเรือ', '尚未安排船。')}</div>`
+      : runs.map((r) => runRow(r, locale, csrf))}
+    <form method="post" action="/console/debris/boats" style="margin-top:16px;display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end">
+      <input type="hidden" name="csrf" value="${csrf}">
+      <label class="muted">${L(locale, 'Day', 'วันที่', '日期')}
+        <input name="plannedFor" type="date" min="${today}" required>
+      </label>
+      <label class="muted">${L(locale, 'Which boat', 'เรือลำไหน', '哪条船')}
+        <input name="boatName" type="text" maxlength="120" required>
+      </label>
+      <label class="muted">${L(locale, 'Who arranged it', 'ใครนัด', '谁安排的')}
+        <input name="arrangedBy" type="text" maxlength="120" required>
+      </label>
+      <label class="muted">${L(locale, 'Ashore at', 'ขึ้นฝั่งที่', '卸岸地点')}
+        <input name="landingName" type="text" maxlength="120">
+      </label>
+      <button type="submit">${L(locale, 'Write it down', 'บันทึก', '记录')}</button>
+    </form>
+  </div>`;
+
+export function debrisDeskPage(c: Chrome & { desk: DebrisDesk; csrf: string; problem?: string }): string {
   const { locale, desk } = c;
   const f = desk.funnel;
   const usable = f.opened + f.merged;
   const body = html`
     <h1>${L(locale, 'Debris reports', 'รายงานขยะ', '垃圾报告')}</h1>
+    ${c.problem ? html`<div class="card" style="border-color:var(--color-accent);color:var(--color-accent-700)">${c.problem}</div>` : ''}
     <p class="muted">${L(locale,
       'Ranked by severity × people × access. The desk suggests an order; you decide, and you can always change it.',
       'เรียงตาม ความรุนแรง × จำนวนคนที่เห็น × การเข้าถึง ระบบเสนอ ไม่ได้สั่ง เจ้าหน้าที่เป็นคนตัดสินและเปลี่ยนลำดับได้เสมอ',
@@ -121,6 +217,7 @@ export function debrisDeskPage(c: Chrome & { desk: DebrisDesk }): string {
       L(locale, 'Only a boat reaches these. Travellers cannot help here; it may wait for the next boat round, and the reporter is shown that it is waiting.', 'ต้องใช้เรือเท่านั้น นักท่องเที่ยวช่วยไม่ได้ อาจต้องรอรอบเรือถัดไป และผู้รายงานจะเห็นว่ายังรออยู่', '只有船能到达。游客无法协助；可能要等下一轮船，报告人会看到正在等待。'),
       desk.boat, L(locale, 'Nothing waiting for the boat.', 'ไม่มีเคสที่รอทีมเรือ', '没有等待船队的案件。'), locale,
     )}
+    ${boatsCard(desk.runs, locale, c.csrf, desk.funnel.day)}
     ${section(
       L(locale, 'Somebody is going', 'มอบหมายแล้ว', '已指派'),
       L(locale, 'Assigned, oldest first.', 'มอบหมายแล้ว เรียงจากเก่าสุด', '已指派，按时间先后。'),
@@ -139,7 +236,9 @@ export function debrisDeskPage(c: Chrome & { desk: DebrisDesk }): string {
 
 /* ------------------------------------------------------------- one case -- */
 
-export function debrisCasePage(c: Chrome & { detail: DebrisDeskCaseDetail; csrf: string; problem?: string }): string {
+export function debrisCasePage(
+  c: Chrome & { detail: DebrisDeskCaseDetail; csrf: string; problem?: string; runs?: DebrisRunForDesk[] },
+): string {
   const { locale, detail: d } = c;
   const decided = d.status === 'dismissed' || d.status === 'closed';
   const body = html`
@@ -178,6 +277,8 @@ export function debrisCasePage(c: Chrome & { detail: DebrisDeskCaseDetail; csrf:
           </figcaption>
         </figure>`)}</div>
     </div>
+
+    ${boatCard(c)}
 
     ${decided ? '' : html`
       <div class="card" style="margin-top:16px">
@@ -220,6 +321,56 @@ export function debrisCasePage(c: Chrome & { detail: DebrisDeskCaseDetail; csrf:
  * the photo first, because the camera is already in the hand; the weight,
  * because the scale is; then what was really there, and whether it all came.
  */
+/*
+  The boat, on one case.
+
+  Shown only where it is the question: a pile only a boat reaches, still
+  waiting, or one already riding on a run. On a case somebody can walk to
+  this card is absent rather than disabled - the truck list is where that
+  case belongs and a greyed-out boat form would only invite the wrong
+  arrangement.
+*/
+function boatCard(
+  c: Chrome & { detail: DebrisDeskCaseDetail; csrf: string; runs?: DebrisRunForDesk[] },
+): Raw | string {
+  const { locale, detail: d } = c;
+  if (d.onRun) {
+    return html`
+      <div class="card" style="margin-top:16px">
+        <div class="kicker">${L(locale, 'On a boat', 'อยู่บนเที่ยวเรือ', '已在船上')}</div>
+        <p>${L(locale,
+          `Arranged for ${d.onRun.plannedFor}: ${d.onRun.boat.name}. Agreed with the operator, not booked through this app.`,
+          `นัดไว้วันที่ ${d.onRun.plannedFor} คือ ${d.onRun.boat.name} เป็นการตกลงกับผู้ประกอบการเอง ไม่ได้จองผ่านแอปนี้`,
+          `已安排 ${d.onRun.plannedFor}：${d.onRun.boat.name}。与船方自行约定，并非通过本应用预订。`)}</p>
+        <form method="post" action="/console/debris/boats/${d.onRun.id}/off/${d.id}">
+          <input type="hidden" name="csrf" value="${c.csrf}">
+          <button type="submit">${L(locale, 'Take it off this boat', 'เอาออกจากเที่ยวนี้', '从此趟移除')}</button>
+        </form>
+      </div>`;
+  }
+  const waiting = c.runs?.filter((r) => r.status === 'planned') ?? [];
+  if (d.access !== 'boat_only' || d.status !== 'open') return '';
+  return html`
+    <div class="card" style="margin-top:16px">
+      <div class="kicker">${L(locale, 'Put it on a boat', 'ใส่ในเที่ยวเรือ', '安排上船')}</div>
+      ${waiting.length === 0
+        ? html`<p class="muted">${L(locale,
+          'No boat is arranged yet. Arrange one on the queue page first.',
+          'ยังไม่ได้นัดเรือ กรุณานัดที่หน้ารายการก่อน',
+          '尚未安排船。请先在清单页面安排。')}</p>`
+        : html`
+          <form method="post" action="/console/debris/boats/carry/${d.id}">
+            <input type="hidden" name="csrf" value="${c.csrf}">
+            <label class="muted">${L(locale, 'Which boat', 'เที่ยวไหน', '哪一趟')}
+              <select name="runId" required>
+                ${waiting.map((r) => html`<option value="${r.id}">${r.plannedFor} · ${r.boat.name}</option>`)}
+              </select>
+            </label>
+            <button type="submit">${L(locale, 'It goes on this one', 'ไปเที่ยวนี้', '安排这一趟')}</button>
+          </form>`}
+    </div>`;
+}
+
 function closeForm(d: DebrisDeskCaseDetail, csrf: string, locale: Locale): Raw {
   return html`
     <form method="post" action="/console/debris/${d.id}/close" enctype="multipart/form-data" style="margin-top:18px;padding-top:14px;border-top:2px solid var(--color-divider)">

@@ -225,3 +225,148 @@ describe('the decisions', () => {
     assert.equal(status(), 'open');
   });
 });
+
+describe('THE BOAT HALF OF THE DESK, AND THE PROMISES IT MUST NOT MAKE (CHV-36)', () => {
+  const TOMORROW = new Date(Date.now() + 36 * 3_600_000).toISOString().slice(0, 10);
+
+  /** A boat_only case on the same island, so there is something to carry. */
+  const boatOnly = async (): Promise<string> => {
+    const view = await submitDebrisReport(db, {
+      userId: 'ana',
+      raw: {
+        position: { lat: 13.177361, lng: 100.808091, accuracyM: 8 },
+        takenAt: new Date(Date.now() - 60_000).toISOString(),
+        kinds: ['foam'], amount: 'pile', access: 'boat_only',
+      },
+      photo: JPEG,
+    });
+    return (db.prepare('SELECT case_id FROM debris_reports WHERE id = ?').get(view.id) as { case_id: string }).case_id;
+  };
+
+  const arrange = (token: string) =>
+    post(token, '/debris/boats', {
+      plannedFor: TOMORROW, boatName: 'Pi Chat’s boat', arrangedBy: 'Suchart', landingName: 'Ko Loi pier',
+    });
+
+  test('with no boat arranged, it says so — and never that there are no boats', async () => {
+    const token = await signIn(KEY.sichang);
+    const page = await (await get(token, '/debris')).text();
+    assert.match(page, /No boat arranged yet/i);
+    assert.doesNotMatch(page, /\bno boats\b/i, 'the page states something about the sea it cannot know');
+  });
+
+  test('NOTHING ON THIS PAGE CLAIMS THE APP SENDS OR BOOKS A BOAT', async () => {
+    const token = await signIn(KEY.sichang);
+    await arrange(token);
+    const page = await (await get(token, '/debris')).text();
+    assert.match(page, /Pi Chat’s boat/);
+    assert.match(page, /does not book boats/i);
+    for (const lie of [/we will send/i, /dispatch/i, /book a boat for you/i]) {
+      assert.doesNotMatch(page, lie, 'the desk sounds as though this app commands a boat');
+    }
+  });
+
+  test('a run names who arranged it and where it lands', async () => {
+    const token = await signIn(KEY.sichang);
+    await arrange(token);
+    const page = await (await get(token, '/debris')).text();
+    assert.match(page, /Suchart/);
+    assert.match(page, /Ko Loi pier/);
+  });
+
+  test('an arrangement with nobody behind it is refused, with words', async () => {
+    const token = await signIn(KEY.sichang);
+    const res = await post(token, '/debris/boats', {
+      plannedFor: TOMORROW, boatName: 'Some boat', arrangedBy: '  ',
+    });
+    assert.equal(res.status, 400);
+    assert.match(await res.text(), /who arranged it/i);
+  });
+
+  test('a forged arrangement is refused: no CSRF, no boat', async () => {
+    const token = await signIn(KEY.sichang);
+    const res = await post(token, '/debris/boats', {
+      plannedFor: TOMORROW, boatName: 'Forged', arrangedBy: 'Nobody',
+    }, 'not-the-token');
+    assert.equal(res.status, 403);
+    assert.doesNotMatch(await (await get(token, '/debris')).text(), /Forged/);
+  });
+
+  test('a case only a boat reaches can be put on one, and the page then names it', async () => {
+    const token = await signIn(KEY.sichang);
+    await arrange(token);
+    const runId = (db.prepare('SELECT id FROM debris_boat_runs').get() as { id: string }).id;
+    const boatCase = await boatOnly();
+
+    assert.equal((await post(token, `/debris/boats/carry/${boatCase}`, { runId })).status, 303);
+    const page = await (await get(token, `/debris/${boatCase}`)).text();
+    assert.match(page, /Pi Chat’s boat/);
+    assert.match(page, /not booked through this app/i);
+  });
+
+  test('A CASE SOMEBODY CAN WALK TO IS NOT OFFERED A BOAT AT ALL', async () => {
+    const token = await signIn(KEY.sichang);
+    await arrange(token);
+    // The case from beforeEach is `climb`: reachable, so the truck list is its place.
+    const page = await (await get(token, `/debris/${caseId}`)).text();
+    assert.doesNotMatch(page, /Put it on a boat/i, 'a walkable case is offered a boat it has no business on');
+  });
+
+  test('and the server refuses it even if the form is sent anyway', async () => {
+    const token = await signIn(KEY.sichang);
+    await arrange(token);
+    const runId = (db.prepare('SELECT id FROM debris_boat_runs').get() as { id: string }).id;
+    const res = await post(token, `/debris/boats/carry/${caseId}`, { runId });
+    assert.equal(res.status, 400);
+    assert.match(await res.text(), /reached on foot/i);
+    assert.equal(status(), 'open');
+  });
+
+  test('landing it records the weight; the case closes because the rubbish is gone', async () => {
+    const token = await signIn(KEY.sichang);
+    await arrange(token);
+    const runId = (db.prepare('SELECT id FROM debris_boat_runs').get() as { id: string }).id;
+    const boatCase = await boatOnly();
+    await post(token, `/debris/boats/carry/${boatCase}`, { runId });
+    assert.equal((await post(token, `/debris/boats/${runId}/land`, { weightKg: '240', landingName: 'Ko Loi' })).status, 303);
+
+    assert.match(await (await get(token, '/debris')).text(), /240 kg came off/i);
+    const closed = db.prepare('SELECT status FROM debris_cases WHERE id = ?').get(boatCase) as { status: string };
+    assert.equal(closed.status, 'closed');
+  });
+
+  test('CALLING IT OFF SAYS THE RUBBISH IS STILL THERE, and puts the case back on the list', async () => {
+    const token = await signIn(KEY.sichang);
+    await arrange(token);
+    const runId = (db.prepare('SELECT id FROM debris_boat_runs').get() as { id: string }).id;
+    const boatCase = await boatOnly();
+    await post(token, `/debris/boats/carry/${boatCase}`, { runId });
+    assert.equal((await post(token, `/debris/boats/${runId}/cancel`, { reason: 'engine trouble' })).status, 303);
+
+    const page = await (await get(token, '/debris')).text();
+    assert.match(page, /engine trouble/);
+    assert.match(page, /still on those beaches/i);
+    const back = db.prepare('SELECT status FROM debris_cases WHERE id = ?').get(boatCase) as { status: string };
+    assert.equal(back.status, 'open', 'a cancelled boat left the case marked as though somebody were going');
+  });
+
+  test('calling it off without words is refused', async () => {
+    const token = await signIn(KEY.sichang);
+    await arrange(token);
+    const runId = (db.prepare('SELECT id FROM debris_boat_runs').get() as { id: string }).id;
+    const res = await post(token, `/debris/boats/${runId}/cancel`, { reason: '   ' });
+    assert.equal(res.status, 400);
+    assert.match(await res.text(), /why no boat came/i);
+  });
+
+  test('another island’s desk cannot arrange, land or read a boat here', async () => {
+    const sichang = await signIn(KEY.sichang);
+    await arrange(sichang);
+    const runId = (db.prepare('SELECT id FROM debris_boat_runs').get() as { id: string }).id;
+
+    const shop = await signIn(KEY.shop);
+    assert.equal((await post(shop, '/debris/boats', { plannedFor: TOMORROW, boatName: 'x', arrangedBy: 'y' })).status, 400);
+    assert.equal((await post(shop, `/debris/boats/${runId}/land`, { weightKg: '10' })).status, 400);
+    assert.equal((await get(shop, '/debris')).status, 403);
+  });
+});
