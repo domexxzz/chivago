@@ -11,7 +11,8 @@ import { strings } from '@chivago/core';
 import { color, gutter, headerGutter, layout, motion, onFill, platformShadow, radius, ruleStrong, ruleStrongTop, shadow } from '../theme/index.ts';
 import { Body, Heading, Label, Thai } from './Type.tsx';
 import { IconButton } from './Button.tsx';
-import { constrainLauncherPoint, snapLauncherPoint } from './launcher-position.ts';
+import { LAUNCHER_WIDTH, dockedLauncherPoint, restingLauncherPoint, snapLauncherPoint } from './launcher-position.ts';
+import { useKeepClear } from '../state/keep-clear.ts';
 
 /**
  * Declared in state/store.tsx and re-exported here rather than written twice.
@@ -76,24 +77,61 @@ const RAIL_MENU_ICONS: Record<PrimaryTabKey, MenuIconKey> = {
  * leaves 164 of that link tappable: a wide control losing its right quarter,
  * in exchange for a 59-wide door that had nothing left at all.
  *
- * WHAT THIS IS NOT: a rule. Home is dense from y 550 down and a fixed button
- * over a scrolling screen covers SOMETHING at every height - raising it
- * further only trades the link for the search field. The number is right for
- * the content Home has today, and a screen test cannot hold it there: this
- * harness renders what a screen says, never where it is. If the row above
- * the doors changes height, re-measure. `wide` is untouched: on the
- * dashboard layout the door row is at y 429 and this at 666, far apart.
+ * THE NUMBER DID NOT HOLD, and could not. It counts up from the bottom of the
+ * window while the doors are laid out down from the top, so a taller phone
+ * put the button back on them: Deals at 412x915 and 430x932, Community at
+ * 628x915. The number is now only where it rests when nothing is in the
+ * way. A screen with something it must not cover names those bands
+ * (`state/keep-clear.ts`; Home names its doors and the link over them), and
+ * the button rests just above or below them - see `restingLauncherPoint`.
+ * A place the traveller dragged it to is theirs, and is never moved for them.
+ *
+ * AND ON A PHONE IT RESTS AGAINST THE EDGE (UX review item 2). Kept off the
+ * bands it still covered something on four of five tabs at 390x844: the
+ * conditions card on Home, the score box and the map credit on Map, two quest
+ * cards on Game, a shop's Details on Local Picks. Game and Local Picks are
+ * stacked cards with no gap 78 tall, so no band could have helped. Docked,
+ * DOCK_PEEK of it shows and it covers the outer edge of a card, not its text.
+ * The first tap brings it out, the second opens Chivar Bot, and left alone it
+ * tucks back in. The bands still choose its height. A wide screen has room
+ * beside the content and never docks.
  */
+/** How long it stays out after a tap brings it from the edge, before it tucks back in. */
+const REDOCK_AFTER_MS = 4000;
+
 export function AiGuideButton({ onPress, wide = false }: { onPress: () => void; wide?: boolean }) {
   const { width, height } = useWindowDimensions();
   const position = React.useRef(new Animated.ValueXY()).current;
+  /** Where it sits when it is out. Docked, it is drawn past this point's side. */
   const point = React.useRef({ x: 0, y: 0 });
   const dragged = React.useRef(false);
+  const grabbedAt = React.useRef({ x: 0, y: 0 });
+  // Phones only: a wide screen has room beside the content, and nothing to dock away from.
+  const [docked, setDocked] = React.useState(!wide);
+  const redock = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const drawnAt = React.useCallback((isDocked: boolean) => (
+    isDocked ? dockedLauncherPoint(point.current, width) : point.current
+  ), [width]);
+  const slide = React.useCallback((isDocked: boolean) => {
+    Animated.spring(position, { toValue: drawnAt(isDocked), useNativeDriver: false, damping: 18, stiffness: 180 }).start();
+  }, [drawnAt, position]);
+  const dock = React.useCallback(() => {
+    if (redock.current) clearTimeout(redock.current);
+    redock.current = null;
+    if (wide) return;
+    setDocked(true);
+    slide(true);
+  }, [slide, wide]);
+  const bringOut = React.useCallback(() => {
+    setDocked(false);
+    slide(false);
+    if (redock.current) clearTimeout(redock.current);
+    redock.current = setTimeout(dock, REDOCK_AFTER_MS);
+  }, [dock, slide]);
+  React.useEffect(() => () => { if (redock.current) clearTimeout(redock.current); }, []);
+  React.useEffect(() => { if (wide) setDocked(false); }, [wide]);
   const storageKey = 'chivago.chivarBotLauncherPosition';
-  const clamp = React.useCallback(
-    (p: { x: number; y: number }) => constrainLauncherPoint(p, width, height),
-    [width, height],
-  );
+  const keepClear = useKeepClear();
   const persist = React.useCallback(async (p: { x: number; y: number }) => {
     try {
       if (Platform.OS === 'web') globalThis.localStorage?.setItem(storageKey, JSON.stringify(p));
@@ -105,41 +143,65 @@ export function AiGuideButton({ onPress, wide = false }: { onPress: () => void; 
     void (async () => {
       let raw: string | null = null;
       try { raw = Platform.OS === 'web' ? globalThis.localStorage?.getItem(storageKey) ?? null : await SecureStore.getItemAsync(storageKey); } catch {}
-      const fallback = { x: width - 86, y: height - (wide ? 110 : 206) };
-      let next = fallback;
-      if (raw) { try { const saved = JSON.parse(raw) as { x?: unknown; y?: unknown }; if (typeof saved.x === 'number' && typeof saved.y === 'number') next = { x: saved.x, y: saved.y }; } catch {} }
-      if (!live) return; point.current = clamp(next); position.setValue(point.current);
+      let saved: { x: number; y: number } | null = null;
+      if (raw) { try { const parsed = JSON.parse(raw) as { x?: unknown; y?: unknown }; if (typeof parsed.x === 'number' && typeof parsed.y === 'number') saved = { x: parsed.x, y: parsed.y }; } catch {} }
+      // Not mid-drag: a band measured while a finger is on the button must not pull it away.
+      if (!live || dragged.current) return;
+      point.current = restingLauncherPoint(width, height, { wide, keepClear, saved });
+      position.setValue(drawnAt(docked));
     })();
     return () => { live = false; };
-  }, [width, height, wide, clamp, position]);
+    // `docked` is read for where to draw it now; a change of it slides on its own.
+  }, [width, height, wide, keepClear, position, drawnAt]);
   const responder = React.useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
     onMoveShouldSetPanResponder: (_event, gesture) => Math.abs(gesture.dx) + Math.abs(gesture.dy) > 6,
-    onPanResponderGrant: () => { dragged.current = true; position.setOffset(point.current); position.setValue({ x: 0, y: 0 }); },
+    onPanResponderGrant: () => {
+      dragged.current = true;
+      if (redock.current) clearTimeout(redock.current);
+      // Picked up from wherever it is drawn, docked or out.
+      const from = drawnAt(docked);
+      position.stopAnimation();
+      position.setOffset(from);
+      position.setValue({ x: 0, y: 0 });
+      grabbedAt.current = from;
+    },
     onPanResponderMove: Animated.event([null, { dx: position.x, dy: position.y }], { useNativeDriver: false }),
     onPanResponderRelease: (_event, gesture) => {
       position.flattenOffset();
       const snapped = snapLauncherPoint(
-        { x: point.current.x + gesture.dx, y: point.current.y + gesture.dy },
+        { x: grabbedAt.current.x + gesture.dx, y: grabbedAt.current.y + gesture.dy },
         width,
         height,
       );
       point.current = snapped;
-      Animated.spring(position, { toValue: snapped, useNativeDriver: false, damping: 18, stiffness: 180 }).start();
+      // Put down, it goes back against the edge it was dropped nearest.
+      if (wide) slide(false);
+      else dock();
       void persist(snapped);
       setTimeout(() => { dragged.current = false; }, 80);
     },
     onPanResponderTerminate: () => { position.flattenOffset(); dragged.current = false; },
-  }), [clamp, persist, position, width]);
+  }), [persist, position, width, height, wide, docked, drawnAt, dock, slide]);
   return (
+    // A frame the size of the window that clips: docked, half of the launcher
+    // is past the edge, and on the web that half widened the page by 36.
+    <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { overflow: 'hidden', zIndex: 50 }]}>
     <Animated.View
       {...responder.panHandlers}
-      style={[shadow.md, { position: 'absolute', left: position.x, top: position.y, zIndex: 50, width: 70, height: 78, borderRadius: 35 }]}
+      testID="chivar-bot-launcher"
+      style={[shadow.md, { position: 'absolute', left: position.x, top: position.y, zIndex: 50, width: LAUNCHER_WIDTH, height: 78, borderRadius: 35 }]}
     >
     <Pressable
-      onPress={() => { if (!dragged.current) onPress(); }}
+      onPress={() => {
+        if (dragged.current) return;
+        if (docked) bringOut();
+        else { dock(); onPress(); }
+      }}
       accessibilityRole="button"
-      accessibilityLabel={t({ en: 'Open or drag Chivar Bot', th: 'เปิดหรือลาก Chivar Bot', zh: '打开或拖动 Chivar Bot' })}
+      accessibilityLabel={docked
+        ? t({ en: 'Show Chivar Bot', th: 'แสดง Chivar Bot', zh: '显示 Chivar Bot' })
+        : t({ en: 'Open or drag Chivar Bot', th: 'เปิดหรือลาก Chivar Bot', zh: '打开或拖动 Chivar Bot' })}
       style={({ pressed }) => [
         {
           width: 70,
@@ -186,6 +248,7 @@ export function AiGuideButton({ onPress, wide = false }: { onPress: () => void; 
       </View>
     </Pressable>
     </Animated.View>
+    </View>
   );
 }
 
@@ -197,7 +260,7 @@ export function OceanBackdrop({
 }: { subtle?: boolean; compact?: boolean }) {
   const gradId = subtle ? 'sand' : compact ? 'oceanCompact' : 'ocean';
   return (
-    <View accessible={false} style={[StyleSheet.absoluteFillObject, { pointerEvents: 'none' }]}>
+    <View accessible={false} style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
       <Svg width="100%" height="100%" viewBox="0 0 480 340" preserveAspectRatio="none">
         <Defs>
           <LinearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="80%">
@@ -246,15 +309,15 @@ export function TravelHeroBackdrop({
   const campus = useArea().university === true;
   const position = focalPoint === 'left' ? '20% center' : focalPoint === 'right' ? '80% center' : 'center';
   return (
-    <View accessible={false} style={[StyleSheet.absoluteFillObject, { pointerEvents: 'none' }]}>
+    <View accessible={false} style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
       {campus ? null : (
         <Image
           source={travelHero}
           resizeMode="cover"
-          style={[StyleSheet.absoluteFillObject, { width: '100%', height: '100%', objectPosition: position } as never]}
+          style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', objectPosition: position } as never]}
         />
       )}
-      <View style={[StyleSheet.absoluteFillObject, { backgroundColor: compact ? 'rgba(0,55,73,0.66)' : 'rgba(0,48,70,0.52)' }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: compact ? 'rgba(0,55,73,0.66)' : 'rgba(0,48,70,0.52)' }]} />
       <Svg width="100%" height="100%" viewBox="0 0 480 260" preserveAspectRatio="none">
         <Defs>
           <LinearGradient id="travelVeil" x1="0%" y1="15%" x2="100%" y2="90%">
@@ -292,11 +355,11 @@ export function TabBar({
   const { width } = useWindowDimensions();
   const floating = width >= WIDE_TABS_AT;
   const entries = [
-    { key: 'home', label: t(strings.tabs.home), Icon: House, menuIcon: 'home' as MenuIconKey, selected: active === 'home' && !localPicksActive, onPress: () => onChange('home') },
-    { key: 'map', label: t(strings.tabs.map), Icon: MapIcon, menuIcon: 'map' as MenuIconKey, selected: active === 'map' && !localPicksActive, onPress: () => onChange('map') },
-    { key: 'game', label: t({ en: 'Game', th: 'เกม', zh: '游戏' }), Icon: Leaf, menuIcon: 'game-and-quest' as MenuIconKey, selected: active === 'quests' && !localPicksActive, onPress: () => onChange('quests') },
-    { key: 'collect', label: t(strings.tabs.game), Icon: Backpack, menuIcon: 'my-backpack' as MenuIconKey, selected: active === 'game' && !localPicksActive, onPress: () => onChange('game') },
-    { key: 'local-picks', label: t({ en: 'Local Picks', th: 'ร้านเด็ด', zh: '本地精选' }), Icon: Sparkles, menuIcon: 'local-picks' as MenuIconKey, selected: localPicksActive, onPress: onOpenLocalPicks },
+    { key: 'home', label: t(strings.tabs.home), menuIcon: 'home' as MenuIconKey, selected: active === 'home' && !localPicksActive, onPress: () => onChange('home') },
+    { key: 'map', label: t(strings.tabs.map), menuIcon: 'map' as MenuIconKey, selected: active === 'map' && !localPicksActive, onPress: () => onChange('map') },
+    { key: 'game', label: t({ en: 'Game', th: 'เกม', zh: '游戏' }), menuIcon: 'game-and-quest' as MenuIconKey, selected: active === 'quests' && !localPicksActive, onPress: () => onChange('quests') },
+    { key: 'collect', label: t(strings.tabs.game), menuIcon: 'my-backpack' as MenuIconKey, selected: active === 'game' && !localPicksActive, onPress: () => onChange('game') },
+    { key: 'local-picks', label: t({ en: 'Local Picks', th: 'ร้านเด็ด', zh: '本地精选' }), menuIcon: 'local-picks' as MenuIconKey, selected: localPicksActive, onPress: onOpenLocalPicks },
   ];
   return (
     <View
@@ -314,14 +377,17 @@ export function TabBar({
         ...platformShadow('0 -3px 12px rgba(0, 91, 187, 0.08)', { shadowColor: '#005BBB', shadowOffset: { width: 0, height: -3 }, shadowOpacity: 0.08, shadowRadius: 12, elevation: 6 }),
       }}
     >
-      {entries.map(({ key, label, Icon, menuIcon, selected: isActive, onPress }) => {
+      {entries.map(({ key, label, menuIcon, selected: isActive, onPress }) => {
         const fg = isActive ? '#005BBB' : '#52749D';
         return (
           <Pressable
             key={key}
             onPress={onPress}
             accessibilityRole="tab"
-            accessibilityState={{ selected: isActive }}
+            // `aria-selected`, not `accessibilityState`: react-native-web no
+            // longer turns the latter into anything, so the lit tab was only
+            // a colour to a screen reader.
+            aria-selected={isActive}
             accessibilityLabel={label}
             style={{
               flex: 1,
@@ -330,15 +396,16 @@ export function TabBar({
               justifyContent: 'center',
               paddingHorizontal: 2,
               paddingTop: 5,
-              gap: 2,
+              gap: layout.tabLabelGap,
             }}
           >
-            <View style={{ height: layout.tabIconSize + 7, alignItems: 'center', justifyContent: 'center' }}>
-              {menuIcon ? (
-                <MenuIcon name={menuIcon} size={layout.tabIconSize + 10} />
-              ) : (
-                <Icon size={layout.tabIconSize + 2} color={fg} strokeWidth={isActive ? 2.3 : 1.9} />
-              )}
+            {/*
+              The row is 3px shorter than the icon in it, as it always was: the
+              icon overhangs it a little, and a row the icon's full height would
+              push every label 3px down the bar.
+            */}
+            <View style={{ height: layout.tabIconSize - 3, alignItems: 'center', justifyContent: 'center' }}>
+              <MenuIcon name={menuIcon} size={layout.tabIconSize} />
             </View>
             <Label
               size={key === 'local-picks' || key === 'collect' ? 9 : 10}
@@ -492,12 +559,12 @@ export function NavigationRail({
               key={key}
               onPress={onPress}
               accessibilityRole="tab"
-              accessibilityState={{ selected }}
+              aria-selected={selected}
               accessibilityLabel={label}
               style={({ pressed }) => ({ ...cell, backgroundColor: fill(selected, pressed) })}
             >
               {menuIcon
-                ? <MenuIcon name={menuIcon} size={expanded ? 34 : 32} />
+                ? <MenuIcon name={menuIcon} size={expanded ? layout.railIconSizeWide : layout.railIconSize} />
                 : <Icon size={21} color={ink(selected)} strokeWidth={selected ? 2.4 : 1.9} />}
               <Label size={10} tracking={0.05} colour={ink(selected)}>{label}</Label>
             </Pressable>

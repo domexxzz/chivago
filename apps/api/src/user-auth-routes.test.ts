@@ -45,12 +45,12 @@ describe('User Authentication Routes (Real Database)', () => {
 
   it('registers an operator via POST /auth/register with businessName', async () => {
     const regRes = await post('/auth/register', {
-      fullName: 'วิชัย เจ้าของเรือ',
       email: 'wichai@boattour.com',
       phone: '0831112233',
       password: 'password123',
       accountType: 'operator',
       businessName: 'สีชัง โบ๊ท ทัวร์',
+      businessType: 'tour',
     });
     const regJson = await json(regRes);
 
@@ -58,6 +58,8 @@ describe('User Authentication Routes (Real Database)', () => {
     assert.equal(regJson.ok, true);
     assert.equal(regJson.data.accountType, 'operator');
     assert.equal(regJson.data.businessName, 'สีชัง โบ๊ท ทัวร์');
+    assert.equal(regJson.data.businessType, 'tour');
+    assert.equal(regJson.data.name, 'สีชัง โบ๊ท ทัวร์');
 
     // Login checks
     const loginRes = await post('/auth/login', {
@@ -68,6 +70,7 @@ describe('User Authentication Routes (Real Database)', () => {
     assert.equal(loginJson.ok, true);
     assert.equal(loginJson.data.accountType, 'operator');
     assert.equal(loginJson.data.businessName, 'สีชัง โบ๊ท ทัวร์');
+    assert.equal(loginJson.data.businessType, 'tour');
   });
 
   it('refuses duplicate registration with clear error', async () => {

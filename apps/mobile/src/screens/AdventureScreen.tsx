@@ -193,7 +193,7 @@ function AdventureHome({ adventure, nodes, onBack, onMap, onOpenJournal, onOpenS
     <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
       <TopBar title={t({ en: 'Adventure', th: 'เกมและการเดินทาง', zh: '冒险旅行' })} onBack={onBack} />
       <View style={[styles.hero, wide && styles.heroWide]}>
-        <Image source={travelHero} resizeMode="cover" style={StyleSheet.absoluteFillObject} accessibilityLabel={t(adventure.title)} />
+        <Image source={travelHero} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityLabel={t(adventure.title)} />
         <View style={styles.heroShade} />
         <View style={styles.heroCopy}>
           <Label size={10} tracking={0.12} colour="#C9FBFF">KOH SICHANG ADVENTURE</Label>
@@ -385,7 +385,7 @@ const styles = StyleSheet.create({
   back: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBEAF2', alignItems: 'center', justifyContent: 'center', ...shadow.sm },
   hero: { minHeight: 330, borderRadius: 28, overflow: 'hidden', justifyContent: 'flex-end', ...shadow.card },
   heroWide: { minHeight: 400 },
-  heroShade: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,50,80,.48)' },
+  heroShade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,50,80,.48)' },
   heroCopy: { padding: 24, maxWidth: 720 },
   heroButton: { alignSelf: 'flex-start', marginTop: 18, minHeight: 48, borderRadius: 24, paddingHorizontal: 18, backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 9 },
   heroButtonText: { color: '#06395B', fontWeight: '800', fontSize: 15 },

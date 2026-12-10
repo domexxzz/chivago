@@ -73,7 +73,7 @@ export function PartyScreen({
     onInviteCodeConsumed?.();
   }, [initialInviteCode, onInviteCodeConsumed]);
   React.useEffect(() => {
-    const accept = (url: string | null) => { if (!url) return; const match = /[?&]code=([^&#]+)/i.exec(url); if (match?.[1]) setIncomingCode(decodeURIComponent(match[1])); };
+    const accept = (url: string | null | undefined) => { if (!url) return; const match = /[?&]code=([^&#]+)/i.exec(url); if (match?.[1]) setIncomingCode(decodeURIComponent(match[1])); };
     void Linking.getInitialURL().then(accept);
     const subscription = Linking.addEventListener('url', ({ url }) => accept(url));
     return () => subscription.remove();

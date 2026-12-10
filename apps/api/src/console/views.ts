@@ -71,11 +71,17 @@ function concernWords(keys: string, locale: Locale): string {
 /** `true` for a refused key; 'reviewer' when the name was left out. */
 export function loginPage(locale: Locale, error?: boolean | 'reviewer'): string {
   const tr = (k: Parameters<typeof t>[0]) => t(k, locale);
+  const welcome = locale === 'th' ? 'ยินดีต้อนรับกลับ' : locale === 'zh' ? '欢迎回来' : 'Welcome back';
+  const intro = locale === 'th'
+    ? 'เข้าสู่ระบบเพื่อจัดการที่พักและข้อมูลของคุณ'
+    : locale === 'zh'
+      ? '登录以管理您的住宿与相关信息。'
+      : 'Sign in to manage your accommodation and account.';
   return layout(
     { title: tr('signIn'), locale, path: '/console/login' },
     html`
-      <h3>${tr('signInTitle')}</h3>
-      <p class="muted" style="max-width:56ch">${tr('signInBlurb')}</p>
+      <h3>${welcome}</h3>
+      <p class="muted" style="max-width:56ch">${intro}</p>
       ${
         error
           ? html`<p style="color:var(--color-accent-700)"><strong>${tr(error === 'reviewer' ? 'reviewerRequired' : 'signInFailed')}</strong></p>`
@@ -83,27 +89,39 @@ export function loginPage(locale: Locale, error?: boolean | 'reviewer'): string 
       }
       <form method="post" action="/console/login" style="max-width:420px;margin-top:24px">
         <div class="field">
-          <label for="username">${locale === 'th' ? 'ชื่อผู้ใช้แอดมิน' : locale === 'zh' ? '管理员用户名' : 'Admin username'}</label>
+          <label for="username">${locale === 'th' ? 'ชื่อผู้ใช้' : locale === 'zh' ? '用户名' : 'Username'}</label>
           <input class="input" type="text" id="username" name="username"
-                 autocomplete="username" style="width:100%">
-          <p class="muted">${locale === 'th' ? 'ผู้ดูแลระบบกรอกชื่อผู้ใช้ ผู้จัดกิจกรรมที่ใช้ Access Key เว้นช่องนี้ไว้' : locale === 'zh' ? '管理员填写用户名；使用访问密钥的合作方请留空。' : 'Admins enter a username. Partners using an access key leave this blank.'}</p>
+                 autocomplete="username" required style="width:100%">
         </div>
         <div class="field" style="margin-top:16px">
-          <label for="key">${locale === 'th' ? 'รหัสผ่าน / Access Key' : locale === 'zh' ? '密码 / 访问密钥' : 'Password / access key'}</label>
+          <label for="key">${locale === 'th' ? 'รหัสผ่าน' : locale === 'zh' ? '密码' : 'Password'}</label>
           <input class="input" type="password" id="key" name="key"
                  autocomplete="current-password"
                  required style="width:100%" dir="ltr">
-        </div>
-        <div class="field" style="margin-top:16px">
-          <label for="reviewer">${tr('reviewerName')}</label>
-          <input class="input" type="text" id="reviewer" name="reviewer" autocomplete="name"
-                 required maxlength="80" style="width:100%">
-          <p class="muted">${tr('reviewerHint')}</p>
         </div>
         <button class="btn btn-primary btn-block" type="submit" style="margin-top:20px">
           ${tr('signIn')}
         </button>
       </form>
+      <details style="max-width:420px;margin-top:18px">
+        <summary class="muted" style="cursor:pointer">${locale === 'th' ? 'เข้าสู่ระบบด้วย Access Key' : locale === 'zh' ? '使用访问密钥登录' : 'Sign in with an access key'}</summary>
+        <form method="post" action="/console/login" style="margin-top:16px;padding:16px;border:1px solid var(--color-border);border-radius:14px">
+          <div class="field">
+            <label for="access-key">${locale === 'th' ? 'Access Key' : locale === 'zh' ? '访问密钥' : 'Access key'}</label>
+            <input class="input" type="password" id="access-key" name="key"
+                   autocomplete="current-password" required style="width:100%" dir="ltr">
+          </div>
+          <div class="field" style="margin-top:16px">
+            <label for="reviewer">${tr('reviewerName')}</label>
+            <input class="input" type="text" id="reviewer" name="reviewer" autocomplete="name"
+                   required maxlength="80" style="width:100%">
+            <p class="muted">${tr('reviewerHint')}</p>
+          </div>
+          <button class="btn btn-secondary btn-block" type="submit" style="margin-top:16px">
+            ${tr('signIn')}
+          </button>
+        </form>
+      </details>
     `,
   );
 }
@@ -222,6 +240,7 @@ export function queuePage(
   items: ReviewItem[],
   stats: { pending: number; overdue: number; oldestHours: number },
   canModerate = false,
+  debrisDesk = false,
 ): string {
   const tr = (k: Parameters<typeof t>[0]) => t(k, locale);
   const body = html`
@@ -301,7 +320,7 @@ export function queuePage(
     {
       title: tr('queue'), locale, hostName, reviewer,
       signedIn: true, activeNav: 'queue', pendingCount: stats.pending, path: '/console',
-      canModerate,
+      canModerate, debrisDesk,
     },
     body,
   );

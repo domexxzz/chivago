@@ -372,7 +372,9 @@ The traps, all enforced by tests rather than by memory:
 - **Thai needs its own line-height** (1.45). IBM Plex Sans Thai and Anuphan both
   carry Thai and Latin, so a sentence that switches language mid-line has no
   seam — but the vertical room is still needed for above- and below-line marks.
-- **Never tint imagery.** Photography goes through `grayscale(1) contrast(1.08)`.
+- **The tokens say what the screen draws.** The tab bar's 3D icons are 28px and
+  `layout.tabIconSize` is 28; a layout token nothing reads is deleted, not kept
+  as a rule nobody follows (`apps/mobile/test/tab-icons.test.ts`).
 
 Every value lives in `packages/tokens`. If it is not a token, it does not belong
 in a component.

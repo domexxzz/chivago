@@ -8,6 +8,7 @@
 
 import { strings } from '@chivago/core';
 import type { DrawnItem, Lang, QueueLevel, QueueReading } from '@chivago/core';
+import type { DebrisAccess, DebrisAmount, DebrisKind, DebrisReportView } from '@chivago/core';
 import { Platform } from 'react-native';
 import type { Shop, ShopDetail, ShopInput, ShopReview, ShopStats } from './shops.ts';
 import { adoptKey, forgetKey, loadDeviceKey } from './account.ts';
@@ -25,7 +26,7 @@ import type {
   PartyQuestInstance, PartyQuestMode, PartyQuestType,
   PartyQuestProgressSummary, CoastalIntelligence, AdventureOverview,
   ActivityQrVerification, AdventureEvidence, PetMemory, TravelCycleResult, TravelEvent, TravelJournalEntry,
-  PetGesture, PetProgression, SeasonOverview, TravelTrip,
+  PetGesture, PetProgression, SeasonOverview, TravelTrip, AccommodationPublicDetail,
 } from '@chivago/core';
 import type {
   AirHistory, AreaWeather, BoardEntry, Explored, Fix, Headway, MedalsView, PlaceCourts, PlaceStalls, SelfVisitResult, SelfVisitSummary, TransitRoute,
@@ -689,6 +690,7 @@ export const api = {
     password: string;
     accountType?: 'traveller' | 'operator';
     businessName?: string;
+    businessType?: 'accommodation' | 'restaurant' | 'tour' | 'transport' | 'retail' | 'activity' | 'other';
     locale?: string;
   }) =>
     post<{
@@ -699,6 +701,7 @@ export const api = {
       phone: string;
       accountType: 'traveller' | 'operator';
       businessName: string | null;
+      businessType: 'accommodation' | 'restaurant' | 'tour' | 'transport' | 'retail' | 'activity' | 'other' | null;
     }>('/auth/register', body),
 
   /** Real database user login with email/phone and password. */
@@ -716,6 +719,7 @@ export const api = {
       phone: string;
       accountType: 'traveller' | 'operator';
       businessName: string | null;
+      businessType: 'accommodation' | 'restaurant' | 'tour' | 'transport' | 'retail' | 'activity' | 'other' | null;
     }>('/auth/login', body),
 
   account: () =>
@@ -954,7 +958,35 @@ export const api = {
     storiesAutoApprove?: boolean;
     autoApprove?: boolean;
     aiAssist?: boolean;
+    /** Who reads the debris-report queue. Absent from an older server: read as nobody. */
+    debrisReader?: string | null;
   }>('/config'),
+
+  // -- debris reports (packages/core/src/debris-report.ts) -----------------
+  /**
+   * One photograph and three answers. The photo goes as the picker's own File
+   * on the web, as a URI on a phone; the position is the phone's, never typed.
+   */
+  submitDebrisReport: async (r: {
+    photo: { uri: string; file?: Blob | null; mimeType?: string | null };
+    position: Fix;
+    takenAt: string;
+    kinds: DebrisKind[];
+    amount: DebrisAmount;
+    access: DebrisAccess;
+  }) => {
+    const form = new FormData();
+    if (r.photo.file) form.append('photo', r.photo.file, 'debris.jpg');
+    else if (Platform.OS === 'web') form.append('photo', await fetch(r.photo.uri).then((res) => res.blob()), 'debris.jpg');
+    else form.append('photo', { uri: r.photo.uri, name: 'debris.jpg', type: r.photo.mimeType ?? 'image/jpeg' } as unknown as Blob);
+    form.append('position', JSON.stringify(r.position));
+    form.append('takenAt', r.takenAt);
+    form.append('kinds', JSON.stringify(r.kinds));
+    form.append('amount', r.amount);
+    form.append('access', r.access);
+    return upload<DebrisReportView>('/debris-reports', form);
+  },
+  debrisReports: () => get<{ reports: DebrisReportView[] }>('/debris-reports'),
   /** The area's board: approved stories and visible reviews, newest first. */
   board: (areaKey: string) => get<{ open: boolean; entries: BoardEntry[] }>(`/areas/${areaKey}/board`),
   /** The problems standing in an area, derived from real readings. */
@@ -1060,6 +1092,18 @@ export const api = {
 
   // -- listings and inquiries (docs/61) - a question, never a booking ------
   listings: () => get<ListingCard[]>('/listings'),
+  accommodation: (listingId: string, stay?: { checkIn: string; checkOut: string }) => {
+    const query = stay
+      ? `?checkIn=${encodeURIComponent(stay.checkIn)}&checkOut=${encodeURIComponent(stay.checkOut)}`
+      : '';
+    return get<AccommodationPublicDetail>(`/listings/${encodeURIComponent(listingId)}/accommodation${query}`);
+  },
+  shopAccommodation: (shopId: string, stay?: { checkIn: string; checkOut: string }) => {
+    const query = stay
+      ? `?checkIn=${encodeURIComponent(stay.checkIn)}&checkOut=${encodeURIComponent(stay.checkOut)}`
+      : '';
+    return get<AccommodationPublicDetail>(`/shops/${encodeURIComponent(shopId)}/accommodation${query}`);
+  },
   /**
    * Ask an operator. The form checks the same `inquiryProblems` the server
    * does before calling this, so a refusal here is the network, or the server
@@ -1070,6 +1114,21 @@ export const api = {
     post<InquiryView>(`/listings/${listingId}/inquiries`, body),
   myInquiries: () => get<TravellerInquiry[]>('/inquiries'),
   withdrawInquiry: (id: string) => post<InquiryView>(`/inquiries/${id}/withdraw`),
+  /**
+   * The stay happened. THE ONE CALL A FEE HANGS ON.
+   *
+   * ChivarGo holds none of the money, so without the traveller's own answer an
+   * operator could say nobody came and decide their own bill. Set once and
+   * never taken back - which is why the screen says so before the tap rather
+   * than after.
+   *
+   * Both of these are idempotent on the server: calling again answers with
+   * the booking as it stands. A phone that retried on one bar of signal has
+   * not done anything wrong.
+   */
+  confirmStay: (id: string) => post<InquiryView>(`/inquiries/${id}/booking/confirm`),
+  /** It did not happen. Refused once already confirmed, by the server and by the table. */
+  cancelBooking: (id: string) => post<InquiryView>(`/inquiries/${id}/booking/cancel`),
 
   // -- impact -------------------------------------------------------------
   myImpact: () => get<ImpactStat[]>('/impact/me'),

@@ -26,8 +26,14 @@ import { strings, type Bilingual, type PlacePhoto } from '@chivago/core';
 import { color } from '../theme/index.ts';
 import { API_BASE } from './client.ts';
 
+const OPERATOR_MEDIA = ['/accommodation-media/', '/listing-media/'] as const;
+
 export function photoUri(url: string, os: string = Platform.OS): string {
   if (!url.startsWith('/')) return url;
+  // Operator-uploaded photos (accommodation rooms, a listing's own) are
+  // served by the API even on web; unlike bundled `/media/*` assets they do
+  // not exist on Metro/Vercel.
+  if (OPERATOR_MEDIA.some((prefix) => url.startsWith(prefix))) return `${API_BASE.replace(/\/$/, '')}${url}`;
   if (os === 'web') return url;
   return `${API_BASE.replace(/\/$/, '')}${url}`;
 }

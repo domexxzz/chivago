@@ -63,7 +63,7 @@ function Item({ item, season, onExchange }: { item: SeasonCollectionItem; season
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#EAF8FC' }, page: { width: '100%', maxWidth: 820, alignSelf: 'center', padding: gutter, paddingBottom: 48 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 }, back: { width: 43, height: 43, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
-  hero: { minHeight: 255, justifyContent: 'flex-end', overflow: 'hidden', borderRadius: 27 }, heroImage: { borderRadius: 27 }, shade: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(1,51,78,.48)' }, heroCopy: { padding: 22 },
+  hero: { minHeight: 255, justifyContent: 'flex-end', overflow: 'hidden', borderRadius: 27 }, heroImage: { borderRadius: 27 }, shade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(1,51,78,.48)' }, heroCopy: { padding: 22 },
   stats: { flexDirection: 'row', gap: 9, marginTop: 12 }, stat: { ...shadow.card, flex: 1, minWidth: 0, padding: 11, alignItems: 'center', gap: 4, borderRadius: 17, backgroundColor: '#FFFFFF' },
   progress: { height: 11, marginTop: 12, borderRadius: 999, backgroundColor: '#CFE8EF', overflow: 'hidden' }, fill: { height: '100%', borderRadius: 999, backgroundColor: '#08A9B5' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 11, marginTop: 11 }, item: { ...shadow.card, flexGrow: 1, flexBasis: 220, padding: 15, borderRadius: 20, backgroundColor: '#FFFFFF' }, itemIcon: { width: 48, height: 48, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E8EFF3' }, itemOwned: { backgroundColor: '#15A86A' },

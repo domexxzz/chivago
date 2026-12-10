@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { URL, fileURLToPath } from 'node:url';
 import {
-  coastalDriftExpired, coastalDriftPoints, coastalDriftStaleHours, coastalSide, parseCoastalDrift,
+  coastalDriftExpired, coastalDriftExpiresIn, coastalDriftPoints, coastalDriftStaleHours, coastalSide, parseCoastalDrift,
 } from './coastal-drift.ts';
 
 const fixture = JSON.parse(readFileSync(
@@ -101,4 +101,24 @@ test('a run issued in the future is not trusted either', () => {
   const issued = Date.parse(file.issued!);
   assert.equal(coastalDriftExpired(file, issued - 1), true);
   assert.equal(coastalDriftStaleHours(file, issued - 3_600_000), null);
+});
+
+/*
+  THE ISLAND NEEDS A DEADLINE, NOT A VERDICT. The Map screen re-asks
+  `coastalDriftExpired` on every render, but the 3D island hands its band to
+  a page once and the page keeps it, so it has to know WHEN to take the band
+  back - or a run that was current at breakfast is still drawn at lunch.
+*/
+test('a current run says how long it has left, and an expired one has none', () => {
+  const file = parseCoastalDrift(fixture);
+  assert.ok(file);
+  const issued = Date.parse(file.issued!);
+  const hour = 3_600_000;
+
+  assert.equal(coastalDriftExpiresIn(file, issued), file.window * hour);
+  assert.equal(coastalDriftExpiresIn(file, issued + hour), (file.window - 1) * hour);
+  assert.equal(coastalDriftExpiresIn(file, issued + file.window * hour + 1), null);
+  assert.equal(coastalDriftExpiresIn(file, issued - 1), null, 'a run from the future is not current');
+  assert.equal(coastalDriftExpiresIn({ ...file, issued: null }, issued), null);
+  assert.equal(coastalDriftExpiresIn(null), null);
 });

@@ -111,6 +111,21 @@ describe('where the phone fetches a photograph from', () => {
     assert.equal(photoUri('/media/places/ku-library.jpg', 'android'), `${API_BASE.replace(/\/$/, '')}/media/places/ku-library.jpg`);
   });
 
+  test('an operator-uploaded accommodation photo always uses the API origin', () => {
+    const url='/accommodation-media/12345678-1234-1234-1234-123456789abc.jpg';
+    const expected=`${API_BASE.replace(/\/$/, '')}${url}`;
+    assert.equal(photoUri(url,'web'),expected);
+    assert.equal(photoUri(url,'ios'),expected);
+  });
+
+  test('A LISTING’S OWN PHOTOGRAPH IS THE API’S TOO, ON THE WEB AS ON A PHONE', () => {
+    // Uploaded in the console (UX review item 4); it is not in any web export.
+    const url='/listing-media/12345678-1234-1234-1234-123456789abc.jpg';
+    const expected=`${API_BASE.replace(/\/$/, '')}${url}`;
+    assert.equal(photoUri(url,'web'),expected);
+    assert.equal(photoUri(url,'android'),expected);
+  });
+
   /*
     ONE PICTURE, WHATEVER THE CLOCK SAYS.
 

@@ -104,7 +104,7 @@ export function chivarIconUri(name: ChivarIconName): string {
   // react-native-web's Node renderer has no resolver. The actual web bundle
   // turns imported PNGs into URLs; only the render-only test stub reaches this
   // fallback, where an empty decorative src is sufficient and deterministic.
-  return resolve ? resolve(source).uri : '';
+  return resolve?.(source)?.uri ?? '';
 }
 
 export function questStateIcon(progress: QuestProgress | null | undefined): ChivarIconName {

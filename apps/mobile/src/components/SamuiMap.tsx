@@ -395,6 +395,8 @@ export interface SamuiMapProps {
    * screen that holds this ref must still cope with it never being filled.
    */
   mapRef?: React.Ref<MapHandle>;
+  /** How the tile download started by `MapHandle.preload` is going. */
+  onPreloadProgress?: (progress: { done: number; total: number; finished: boolean }) => void;
   /** False where the screen draws its own satellite button over the map. */
   inlineSatellite?: boolean;
   places: ScoredPlace[];
@@ -427,6 +429,12 @@ export interface SamuiMapProps {
   interactive?: boolean;
   /** Use the larger control placement while this map fills the screen. */
   fullScreenControls?: boolean;
+  /**
+   * Room taken over the map by the screen's own chrome - a floating bar at
+   * the top, a sheet at the bottom - for the map's controls and legend to
+   * keep clear of. The browser map only; zero where nothing sits over it.
+   */
+  inset?: { top: number; bottom: number };
   /** Map picker callback and its current pin. */
   onPickCoordinate?: (point: { lat: number; lng: number }) => void;
   selectedCoordinate?: { lat: number; lng: number } | null;
@@ -536,6 +544,7 @@ export function SamuiMap(props: SamuiMapProps) {
         height={height}
         explored={props.explored}
         handleRef={props.mapRef}
+        onPreloadProgress={props.onPreloadProgress}
         inlineSatellite={props.inlineSatellite}
         partyMembers={props.partyMembers}
         meetingPoint={props.meetingPoint}

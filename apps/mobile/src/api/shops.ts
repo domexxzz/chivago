@@ -11,6 +11,8 @@ export interface Shop {
   coverUrl: string | null; guideProfilePhotoUrl: string | null; owner: boolean; createdAt: string; updatedAt: string;
   serviceType: 'business' | 'guide'; guideLanguages: string[]; guideSkills: string[]; guideTourStyles: string[]; guideLineId: string;
   guideStatus: 'not_required' | 'pending' | 'approved' | 'rejected'; hasGuideDocument: boolean;
+  /** True only when this public business has an explicitly linked room catalogue. */
+  accommodationCatalog?: boolean;
 }
 export interface ShopDetail extends Shop { images: { id: string; kind: string; url: string }[] }
 

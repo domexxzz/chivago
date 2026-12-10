@@ -45,8 +45,7 @@ afterEach(() => { restore?.(); restore = null; __setAreaForTests('samui'); });
 const mapProps = {
   layers: { Green: true, Wellness: true, Food: true, Safe: true, Quest: true },
   onToggleLayer: noop, onPlanDay: noop, onOpenPlace: noop, onOpenQuest: noop, onSeeAllQuests: noop,
-  onAskConcierge: noop, onOpenWallet: noop,
-  balances: { green: 120, trip: 340 },
+  onAskConcierge: noop,
 };
 
 const missions = { onOpen: noop, onOpenMarket: noop };
@@ -333,8 +332,9 @@ describe('the building asked for, reaching the map', () => {
   test('the map the tab opens on is given the buildings and the one asked for', async () => {
     __setAreaForTests('rmutt');
     const { ui, maps } = await campusMaps({ buildingFocus: { id: 'rmutt-nursing' } });
-    // interactive={false} is the inline map: the one the Map tab shows first.
-    const inline = maps.filter((p) => p.interactive !== true);
+    // The map the tab draws keeps its own satellite button; the full-screen
+    // one hands that to the screen (inlineSatellite={false}).
+    const inline = maps.filter((p) => p.inlineSatellite !== false);
     assert.ok(inline.length > 0, 'the Map tab rendered no inline map to check');
     for (const p of inline) {
       assert.ok(p.buildings?.length, 'the map the tab opens on was given no buildings to draw');
@@ -350,9 +350,8 @@ describe('the building asked for, reaching the map', () => {
     a faculty seventy kilometres away - the island-pier mistake, again.
   */
   /*
-    The flight needs the map that can fly. The inline map cannot be panned and
-    does not fly for a focus, so a building shown there is named and no nearer;
-    the expanded one is interactive, and its own back button is the way out -
+    The tab's map flies to the building as well, but the full-screen one is
+    where the ask is answered, and its own back button is the way out -
     which also lets go of the building, because an ask left lying around opens
     this map full screen at somebody who has moved on.
   */
@@ -360,7 +359,7 @@ describe('the building asked for, reaching the map', () => {
     __setAreaForTests('rmutt');
     const { ui, maps } = await campusMaps({ buildingFocus: { id: 'rmutt-nursing' } });
     assert.ok(
-      maps.some((p) => p.interactive === true),
+      maps.some((p) => p.inlineSatellite === false),
       'the big map stayed shut, so nothing flew anywhere',
     );
     ui.unmount();
@@ -371,7 +370,7 @@ describe('the building asked for, reaching the map', () => {
     const { ui, maps } = await campusMaps();
     assert.ok(maps.length > 0, 'no map rendered at all');
     assert.ok(
-      !maps.some((p) => p.interactive === true),
+      !maps.some((p) => p.inlineSatellite === false),
       'the map opened full screen on its own',
     );
     ui.unmount();

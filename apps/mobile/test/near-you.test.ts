@@ -21,8 +21,7 @@ const noop = () => {};
 const mapProps = {
   layers: { Green: true, Wellness: true, Food: true, Safe: true, Quest: true },
   onToggleLayer: noop, onPlanDay: noop, onOpenPlace: noop, onOpenQuest: noop, onSeeAllQuests: noop,
-  onAskConcierge: noop, onOpenWallet: noop,
-  balances: { green: 120, trip: 340 },
+  onAskConcierge: noop,
 };
 
 // Chaweng is the fixture place; these sit east and far north of it.

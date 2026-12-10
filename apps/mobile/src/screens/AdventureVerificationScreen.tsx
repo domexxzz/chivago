@@ -188,7 +188,7 @@ export function AdventureVerificationScreen({ node, onBack, onCompleted }: {
     </View>
     {node.policy.requiresEvidence ? <>
       <Pressable onPress={() => { void choosePhoto(true); }} style={styles.photoBox}>
-        {photo ? <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFillObject} resizeMode="cover" /> : <><Camera size={34} color="#088EA7" /><Text style={styles.photoLabel}>{t({ en: 'Take evidence photo', th: 'ถ่ายภาพหลักฐาน', zh: '拍摄证据照片' })}</Text></>}
+        {photo ? <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <><Camera size={34} color="#088EA7" /><Text style={styles.photoLabel}>{t({ en: 'Take evidence photo', th: 'ถ่ายภาพหลักฐาน', zh: '拍摄证据照片' })}</Text></>}
       </Pressable>
       <Pressable onPress={() => { void choosePhoto(false); }} style={styles.secondary}><ImageIcon size={19} color="#087F98" /><Text style={styles.secondaryText}>{t({ en: 'Choose from library', th: 'เลือกจากคลังรูป', zh: '从相册选择' })}</Text></Pressable>
     </> : null}

@@ -21,6 +21,7 @@ import { MapScreen } from '../src/screens/MapScreen.tsx';
 import { mountScreen, raw, server } from './interact.ts';
 import { __setAreaForTests } from '../src/state/area.ts';
 import { coastalDriftExpired, parseCoastalDrift } from '../src/components/coastal-drift.ts';
+import { dioramaDriftMessage } from '../src/components/IslandDiorama.tsx';
 
 const noop = () => {};
 
@@ -28,7 +29,7 @@ const noop = () => {};
   THE HARNESS SAYS `Platform.OS === 'web'` AND HAS NO `window`.
 
   Which is why nothing had ever mounted the Map screen on Ko Sichang: the
-  island tab is the default there, and `IslandDiorama` subscribes to window
+  island is one chip away there, and `IslandDiorama` subscribes to window
   messages from its WebView on mount. Two no-op listeners are enough to let
   the screen render; the diorama itself is a WebView and is not what these
   tests are about. Removed again after, so the stub cannot follow anything
@@ -51,7 +52,6 @@ const published = JSON.parse(readFileSync(
 const mapProps = {
   layers: { beach: true, wellness: true, food: true, culture: true, nature: true },
   onToggleLayer: noop, onOpenPlace: noop, onOpenQuest: noop, onSeeAllQuests: noop,
-  balances: { trip: 320, green: 1240 },
 };
 
 /** A real place on the island, so there is something for the map to lose. */
@@ -191,5 +191,45 @@ describe('it is named for what it actually models', () => {
     assert.doesNotMatch(ui.text(), /worth walking first/,
       'it recommended shorelines from a run that has expired');
     ui.unmount();
+  });
+});
+
+/*
+  THE ISLAND STILL DREW IT. The fix above took the expired run off the 2D map
+  on 28 November, and the 3D island - the default view on Ko Sichang, so the
+  first thing anybody sees there - went on drawing the 17 November band with
+  its own button, "Where drifting things land first · 6h", and a note giving
+  the issue date as if that settled it. The island fetches the same file and
+  never compared `issued` with the clock.
+
+  What the island is told is a message, built here and posted to its page;
+  an empty band is how the page is told to draw nothing and hide the button.
+*/
+describe('the 3D island does not draw an expired run either', () => {
+  const found = Date.parse('2026-11-28T12:00+07:00');
+
+  test('the published run reaches the island as an empty band', () => {
+    const message = dioramaDriftMessage(published as never, 'koh-sichang', found);
+    assert.equal(message.type, 'drift');
+    assert.deepEqual(message.segments, [], 'the island was handed an expired run to draw');
+  });
+
+  test('a run inside its window still reaches the island, with its caveat', () => {
+    const now = Date.now();
+    const message = dioramaDriftMessage(
+      { ...published, issued: new Date(now).toISOString() } as never, 'koh-sichang', now,
+    );
+    assert.ok(message.segments.length > 0, 'a current run lost its band');
+    assert.match(message.title, /Where drifting things land first · 6h/);
+    assert.match(message.note, /Model, not a litter count\. Uncalibrated/);
+  });
+
+  test('a run that will not say when it was computed draws nothing', () => {
+    const message = dioramaDriftMessage({ ...published, issued: null } as never, 'koh-sichang');
+    assert.deepEqual(message.segments, []);
+  });
+
+  test('no drift file at all draws nothing, and costs nobody the island', () => {
+    assert.deepEqual(dioramaDriftMessage(null, 'koh-sichang').segments, []);
   });
 });

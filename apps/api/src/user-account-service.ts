@@ -61,6 +61,11 @@ export function verifyPassword(password: string, stored: string | null): boolean
 }
 
 export type AccountType = 'traveller' | 'operator';
+export type BusinessType = 'accommodation' | 'restaurant' | 'tour' | 'transport' | 'retail' | 'activity' | 'other';
+
+const BUSINESS_TYPES = new Set<BusinessType>([
+  'accommodation', 'restaurant', 'tour', 'transport', 'retail', 'activity', 'other',
+]);
 
 export interface RegisterUserParams {
   fullName: string;
@@ -69,6 +74,7 @@ export interface RegisterUserParams {
   password: string;
   accountType?: AccountType;
   businessName?: string;
+  businessType?: BusinessType;
   locale?: 'th' | 'en';
 }
 
@@ -80,6 +86,7 @@ export interface AuthSuccessResult {
   phone: string;
   accountType: AccountType;
   businessName: string | null;
+  businessType: BusinessType | null;
 }
 
 /**
@@ -90,16 +97,23 @@ export function registerUser(
   params: RegisterUserParams,
   now = new Date(),
 ): AuthSuccessResult {
-  const cleanName = params.fullName ? params.fullName.trim() : '';
+  const requestedBusinessName = params.businessName?.trim() ?? '';
+  const accountType: AccountType = params.accountType === 'operator' ? 'operator' : 'traveller';
+  const cleanName = params.fullName?.trim() || (accountType === 'operator' ? requestedBusinessName : '');
   const cleanEmail = params.email ? params.email.trim().toLowerCase() : '';
   const cleanPhone = params.phone ? params.phone.trim().replace(/[-\s]/g, '') : '';
-  const accountType: AccountType = params.accountType === 'operator' ? 'operator' : 'traveller';
   const cleanBusiness = accountType === 'operator'
-    ? (params.businessName?.trim() || cleanName)
+    ? (requestedBusinessName || cleanName)
+    : null;
+  const cleanBusinessType = accountType === 'operator'
+    ? (params.businessType && BUSINESS_TYPES.has(params.businessType) ? params.businessType : 'other')
     : null;
 
   if (!cleanName) {
     throw new UserAuthError('NAME_REQUIRED', 'กรุณากรอกชื่อ-นามสกุล', 400);
+  }
+  if (accountType === 'operator' && !cleanBusiness) {
+    throw new UserAuthError('BUSINESS_NAME_REQUIRED', 'กรุณากรอกชื่อสถานประกอบการ', 400);
   }
   if (!cleanEmail || !cleanEmail.includes('@')) {
     throw new UserAuthError('EMAIL_INVALID', 'รูปแบบอีเมลไม่ถูกต้อง', 400);
@@ -138,9 +152,9 @@ export function registerUser(
   ).run(userId, cleanName, locale, timestamp);
 
   db.prepare(
-    `INSERT INTO user_accounts (id, email, phone, password_hash, account_type, business_name, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(userId, cleanEmail, cleanPhone, pwdHash, accountType, cleanBusiness, timestamp, timestamp);
+    `INSERT INTO user_accounts (id, email, phone, password_hash, account_type, business_name, business_type, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(userId, cleanEmail, cleanPhone, pwdHash, accountType, cleanBusiness, cleanBusinessType, timestamp, timestamp);
 
   db.prepare(
     'INSERT INTO device_keys (key_hash, user_id, label, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?)',
@@ -157,6 +171,7 @@ export function registerUser(
     phone: cleanPhone,
     accountType,
     businessName: cleanBusiness,
+    businessType: cleanBusinessType,
   };
 }
 
@@ -189,6 +204,7 @@ export function loginUser(
     phone: string;
     account_type: AccountType;
     business_name: string | null;
+    business_type: BusinessType | null;
     disabled_at: string | null;
   } | undefined;
 
@@ -201,10 +217,11 @@ export function loginUser(
       phone: string;
       account_type: AccountType;
       business_name: string | null;
+      business_type: BusinessType | null;
       disabled_at: string | null;
     }>(
       db.prepare(`
-        SELECT u.id, u.display_name, a.password_hash, a.email, a.phone, a.account_type, a.business_name,
+        SELECT u.id, u.display_name, a.password_hash, a.email, a.phone, a.account_type, a.business_name, a.business_type,
           (SELECT disabled_at FROM admin_user_status s WHERE s.user_id=u.id) AS disabled_at
         FROM user_accounts a
         JOIN users u ON u.id = a.id
@@ -221,10 +238,11 @@ export function loginUser(
       phone: string;
       account_type: AccountType;
       business_name: string | null;
+      business_type: BusinessType | null;
       disabled_at: string | null;
     }>(
       db.prepare(`
-        SELECT u.id, u.display_name, a.password_hash, a.email, a.phone, a.account_type, a.business_name,
+        SELECT u.id, u.display_name, a.password_hash, a.email, a.phone, a.account_type, a.business_name, a.business_type,
           (SELECT disabled_at FROM admin_user_status s WHERE s.user_id=u.id) AS disabled_at
         FROM user_accounts a
         JOIN users u ON u.id = a.id
@@ -271,5 +289,6 @@ export function loginUser(
     phone: userRow.phone,
     accountType: userRow.account_type ?? 'traveller',
     businessName: userRow.business_name ?? null,
+    businessType: userRow.business_type ?? null,
   };
 }

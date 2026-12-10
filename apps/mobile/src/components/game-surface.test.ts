@@ -98,6 +98,7 @@ const EVIDENCE_LAYER: Record<string, string> = {
   'NavigateScreen.tsx': 'a turn instruction is acted on at speed, not played',
   'MarketScreen.tsx': 'a voucher is money',
   'AskScreen.tsx': 'a question to a real business, and its quote is theirs',
+  'AccommodationDetailScreen.tsx': 'operator-stated rates and room inventory are commercial evidence, not play',
   'TripScreen.tsx': 'a plan with prices in it',
   'ConciergeScreen.tsx': 'answers about the real island',
   'FairScreen.tsx': 'where a stall is, on the organiser’s plan',
@@ -135,6 +136,12 @@ const EVIDENCE_LAYER: Record<string, string> = {
   'AdventureScreen.tsx': 'story presentation is playful, but its check-in and server-confirmed reward are evidence',
   'AdventureVerificationScreen.tsx': 'camera, GPS, evidence and host approval are security decisions, not play',
   'TravelJournalScreen.tsx': 'personal notes sit on immutable verified travel events and privacy controls',
+  /*
+    A debris report earns nothing on purpose, and a bevel would say the
+    opposite: it is a photograph the municipality decides tomorrow's rounds
+    from, and the screen has to look like the work queue it feeds.
+  */
+  'DebrisReportScreen.tsx': 'a report the municipality acts on, and it pays nothing by design',
 };
 
 const imports = (file: string): string => {

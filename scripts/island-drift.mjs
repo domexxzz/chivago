@@ -24,6 +24,13 @@
  * whose particles have mostly walked off the edge of the map is a picture of
  * the edge of the map.
  *
+ * PRODUCTION NO LONGER WAITS FOR THIS SCRIPT. Since December 2026 the Worker
+ * runs the same model every hour and serves the result at the same path
+ * (`apps/api/src/drift-publish.ts`); the file this writes is the fallback for
+ * a deployment with no run in R2, and for a laptop on `server-node.ts`.
+ * `drift-model.test.ts` holds the two to each other: the Worker's port must
+ * rebuild the committed file from the forcing saved in its issue.
+ *
  * LONGITUDE AND LATITUDE ARE KEPT. The anchors sidecar stores island metres
  * because the page needs them and cannot project; this file is read by the
  * React side, which has `toIsland`, so it stays in the coordinates its source

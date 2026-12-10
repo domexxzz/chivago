@@ -19,7 +19,7 @@
 
 import { existsSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 
@@ -35,6 +35,25 @@ useDatabase(openDb());
 export { app, db } from './server.ts';
 
 const webDir = process.env.CHIVAGO_WEB_DIR;
+
+/**
+ * Static chrome shared by the console and the exported app.
+ *
+ * The operator console runs without a mobile export in local development, so
+ * its favicon cannot depend on CHIVAGO_WEB_DIR being configured. These files
+ * live in public/ and are safe to expose before traveller authentication.
+ */
+function servePublicChrome(): void {
+  const publicDir = fileURLToPath(new URL('../../mobile/public/', import.meta.url));
+  const root = relative(process.cwd(), publicDir).split(sep).join('/') || '.';
+  const mount = (prefix: string): void => {
+    app.use(`${prefix}/*`, serveStatic({
+      root,
+      onFound: (_p, c) => { c.header('cache-control', 'public, max-age=3600'); },
+    }));
+  };
+  for (const prefix of ['/icons', '/islands', '/vendor']) mount(prefix);
+}
 
 /**
  * Serve the exported web app from this process.
@@ -111,6 +130,7 @@ function serveWebApp(): void {
  * three things in a Durable Object.
  */
 function startNodeServer(): void {
+  servePublicChrome();
   serveWebApp();
 
   /*

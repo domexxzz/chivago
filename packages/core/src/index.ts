@@ -29,6 +29,7 @@ export * from './validation.ts';
 export * from './adjustment.ts';
 export * from './indicator.ts';
 export * from './inquiry.ts';
+export * from './listing-facts.ts';
 export * from './companions.ts';
 export * from './province-companions.ts';
 export * from './price-forecast.ts';
@@ -50,6 +51,7 @@ export * from './low-carbon.ts';
 export * from './statement-export.ts';
 export * from './presence.ts';
 export * from './drop-off.ts';
+export * from './debris-report.ts';
 export * from './wayfinding.ts';
 export {
   ROUTER, ROUTE_MAX_M, beyondRouter, decodePolyline, detourRatio, formatDuration, parseRoute,
@@ -81,3 +83,4 @@ export * from './operator-application.ts';
 export * from './adventure.ts';
 export * from './travel-events.ts';
 export * from './season.ts';
+export * from './accommodation.ts';

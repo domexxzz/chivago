@@ -100,6 +100,20 @@ export const TRAVELLER_TABLES = [
   'statements',
   // Stories are the traveller's too (docs/44).
   'stories',
+  /*
+    A booking is what came of one of those questions, and it goes with it.
+
+    Cleared BEFORE `inquiries`, like every other child in this list. The
+    foreign key is ON DELETE CASCADE, so leaving it out would still empty the
+    table - but a reset that relies on a cascade is a reset that silently
+    stops working the day somebody changes the key, and this list is read as
+    the statement of what a reset does.
+
+    It is not the operator's record to keep. Half of it is the traveller's
+    confirmation, and a booking whose traveller is gone describes a stay
+    nobody can stand behind.
+  */
+  'bookings',
   // An inquiry is the traveller's question to an operator (docs/61): theirs,
   // like a story. The listing it was about is content, and stays.
   'inquiries',
@@ -150,6 +164,11 @@ export const TRAVELLER_TABLES = [
   // And a queue report is the same thing about the food court: somebody's word
   // about a moment, which a demo should not open with.
   'canteen_queue_reports',
+  // A debris report is a traveller's photograph and their word about a beach,
+  // and the case it opened exists only because they sent it - so both go, with
+  // the officer's decisions about it, everything that points at a case first.
+  // The photographs queue themselves in media_deletions on the way out.
+  'debris_reports', 'debris_collections', 'debris_case_events', 'debris_cases',
   // Summoned spirits are the traveller's collection (docs/68), and the
   // charms behind them are derived from a ledger this reset clears - so
   // leaving the rolls would hand the next demo a collection with no
@@ -201,6 +220,16 @@ export const KEPT_TABLES = [
   'quest_coupon_rewards', 'gacha_coupon_rewards',
   // An operator's listings are content, like a place (docs/61).
   'listings',
+  // Accommodation setup is the operator's catalogue. A demo reset may clear
+  // traveller inquiries and bookings, but it must not erase the property,
+  // rooms, commercial policies or the availability the operator entered.
+  'accommodation_properties', 'accommodation_property_amenities', 'accommodation_property_photos',
+  'accommodation_room_types', 'accommodation_room_amenities', 'accommodation_room_photos',
+  'accommodation_rate_plans', 'accommodation_inventory', 'accommodation_room_rates',
+  'accommodation_policies', 'accommodation_catalog_links',
+  // Direct guest stays are an operator's operational record. A traveller
+  // demo reset must not erase arrivals, cancellations, or the room calendar.
+  'accommodation_reservations',
   // The organisations, what they fund, and what their staff recorded about
   // it. A planting is a partner's photographed, append-only evidence, never a
   // traveller's to lose; a quest's locked plan belongs to the quest.

@@ -26,6 +26,8 @@ import { esgPage } from './esg.ts';
 import { coastalPage } from './coastal.ts';
 import { questsPage } from './quests.ts';
 import { mountQuestDesk } from './quest-desk-routes.ts';
+import { mountDebrisDesk } from './debris-desk-routes.ts';
+import { debrisDeskScope } from '../debris-desk-service.ts';
 import { reviewDeclaredPage } from './review-declared.ts';
 import {
   InvalidCountersignature, countersignaturesFor, recordCountersignature, withdrawCountersignature,
@@ -41,10 +43,16 @@ import {
 } from '../adjustment-service.ts';
 import { InvalidIntent, preflightFor, setIntent } from '../indicator-service.ts';
 import {
-  InvalidInquiry, InvalidListing, MIN_ANSWERS_FOR_RESPONSE_TIME, addListing, answerInquiry,
-  declineInquiry, inquiriesForOperator, isExampleOperator, listingsOf, medianResponseHours, setListingActive,
+  InvalidInquiry, MIN_ANSWERS_FOR_RESPONSE_TIME, answerInquiry,
+  cancelBooking, declineInquiry, inquiriesForOperator, isExampleOperator, listingsOf,
+  medianResponseHours, recordBooking,
 } from '../inquiry-service.ts';
 import { inquiriesPage } from './inquiries.ts';
+import {
+  accommodationGalleryOf, propertiesOf as accommodationPropertiesOf, reservationsOf,
+} from '../accommodation-service.ts';
+import { mountAccommodationRoutes } from './accommodation-routes.ts';
+import { mountListingRoutes } from './listing-routes.ts';
 import { kpiReading } from '../kpi-service.ts';
 import { statementMissingPage, statementPage } from './statement.ts';
 import { storiesPage } from './stories.ts';
@@ -389,6 +397,10 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     const form = await c.req.parseBody();
     const key = String(form.key ?? '').trim();
     const username = String(form.username ?? '').trim() || null;
+    const requestedNext = String(form.next ?? '').trim();
+    const next = requestedNext.startsWith('/console') && !requestedNext.startsWith('//')
+      ? requestedNext
+      : '/console';
     const reviewerTyped = String(form.reviewer ?? '').trim();
     const reviewer = reviewerTyped || username;
     // An access key is shared by an organisation, so the key says WHICH
@@ -424,7 +436,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
         .filter(Boolean)
         .join('; '),
     );
-    return c.redirect('/console', 303);
+    return c.redirect(next, 303);
   });
 
   app.get('/logout', (c) => {
@@ -497,7 +509,10 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
    */
   const OPERATOR_PATHS = [
     /^\/inquiries$/, /^\/inquiries\/waiting$/, /^\/inquiries\/[^/]+\/(answer|decline)$/,
-    /^\/listings$/, /^\/listings\/[^/]+\/active$/, /^\/logout$/,
+    /^\/listings$/, /^\/listings\/[^/]+\/(active|details)$/, /^\/logout$/,
+    /^\/accommodations$/, /^\/accommodations\/[^/]+\/(info|location|facilities|room-types|rate-plans|availability|policies|publish|guest-book)$/,
+    /^\/accommodations\/[^/]+\/room-types\/[^/]+\/(confirm-count|basic)$/,
+    /^\/accommodations\/[^/]+\/reservations$/, /^\/accommodations\/reservations\/[^/]+\/cancel$/,
   ];
 
   app.use('*', async (c, next) => {
@@ -739,7 +754,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     return c.html(
       queuePage(
         localeFor(c), session.hostName, session.reviewer, items, stats,
-        canModerate(session),
+        canModerate(session), debrisDeskScope(db, session).length > 0,
       ),
     );
   });
@@ -1165,6 +1180,10 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     same shape as funding.
   */
   mountQuestDesk(app, { db, currentSession, localeFor, canModerate, csrfFor, csrfValid });
+  // The debris desk: the island's municipality and the platform's moderators (debris-desk-service.ts).
+  mountDebrisDesk(app, { db, currentSession, localeFor, canModerate, csrfFor, csrfValid });
+  mountAccommodationRoutes(app, { db, currentSession, localeFor, canModerate, marketplaceOnly, csrfFor, csrfValid });
+  mountListingRoutes(app, { db, currentSession, localeFor, canModerate, marketplaceOnly, csrfFor, csrfValid });
 
   app.get('/quests', (c) => {
     const session = currentSession(c)!;
@@ -1575,8 +1594,11 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     error: string | null = null,
   ) => {
     const now = new Date();
+    const accommodations = accommodationPropertiesOf(db, session.hostId);
+    const accommodation = accommodations[0] ?? null;
+    const locale=localeFor(c);
     return inquiriesPage({
-      locale: localeFor(c),
+      locale,
       hostName: session.hostName,
       reviewer: session.reviewer,
       canModerate: canModerate(session),
@@ -1589,6 +1611,11 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
       minAnswers: MIN_ANSWERS_FOR_RESPONSE_TIME,
       now,
       error,
+      gallery: accommodation ? accommodationGalleryOf(db, session.hostId, accommodation.id) : [],
+      reservations: accommodations.flatMap((property)=>reservationsOf(db,session.hostId,property.id)),
+      accommodationNames: Object.fromEntries(accommodations.map((property)=>[
+        property.id, locale==='th'?property.nameTh:property.nameEn,
+      ])),
     });
   };
 
@@ -1622,46 +1649,6 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     return Number.isInteger(n) && n >= 0 ? n : 'bad';
   };
 
-  app.post('/listings', async (c) => {
-    const session = currentSession(c)!;
-    const form = await c.req.parseBody();
-    if (!csrfValid(session, form.csrf)) {
-      return c.html(messagePage(localeFor(c), 'sessionExpired', 'signInAgain', '/console/inquiries'), 403);
-    }
-    const from = optionalWholeNumber(form.fromTHB);
-    if (from === 'bad') return back(c, 'A “from” price is whole baht, or left empty.');
-    try {
-      addListing(db, {
-        operatorId: session.hostId,
-        kind: String(form.kind ?? ''),
-        titleEn: String(form.titleEn ?? ''),
-        titleTh: String(form.titleTh ?? ''),
-        whereLabel: String(form.whereLabel ?? ''),
-        fromTHB: from,
-        licenceNo: String(form.licenceNo ?? ''),
-      });
-    } catch (err) {
-      if (err instanceof InvalidListing) return back(c, err.message);
-      throw err;
-    }
-    return back(c);
-  });
-
-  app.post('/listings/:id/active', async (c) => {
-    const session = currentSession(c)!;
-    const form = await c.req.parseBody();
-    if (!csrfValid(session, form.csrf)) {
-      return c.html(messagePage(localeFor(c), 'sessionExpired', 'signInAgain', '/console/inquiries'), 403);
-    }
-    try {
-      setListingActive(db, session.hostId, c.req.param('id'), String(form.active ?? '') === '1');
-    } catch (err) {
-      if (err instanceof InvalidListing) return back(c, err.message);
-      throw err;
-    }
-    return back(c);
-  });
-
   app.post('/inquiries/:id/answer', async (c) => {
     const session = currentSession(c)!;
     const form = await c.req.parseBody();
@@ -1691,6 +1678,59 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     try {
       declineInquiry(db, {
         operatorId: session.hostId, inquiryId: c.req.param('id'), reason: String(form.reason ?? ''),
+      });
+    } catch (err) {
+      if (err instanceof InvalidInquiry) return back(c, err.message);
+      throw err;
+    }
+    return back(c);
+  });
+
+  /*
+    The operator writes down what the two of them agreed, once the stay has
+    happened. NOT a reservation and not a price we set - see the note on
+    `bookings` in migrations.ts.
+
+    The figure is REQUIRED here, unlike the quote on an answer. A quote may be
+    left empty because "ask me" is a real answer; a booking with no figure
+    bills nothing and is only a row that looks like progress.
+  */
+  app.post('/inquiries/:id/booking', async (c) => {
+    const session = currentSession(c)!;
+    const form = await c.req.parseBody();
+    if (!csrfValid(session, form.csrf)) {
+      return c.html(messagePage(localeFor(c), 'sessionExpired', 'signInAgain', '/console/inquiries'), 403);
+    }
+    const agreed = optionalWholeNumber(form.agreedTHB);
+    if (agreed === 'bad' || agreed === null) {
+      return back(c, 'What was agreed is whole baht, and a booking needs a figure.');
+    }
+    try {
+      recordBooking(db, {
+        operatorId: session.hostId, inquiryId: c.req.param('id'), agreedTHB: agreed,
+      });
+    } catch (err) {
+      if (err instanceof InvalidInquiry) return back(c, err.message);
+      throw err;
+    }
+    return back(c);
+  });
+
+  /*
+    The operator cancels. Refused once the traveller has confirmed, by the
+    service and by a CHECK on the table: a stay cannot have both happened and
+    been cancelled, and a fee already computed from a confirmation cannot be
+    undone from this side.
+  */
+  app.post('/inquiries/:id/booking/cancel', async (c) => {
+    const session = currentSession(c)!;
+    const form = await c.req.parseBody();
+    if (!csrfValid(session, form.csrf)) {
+      return c.html(messagePage(localeFor(c), 'sessionExpired', 'signInAgain', '/console/inquiries'), 403);
+    }
+    try {
+      cancelBooking(db, {
+        inquiryId: c.req.param('id'), by: 'operator', actorId: session.hostId,
       });
     } catch (err) {
       if (err instanceof InvalidInquiry) return back(c, err.message);

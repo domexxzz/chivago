@@ -5,6 +5,8 @@ import {
   type PartyMessage, type PartyPingKind, type PartyTripSummary,
 } from '@chivago/core';
 import { row, rows, transact, type DB } from './db.ts';
+import { blobStore, type BlobStore } from './blob-store.ts';
+import { mediaBytes, mediaKey } from './media-store.ts';
 import { activePartyFor, disbandParty } from './party-service.ts';
 
 export class PartyLiveError extends Error {
@@ -47,19 +49,59 @@ const haversine = (a: { lat: number; lng: number }, b: { lat: number; lng: numbe
   return 2 * earth * Math.asin(Math.sqrt(h));
 };
 
-export function setPartyPhoto(db: DB, userId: string, mime: string, bytes: Uint8Array): string {
+/**
+ * Set the party's picture, in the object store rather than in the row.
+ *
+ * Async for the same reason community posts are: the store is. The object is
+ * written before the row, and the row is only updated after it lands - the
+ * other order leaves a party naming bytes that are not there.
+ *
+ * REPLACING ONE LEAVES THE OLD OBJECT BEHIND, and the trigger on
+ * `photo_storage_key` queues it in `media_deletions` so the alarm removes it.
+ * The key is derived from the party id, so a replacement writes the SAME key
+ * and the trigger has nothing to queue; it exists for the case where a future
+ * key scheme does not.
+ */
+export async function setPartyPhoto(
+  db: DB, userId: string, mime: string, bytes: Uint8Array, store: BlobStore = blobStore(),
+): Promise<string> {
   const party = requireParty(db, userId);
   if (party.createdBy !== userId) throw new PartyLiveError('NOT_OWNER', 'Only the party owner can change its picture.', 403);
   if (!/^image\/(jpeg|png|webp)$/.test(mime)) throw new PartyLiveError('INVALID_IMAGE', 'Use a JPEG, PNG or WebP image.');
   if (bytes.byteLength > 3 * 1024 * 1024) throw new PartyLiveError('IMAGE_TOO_LARGE', 'Party pictures must be 3 MB or smaller.', 413);
-  db.prepare('UPDATE parties SET photo_mime=?,photo_bytes=? WHERE id=?').run(mime, bytes, party.id);
+  const key = mediaKey('parties', party.id);
+  await store.put(key, bytes);
+  try {
+    db.prepare("UPDATE parties SET photo_mime=?,photo_bytes=x'',photo_storage_key=? WHERE id=?")
+      .run(mime, key, party.id);
+  } catch (err) {
+    await store.delete(key).catch((cleanup) =>
+      console.error('[chivago] party: orphan left in the object store', key, cleanup));
+    throw err;
+  }
   return `/party/${party.id}/photo`;
 }
 
-export function readPartyPhoto(db: DB, partyId: string): { mime: string; bytes: Uint8Array } | null {
-  return row<{ mime: string; bytes: Uint8Array }>(db.prepare(
-    'SELECT photo_mime AS mime,photo_bytes AS bytes FROM parties WHERE id=? AND disbanded_at IS NULL AND photo_bytes IS NOT NULL',
-  ).get(partyId)) ?? null;
+/**
+ * The picture, wherever its bytes live. A party photographed before the move
+ * still serves from the database until `migrateLegacyMedia` reaches it.
+ */
+export async function readPartyPhoto(
+  db: DB, partyId: string, store: BlobStore = blobStore(),
+): Promise<{ mime: string; bytes: Uint8Array } | null> {
+  const stored = row<{ mime: string; bytes: Uint8Array | null; storage_key: string | null }>(db.prepare(
+    `SELECT photo_mime AS mime, photo_bytes AS bytes, photo_storage_key AS storage_key
+       FROM parties WHERE id=? AND disbanded_at IS NULL AND photo_mime IS NOT NULL`,
+  ).get(partyId));
+  if (!stored) return null;
+  const bytes = await mediaBytes(stored, store);
+  if (!bytes) {
+    if (stored.storage_key) {
+      console.error('[chivago] party: object missing from the store', stored.storage_key);
+    }
+    return null;
+  }
+  return { mime: stored.mime, bytes };
 }
 
 export function setLocationSharing(db: DB, userId: string, enabled: boolean, now = new Date()): boolean {

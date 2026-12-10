@@ -14,7 +14,7 @@ delete process.env.CHIVAGO_OPEN_IDENTITY;
 process.env.CHIVAGO_DB = ':memory:';
 
 const { app, db } = await import('./server-node.ts');
-const { addListing, answerInquiry } = await import('./inquiry-service.ts');
+const { addListing, answerInquiry, bookingFor, confirmStay, recordBooking } = await import('./inquiry-service.ts');
 
 type Body = { ok: boolean; data?: any; code?: string; error?: string; problems?: string[]; meta?: any };
 const json = async (res: Response) => (await res.json()) as Body;
@@ -73,6 +73,38 @@ describe('what anybody using the app can see', () => {
   test('a new operator has no response time yet, rather than a flattering one', async () => {
     const res = await json(await get('/listings', ana));
     assert.equal(res.data[0].responseHours, null);
+  });
+
+  test('A LISTING’S PHOTOGRAPH IS SERVED AS AN IMAGE, TO ANYONE, AND NOTHING ELSE IS', async () => {
+    // An <img> sends no device key, so the address has to answer without one,
+    // exactly as an accommodation photograph does.
+    const { setBlobStore } = await import('./blob-store.ts');
+    const { setListingPhoto } = await import('./listing-details.ts');
+    const objects = new Map<string, Uint8Array>();
+    setBlobStore({
+      async put(key, bytes) { objects.set(key, new Uint8Array(bytes)); },
+      async get(key) { return objects.get(key) ?? null; },
+      async delete(key) { objects.delete(key); },
+    });
+    try {
+      const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+      const url = await setListingPhoto(db, 'op-boat', listingId, jpeg);
+      const listed = await json(await get('/listings', bo));
+      assert.equal(listed.data[0].photoUrl, url);
+
+      const res = await get(url);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('content-type'), 'image/jpeg');
+      assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(res.headers.get('content-security-policy'), "default-src 'none'");
+      assert.deepEqual(new Uint8Array(await res.arrayBuffer()), new Uint8Array(jpeg));
+
+      assert.equal((await get('/listing-media/00000000-0000-0000-0000-000000000000.jpg')).status, 404);
+      assert.equal((await get('/listing-media/..%2F..%2Fsecret.jpg')).status, 404);
+    } finally {
+      db.prepare('UPDATE listings SET photo_key = NULL WHERE id = ?').run(listingId);
+      setBlobStore(null);
+    }
   });
 });
 
@@ -213,5 +245,88 @@ describe('an example operator over the wire', () => {
       answerInquiry(db, { operatorId: 'op-boat', inquiryId: sent.data.id, answer: 'Yes', quoteTHB: 900 });
     }
     assert.notEqual(medianResponseHours(db, 'op-boat'), null, 'a real operator lost its response time');
+  });
+});
+
+/*
+  THE TRAVELLER'S HALF OF A BOOKING, over the wire.
+
+  A fee hangs on the confirmation below, because the platform does not hold
+  the money: without this side an operator could say nobody came and decide
+  their own bill. `inquiry-service.test.ts` proves the rules; this proves the
+  wiring a phone sees.
+
+  Both routes are idempotent on purpose. A phone that retried on a bad
+  connection has not done anything wrong, and an error there teaches somebody
+  to tap again.
+*/
+describe('the traveller confirms or cancels a booking', () => {
+  const booked = async (agreed = 1100) => {
+    const sent = await json(await post('/listings/' + listingId + '/inquiries', {
+      forDate: daysAhead(3), partySize: 2, message: 'Two of us, Saturday?',
+    }, ana));
+    const id = sent.data.id as string;
+    answerInquiry(db, { operatorId: 'op-boat', inquiryId: id, answer: 'Yes, 1200.', quoteTHB: 1200 });
+    recordBooking(db, { operatorId: 'op-boat', inquiryId: id, agreedTHB: agreed });
+    return id;
+  };
+
+  test('confirming reads as booked, and confirming twice is not an error', async () => {
+    const id = await booked();
+    const first = await json(await post(`/inquiries/${id}/booking/confirm`, {}, ana));
+    assert.equal(first.ok, true, JSON.stringify(first));
+    assert.equal(first.data.now, 'booked');
+    assert.equal(first.data.booking.agreedTHB, 1100);
+    assert.ok(first.data.booking.guestConfirmedAt);
+
+    const again = await post(`/inquiries/${id}/booking/confirm`, {}, ana);
+    assert.equal(again.status, 200, 'a retry on a bad connection must not read as a failure');
+  });
+
+  test('a second traveller cannot confirm a stay that is not theirs', async () => {
+    const id = await booked();
+    const res = await post(`/inquiries/${id}/booking/confirm`, {}, bo);
+    assert.equal(res.status, 400);
+    assert.equal(bookingFor(db, id)?.guestConfirmedAt, null);
+  });
+
+  test('there is nothing to confirm before the operator records one', async () => {
+    const sent = await json(await post('/listings/' + listingId + '/inquiries', {
+      forDate: daysAhead(4), partySize: 1, message: 'Just me?',
+    }, ana));
+    answerInquiry(db, { operatorId: 'op-boat', inquiryId: sent.data.id, answer: 'Yes' });
+    const res = await post(`/inquiries/${sent.data.id}/booking/confirm`, {}, ana);
+    assert.equal(res.status, 400);
+  });
+
+  test('cancelling reads as cancelled, names the side, and twice is not an error', async () => {
+    const id = await booked();
+    const res = await json(await post(`/inquiries/${id}/booking/cancel`, {}, ana));
+    assert.equal(res.ok, true, JSON.stringify(res));
+    assert.equal(res.data.now, 'cancelled');
+    assert.equal(res.data.booking.cancelledBy, 'traveller');
+
+    const again = await post(`/inquiries/${id}/booking/cancel`, {}, ana);
+    assert.equal(again.status, 200);
+  });
+
+  test('A CONFIRMED STAY CANNOT BE CANCELLED THROUGH THE ROUTE EITHER', async () => {
+    const id = await booked();
+    confirmStay(db, (bookingFor(db, id) && (db.prepare(
+      'SELECT user_id AS u FROM inquiries WHERE id = ?',
+    ).get(id) as { u: string }).u)!, id);
+    const res = await post(`/inquiries/${id}/booking/cancel`, {}, ana);
+    assert.equal(res.status, 400);
+    assert.ok(bookingFor(db, id)?.guestConfirmedAt, 'a confirmation was undone over the wire');
+  });
+
+  test('A STRANGER WITH NO DEVICE KEY REACHES NEITHER', async () => {
+    const id = await booked();
+    for (const path of [`/inquiries/${id}/booking/confirm`, `/inquiries/${id}/booking/cancel`]) {
+      const res = await post(path, {});
+      assert.equal(res.status, 401, `${path} answered without a device`);
+    }
+    assert.equal(bookingFor(db, id)?.guestConfirmedAt, null);
+    assert.equal(bookingFor(db, id)?.cancelledAt, null);
   });
 });
