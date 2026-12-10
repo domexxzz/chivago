@@ -8,6 +8,7 @@
 
 import { strings } from '@chivago/core';
 import type { DrawnItem, Lang, QueueLevel, QueueReading } from '@chivago/core';
+import type { BoatPier, CrossingToday, SeatHold } from '@chivago/core';
 import type { DebrisAccess, DebrisAmount, DebrisKind, DebrisReportView } from '@chivago/core';
 import { Platform } from 'react-native';
 import type { Shop, ShopDetail, ShopInput, ShopReview, ShopStats } from './shops.ts';
@@ -1008,6 +1009,30 @@ export const api = {
    */
   seenBus: (routeId: string, stopId: string) =>
     post<{ recorded: boolean; because: string | null; headway: Headway }>(`/transit/${routeId}/seen`, { stopId }),
+
+  /*
+    THE BOAT (CHV-30). The same shape as `transit` above and for the same
+    reason: both answer with what somebody checkable said, and neither
+    invents a timetable. Today every area answers an empty list of crossings,
+    because nobody has stood at the Si Racha pier and written the sailings
+    down yet - the screen says that rather than dressing it up.
+
+    `says` comes back from the server on every answer, refusals included, and
+    the screen RENDERS IT rather than writing its own sentence. That is not
+    laziness: those sentences are where "pay at the pier, this app takes no
+    money" lives, and a client that rewrote them could promise a paid ticket
+    the whole stack cannot sell.
+  */
+  boats: (areaKey: string) =>
+    get<{ crossings: CrossingToday[]; piers: BoatPier[] }>(`/areas/${areaKey}/boats`),
+  /** This traveller's own held seats, newest first. */
+  boatHolds: () => get<{ holds: SeatHold[] }>('/boats/holds'),
+  holdSeats: (crossingId: string, departDate: string, departTime: string, seats: number) =>
+    post<{ hold: SeatHold | null; because: string | null; says: Bilingual }>(
+      `/boats/${encodeURIComponent(crossingId)}/holds`, { departDate, departTime, seats },
+    ),
+  cancelHold: (holdId: string) =>
+    del<{ cancelled: boolean; because: string | null }>(`/boats/holds/${encodeURIComponent(holdId)}`),
 
   // -- self-issued visits: recorded, not scored ---------------------------
   /** Stamp a place on the traveller's word. Pays nothing, unlocks nothing. */

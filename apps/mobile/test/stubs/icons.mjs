@@ -8,6 +8,7 @@ const Icon = () => null;
 export default Icon;
 export const AlertCircle = Icon;
 export const AlertTriangle = Icon;
+export const Anchor = Icon;
 export const ArrowLeft = Icon;
 export const ArrowRight = Icon;
 export const ArrowUp = Icon;

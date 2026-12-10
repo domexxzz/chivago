@@ -273,6 +273,52 @@ export function lastSeenMinAgo(
  */
 export type Bookability = 'reservable' | 'request-only' | 'not-yet';
 
+/*
+  WHAT THE SERVER SENDS AND THE SCREEN DRAWS.
+
+  These two live here, next to the model, rather than in the service that
+  builds them - the same place `Headway` sits beside the bus routes. The
+  screen cannot import from `apps/api`, so a type defined there would have to
+  be written out a second time in the client, and the second copy is the one
+  that goes stale. One definition, both ends.
+
+  `says` travels WITH the data on purpose. The sentences that keep a stated
+  sailing apart from a remembered one - and the one that says the app takes
+  no money - are composed here in core by `sayDepartures` and
+  `sayBookability`. A screen that wrote its own would eventually write a
+  friendlier one.
+*/
+export interface CrossingToday {
+  crossing: BoatCrossing;
+  /** The next sailing an operator has stated, or null. Never from a report. */
+  next: BoatSailing | null;
+  /** Seats free on `next`, or null when nobody has counted them. */
+  seatsLeft: number | null;
+  bookability: Bookability;
+  says: { departures: Bilingual; holding: Bilingual };
+}
+
+/** A traveller's held seats on one sailing. */
+export interface SeatHold {
+  id: string;
+  crossingId: string;
+  departDate: string;
+  departTime: string;
+  seats: number;
+  /**
+   * Whether an operator had stated a capacity when this was taken.
+   *
+   * False means it was passed on as a request. It stays false even after
+   * somebody surveys the boat: what the traveller was told is a fact about
+   * that moment, and a later survey must not quietly promote it.
+   */
+  wasCounted: boolean;
+  status: 'open' | 'cancelled';
+  createdAt: string;
+  cancelledAt: string | null;
+  cancelledBy: 'traveller' | 'operator' | null;
+}
+
 export const bookability = (c: BoatCrossing): Bookability =>
   statedSailings(c).length === 0 ? 'not-yet' : c.seats === null ? 'request-only' : 'reservable';
 

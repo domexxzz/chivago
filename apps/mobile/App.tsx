@@ -37,6 +37,7 @@ import type { NavDestination } from './src/navigation/session.ts';
 import { ALL_OF_THE_FAIR, FairScreen, type FairView } from './src/screens/FairScreen.tsx';
 import { ALL_OF_THE_CAMPUS, BuildingsScreen, type BuildingsView } from './src/screens/BuildingsScreen.tsx';
 import { CampusServicesScreen } from './src/screens/CampusServicesScreen.tsx';
+import { BoatScreen } from './src/screens/BoatScreen.tsx';
 import { PlaceScreen } from './src/screens/PlaceScreen.tsx';
 import { MissionsScreen } from './src/screens/MissionsScreen.tsx';
 import { QuestDetailScreen } from './src/screens/QuestDetail.tsx';
@@ -649,6 +650,7 @@ export default function App() {
             onOpenMarket={() => nav.push('market')}
             onOpenFair={openFair}
             onOpenCampus={() => nav.push('campus')}
+            onOpenBoats={() => nav.push('boats')}
             onOpenBuildings={openBuildings}
             onOpenImpact={() => nav.push('impact')}
             onOpenConcierge={() => nav.push('concierge')}
@@ -879,6 +881,9 @@ export default function App() {
 
       case 'stays':
         return <AskScreen onBack={nav.pop} onToast={toast.show} />;
+
+      case 'boats':
+        return <BoatScreen onBack={nav.pop} onToast={toast.show} />;
 
       case 'campus':
         return (
