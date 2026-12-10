@@ -72,7 +72,7 @@ import { TopBar, useTopBarPanel } from '../components/TopBar.tsx';
 import { Hero } from './home/hero.tsx';
 import { Doors } from './home/doors.tsx';
 import { useKeepClearBands } from './home/keep-clear-bands.ts';
-import { Bus, Shore } from './home/sections.tsx';
+import { Boat, Bus, Shore } from './home/sections.tsx';
 import { Places } from './home/places.tsx';
 import { TopCards } from './home/top-cards.tsx';
 import { WeatherBand, WeatherPill, WeatherSheet, useWeatherAction } from '../components/WeatherAction.tsx';
@@ -86,7 +86,7 @@ export { islandAverage, questOrder, weakestProvenance } from './home/summary.ts'
 export { DOOR_MIN } from './home/doors.tsx';
 
 export function HomeScreen({
-  onOpenMap, onOpenQuests, onOpenWallet, onOpenMarket, onOpenFair, onOpenCampus, onOpenBuildings,
+  onOpenMap, onOpenQuests, onOpenWallet, onOpenMarket, onOpenFair, onOpenCampus, onOpenBuildings, onOpenBoats,
   onOpenImpact, onOpenConcierge, onOpenSafety, onOpenParty, onOpenProfile, onOpenPlace, onOpenStays, onOpenSummon, onOpenCommunity,
   onOpenDebrisReport, onToast, now = new Date(),
 }: {
@@ -121,6 +121,8 @@ export function HomeScreen({
   onOpenFair?: () => void;
   /** A university's booking and services. Optional for the same reason. */
   onOpenCampus?: () => void;
+  /** The boats off this area. Absent where nothing about them is known. */
+  onOpenBoats?: () => void;
   /** The campus's mapped buildings. Optional, and offered only where some are. */
   onOpenBuildings?: () => void;
   /** Photographing washed-up rubbish. The card draws itself only where somebody reads the reports. */
@@ -247,6 +249,11 @@ export function HomeScreen({
         area with no route, so the island is unchanged.
       */}
       <Bus areaKey={area.key} onToast={onToast} />
+      {/*
+        And the boat, which on an island is not an alternative to the bus but
+        the only way in. Draws nothing where no pier has been surveyed.
+      */}
+      <Boat areaKey={area.key} onOpen={onOpenBoats} />
       <View style={{ height: 32 }} />
       {/*
         The figures behind the mark: the real card, unfolded, in a sheet. Last

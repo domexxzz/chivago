@@ -45,7 +45,7 @@ import { color, onFill } from '../theme/index.ts';
 import { zoneTone } from './fair-tones.ts';
 import { edgeNudge, edgeNudgeTop, haloMetres, metreRing, mappable, servicePoints, tightPins, UNPINNED_NOTE, type PinBox } from './map-geometry.ts';
 import { API_BASE } from '../api/client.ts';
-import { SAMUI_BBOX as SAMUI_FRAME, areaByKey } from '@chivago/core';
+import { SAMUI_BBOX as SAMUI_FRAME, areaByKey, piersIn } from '@chivago/core';
 
 /** The island, for a map that was not told which area it is drawing. */
 const SAMUI_AREA = areaByKey('samui');
@@ -376,6 +376,10 @@ const MARK_CSS = `
   background:${color.ctaDeep};border:2px solid #ffffff;box-shadow:0 2px 6px rgba(8,26,48,.4)}
 .cg-stop svg{width:13px;height:13px;display:block}
 .cg-night .cg-stop{box-shadow:0 0 7px rgba(140,200,255,.55)}
+.cg-pier{display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;
+  background:${color.brand};border:2px solid #ffffff;box-shadow:0 2px 6px rgba(8,26,48,.4)}
+.cg-pier svg{width:13px;height:13px;display:block}
+.cg-night .cg-pier{box-shadow:0 0 7px rgba(140,200,255,.55)}
 .cg-here{display:flex;align-items:center;justify-content:center;width:18px;height:18px}
 .cg-here i{display:block;width:18px;height:18px;border-radius:50%;background:${color.brand};border:3px solid #ffffff;
   box-shadow:0 2px 8px rgba(8,26,48,.45);animation:cg-here-beat 2.6s ease-in-out infinite;will-change:transform}
@@ -494,6 +498,24 @@ const STOP_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true">
 <path d="M4.5 10.2h15" stroke="#ffffff" stroke-width="2.1"/>
 <circle cx="8.6" cy="19.4" r="1.7" fill="#ffffff"/>
 <circle cx="15.4" cy="19.4" r="1.7" fill="#ffffff"/>
+</svg>`;
+
+/**
+ * A pier (CHV-30). An anchor, drawn exactly as small as a bus stop.
+ *
+ * Same size and same weight as `STOP_SVG` above because it is the same KIND
+ * of thing - a fact about the shore, not somewhere to go and do something -
+ * and the paragraph above that one applies here word for word: it is a mark
+ * and not a button, because there is nothing behind an individual pier to
+ * open. The brand blue rather than the stop's deep teal is the only
+ * difference, so that a pier is not mistaken for a bus stop at the water's
+ * edge, which on a working pier is exactly where one would be.
+ */
+const PIER_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true">
+<circle cx="12" cy="5" r="2.4" fill="none" stroke="#ffffff" stroke-width="2"/>
+<path d="M12 7.4V21" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round"/>
+<path d="M6.5 11.5h11" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round"/>
+<path d="M4 15.5a8 8 0 0 0 16 0" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round"/>
 </svg>`;
 
 /** The existing compass rose for the ordinary map view. */
@@ -1615,6 +1637,33 @@ export function TerrainMap({
       el.innerHTML = STOP_SVG;
       markers.current.push(
         new Marker({ element: el, anchor: 'center' }).setLngLat([stop.lng, stop.lat]).addTo(m),
+      );
+    }
+
+    /*
+      The piers, in the same tier as the stops and for the same reasons.
+
+      A pier may be known only by its Thai name, so the label falls back to
+      it rather than inventing an English one - the same rule the boat screen
+      follows for the same field.
+    */
+    /*
+      DERIVED HERE, NOT PASSED IN. The piers of an area are a shipped fact -
+      `piersIn` reads the surveyed list that travels with the app - so the
+      map, which already knows its area, can ask for them itself. Threading
+      them down from the screen would have made two components carry a prop
+      whose value neither of them chooses, and the drawn island cannot place
+      a pier anyway (a traced silhouette has no real coordinates).
+    */
+    for (const pier of area ? piersIn(area.key) : []) {
+      const el = document.createElement('div');
+      el.className = 'cg-pier';
+      el.setAttribute('role', 'img');
+      const named = t({ en: pier.name.en ?? pier.name.th, th: pier.name.th, zh: pier.name.zh ?? pier.name.th });
+      el.setAttribute('aria-label', `${t({ en: 'Pier', th: 'ท่าเรือ', zh: '码头' })}: ${named}`);
+      el.innerHTML = PIER_SVG;
+      markers.current.push(
+        new Marker({ element: el, anchor: 'center' }).setLngLat([pier.lng, pier.lat]).addTo(m),
       );
     }
 

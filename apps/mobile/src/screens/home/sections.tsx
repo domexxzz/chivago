@@ -9,13 +9,14 @@
  */
 
 import { Pressable, View } from 'react-native';
-import { type AreaKey } from '@chivago/core';
+import { ChevronRight, Ship } from 'lucide-react-native';
+import { piersIn, type AreaKey } from '@chivago/core';
 import { BusStrip } from '../../components/BusStrip.tsx';
 import { DebrisReportCard } from '../../components/DebrisReportCard.tsx';
 import { api } from '../../api/client.ts';
 import { useAsync } from '../../state/store.tsx';
 import { color, gutter } from '../../theme/index.ts';
-import { Heading, Label } from '../../components/Type.tsx';
+import { Body, Heading, Label } from '../../components/Type.tsx';
 import { t } from '../../i18n/locale.ts';
 
 /** What runs to this area, fetched here so Home owns one request for it. */
@@ -30,6 +31,55 @@ export function Bus({ areaKey, onToast }: { areaKey: AreaKey; onToast?: (m: stri
       error={transit.error}
       onToast={onToast}
     />
+  );
+}
+
+/**
+ * THE BOAT, BESIDE THE BUS, AND ONLY WHERE THERE IS A PIER.
+ *
+ * It sits in the "how to get here" part of Home because on an island that is
+ * exactly what it is - there is no other way to Ko Sichang. The bus strip
+ * above draws nothing in an area with no route, and this follows the same
+ * rule: `piersIn` is a shipped fact, checked with no request, so an area
+ * nobody has surveyed shows no row rather than an empty one.
+ *
+ * WHAT IT DELIBERATELY DOES NOT DO is name a time. The sailings are not
+ * written down yet (docs/87, the 18-20 December trip), and a row on Home is
+ * the worst place to guess at one - it is the line somebody reads at a glance
+ * and plans their afternoon around. So the row says what it has, which today
+ * is the pier, and the screen behind it says the rest in the server's own
+ * careful words.
+ */
+export function Boat({ areaKey, onOpen }: { areaKey: AreaKey; onOpen?: () => void }) {
+  const piers = piersIn(areaKey);
+  if (piers.length === 0 || !onOpen) return null;
+
+  return (
+    <View style={{ paddingHorizontal: gutter, paddingTop: 18 }}>
+      <Pressable
+        onPress={onOpen}
+        accessibilityRole="button"
+        accessibilityLabel={t({ en: 'Boats and piers', th: 'เรือและท่าเรือ', zh: '船班与码头' })}
+        style={({ pressed }) => ({
+          flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64,
+          backgroundColor: pressed ? color.brandSoft : color.surface,
+          borderRadius: 20, paddingHorizontal: 16, paddingVertical: 12,
+        })}
+      >
+        <Ship size={22} color={color.brand} strokeWidth={2.2} />
+        <View style={{ flex: 1, flexShrink: 1 }}>
+          <Label>{t({ en: 'Boats and piers', th: 'เรือและท่าเรือ', zh: '船班与码头' })}</Label>
+          <Body size={13} colour={color.neutral700} numberOfLines={2} style={{ marginTop: 2 }}>
+            {t({
+              en: 'Sailing times are not written down yet. The pier is.',
+              th: 'เวลารอบเรือยังไม่ได้จด แต่รู้ตำแหน่งท่าเรือแล้ว',
+              zh: '班次时间尚未记录，但码头位置已知。',
+            })}
+          </Body>
+        </View>
+        <ChevronRight size={18} color={color.neutral400} strokeWidth={2} />
+      </Pressable>
+    </View>
   );
 }
 

@@ -25,28 +25,20 @@
 
 import { randomUUID } from 'node:crypto';
 import {
-  BOAT_CROSSINGS, bookability, canHold, crossingsIn, isSailingTime, islandDateKey,
-  nextSailing, sailsOn, sayBookability, sayDepartures, seatsLeft, statedSailings,
-  type AreaKey, type Bilingual, type BoatCrossing, type BoatSailing, type Bookability,
+  BOAT_CROSSINGS, SEATS_PER_HOLD_MAX, bookability, canHold, crossingsIn, isSailingTime,
+  islandDateKey, nextSailing, sailsOn, sayBookability, sayDepartures, seatsLeft, statedSailings,
+  type AreaKey, type Bilingual, type BoatCrossing, type BoatSailing,
+  type CrossingToday, type SeatHold,
 } from '@chivago/core';
+
+export type { CrossingToday, SeatHold };
+export { SEATS_PER_HOLD_MAX };
 import { row, rows, transact, type DB } from './db.ts';
 
 /** What the catalogue of crossings is, so a test can hand in its own. */
 export type BoatCatalogue = readonly BoatCrossing[];
 
-/** How many seats one traveller may hold on one sailing. */
-export const SEATS_PER_HOLD_MAX = 12;
 
-/** A crossing with everything a screen needs to say about it today. */
-export interface CrossingToday {
-  crossing: BoatCrossing;
-  /** The next sailing an operator has stated, or null. Never from a report. */
-  next: BoatSailing | null;
-  /** Seats free on `next`, or null when nobody has counted them. */
-  seatsLeft: number | null;
-  bookability: Bookability;
-  says: { departures: Bilingual; holding: Bilingual };
-}
 
 /**
  * The crossings serving an area, with today's state.
@@ -79,26 +71,6 @@ export function seatsTaken(db: DB, crossingId: string, departDate: string, depar
       WHERE resource_kind = 'boat' AND resource_id = ? AND depart_date = ? AND depart_time = ?
         AND status = 'open'`).get(crossingId, departDate, departTime),
   )?.n ?? 0;
-}
-
-export interface SeatHold {
-  id: string;
-  crossingId: string;
-  departDate: string;
-  departTime: string;
-  seats: number;
-  /**
-   * Whether an operator had stated a capacity when this was taken.
-   *
-   * False means this was passed on as a request. It stays false even after
-   * somebody surveys the boat, because what the traveller was told is a fact
-   * about that moment - see the `was_counted` comment in migrations.ts.
-   */
-  wasCounted: boolean;
-  status: 'open' | 'cancelled';
-  createdAt: string;
-  cancelledAt: string | null;
-  cancelledBy: 'traveller' | 'operator' | null;
 }
 
 export type HoldRefusal =

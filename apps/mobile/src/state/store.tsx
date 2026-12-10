@@ -45,6 +45,8 @@ export type ScreenKey =
   | 'summon' | 'editProfile' | 'connectApp' | 'community' | 'shop' | 'shopManage' | 'localPicks' | 'miniGame'
   /** Photograph washed-up rubbish for the municipality. Reached from Home, only where somebody reads it. */
   | 'debrisReport'
+  /** Boats and piers (CHV-30). Reached from Home, only where a pier has been surveyed. */
+  | 'boats'
   /** Turn-by-turn, full screen. Reached from the way banner on the map. */
   | 'navigate';
 
@@ -121,6 +123,8 @@ const OWNING_TAB: Record<ScreenKey, TabKey> = {
   fair: 'home', campus: 'home', buildings: 'home',
   // The debris report is a card on Home too.
   debrisReport: 'home',
+  // Opened from the "how to get here" part of Home, so Home stays lit.
+  boats: 'home',
   quests: 'quests', quest: 'quests',
   // The mini-games are cards on the Quests screen now, not on the Game tab, so
   // Quests is what owns them. Left as `game` this lit the Game tab while the

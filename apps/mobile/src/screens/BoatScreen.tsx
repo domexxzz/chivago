@@ -1,0 +1,410 @@
+/**
+ * The boats off this island, and a seat asked for on one. CHV-30.
+ *
+ * THIS SCREEN DOES NOT COMPOSE SENTENCES ABOUT BOATS. Every line that says
+ * when a boat goes, who said so, and what holding a seat actually means
+ * arrives from the server in `says`, written by `packages/core/src/boat.ts`.
+ * It renders them. That is a rule, not a shortcut: those sentences carry
+ * "nobody has said how many this boat takes, so this is a request" and "pay
+ * at the pier", and a screen free to write its own would, sooner or later,
+ * write a friendlier one. The friendlier one is the one that leaves somebody
+ * at a pier holding a seat that was never held.
+ *
+ * WHAT IT LOOKS LIKE TODAY: an empty list, because nobody on this team has
+ * stood at the Si Racha pier and written the sailings down yet - the field
+ * trip is 18-20 December (docs/87). So the screen's most important state is
+ * the one with no crossings in it, and the thing it must not say there is
+ * "no boats". It has not looked. The pier it HAS surveyed is shown, with its
+ * position, because that much is known and checkable.
+ *
+ * The screen exists before the data on purpose: on the 20th somebody adds
+ * rows to `BOAT_CROSSINGS` and this fills in, rather than a screen being
+ * written in a hurry against data that has just arrived.
+ */
+
+import React from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Anchor, Ship, Clock, MapPin, Users } from 'lucide-react-native';
+import {
+  SEATS_PER_HOLD_MAX, islandDateKey,
+  type Bilingual, type BoatPier, type CrossingToday, type SeatHold,
+} from '@chivago/core';
+import { api } from '../api/client.ts';
+import { PushHeader } from '../components/Shell.tsx';
+import { Body, Heading, Label } from '../components/Type.tsx';
+import { Button } from '../components/Button.tsx';
+import { useArea } from '../state/area.ts';
+import { useAsync } from '../state/store.tsx';
+import { color, gutter, shadow } from '../theme/index.ts';
+import { t } from '../i18n/locale.ts';
+
+/** A card, as on the quest and campus pages. */
+const CARD = 24;
+/**
+ * How large a party the picker may offer on one crossing.
+ *
+ * `SEATS_PER_HOLD_MAX` is a limit on the REQUEST and says nothing about the
+ * boat, so it only ever applies on a boat nobody has counted. Where somebody
+ * HAS counted, the seats actually left are the smaller, truer limit and win.
+ * Never the other way round: offering a thirteenth seat on a boat with three
+ * left would be the picker contradicting the one real number on the screen.
+ */
+const partyCeiling = (seatsLeft: number | null): number =>
+  seatsLeft === null ? SEATS_PER_HOLD_MAX : Math.max(1, Math.min(seatsLeft, SEATS_PER_HOLD_MAX));
+
+export function BoatScreen({ onBack, onToast }: { onBack: () => void; onToast: (m: string) => void }) {
+  const area = useArea();
+  const boats = useAsync(() => api.boats(area.key), [area.key]);
+  const holds = useAsync(() => api.boatHolds(), []);
+  const [working, setWorking] = React.useState<string | null>(null);
+  /*
+    A party PER CROSSING, not one for the screen. Two crossings on a page are
+    two different decisions - the 09:30 with a friend and the 16:00 alone is
+    an ordinary day - and a single shared number would silently carry one
+    choice onto the other sailing.
+  */
+  const [party, setParty] = React.useState<Record<string, number>>({});
+  /*
+    The server's last word, kept so it can be shown where it belongs rather
+    than flashed in a toast. A refusal here is usually not a failure - "you
+    already hold seats on that sailing" is the server telling the traveller
+    something true - so it reads as a line of text, not a red banner.
+  */
+  const [said, setSaid] = React.useState<Bilingual | null>(null);
+
+  const title = t({ en: 'Boats', th: 'เรือ', zh: '船班' });
+  const crossings = boats.data?.crossings ?? [];
+  const piers = boats.data?.piers ?? [];
+
+  const ask = async (today: CrossingToday, seats: number) => {
+    const sailing = today.next;
+    if (!sailing) return;
+    setWorking(today.crossing.id);
+    const res = await api.holdSeats(today.crossing.id, islandDateKey(new Date()), sailing.at, seats);
+    setWorking(null);
+    // A refusal arrives with `says` in the body; a transport failure does not.
+    if (res.ok) {
+      setSaid(res.data.says);
+      if (res.data.hold) { holds.reload(); boats.reload(); }
+    } else {
+      onToast(res.error);
+    }
+  };
+
+  const give = async (held: SeatHold) => {
+    setWorking(held.id);
+    const res = await api.cancelHold(held.id);
+    setWorking(null);
+    if (res.ok) { holds.reload(); boats.reload(); } else onToast(res.error);
+  };
+
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: color.bg }}>
+      <PushHeader context={title} onBack={onBack} />
+      <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: 40, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
+        <Heading size={26} tracking={-0.4}>{t(area.name)}</Heading>
+
+        {boats.loading ? (
+          <Body size={14} colour={color.neutral700} style={{ marginTop: 10 }}>
+            {t({ en: 'Reading…', th: 'กำลังอ่าน…', zh: '读取中…' })}
+          </Body>
+        ) : boats.error !== null ? (
+          <Body size={14} colour={color.neutral700} style={{ marginTop: 10 }}>
+            {t({
+              en: 'Could not reach the boat information just now.',
+              th: 'ติดต่อข้อมูลเรือไม่ได้ตอนนี้',
+              zh: '当前无法获取船班信息。',
+            })}
+          </Body>
+        ) : crossings.length === 0 ? (
+          <NotSurveyedYet piers={piers} />
+        ) : (
+          crossings.map((today) => (
+            <Crossing
+              key={today.crossing.id}
+              today={today}
+              busy={working === today.crossing.id}
+              seats={Math.min(party[today.crossing.id] ?? 1, partyCeiling(today.seatsLeft))}
+              onSeats={(n) => setParty((p) => ({ ...p, [today.crossing.id]: n }))}
+              onAsk={(n) => { void ask(today, n); }}
+            />
+          ))
+        )}
+
+        {said ? (
+          <Body size={14} colour={color.text} style={{ marginTop: 14 }}>{t(said)}</Body>
+        ) : null}
+
+        <MyHolds holds={holds.data?.holds ?? []} busy={working} onGive={(held) => { void give(held); }} />
+      </View>
+    </ScrollView>
+  );
+}
+
+/**
+ * The state this screen is in today, and the one it was hardest to word.
+ *
+ * "No boats today" would be a claim about the sea. What is true is narrower
+ * and duller: nobody has been to the pier and written the times down. The
+ * boats run - people take them every day - and this app has not looked yet.
+ * Saying the second as if it were the first is how an app teaches people
+ * that it knows things it does not.
+ */
+function NotSurveyedYet({ piers }: { piers: BoatPier[] }) {
+  return (
+    <View style={{ marginTop: 14, backgroundColor: color.surface, borderRadius: CARD, padding: 18, ...shadow.sm }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Ship size={20} color={color.brand} strokeWidth={2.2} />
+        <Label>{t({ en: 'Sailing times', th: 'เวลารอบเรือ', zh: '班次时间' })}</Label>
+      </View>
+      <Body size={14} colour={color.neutral700} style={{ marginTop: 8 }}>
+        {t({
+          en: 'The sailing times here have not been written down yet. Nobody from this team has been to the pier and asked, so this app has nothing to tell you about when the boats go.',
+          th: 'เวลารอบเรือที่นี่ยังไม่ได้ถูกจดไว้ ยังไม่มีใครจากทีมนี้ไปถามที่ท่าเรือ แอปจึงยังบอกเวลาเรือไม่ได้',
+          zh: '此处的班次时间尚未记录。本团队还没有到码头询问，因此应用暂时无法告知开船时间。',
+        })}
+      </Body>
+      <Body size={14} colour={color.neutral700} style={{ marginTop: 8 }}>
+        {t({
+          en: 'Ask at the pier. The times on the pier’s own sign are the ones to trust.',
+          th: 'ถามที่ท่าเรือได้เลย เวลาบนป้ายของท่าเรือคือเวลาที่เชื่อถือได้',
+          zh: '请到码头询问。以码头告示牌上的时间为准。',
+        })}
+      </Body>
+
+      {piers.length > 0 ? (
+        <View style={{ marginTop: 14, gap: 8 }}>
+          <Label>{t({ en: 'The pier', th: 'ท่าเรือ', zh: '码头' })}</Label>
+          {piers.map((pier) => (
+            <View key={pier.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Anchor size={16} color={color.neutral700} strokeWidth={2} />
+              {/*
+                A pier may be known only by its Thai name - `BoatPier.name.en`
+                is nullable for exactly that reason. Falling back to the Thai
+                is the honest answer; inventing a transliteration would be
+                this screen making up a name nobody at the pier uses.
+              */}
+              <Body size={14}>
+                {t({ en: pier.name.en ?? pier.name.th, th: pier.name.th, zh: pier.name.zh ?? pier.name.th })}
+              </Body>
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** One crossing: when it goes, who said so, and what asking for a seat means. */
+function Crossing({ today, busy, seats, onSeats, onAsk }: {
+  today: CrossingToday; busy: boolean; seats: number;
+  onSeats: (n: number) => void; onAsk: (n: number) => void;
+}) {
+  const canAsk = today.bookability !== 'not-yet' && today.next !== null;
+  const ceiling = partyCeiling(today.seatsLeft);
+  const at = today.next?.at ?? '';
+
+  return (
+    <View style={{ marginTop: 14, backgroundColor: color.surface, borderRadius: CARD, padding: 18, ...shadow.sm }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Clock size={18} color={color.brand} strokeWidth={2.2} />
+        <Label>{t(today.says.departures)}</Label>
+      </View>
+
+      {/*
+        The seat line. A number ONLY when the server sent one: `seatsLeft` is
+        null when nobody has counted the boat, and a "0 left" or a "plenty"
+        in that case would both be this screen making something up.
+      */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 }}>
+        <Users size={16} color={color.neutral700} strokeWidth={2} />
+        <Body size={14} colour={color.neutral700}>
+          {today.seatsLeft === null
+            ? t(today.says.holding)
+            : t({
+              en: `${today.seatsLeft} seats left. Pay at the pier.`,
+              th: `เหลือ ${today.seatsLeft} ที่นั่ง จ่ายที่ท่าเรือ`,
+              zh: `剩余 ${today.seatsLeft} 个座位。请在码头付款。`,
+            })}
+        </Body>
+      </View>
+
+      {canAsk ? (
+        <>
+          <Party
+            at={at}
+            seats={seats}
+            ceiling={ceiling}
+            onSeats={onSeats}
+            /*
+              Said ONLY where the ceiling is the request limit rather than a
+              counted boat. On a counted boat the seats-left line above is
+              already the true number and this would argue with it.
+            */
+            limitIsTheRequest={today.seatsLeft === null && seats >= ceiling}
+          />
+          <Button
+            /*
+              "a seat" at one, never "1 seats". The count also goes in the
+              label rather than only in the picker, so the thing being
+              pressed states what it is about to ask for.
+            */
+            label={seats === 1 ? `Hold a seat on the ${at}` : `Hold ${seats} seats on the ${at}`}
+            thai={seats === 1 ? `ขอที่นั่งรอบ ${at}` : `ขอ ${seats} ที่นั่ง รอบ ${at}`}
+            chinese={seats === 1 ? `预订 ${at} 班次座位` : `预订 ${at} 班次 ${seats} 个座位`}
+            accessibilityLabel={seats === 1 ? `Hold a seat on the ${at}` : `Hold ${seats} seats on the ${at}`}
+            busy={busy}
+            onPress={() => onAsk(seats)}
+            style={{ marginTop: 12 }}
+          />
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * How many people, as a stepper rather than a field.
+ *
+ * A stepper and not a text field because the only valid answers are a short
+ * run of small whole numbers, and because a field lets somebody type 40 and
+ * read a refusal - the picker simply never offers the party the server would
+ * turn down. The buttons name the sailing in their labels ("One more person
+ * on the 16:00") so that a screen reader on a page with two crossings is
+ * never ambiguous about which boat is being added to.
+ */
+function Party({ at, seats, ceiling, limitIsTheRequest, onSeats }: {
+  at: string; seats: number; ceiling: number; limitIsTheRequest: boolean;
+  onSeats: (n: number) => void;
+}) {
+  const step = (to: number) => onSeats(Math.max(1, Math.min(to, ceiling)));
+
+  return (
+    <View style={{ marginTop: 14 }}>
+      <Label size={11} tracking={0.08} colour={color.neutral700}>
+        {t({ en: 'How many people', th: 'กี่คน', zh: '几位' })}
+      </Label>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8 }}>
+        <Step
+          label={`One fewer person on the ${at}`}
+          sign="−"
+          disabled={seats <= 1}
+          onPress={() => step(seats - 1)}
+        />
+        <Body size={14} style={{ minWidth: 28, textAlign: 'center' }}>{String(seats)}</Body>
+        <Step
+          label={`One more person on the ${at}`}
+          sign="+"
+          disabled={seats >= ceiling}
+          onPress={() => step(seats + 1)}
+        />
+      </View>
+      {limitIsTheRequest ? (
+        /*
+          THE SENTENCE THAT KEEPS TWELVE OFF THE BOAT. Nobody has counted
+          this boat, so the only honest thing twelve can be about is the
+          request. Worded so it cannot be read as "the boat takes twelve",
+          which is the number this app does not have.
+        */
+        <Body size={13} colour={color.neutral700} style={{ marginTop: 8 }}>
+          {t({
+            en: `You can ask for up to ${SEATS_PER_HOLD_MAX} people at a time. That is a limit on the request, not on the boat — nobody has counted this one.`,
+            th: `ขอได้ครั้งละไม่เกิน ${SEATS_PER_HOLD_MAX} คน เป็นข้อจำกัดของการขอ ไม่ใช่ของเรือ — เรือลำนี้ยังไม่มีใครนับ`,
+            zh: `每次最多可请求 ${SEATS_PER_HOLD_MAX} 人。这是请求的上限，不是船的上限 — 这条船无人清点过。`,
+          })}
+        </Body>
+      ) : null}
+    </View>
+  );
+}
+
+/** One side of the stepper. Disabled rather than hidden, so the row never jumps. */
+function Step({ label, sign, disabled, onPress }: {
+  label: string; sign: string; disabled: boolean; onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
+        backgroundColor: pressed && !disabled ? color.brandSoft : color.bg,
+        borderWidth: 1, borderColor: disabled ? color.neutral200 : color.neutral300,
+        opacity: disabled ? 0.45 : 1,
+      })}
+    >
+      <Body size={14} colour={disabled ? color.neutral400 : color.text}>{sign}</Body>
+    </Pressable>
+  );
+}
+
+/** What this traveller has asked for, including what they have given back. */
+function MyHolds({ holds, busy, onGive }: {
+  holds: SeatHold[]; busy: string | null; onGive: (held: SeatHold) => void;
+}) {
+  if (holds.length === 0) return null;
+
+  return (
+    <View style={{ marginTop: 26 }}>
+      <Label>{t({ en: 'Your seats', th: 'ที่นั่งของคุณ', zh: '你的座位' })}</Label>
+      {holds.map((held) => {
+        const open = held.status === 'open';
+        return (
+          <View
+            key={held.id}
+            style={{ marginTop: 10, backgroundColor: color.surface, borderRadius: CARD, padding: 16, ...shadow.sm }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <MapPin size={16} color={color.neutral700} strokeWidth={2} />
+              <Label>{`${held.departDate} · ${held.departTime}`}</Label>
+            </View>
+            <Body size={14} colour={color.neutral700} style={{ marginTop: 6 }}>
+              {!open
+                ? t({ en: 'Cancelled.', th: 'ยกเลิกแล้ว', zh: '已取消。' })
+                : held.wasCounted
+                  ? t({
+                    en: `${held.seats} held. Pay at the pier.`,
+                    th: `กันไว้ ${held.seats} ที่ จ่ายที่ท่าเรือ`,
+                    zh: `已预留 ${held.seats} 个。请在码头付款。`,
+                  })
+                  /*
+                      THE LINE THIS WHOLE TICKET TURNS ON. Nobody had counted
+                      the boat when this was taken, so it was passed on as a
+                      request - and it stays worded that way afterwards, even
+                      once somebody surveys the boat, because what this person
+                      was told is a fact about that moment. `was_counted` on
+                      the row is what makes that possible.
+                    */
+                  : t({
+                    en: `${held.seats} asked for — a request, not a held seat. Pay at the pier.`,
+                    th: `ขอไว้ ${held.seats} ที่ — เป็นคำขอ ไม่ใช่ที่นั่งที่กันไว้แล้ว จ่ายที่ท่าเรือ`,
+                    zh: `已请求 ${held.seats} 个 — 这是请求，而非已预留座位。请在码头付款。`,
+                  })}
+            </Body>
+            {open ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Cancel the ${held.departTime} on ${held.departDate}`}
+                onPress={() => onGive(held)}
+                disabled={busy === held.id}
+                style={({ pressed }) => ({
+                  marginTop: 12, minHeight: 44, borderRadius: 22, paddingHorizontal: 14,
+                  alignSelf: 'flex-start', justifyContent: 'center',
+                  backgroundColor: pressed ? color.bg : color.neutral100,
+                  borderWidth: 1, borderColor: color.neutral300,
+                })}
+              >
+                <Body size={14} colour={color.neutral800}>
+                  {t({ en: 'Give the seats back', th: 'คืนที่นั่ง', zh: '退回座位' })}
+                </Body>
+              </Pressable>
+            ) : null}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
