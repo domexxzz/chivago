@@ -28,6 +28,8 @@ import { Check, ChevronDown, Globe, MapPin } from 'lucide-react-native';
 import { setArea, useArea } from '../state/area.ts';
 import { LOCALES, LOCALE_NAMES, setLocale, t, useLocale, type Locale } from '../i18n/locale.ts';
 import { color, gutter, platformShadow, shadow } from '../theme/index.ts';
+import { WEATHER_PILL_ICON_WIDTH, WEATHER_PILL_WIDTH } from './WeatherAction.tsx';
+import { BAR_GAP, NARROW_PHONE, topBarGap, topBarShowsLanguageWord, topBarShowsMarkFace } from './bar-fit.ts';
 import { ProfileButton } from './ProfileButton.tsx';
 
 export type TopBarPanel = 'area' | 'language' | null;
@@ -71,7 +73,10 @@ const CONTROL = 44;
     they do not need six points of air to read as separate.
   - Two points of padding inside the area button.
 */
-export const BAR_GAP = 4;
+export {
+  BAR_GAP, NARROW_PHONE, TIGHT_PHONE, TIGHT_BAR_GAP,
+  topBarGap, topBarShowsLanguageWord, topBarShowsMarkFace,
+} from './bar-fit.ts';
 /** What the area control costs before its name: padding, chevron, and the gap to it. */
 export const AREA_CHROME = 8 * 2 + 6 + 14;
 /**
@@ -83,8 +88,11 @@ export const AREA_CHROME = 8 * 2 + 6 + 14;
  */
 export const PILL_PAD = 9;
 export const LANGUAGE_WIDTH = PILL_PAD * 2 + 2 + 16 + 5 + 20 + 14;
-/** The narrowest phone this app is laid out for. */
-export const NARROW_PHONE = 375;
+/** The same pill with the globe and the chevron and no word between them. */
+export const LANGUAGE_WIDTH_WORDLESS = PILL_PAD * 2 + 2 + 16 + 5 + 14;
+/** What the language control costs on a phone this wide. */
+export const topBarLanguageWidth = (width: number): number =>
+  (topBarShowsLanguageWord(width) ? LANGUAGE_WIDTH : LANGUAGE_WIDTH_WORDLESS);
 /**
  * What the longest area name needs at 14px/800. "Koh Sichang" is the longest
  * the five areas have in any of the three languages; the floor is that plus a
@@ -94,7 +102,12 @@ export const NAME_FLOOR = 96;
 
 /** What is left for the area's name on a phone this wide, given the mark's width. */
 export const topBarNameWidth = (width: number, markWidth: number): number =>
-  width - gutter * 2 - BAR_GAP * 4 - AREA_CHROME - markWidth - LANGUAGE_WIDTH - CONTROL;
+  width - gutter * 2 - topBarGap(width) * 4 - AREA_CHROME
+  - markWidth - topBarLanguageWidth(width) - CONTROL;
+
+/** What the weather mark costs on a phone this wide. */
+export const topBarMarkWidth = (width: number): number =>
+  (topBarShowsMarkFace(width) ? WEATHER_PILL_WIDTH : WEATHER_PILL_ICON_WIDTH);
 
 const words = {
   area: (name: string) => t({ en: `Area: ${name}`, th: `พื้นที่: ${name}`, zh: `区域：${name}` }),
@@ -174,7 +187,7 @@ export function TopBar({
         paddingHorizontal: gutter,
         flexDirection: 'row',
         alignItems: 'center',
-        gap: BAR_GAP,
+        gap: topBarGap(windowWidth),
         zIndex: 1000,
         elevation: 18,
         ...(floating ? null : {
@@ -223,7 +236,14 @@ export function TopBar({
         })}
       >
         <Globe size={16} color={color.neutral700} strokeWidth={2} />
-        <Text style={{ color: color.text, fontSize: 13, fontWeight: '700' }}>{ON_BUTTON[locale]}</Text>
+        {/*
+          The second rung of the ladder in `bar-fit.ts`. The spoken label above
+          still says the language in full at every width, and so does the list
+          this opens; what a narrow phone loses is the glance, not the answer.
+        */}
+        {topBarShowsLanguageWord(windowWidth) ? (
+          <Text style={{ color: color.text, fontSize: 13, fontWeight: '700' }}>{ON_BUTTON[locale]}</Text>
+        ) : null}
         <Turned open={open === 'language'} />
       </Pressable>
 

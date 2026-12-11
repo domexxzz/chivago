@@ -35,13 +35,14 @@
  */
 
 import React from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { AlertTriangle, CircleDashed, Cloud, CloudOff, CloudRain, CloudSun, Waves, X } from 'lucide-react-native';
 import { areaByKey, categoriesFor, strings, weatherDescription, type AreaKey, type AreaWeather } from '@chivago/core';
 import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, shadow } from '../theme/index.ts';
 import { Body, Heading } from './Type.tsx';
+import { topBarShowsMarkFace } from './bar-fit.ts';
 import { LIVE_FOR_MS, SeaAndSkyCard, useReceivedAt } from './SeaAndSky.tsx';
 import { t } from '../i18n/locale.ts';
 import { areaWords } from '../i18n/area-words.ts';
@@ -63,6 +64,12 @@ export const WEATHER_PILL_PAD = 9;
 export const WEATHER_PILL_GAP = 4;
 /** Icon, gap, padding, border and the widest face ("27°"). */
 export const WEATHER_PILL_WIDTH = WEATHER_PILL_PAD * 2 + 2 + 19 + WEATHER_PILL_GAP + 28;
+/**
+ * The same pill with the icon alone, which is what it wears below
+ * `NARROW_PHONE`. See the ladder in TopBar.tsx for why the temperature is the
+ * first thing this row gives up.
+ */
+export const WEATHER_PILL_ICON_WIDTH = WEATHER_PILL_PAD * 2 + 2 + 19;
 
 const WARNED_FILL = '#FFECEB';
 const WARNED_INK = '#8A1B14';
@@ -196,6 +203,18 @@ function markFor(kind: WeatherKind, code: number | null, sea: boolean) {
  */
 export function WeatherPill({ state, onOpen }: { state: WeatherAction; onOpen: () => void }) {
   const Mark = markFor(state.kind, state.code, state.sea);
+  /*
+    THE FACE IS THE FIRST THING THE ROW GIVES UP, and on a narrow phone it is
+    already gone. `topBarShowsMarkFace` is the bar's rule, not this pill's: the
+    pill sits in a row with a name of unbounded length and it is the row that
+    knows when there is no width left. Everything the face said is one tap
+    away in the sheet, the band under the bar still interrupts for a warning
+    or a reading that could not be taken, and the spoken label is unchanged -
+    which is the same trade this file already made when the warned face
+    stopped saying the word "Alert".
+  */
+  const { width } = useWindowDimensions();
+  const showFace = topBarShowsMarkFace(width);
   const warned = state.kind === 'warned';
   const unsure = state.kind === 'unknown';
   const faded = state.kind === 'stale' || state.kind === 'loading';
@@ -229,7 +248,7 @@ export function WeatherPill({ state, onOpen }: { state: WeatherAction; onOpen: (
       onPress={onOpen}
       style={({ pressed }) => ({
         minHeight: 44, borderRadius: 22, paddingHorizontal: WEATHER_PILL_PAD,
-        flexDirection: 'row', alignItems: 'center', gap: WEATHER_PILL_GAP,
+        flexDirection: 'row', alignItems: 'center', gap: showFace ? WEATHER_PILL_GAP : 0,
         backgroundColor: warned ? color.accent2 : pressed ? color.bg : unsure ? color.neutral200 : color.brandSoft,
         borderWidth: 1,
         borderColor: warned ? color.accent2 : unsure ? color.neutral400 : color.brandSoft,
@@ -243,11 +262,13 @@ export function WeatherPill({ state, onOpen }: { state: WeatherAction; onOpen: (
         color={warned ? color.surface : unsure || faded ? color.neutral700 : color.gold}
         strokeWidth={warned ? 2.4 : 2}
       />
-      <Text style={{
-        color: warned ? color.surface : faded || unsure ? color.neutral700 : color.text,
-        fontSize: 14,
-        fontWeight: '800',
-      }}>{face}</Text>
+      {showFace ? (
+        <Text style={{
+          color: warned ? color.surface : faded || unsure ? color.neutral700 : color.text,
+          fontSize: 14,
+          fontWeight: '800',
+        }}>{face}</Text>
+      ) : null}
     </Pressable>
   );
 }
