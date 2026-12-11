@@ -83,7 +83,15 @@ interface LayoutOptions {
   signedIn?: boolean;
   activeNav?: 'queue' | 'history' | 'moderation' | 'guides' | 'sponsor' | 'esg' | 'statement' | 'stories'
     | 'coastal'
-    | 'organisations' | 'quests' | 'questDesk' | 'reviewDeclared' | 'inquiries' | 'listings' | 'accommodations' | 'applications' | 'admin' | 'debris';
+    | 'organisations' | 'quests' | 'questDesk' | 'reviewDeclared' | 'inquiries' | 'listings' | 'accommodations' | 'applications'
+    /*
+      Who buys what the island clears (CHV-33). Its tab sits beside the
+      operator queue because it is the same job done by the same person: a
+      business filled in a form and somebody has to ring them. Moderators
+      only, like the queue next to it.
+    */
+    | 'scrapBuyers'
+    | 'admin' | 'debris';
   pendingCount?: number;
   /** Shows the Reviews tab. Moderators only - see place-review-service.ts. */
   canModerate?: boolean;
@@ -296,6 +304,7 @@ export function layout(options: LayoutOptions, body: Raw | string): string {
              ${canModerate ? `<a href="/console/review" class="${activeNav === 'reviewDeclared' ? 'on' : ''}">${tr('reviewDeclared')}</a>` : ''}
              ${canModerate ? `<a href="/console/organisations" class="${activeNav === 'organisations' ? 'on' : ''}">${tr('organisations')}</a>` : ''}
              ${canModerate ? `<a href="/console/applications" class="${activeNav === 'applications' ? 'on' : ''}">${tr('applications')}</a>` : ''}
+             ${canModerate ? `<a href="/console/scrap-buyers" class="${activeNav === 'scrapBuyers' ? 'on' : ''}">${locale === 'en' ? 'Scrap buyers' : locale === 'zh' ? '废品收购' : 'ผู้รับซื้อของเก่า'}</a>` : ''}
              ${canAdmin ? `<a href="/console/admin" class="${activeNav === 'admin' ? 'on' : ''}">ADMIN</a>` : ''}
              ${canModerate || options.debrisDesk ? `<a href="/console/debris" class="${activeNav === 'debris' ? 'on' : ''}">${locale === 'en' ? 'Debris' : locale === 'zh' ? '垃圾报告' : 'รายงานขยะ'}</a>` : ''}
              <a href="/console/quest-desk" class="${activeNav === 'questDesk' ? 'on' : ''}">${tr('questDesk')}</a>

@@ -266,6 +266,18 @@ export const KEPT_TABLES = [
   */
   'operator_applications',
   /*
+    And the scrap buyers beside them (CHV-33), for exactly the same reason.
+    A merchant who said what he pays for glass is a real business that was
+    really asked, and the row is the record of that conversation.
+
+    Their quotes are kept too, and named here rather than left to the
+    foreign key: what somebody said they pay, on the day they said it, is
+    the whole point of having asked. A reset that kept the buyer and dropped
+    the prices would keep a phone number and throw away the answer.
+  */
+  'scrap_buyer_applications',
+  'scrap_buyer_quotes',
+  /*
     Where this database's contents came from.
 
     An import run is not a traveller's doing and not a partner's record - it is

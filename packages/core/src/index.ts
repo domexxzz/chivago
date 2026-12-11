@@ -54,6 +54,8 @@ export * from './drop-off.ts';
 export * from './debris-report.ts';
 export * from './debris-boat.ts';
 export * from './debris-value.ts';
+/* The last link in the debris story: who takes the glass (CHV-33). */
+export * from './scrap-buyer.ts';
 export * from './wayfinding.ts';
 export {
   ROUTER, ROUTE_MAX_M, beyondRouter, decodePolyline, detourRatio, formatDuration, parseRoute,
