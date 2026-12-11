@@ -61,6 +61,32 @@ const EXACT: Readonly<Record<string, Localised>> = {
     'คุณจองที่นั่งรอบนี้ไว้แล้ว',
     '你已预订此班次的座位。',
   ),
+  /*
+    Tying a held seat to a question about a bed (CHV-31). Four codes rather
+    than one, because three of these four are not the traveller's mistake and
+    each needs its own answer. None of them means anything was cancelled: the
+    two halves are only ever read together, never cancelled together.
+  */
+  NOT_A_STAY: message(
+    'That question is not about somewhere to stay, so there is no room to tie to the boat.',
+    'คำถามนั้นไม่ใช่เรื่องที่พัก จึงไม่มีห้องให้ผูกกับเรือ',
+    '那条咨询不是关于住宿的，没有房间可以与渡船绑定。',
+  ),
+  ALREADY_TIED: message(
+    'One of those two is already part of another trip. Untie that one first.',
+    'หนึ่งในสองส่วนนั้นเป็นส่วนหนึ่งของการเดินทางอื่นอยู่แล้ว ให้แยกอันนั้นออกก่อน',
+    '这两者之中已有一项属于另一趟行程，请先解除那一项的关联。',
+  ),
+  HALF_ENDED: message(
+    'One of those two has already ended, so there is nothing left to tie.',
+    'หนึ่งในสองส่วนนั้นจบไปแล้ว จึงไม่มีอะไรให้ผูก',
+    '这两者之中已有一项结束，没有可以绑定的内容了。',
+  ),
+  STAY_BEFORE_SAILING: message(
+    'The room is for a day before the boat gets you there. Ask about a day on or after the crossing.',
+    'ห้องที่ขอเป็นวันก่อนที่เรือจะพาคุณไปถึง ให้สอบถามวันเดียวกับเรือหรือหลังจากนั้น',
+    '房间的日期早于渡船抵达的日子，请改问开船当天或之后的日期。',
+  ),
   // `POST /internal/open-area` with an area key that is not one of ours. An
   // operator's mistake, not a traveller's, but every code the API can answer
   // with needs a sentence here or `test:scripts` fails - and an untranslated

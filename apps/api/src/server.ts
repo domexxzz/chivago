@@ -94,6 +94,7 @@ import { boardFeed, type BoardEntry } from '@chivago/core';
 import { monstersInArea } from './monster-service.ts';
 import { reportSighting, routesForArea } from './transit-service.ts';
 import { SEATS_PER_HOLD_MAX, cancelHold, crossingsForArea, holdSeats, holdsFor } from './boat-service.ts';
+import { bundlesFor, tieTrip, untie } from './trip-bundle-service.ts';
 import { queueFor, reportQueue, takesQueueReports } from './canteen-service.ts';
 import { forgetStudent, saveStudent, studentOf } from './student-service.ts';
 import { hostQuestById, setHostCampus } from './host-quest-service.ts';
@@ -2251,6 +2252,79 @@ app.delete('/boats/holds/:holdId', (c) => {
   const result = cancelHold(db, { userId: userId(c), holdId: c.req.param('holdId') });
   if (result.because === 'unknown-hold') return fail(c, 'NOT_FOUND', 'No such hold', 404);
   if (result.because === 'already-cancelled') return ok(c, result);
+  return ok(c, result);
+});
+
+/*
+  A crossing and a bed, asked for as one trip. CHV-31.
+  ---------------------------------------------------------------------
+  `trip-packages`, NOT `/trips`, because `/trip/plan` further down plans a
+  day on the island and the two have nothing to do with each other. A reader
+  who confused them would think this reserved an itinerary.
+
+  NOTHING HERE CANCELS A HALF, and there is deliberately no route that does.
+  The ticket's question is whether half a package can be cancelled, and the
+  answer is yes, through the half's own door - `DELETE /boats/holds/:holdId`
+  above, and `POST /inquiries/:id/withdraw`. Both stay exactly as they were.
+  A package only ever READS its halves, so a hotel declining cannot release
+  a seat on what may be the island's only crossing that day.
+
+  EVERY REFUSAL CARRIES THE WORDS, as on the boat routes, and for the same
+  reason: these sentences say that nothing is reserved and no money moves,
+  and a client writing its own would eventually write a friendlier one.
+*/
+app.get('/trip-packages', (c) => {
+  const packages = bundlesFor(db, userId(c));
+  return ok(c, { packages }, { total: packages.length });
+});
+
+/**
+ * Tie a held seat to a question about somewhere to stay.
+ *
+ * Takes two ids and makes neither of them: a package cannot come into being
+ * without the two separate acts that made its halves, so there is no path
+ * here that holds a seat or sends a question as a side effect.
+ *
+ * FOUR CODES RATHER THAN ONE `CONFLICT`, the reasoning the boat routes
+ * already carry: every code needs its own sentence in
+ * `apps/mobile/src/i18n/api-errors.ts`, and "that half is already in another
+ * trip", "the room is for the night before the boat", "that half is over"
+ * and "that question is not about a bed" are four different things to be
+ * told, three of which are not the traveller's mistake.
+ */
+app.post('/trip-packages', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as { holdId?: unknown; inquiryId?: unknown };
+  if (typeof body.holdId !== 'string' || typeof body.inquiryId !== 'string') {
+    return fail(c, 'BAD_REQUEST', 'holdId and inquiryId are required', 400);
+  }
+  const result = tieTrip(db, { userId: userId(c), holdId: body.holdId, inquiryId: body.inquiryId });
+  switch (result.because) {
+    case 'unknown-hold': return fail(c, 'NOT_FOUND', 'No such hold', 404);
+    case 'unknown-inquiry': return fail(c, 'NOT_FOUND', 'No such inquiry', 404);
+    case 'not-a-stay': return fail(c, 'NOT_A_STAY', 'That inquiry is not about a place to stay', 400);
+    case 'already-tied': return fail(c, 'ALREADY_TIED', 'One of those is already part of another trip', 409);
+    case 'boat-ended':
+    case 'stay-ended': return fail(c, 'HALF_ENDED', 'One of those two has already ended', 409);
+    case 'stay-before-sailing':
+      return fail(c, 'STAY_BEFORE_SAILING', 'The room is for a day before the crossing arrives', 400);
+    case 'stay-date-format': return fail(c, 'BAD_REQUEST', 'That inquiry has no usable date', 400);
+    default: return ok(c, result);
+  }
+});
+
+/**
+ * Stop reading the two halves together. CANCELS NEITHER OF THEM.
+ *
+ * `says` spells that out, because "cancel my package" is what a reader will
+ * think they pressed, and walking away believing a seat was freed is the
+ * expensive version of this mistake.
+ *
+ * Untying one already untied answers 200, like cancelling a cancelled hold:
+ * the caller asked for a state that already holds.
+ */
+app.post('/trip-packages/:id/untie', (c) => {
+  const result = untie(db, { userId: userId(c), bundleId: c.req.param('id') });
+  if (result.because === 'unknown-bundle') return fail(c, 'NOT_FOUND', 'No such trip', 404);
   return ok(c, result);
 });
 
