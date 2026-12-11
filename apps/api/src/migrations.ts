@@ -3915,6 +3915,69 @@ export function migrate(db: DB): string[] {
     applied.push('quest_coupon_rewards.funded_by_org');
   }
 
+  /*
+    A boat and a bed, asked for as one trip. CHV-31.
+    -----------------------------------------------------------------
+    THE TABLE HOLDS A TIE AND NOTHING ELSE - two ids and a time. No price, no
+    status of its own, no copy of either half's state. Everything a reader
+    wants about a package is read from the halves, because a half can end
+    with nobody touching the package: an operator who never answers expires
+    the stay half by silence, and a stored `state` column would have been
+    wrong from that moment on. `packages/core/src/trip-bundle.ts` derives it,
+    the way `inquiryState` derives `expired`.
+
+    NEITHER HALF IS CONDITIONAL ON THE OTHER, which is the ticket's own
+    question (docs/85 §7: can half be cancelled?). There is no cascade from
+    one half's cancellation to the other, deliberately: a hotel that declines
+    must not silently release a seat on what may be the island's only
+    crossing that day. Both halves keep their own door - `seat_holds.status`
+    and the `inquiries` state machine - and this table never stands in one.
+
+    FOREIGN KEYS RATHER THAN COPIED COLUMNS, so there is exactly one answer
+    to "which sailing" and "which question". ON DELETE CASCADE through all
+    three: the tie is something one person did, and `DELETE /profile` leans
+    on `users` the same way `seat_holds` does.
+
+    UNTYING IS A STATE CHANGE, not a deleted row - the rule `seat_holds` and
+    `bookings` already share for anything somebody acted on. The two UNIQUE
+    indexes are PARTIAL (`WHERE untied_at IS NULL`) so one hold is in at most
+    one LIVE package while the history of earlier ties survives; a plain
+    UNIQUE would have made untying and re-tying the same two halves
+    impossible, and the only way to offer that would have been deleting the
+    first row.
+  */
+  if (hasTable(db, 'seat_holds') && hasTable(db, 'inquiries')) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS trip_bundles (
+        id         TEXT PRIMARY KEY,
+        user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        hold_id    TEXT NOT NULL REFERENCES seat_holds(id) ON DELETE CASCADE,
+        inquiry_id TEXT NOT NULL REFERENCES inquiries(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL,
+        untied_at  TEXT
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_trip_bundles_live_hold
+        ON trip_bundles(hold_id) WHERE untied_at IS NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_trip_bundles_live_inquiry
+        ON trip_bundles(inquiry_id) WHERE untied_at IS NULL;
+      CREATE INDEX IF NOT EXISTS idx_trip_bundles_traveller
+        ON trip_bundles(user_id, created_at DESC);
+
+      CREATE TRIGGER IF NOT EXISTS trip_bundles_untying_is_set_once
+        BEFORE UPDATE OF untied_at ON trip_bundles
+        WHEN OLD.untied_at IS NOT NULL AND OLD.untied_at IS NOT NEW.untied_at
+        BEGIN SELECT RAISE(ABORT, 'a package that was untied is not tied again'); END;
+
+      CREATE TRIGGER IF NOT EXISTS trip_bundles_halves_are_written_once
+        BEFORE UPDATE ON trip_bundles
+        WHEN OLD.user_id IS NOT NEW.user_id
+          OR OLD.hold_id IS NOT NEW.hold_id
+          OR OLD.inquiry_id IS NOT NEW.inquiry_id
+        BEGIN SELECT RAISE(ABORT, 'which two halves a package ties are written once'); END;
+    `);
+    applied.push('trip_bundles');
+  }
+
   return applied;
 }
 

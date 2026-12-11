@@ -114,6 +114,10 @@ export const TRAVELLER_TABLES = [
     nobody can stand behind.
   */
   'bookings',
+  // A package ties one held seat to one question about a bed (CHV-31). Both
+  // halves are the traveller's and both are cleared below, so the tie goes
+  // too - and it goes FIRST, because it points at each of them.
+  'trip_bundles',
   // An inquiry is the traveller's question to an operator (docs/61): theirs,
   // like a story. The listing it was about is content, and stays.
   'inquiries',
