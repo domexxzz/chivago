@@ -128,6 +128,7 @@ export const Timer = Icon;
 export const Trash2 = Icon;
 export const TreePalm = Icon;
 export const Trees = Icon;
+export const Unlink = Icon;
 export const Upload = Icon;
 export const UserRound = Icon;
 export const Users = Icon;

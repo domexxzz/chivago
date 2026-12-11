@@ -52,7 +52,12 @@ const CARD = 24;
 const partyCeiling = (seatsLeft: number | null): number =>
   seatsLeft === null ? SEATS_PER_HOLD_MAX : Math.max(1, Math.min(seatsLeft, SEATS_PER_HOLD_MAX));
 
-export function BoatScreen({ onBack, onToast }: { onBack: () => void; onToast: (m: string) => void }) {
+export function BoatScreen({ onBack, onToast, onOpenTrips }: {
+  onBack: () => void;
+  onToast: (m: string) => void;
+  /** The door to packages (CHV-31). Absent in tests that do not care. */
+  onOpenTrips?: () => void;
+}) {
   const area = useArea();
   const boats = useAsync(() => api.boats(area.key), [area.key]);
   const holds = useAsync(() => api.boatHolds(), []);
@@ -136,6 +141,39 @@ export function BoatScreen({ onBack, onToast }: { onBack: () => void; onToast: (
         ) : null}
 
         <MyHolds holds={holds.data?.holds ?? []} busy={working} onGive={(held) => { void give(held); }} />
+
+        {/*
+          The door to packages (CHV-31), and it is here rather than on Home
+          because a package needs a seat before it is anything, and the seat
+          is asked for on this page. Always shown, including with no holds:
+          the screen it opens explains what a package is, which is more use
+          to somebody who has not got one than a door that is not there.
+        */}
+        {onOpenTrips ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t({
+              en: 'Your trips: a crossing and a place to stay',
+              th: 'ทริปของคุณ: เรือกับที่พัก',
+              zh: '你的行程：渡船与住宿',
+            })}
+            onPress={onOpenTrips}
+            style={({ pressed }) => ({
+              marginTop: 26, minHeight: 44, borderRadius: 22, paddingHorizontal: 14,
+              alignSelf: 'flex-start', justifyContent: 'center',
+              backgroundColor: pressed ? color.bg : color.neutral100,
+              borderWidth: 1, borderColor: color.neutral300,
+            })}
+          >
+            <Body size={14} colour={color.neutral800}>
+              {t({
+                en: 'Your trips: a crossing and a place to stay',
+                th: 'ทริปของคุณ: เรือกับที่พัก',
+                zh: '你的行程：渡船与住宿',
+              })}
+            </Body>
+          </Pressable>
+        ) : null}
       </View>
     </ScrollView>
   );

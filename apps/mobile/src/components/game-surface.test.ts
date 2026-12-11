@@ -114,6 +114,14 @@ const EVIDENCE_LAYER: Record<string, string> = {
   */
   'BoatScreen.tsx': 'a seat on a real boat, from an operator’s own sign, paid for at the pier',
   /*
+    The package is the boat's case again, doubled. Its central sentences say
+    that neither half is reserved and that a half which ended did not take
+    the other with it - somebody reads those to decide whether they still
+    have a bed on an island. A springy, game-like surface under that would
+    be the interface treating a night with nowhere to sleep as play.
+  */
+  'TripPackagesScreen.tsx': 'a crossing and a bed somebody is relying on, neither of them reserved',
+  /*
     Home is the hard case and it lands here on purpose.
 
     It is a hub carrying both layers at once: the board and the quest strip are

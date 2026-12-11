@@ -8,7 +8,7 @@
 
 import { strings } from '@chivago/core';
 import type { DrawnItem, Lang, QueueLevel, QueueReading } from '@chivago/core';
-import type { BoatPier, CrossingToday, SeatHold } from '@chivago/core';
+import type { BoatPier, CrossingToday, SeatHold, TripBundleView } from '@chivago/core';
 import type { DebrisAccess, DebrisAmount, DebrisKind, DebrisReportView } from '@chivago/core';
 import { Platform } from 'react-native';
 import type { Shop, ShopDetail, ShopInput, ShopReview, ShopStats } from './shops.ts';
@@ -1033,6 +1033,29 @@ export const api = {
     ),
   cancelHold: (holdId: string) =>
     del<{ cancelled: boolean; because: string | null }>(`/boats/holds/${encodeURIComponent(holdId)}`),
+
+  /*
+    A crossing tied to a question about a bed. CHV-31.
+
+    NOTHING HERE CANCELS A HALF, and there is no method that does: the two
+    doors are `cancelHold` just above and `withdrawInquiry` below, both
+    unchanged. `untieTrip` stops the two being read together and touches
+    neither, which is why its `says` is rendered rather than summarised -
+    a client that shortened it to "trip cancelled" would be telling somebody
+    their seat was given back when it was not.
+  */
+  tripPackages: () => get<{ packages: TripBundleView[] }>('/trip-packages'),
+  tieTrip: (holdId: string, inquiryId: string) =>
+    post<{
+      tied: TripBundleView | null;
+      because: string | null;
+      problems: string[];
+      says: Bilingual;
+    }>('/trip-packages', { holdId, inquiryId }),
+  untieTrip: (bundleId: string) =>
+    post<{ untied: boolean; because: string | null; says: Bilingual }>(
+      `/trip-packages/${encodeURIComponent(bundleId)}/untie`,
+    ),
 
   // -- self-issued visits: recorded, not scored ---------------------------
   /** Stamp a place on the traveller's word. Pays nothing, unlocks nothing. */
