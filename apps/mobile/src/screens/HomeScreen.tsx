@@ -82,7 +82,7 @@ import { WeatherBand, WeatherPill, WeatherSheet, useWeatherAction } from '../com
   them has always imported them from. They live with the pieces that use
   them now.
 */
-export { islandAverage, questOrder, weakestProvenance } from './home/summary.ts';
+export { questOrder } from './home/summary.ts';
 export { DOOR_MIN } from './home/doors.tsx';
 
 export function HomeScreen({
