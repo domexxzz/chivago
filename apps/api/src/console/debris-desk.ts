@@ -503,7 +503,7 @@ function buyersCard(
                     <a href="tel:${b.contactPhone.replace(/[^+0-9]/g, '')}">${b.contactPhone}</a>
                     <span class="muted">(${b.contactName})</span>
                     <div class="muted">${say(locale, sayQuote(
-                      b.quotes.find((q) => q.kind === k.kind)!, today, b.businessName,
+                      b.quotes.find((q) => q.kind === k.kind)!, today,
                     ))}</div>
                   </li>`)}</ul>`}</td>
             </tr>`)}

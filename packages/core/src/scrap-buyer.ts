@@ -256,16 +256,21 @@ export function scrapBuyerProblems(
  *
  * Three branches and no fourth, because there are three true states: they
  * said a number recently, they said one a while ago, or they did not say.
+ *
+ * NO SUBJECT AND NO MATERIAL, AND THAT IS DELIBERATE. The first version took
+ * the business name and named the material, and both screens that show a
+ * quote already give those: the name is bold on the line above and the
+ * material is the row header, so the name came out twice two lines apart -
+ * seen on the debris desk card and, before that, on the moderator's queue.
+ * What only the quote itself can say is the number, the day, and whether it
+ * still stands. A caller that needs the rest has it already and composes it.
  */
-export function sayQuote(quote: BuyerQuote, today: string, who: string): Localised {
-  const material = DEBRIS_KIND_LABEL[quote.kind];
-  const zhMaterial = material.zh ?? material.en;
-
+export function sayQuote(quote: BuyerQuote, today: string): Localised {
   if (quote.bahtPerKg === null) {
     return {
-      en: `${who} buys ${material.en.toLowerCase()} but did not say what they pay for it. Ask them.`,
-      th: `${who} รับซื้อ${material.th} แต่ไม่ได้บอกราคา ให้ถามเอง`,
-      zh: `${who} 收购${zhMaterial}，但没有说价格。请自行询问。`,
+      en: 'Did not say what they pay for it. Ask them.',
+      th: 'ไม่ได้บอกราคา ให้ถามเอง',
+      zh: '没有说价格。请自行询问。',
     };
   }
 
@@ -276,16 +281,16 @@ export function sayQuote(quote: BuyerQuote, today: string, who: string): Localis
       tense, with its date, and nothing here suggests it holds today.
     */
     return {
-      en: `${who} said ${quote.bahtPerKg} baht a kilo for ${material.en.toLowerCase()} on ${quote.statedOn}. That was a while ago — ask before you count on it.`,
-      th: `${who} เคยบอกราคา${material.th} ${quote.bahtPerKg} บาทต่อกิโล เมื่อ ${quote.statedOn} ซึ่งผ่านมานานแล้ว ให้ถามก่อนจะยึดตามนี้`,
-      zh: `${who} 曾在 ${quote.statedOn} 说${zhMaterial}每公斤 ${quote.bahtPerKg} 泰铢。那是一段时间以前的事，请先询问再作打算。`,
+      en: `${quote.bahtPerKg} baht a kilo, said on ${quote.statedOn} — a while ago now, so ask before you count on it.`,
+      th: `${quote.bahtPerKg} บาทต่อกิโล บอกไว้เมื่อ ${quote.statedOn} ซึ่งผ่านมานานแล้ว ให้ถามก่อนจะยึดตามนี้`,
+      zh: `每公斤 ${quote.bahtPerKg} 泰铢，于 ${quote.statedOn} 告知——已有一段时间，请先询问再作打算。`,
     };
   }
 
   return {
-    en: `${who} said ${quote.bahtPerKg} baht a kilo for ${material.en.toLowerCase()}, stated on ${quote.statedOn}.`,
-    th: `${who} บอกราคา${material.th} ${quote.bahtPerKg} บาทต่อกิโล แจ้งไว้เมื่อ ${quote.statedOn}`,
-    zh: `${who} 说${zhMaterial}每公斤 ${quote.bahtPerKg} 泰铢，于 ${quote.statedOn} 告知。`,
+    en: `${quote.bahtPerKg} baht a kilo, stated on ${quote.statedOn}.`,
+    th: `${quote.bahtPerKg} บาทต่อกิโล แจ้งไว้เมื่อ ${quote.statedOn}`,
+    zh: `每公斤 ${quote.bahtPerKg} 泰铢，于 ${quote.statedOn} 告知。`,
   };
 }
 
