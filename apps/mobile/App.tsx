@@ -38,6 +38,7 @@ import { ALL_OF_THE_FAIR, FairScreen, type FairView } from './src/screens/FairSc
 import { ALL_OF_THE_CAMPUS, BuildingsScreen, type BuildingsView } from './src/screens/BuildingsScreen.tsx';
 import { CampusServicesScreen } from './src/screens/CampusServicesScreen.tsx';
 import { BoatScreen } from './src/screens/BoatScreen.tsx';
+import { TripPackagesScreen } from './src/screens/TripPackagesScreen.tsx';
 import { PlaceScreen } from './src/screens/PlaceScreen.tsx';
 import { MissionsScreen } from './src/screens/MissionsScreen.tsx';
 import { QuestDetailScreen } from './src/screens/QuestDetail.tsx';
@@ -883,7 +884,29 @@ export default function App() {
         return <AskScreen onBack={nav.pop} onToast={toast.show} />;
 
       case 'boats':
-        return <BoatScreen onBack={nav.pop} onToast={toast.show} />;
+        return (
+          <BoatScreen
+            onBack={nav.pop}
+            onToast={toast.show}
+            onOpenTrips={() => nav.push('tripPackages')}
+          />
+        );
+
+      /*
+        Reached from the boats page, not from Home. A package needs a seat
+        before it is anything, and the seat is asked for there - a door on
+        Home would open on a screen that, for everybody who had not been to
+        the pier yet, could only explain why it was empty.
+      */
+      case 'tripPackages':
+        return (
+          <TripPackagesScreen
+            onBack={nav.pop}
+            onToast={toast.show}
+            onOpenBoats={() => nav.push('boats')}
+            onOpenStays={() => nav.push('stays')}
+          />
+        );
 
       case 'campus':
         return (

@@ -47,6 +47,11 @@ export type ScreenKey =
   | 'debrisReport'
   /** Boats and piers (CHV-30). Reached from Home, only where a pier has been surveyed. */
   | 'boats'
+  /**
+   * A crossing tied to a question about a bed (CHV-31). Reached from the
+   * boats page, because the seat is the half a traveller gets first.
+   */
+  | 'tripPackages'
   /** Turn-by-turn, full screen. Reached from the way banner on the map. */
   | 'navigate';
 
@@ -125,6 +130,9 @@ const OWNING_TAB: Record<ScreenKey, TabKey> = {
   debrisReport: 'home',
   // Opened from the "how to get here" part of Home, so Home stays lit.
   boats: 'home',
+  // Pushed from the boats page, which Home owns, so Home keeps the tab lit
+  // the whole way down rather than handing it over one screen in.
+  tripPackages: 'home',
   quests: 'quests', quest: 'quests',
   // The mini-games are cards on the Quests screen now, not on the Game tab, so
   // Quests is what owns them. Left as `game` this lit the Game tab while the
