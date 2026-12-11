@@ -4,7 +4,7 @@ import { createElement as h } from 'react';
 import { Dimensions, View } from 'react-native';
 
 import {
-  DOOR_MIN, HomeScreen, islandAverage, questOrder, weakestProvenance,
+  DOOR_MIN, HomeScreen, questOrder,
 } from '../src/screens/HomeScreen.tsx';
 import { act } from 'react-test-renderer';
 import { mountScreen, server, offline } from './interact.ts';
@@ -66,41 +66,6 @@ afterEach(() => { restore?.(); restore = null; });
  */
 const cardLabels = (ui: { labels: () => string[] }): string[] =>
   [...new Set(ui.labels().filter((l) => /Healthy Score/.test(l)))];
-
-describe('the average does not launder its worst input', () => {
-  test('it is the mean of the measured scores', () => {
-    assert.equal(islandAverage([fx.place({ healthyScore: 80 }), fx.place({ healthyScore: 90 })]), 85);
-  });
-
-  test('no places is null, never zero', () => {
-    // Zero would render as a catastrophic island. "We have not measured
-    // anything" and "everything measured badly" are different sentences.
-    assert.equal(islandAverage([]), null);
-  });
-
-  test('a summary is only as fresh as its stalest component', () => {
-    // The fixture is live+daily, so it reports daily. One estimated reading
-    // anywhere in the set drags the whole label down, which is the point: an
-    // average labelled "Live" that contains an estimate is the average
-    // borrowing credibility from its best member.
-    assert.equal(weakestProvenance([fx.place()]), 'daily');
-
-    const stale = fx.place({
-      breakdown: {
-        ...fx.place().breakdown,
-        components: [{
-          key: 'aqi', label: { en: 'Air quality', th: 'คุณภาพอากาศ' },
-          display: '42 AQI', subScore: 88, weight: 1, provenance: 'stale',
-        }],
-      },
-    });
-    assert.equal(weakestProvenance([fx.place(), stale]), 'stale');
-  });
-
-  test('an empty set is live rather than throwing', () => {
-    assert.equal(weakestProvenance([]), 'live');
-  });
-});
 
 describe('the quest order claims nothing it cannot support', () => {
   const a = fx.quest({ id: 'a' });

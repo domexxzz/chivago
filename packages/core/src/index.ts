@@ -3,6 +3,8 @@
 export * from './types.ts';
 export * from './localise.ts';
 export * from './healthy-score.ts';
+/* A whole area's scores as one number, and where that may be shown (docs/86 §9). */
+export * from './area-score.ts';
 export * from './progression.ts';
 export * from './trip-planner.ts';
 export * from './emergency.ts';
