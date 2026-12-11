@@ -8,6 +8,7 @@ import { beforeEach, describe, test } from 'node:test';
 import { setBlobStore, type BlobStore } from '../blob-store.ts';
 import { openTestDb, type DB } from '../db-node.ts';
 import { submitDebrisReport } from '../debris-report-service.ts';
+import { approveScrapBuyer, submitScrapBuyer } from '../scrap-buyer-service.ts';
 import { hashApiKey, resolveSession, SESSION_COOKIE } from '../host-auth.ts';
 import { consoleRoutes, __csrfFor } from './routes.ts';
 
@@ -497,5 +498,169 @@ describe('WHAT THE MONEY DID, AND WHAT THAT DOES NOT PROVE (CHV-35)', () => {
     const res = await get(token, '/debris/value');
     assert.equal(res.status, 200);
     assert.doesNotMatch(await res.text(), /notInYourQueue|not in your queue/i);
+  });
+});
+
+/*
+  WHO TAKES THE GLASS (CHV-33 -> the desk).
+
+  The last link in the story. `buyersBuying` existed with nothing calling it;
+  this is the screen that does. The rules below are what the desk may and may
+  not say about a merchant who once named a price.
+
+  THE REFUSAL THAT DECIDES THE WHOLE CARD. `debris-value.ts` already promises,
+  in `NOT_CLAIMED`, that nothing prices rubbish. A card that puts "40 kg" next
+  to "2.5 baht a kilo" prices the pile whether or not anybody writes the
+  multiplication, so the card carries no weight and no total, and says why.
+*/
+describe('who buys what came off the beach', () => {
+  const buyer = (over: Partial<Parameters<typeof submitScrapBuyer>[1]> = {}) => ({
+    businessName: 'บุญรอด รับแก้ว',
+    whereLabel: 'ศรีราชา',
+    contactName: 'คุณรอด',
+    contactPhone: '0812345678',
+    contactEmail: null,
+    note: null,
+    quotes: [{ kind: 'net_rope' as const, bahtPerKg: 2.5, statedOn: '2026-12-01' }],
+    ...over,
+  });
+  /*
+    The copy a person actually reads. The console's own stylesheet carries a
+    comment about "gold worth checking", and the page ships it: a rule about
+    what the card SAYS has no business reading CSS.
+  */
+  const prose = (page: string) => page
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, '');
+
+  const approved = (over: Parameters<typeof buyer>[0] = {}) => {
+    const b = submitScrapBuyer(db, buyer(over));
+    return approveScrapBuyer(db, { id: b.id, by: 'moderator' });
+  };
+
+  test('an approved buyer of what was reported is on the case, with a phone to ring', async () => {
+    approved();
+    const text = await (await get(await signIn(KEY.sichang), `/debris/${caseId}`)).text();
+    assert.match(text, /บุญรอด รับแก้ว/, 'the buyer is not on the case page');
+    assert.match(text, /0812345678/, 'there is no number to ring');
+    assert.match(text, /ศรีราชา/, 'the page does not say where they take it');
+  });
+
+  test('a buyer still waiting for a decision is not shown to the desk', async () => {
+    submitScrapBuyer(db, buyer());
+    const text = await (await get(await signIn(KEY.sichang), `/debris/${caseId}`)).text();
+    assert.doesNotMatch(text, /บุญรอด/, 'an undecided application reached the desk');
+  });
+
+  test('a buyer of something else is not on this case', async () => {
+    approved({ quotes: [{ kind: 'glass', bahtPerKg: 2.5, statedOn: '2026-12-01' }] });
+    const text = await (await get(await signIn(KEY.sichang), `/debris/${caseId}`)).text();
+    assert.doesNotMatch(text, /บุญรอด/, 'a glass buyer was offered for a case of rope');
+  });
+
+  /*
+    The pile in this fixture is what people standing on a beach said it was.
+    Nobody has been yet. A card that says "buyers for this pile" would be
+    offering certainty the case does not have.
+  */
+  test('before anybody goes, the card says these are the kinds that were reported', async () => {
+    approved();
+    const text = await (await get(await signIn(KEY.sichang), `/debris/${caseId}`)).text();
+    assert.match(text, /reported|ผู้รายงานบอก|รายงานไว้/i,
+      'the card does not say the kinds are only what was reported');
+  });
+
+  test('the price is said with the day it was said on, never as a rate', async () => {
+    approved();
+    const text = await (await get(await signIn(KEY.sichang), `/debris/${caseId}`)).text();
+    assert.match(text, /2026-12-01/, 'the date the price was given is missing');
+  });
+
+  test('a price nobody has confirmed in months is said as old', async () => {
+    approved({ quotes: [{ kind: 'net_rope', bahtPerKg: 2.5, statedOn: '2026-01-05' }] });
+    const text = await (await get(await signIn(KEY.sichang), `/debris/${caseId}`)).text();
+    assert.match(text, /ผ่านมานานแล้ว|a while ago/i, 'an old price is presented as current');
+  });
+
+  test('a buyer who would not name a price is still shown, with no number invented', async () => {
+    approved({ quotes: [{ kind: 'net_rope', bahtPerKg: null, statedOn: '2026-12-01' }] });
+    const text = await (await get(await signIn(KEY.sichang), `/debris/${caseId}`)).text();
+    assert.match(text, /บุญรอด/, 'a buyer with no price was dropped');
+    assert.match(text, /ไม่ได้บอกราคา|did not say/i, 'the page does not say they gave no price');
+  });
+
+  /*
+    THE ONE THIS CARD EXISTS TO GET RIGHT. 6.4 kg at 2.5 baht is 16, and
+    nothing on this page may be 16 - not as a total, not as a sum, not as a
+    "worth". The weight is a fact and stays on the collection card above; the
+    price is a fact and stays here; the product is a claim nobody made.
+  */
+  test('a collected case never multiplies the weight by the price', async () => {
+    approved();
+    const token = await signIn(KEY.sichang);
+    const form = new FormData();
+    form.set('csrf', __csrfFor(resolveSession(db, token)!));
+    form.append('weightKg', '6.4');
+    form.append('foundKinds', 'net_rope');
+    form.append('left', 'none');
+    await app.request(`/debris/${caseId}/close`, {
+      method: 'POST', headers: { cookie: `${SESSION_COOKIE}=${token}; chivago_lang=th` }, body: form,
+    });
+    const text = await (await get(token, `/debris/${caseId}`)).text();
+    assert.match(text, /6\.4/, 'the collected weight is not even on the page');
+    assert.match(text, /2\.5/, 'the price the buyer named is not on the page');
+    assert.doesNotMatch(prose(text), /\b16(?:\.0+)?\s*(?:บาท|baht|THB)/i,
+      'the desk multiplied a weight by a price and called it money');
+    assert.doesNotMatch(prose(text), /รวมเป็นเงิน|มูลค่ากอง|total value/i,
+      'the desk put a value on a pile of rubbish');
+    /*
+      "Worth" is allowed to appear, but only inside a refusal - the card says
+      what a pile is worth on the day is between the officer and the merchant.
+      A flat ban on the word failed this test on the honest sentence, which is
+      the same trap the trip-package screen's "reserved" rule fell into: read
+      the mention with the words around it instead of banning the word. The
+      window reaches BOTH ways, because the denial in that sentence trails the
+      word rather than leading it.
+    */
+    const mentions = [...prose(text)
+      .matchAll(/(?:\S+\s+){0,6}worth(?:\s+\S+){0,14}/gi)].map((m) => m[0]);
+    for (const mention of mentions) {
+      assert.match(mention, /between|not|nothing|neither|does not/i,
+        `"worth" is used as a claim, not a refusal: ${mention}`);
+    }
+  });
+
+  /*
+    After somebody has been, the kinds are no longer a guess. The card has to
+    stop saying "reported" and start saying what was found, because the phone
+    call is now about a pile that exists.
+  */
+  test('once collected, the card is about what was found', async () => {
+    approved({ quotes: [{ kind: 'glass', bahtPerKg: 1.5, statedOn: '2026-12-01' }] });
+    const token = await signIn(KEY.sichang);
+    const form = new FormData();
+    form.set('csrf', __csrfFor(resolveSession(db, token)!));
+    form.append('weightKg', '6.4');
+    form.append('foundKinds', 'glass');
+    form.append('left', 'none');
+    await app.request(`/debris/${caseId}/close`, {
+      method: 'POST', headers: { cookie: `${SESSION_COOKIE}=${token}; chivago_lang=th` }, body: form,
+    });
+    const text = await (await get(token, `/debris/${caseId}`)).text();
+    assert.match(text, /บุญรอด/, 'the buyer of what was actually found is missing');
+    assert.match(text, /เจอจริง|was found|found/i, 'the card still talks about what was reported');
+  });
+
+  test('the desk never says ChivarGo buys, sells or pays for any of it', async () => {
+    approved();
+    const text = await (await get(await signIn(KEY.sichang), `/debris/${caseId}`)).text();
+    assert.doesNotMatch(text, /เรารับซื้อ|แอปรับซื้อ|ChivarGo (?:buys|sells|pays)/i);
+  });
+
+  test('a case with no approved buyer for its kinds says so, rather than showing nothing', async () => {
+    const text = await (await get(await signIn(KEY.sichang), `/debris/${caseId}`)).text();
+    assert.match(text, /ยังไม่มีผู้รับซื้อ|No buyer|nobody has/i,
+      'an empty list is silent instead of saying why it is empty');
   });
 });
