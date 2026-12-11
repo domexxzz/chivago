@@ -290,3 +290,28 @@ export function buyersBuying(db: DB, kind: DebrisKind): ScrapBuyer[] {
     ).all(kind),
   ).map((r) => toBuyer(db, r));
 }
+
+/**
+ * The same question for a whole case, which has more than one kind in it.
+ *
+ * ONE ENTRY A KIND, AND KINDS WITH NOBODY ARE KEPT. The desk has to be able
+ * to say "rope: nobody yet" - dropping the empty ones would make an absence
+ * look like a kind that was never there, and the officer would go on
+ * wondering whether anybody takes rope at all.
+ *
+ * Six queries at the very most, because `DebrisKind` has six members. Not
+ * worth a single clever query that returns rows the caller has to regroup.
+ */
+export function buyersForKinds(
+  db: DB,
+  kinds: readonly DebrisKind[],
+): { kind: DebrisKind; who: ScrapBuyer[] }[] {
+  const seen = new Set<DebrisKind>();
+  const out: { kind: DebrisKind; who: ScrapBuyer[] }[] = [];
+  for (const kind of kinds) {
+    if (seen.has(kind)) continue;
+    seen.add(kind);
+    out.push({ kind, who: buyersBuying(db, kind) });
+  }
+  return out;
+}

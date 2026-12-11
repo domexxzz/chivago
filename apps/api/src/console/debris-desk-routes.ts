@@ -20,7 +20,8 @@ import {
 import type { HostSession } from '../host-auth.ts';
 import { BodyTooLarge, boundedForm } from '../http.ts';
 import { MAX_BYTES, UnsupportedUpload } from '../uploads.ts';
-import { debrisCasePage, debrisDeskPage, debrisNotYoursPage } from './debris-desk.ts';
+import { buyersForKinds } from '../scrap-buyer-service.ts';
+import { debrisCasePage, debrisDeskPage, debrisNotYoursPage, type BuyersForCase } from './debris-desk.ts';
 import { debrisValuePage } from './debris-value.ts';
 import type { Locale } from './i18n.ts';
 import { messagePage } from './views.ts';
@@ -46,8 +47,19 @@ export function mountDebrisDesk(app: Hono, deps: Deps): void {
   const casePage = (c: Context, s: HostSession, scope: DebrisDeskScope, caseId: string, problem?: string, status: 200 | 400 | 409 | 413 | 415 = 200) => {
     const detail = debrisCaseForDesk(db, scope, caseId);
     if (!detail) return c.html(messagePage(localeFor(c), 'notFound', 'notInYourQueue', DESK), 404);
+    /*
+      WHAT WAS FOUND BEATS WHAT WAS REPORTED, once anybody has been.
+
+      Before collection the kinds are what people standing on a beach said,
+      and the card says so. After it they are what the crew wrote down, which
+      is the list a merchant is actually being rung about - and they are not
+      always the same list, which is the point of recording both.
+    */
+    const from = detail.collection ? 'found' : 'reported';
+    const kinds = detail.collection ? detail.collection.foundKinds : detail.kinds;
+    const buyers: BuyersForCase = { from, forKinds: buyersForKinds(db, kinds) };
     return c.html(debrisCasePage({
-      ...chromeOf(c, s), detail, csrf: csrfFor(s), problem, runs: runsForDesk(db, scope),
+      ...chromeOf(c, s), detail, csrf: csrfFor(s), problem, runs: runsForDesk(db, scope), buyers,
     }), status);
   };
 

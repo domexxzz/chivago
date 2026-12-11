@@ -10,8 +10,10 @@
 
 import {
   DEBRIS_ACCESS_LABEL, DEBRIS_AMOUNTS, DEBRIS_AMOUNT_LABEL, DEBRIS_KINDS, DEBRIS_KIND_LABEL,
-  type DebrisAccess, type DebrisCaseStatus, type Localised,
+  sayQuote,
+  type DebrisAccess, type DebrisCaseStatus, type DebrisKind, type Localised,
 } from '@chivago/core';
+import type { ScrapBuyer } from '../scrap-buyer-service.ts';
 import type { DebrisRunForDesk } from '../debris-boat-service.ts';
 import type { DebrisDesk, DebrisDeskCase, DebrisDeskCaseDetail } from '../debris-desk-service.ts';
 import { html, layout, type Raw } from './html.ts';
@@ -240,8 +242,24 @@ export function debrisDeskPage(c: Chrome & { desk: DebrisDesk; csrf: string; pro
 
 /* ------------------------------------------------------------- one case -- */
 
+/**
+ * Who said they buy what this case is made of.
+ *
+ * `from` is the difference between a guess and a fact: before anybody has
+ * been, the kinds are what people standing on a beach said; afterwards they
+ * are what the crew wrote down. The card says which, because the phone call
+ * is a different conversation in each case.
+ */
+export interface BuyersForCase {
+  from: 'reported' | 'found';
+  forKinds: { kind: DebrisKind; who: ScrapBuyer[] }[];
+}
+
 export function debrisCasePage(
-  c: Chrome & { detail: DebrisDeskCaseDetail; csrf: string; problem?: string; runs?: DebrisRunForDesk[] },
+  c: Chrome & {
+    detail: DebrisDeskCaseDetail; csrf: string; problem?: string;
+    runs?: DebrisRunForDesk[]; buyers?: BuyersForCase; today?: string;
+  },
 ): string {
   const { locale, detail: d } = c;
   const decided = d.status === 'dismissed' || d.status === 'closed';
@@ -308,6 +326,8 @@ export function debrisCasePage(
       </div>`}
 
     ${d.collection ? collectionCard(d, locale) : ''}
+
+    ${buyersCard(c)}
 
     <div class="card" style="margin-top:16px">
       <div class="kicker">${L(locale, 'Record', 'บันทึกการตัดสินใจ', '记录')}</div>
@@ -410,6 +430,95 @@ function closeForm(d: DebrisDeskCaseDetail, csrf: string, locale: Locale): Raw {
         '垃圾还在沙滩上就结案，会让之后的每个数字都出错，所以剩余部分会重新排队。')}</p>
       <button class="btn btn-primary" type="submit" style="margin-top:6px">${L(locale, 'Close the job', 'ปิดงาน', '结案')}</button>
     </form>`;
+}
+
+/*
+  Who buys what came off this beach (CHV-33).
+
+  THE CARD CARRIES NO WEIGHT AND NO TOTAL, AND THAT IS THE WHOLE DESIGN.
+  `debris-value.ts` already promises, in `NOT_CLAIMED`, that nothing in this
+  product prices rubbish. Put "6.4 kg" beside "2.5 baht a kilo" and the card
+  has priced the pile, whether or not anybody writes the multiplication - and
+  an officer who reads 16 baht off a screen will say it in a meeting, where it
+  becomes a budget line that no merchant ever agreed to. The weight stays on
+  the collection card above, where it is a fact about what was cleared. The
+  price stays here, where it is a thing somebody said on a day. Nothing joins
+  them.
+
+  WHAT APPROVAL BOUGHT, AND ALL IT BOUGHT. An approved buyer said they buy
+  this material. They did not say they will come to Ko Sichang, that they want
+  this pile, or that the price still holds. So this card ends in a phone
+  number and a sentence saying the call is the officer's to make - never a
+  button, because there is nothing here to press that would be true.
+
+  A KIND WITH NOBODY IS STILL LISTED. "Rope: nobody yet" is an answer. An
+  absence rendered as nothing looks like a kind that was never in the case,
+  and the officer goes on wondering whether anybody takes rope at all.
+*/
+function buyersCard(
+  c: Chrome & { detail: DebrisDeskCaseDetail; buyers?: BuyersForCase; today?: string },
+): Raw | string {
+  const { locale, detail: d, buyers } = c;
+  /*
+    Absent, not empty, on a case nobody will clear. A dismissed case was
+    closed without collecting: there is no pile to ring anybody about, and a
+    list of merchants under that decision would read like a second opinion on
+    it.
+  */
+  if (!buyers || d.status === 'dismissed') return '';
+
+  const today = c.today ?? new Date().toISOString().slice(0, 10);
+  const anybody = buyers.forKinds.some((k) => k.who.length > 0);
+
+  return html`
+    <div class="card" style="margin-top:16px">
+      <div class="kicker">${L(locale, 'Who said they buy this', 'ใครบอกว่ารับซื้อของพวกนี้', '谁说收购这些')}</div>
+      <p class="muted">${buyers.from === 'found'
+        ? L(locale,
+          'For what the crew found and wrote down, not for what was reported.',
+          'สำหรับสิ่งที่ทีมเก็บเจอจริงและบันทึกไว้ ไม่ใช่สิ่งที่ผู้รายงานบอก',
+          '针对清理队实际发现并记录的内容，而非报告人所说的。')
+        : L(locale,
+          'For what the reporters said is there. Nobody has been yet, so this is a guess about the pile, not a fact about it.',
+          'สำหรับสิ่งที่ผู้รายงานบอกว่ามีอยู่ ยังไม่มีใครไปดู นี่จึงเป็นการคาดเดาเรื่องกองนี้ ไม่ใช่ข้อเท็จจริง',
+          '针对报告人所说的内容。还没有人去过，所以这是对垃圾堆的推测，而非事实。')}</p>
+
+      ${buyers.forKinds.length === 0
+        ? html`<div class="muted">${L(locale,
+          'The case does not say what the rubbish is, so there is nothing to look up.',
+          'เคสนี้ยังไม่ได้ระบุว่าขยะเป็นอะไร จึงยังไม่มีอะไรให้ค้น',
+          '本案件未说明垃圾种类，因此无从查询。')}</div>`
+        : html`<table class="table" style="width:100%;margin-top:8px"><tbody>
+          ${buyers.forKinds.map((k) => html`
+            <tr>
+              <th style="white-space:nowrap;vertical-align:top">${say(locale, DEBRIS_KIND_LABEL[k.kind])}</th>
+              <td>${k.who.length === 0
+                ? html`<span class="muted">${L(locale,
+                  'No approved buyer for this yet.',
+                  'ยังไม่มีผู้รับซื้อที่อนุมัติแล้วสำหรับอันนี้',
+                  '目前还没有已批准的收购方。')}</span>`
+                : html`<ul style="margin:0;padding-left:18px">${k.who.map((b) => html`
+                  <li style="margin-bottom:6px">
+                    <strong>${b.businessName}</strong> · ${b.whereLabel}<br>
+                    <a href="tel:${b.contactPhone.replace(/[^+0-9]/g, '')}">${b.contactPhone}</a>
+                    <span class="muted">(${b.contactName})</span>
+                    <div class="muted">${say(locale, sayQuote(
+                      b.quotes.find((q) => q.kind === k.kind)!, today,
+                    ))}</div>
+                  </li>`)}</ul>`}</td>
+            </tr>`)}
+        </tbody></table>`}
+
+      <p class="muted" style="margin-top:12px">${anybody
+        ? L(locale,
+          'They said they buy the material. They did not agree to take this pile, come to the island, or hold that price - ringing them is yours to do. What it weighs, what it is worth on the day, and who pays whom are between you and them; this app does not buy, weigh or pay for any of it.',
+          'พวกเขาบอกว่ารับซื้อวัสดุชนิดนี้ ไม่ได้ตกลงว่าจะรับกองนี้ จะมาที่เกาะ หรือจะยืนราคานั้น การโทรเป็นเรื่องที่เจ้าหน้าที่ต้องทำเอง ของหนักเท่าไร วันนั้นราคาเท่าไร และใครจ่ายใคร เป็นเรื่องระหว่างคุณกับเขา แอปนี้ไม่ได้รับซื้อ ไม่ได้ชั่ง และไม่ได้จ่ายเงินให้ใคร',
+          '他们说收购这种材料。他们并未同意接收这堆垃圾、来岛上，或维持该价格——打电话要由您自己来。重量多少、当天值多少、谁付给谁，都是您和他们之间的事；本应用不收购、不称重、也不付款。')
+        : L(locale,
+          'Nobody has registered to buy these yet. The form is at /console/apply-buyer, and a merchant somebody rings can be typed in by whoever made the call.',
+          'ยังไม่มีใครลงทะเบียนรับซื้อของพวกนี้ ฟอร์มอยู่ที่ /console/apply-buyer และร้านที่มีคนโทรไปถาม ให้คนที่โทรเป็นคนพิมพ์เข้ามาได้',
+          '目前还没有人登记收购这些。表单在 /console/apply-buyer，打过电话的人可以代为填写商家资料。')}</p>
+    </div>`;
 }
 
 function collectionCard(d: DebrisDeskCaseDetail, locale: Locale): Raw {

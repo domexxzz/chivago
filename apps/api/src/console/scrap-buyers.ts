@@ -270,10 +270,19 @@ const detail = (label: Localised, value: string): Raw => html`
  * them. A table of bare numbers rendered in this file would be the console
  * quietly disagreeing with the rest of the product about what a figure means.
  */
+/*
+  THE MATERIAL IS THE LABEL, NOT PART OF THE SENTENCE. This list runs over
+  every material one buyer named, so each line has to say which - but the
+  business name is the `<h3>` directly above it, and `sayQuote` used to carry
+  it, so the name came out twice two lines apart. The label is markup here and
+  the sentence says only what the quote can.
+*/
 const quoteLines = (buyer: ScrapBuyer, today: string): Raw => html`
   <ul style="margin:12px 0 0;padding-left:20px">
-    ${buyer.quotes.map((quote) => html`<li>${esc(sayQuote(quote, today, buyer.businessName).th)}
-      <span class="muted">${esc(sayQuote(quote, today, buyer.businessName).en)}</span></li>`)}
+    ${buyer.quotes.map((quote) => html`<li>
+      <strong>${esc(DEBRIS_KIND_LABEL[quote.kind].th)}</strong> — ${esc(sayQuote(quote, today).th)}
+      <span class="muted">${esc(DEBRIS_KIND_LABEL[quote.kind].en)} — ${esc(sayQuote(quote, today).en)}</span>
+    </li>`)}
   </ul>`;
 
 /**

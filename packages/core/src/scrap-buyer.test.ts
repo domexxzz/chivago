@@ -179,26 +179,38 @@ describe('A PRICE IS A QUOTE ON A DATE, AND THE MODEL SAYS WHEN IT GOES QUIET', 
 });
 
 describe('WHAT THE SENTENCES MAY AND MAY NOT SAY', () => {
-  const current = sayQuote(
-    { kind: 'glass', bahtPerKg: 2.5, statedOn: '2026-12-19' }, '2026-12-20', 'บุญรอด รับแก้ว',
-  );
-  const old = sayQuote(
-    { kind: 'glass', bahtPerKg: 2.5, statedOn: '2026-06-01' }, '2026-12-20', 'บุญรอด รับแก้ว',
-  );
-  const quiet = sayQuote(
-    { kind: 'glass', bahtPerKg: null, statedOn: '2026-12-19' }, '2026-12-20', 'บุญรอด รับแก้ว',
-  );
+  const current = sayQuote({ kind: 'glass', bahtPerKg: 2.5, statedOn: '2026-12-19' }, '2026-12-20');
+  const old = sayQuote({ kind: 'glass', bahtPerKg: 2.5, statedOn: '2026-06-01' }, '2026-12-20');
+  const quiet = sayQuote({ kind: 'glass', bahtPerKg: null, statedOn: '2026-12-19' }, '2026-12-20');
 
-  test('a current quote names who said it and when', () => {
+  test('a current quote says the price and the day it was said', () => {
     const en = said(current, 'en');
-    assert.match(en, /บุญรอด รับแก้ว/);
     assert.match(en, /2026-12-19/);
     assert.match(en, /2\.5/);
   });
 
+  /*
+    The sentence carries neither the buyer nor the material, because every
+    screen that shows it already does: the name is bold on the line above and
+    the material is the row header. Carrying them put the name on the page
+    twice, two lines apart.
+  */
+  test('the sentence names neither the buyer nor the material', () => {
+    for (const lang of ['en', 'th', 'zh'] as const) {
+      for (const sentence of [current, old, quiet]) {
+        const line = said(sentence, lang);
+        assert.doesNotMatch(line, /บุญรอด/, `the ${lang} sentence names a buyer`);
+        assert.doesNotMatch(line, /glass|ขวดแก้ว|玻璃/i,
+          `the ${lang} sentence names the material its caller already labels`);
+      }
+    }
+  });
+
   test('an old quote says it is old rather than repeating it as today’s price', () => {
     const en = said(old, 'en');
-    assert.match(en, /said in|no longer|out of date|was/i);
+    assert.match(en, /a while ago|no longer|out of date/i,
+      'an old quote carries no mark that it is old');
+    assert.match(en, /2026-06-01/, 'the day it was said is what makes it old');
     assert.doesNotMatch(
       en, /will pay|pays \d|today/i,
       'an old quote was repeated as a price somebody can expect',
