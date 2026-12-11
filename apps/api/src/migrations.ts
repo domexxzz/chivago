@@ -3978,6 +3978,74 @@ export function migrate(db: DB): string[] {
     applied.push('trip_bundles');
   }
 
+  /*
+    -- Who buys what the island clears (CHV-33) ----------------------------
+
+    A BUYER IS NOT AN OPERATOR, AND APPROVING ONE MINTS NOTHING. The table
+    beside this one, `operator_applications`, ends in a `hosts` row and a
+    console key because an approved operator answers travellers. A glass
+    merchant in Si Racha answers nobody in this app: there is no key column
+    here, no `host_id`, and no path from an approval to an account. What an
+    approval buys is a phone number the debris desk may ring.
+
+    A BUYER IS NOT A LISTING EITHER. No `kind` column drawn from
+    `ListingKind`, no foreign key to `listings`, nothing a traveller-facing
+    query could reach. The materials are `DebrisKind`, which is the island's
+    own sorting, not the marketplace's.
+
+    ONE PRICE A MATERIAL, ENFORCED BY THE KEY. `PRIMARY KEY (buyer_id, kind)`
+    rather than a surrogate id: two prices for one material is no price,
+    because whichever row is read first wins silently and the merchant never
+    finds out which of the two we quoted.
+
+    THE PRICE IS NULLABLE AND THE DATE IS NOT. "I will not quote over the
+    phone" is a real answer and is held as NULL; "I will take it for nothing"
+    is a different real answer and is held as 0. A price with no date is not
+    a price at all, so `stated_on` is NOT NULL - see `buyerQuoteStanding`,
+    which reads that date and lets a quote go quiet by itself rather than
+    sitting there looking current forever.
+
+    A REFUSAL CARRIES A REASON, as it does next door: a business that filled
+    in a form is owed a sentence either way.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS scrap_buyer_applications (
+      id            TEXT PRIMARY KEY,
+      business_name TEXT NOT NULL,
+      where_label   TEXT NOT NULL,
+      contact_name  TEXT NOT NULL,
+      contact_phone TEXT NOT NULL,
+      contact_email TEXT,
+      note          TEXT,
+      state         TEXT NOT NULL DEFAULT 'pending'
+        CHECK (state IN ('pending','approved','rejected')),
+      submitted_at  TEXT NOT NULL,
+      decided_at    TEXT,
+      decided_by    TEXT,
+      reason        TEXT,
+      CHECK (state <> 'rejected' OR (reason IS NOT NULL AND trim(reason) <> '')),
+      CHECK (state = 'pending' OR (decided_at IS NOT NULL AND decided_by IS NOT NULL))
+    );
+    CREATE TABLE IF NOT EXISTS scrap_buyer_quotes (
+      buyer_id    TEXT NOT NULL REFERENCES scrap_buyer_applications(id) ON DELETE CASCADE,
+      kind        TEXT NOT NULL
+        CHECK (kind IN ('foam','net_rope','plastic_bottle','glass','wood_plant','general')),
+      baht_per_kg REAL,
+      stated_on   TEXT NOT NULL,
+      PRIMARY KEY (buyer_id, kind),
+      CHECK (baht_per_kg IS NULL OR baht_per_kg >= 0)
+    );
+    CREATE INDEX IF NOT EXISTS idx_scrap_buyer_applications_state
+      ON scrap_buyer_applications(state, submitted_at);
+    CREATE INDEX IF NOT EXISTS idx_scrap_buyer_quotes_kind
+      ON scrap_buyer_quotes(kind);
+    CREATE TRIGGER IF NOT EXISTS scrap_buyer_applications_leave_pending_once
+      BEFORE UPDATE ON scrap_buyer_applications
+      WHEN OLD.state <> 'pending'
+      BEGIN SELECT RAISE(ABORT, 'an application that has been decided does not change again'); END;
+  `);
+  applied.push('scrap_buyer_applications');
+
   return applied;
 }
 
