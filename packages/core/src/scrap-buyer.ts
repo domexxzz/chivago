@@ -111,6 +111,30 @@ export const SCRAP_BUYER_LIMITS = {
   note: 600,
 } as const;
 
+/*
+  WHAT EACH FIELD IS CALLED, when somebody has to be told they wrote too much.
+
+  Here rather than beside the form, because the refusal has to name the field
+  in whatever language the person is reading, and `businessName` is not a name
+  in any of them. The form's own labels stay in the form and are deliberately
+  not these: a label over a box reads "Business name", while a sentence reads
+  "Keep the business name to 120 characters" - one string cannot be both
+  without one of them coming out wrong.
+
+  `Required<Localised>` rather than `Localised`: the Chinese is not optional
+  here, because a refusal that silently falls back to English is a refusal
+  somebody cannot act on.
+*/
+export const SCRAP_BUYER_FIELD_LABEL:
+  Record<keyof typeof SCRAP_BUYER_LIMITS, Required<Localised>> = {
+  businessName: { en: 'the business name', th: 'ชื่อร้าน', zh: '商号名称' },
+  whereLabel: { en: 'where you take it', th: 'สถานที่รับของ', zh: '收货地点' },
+  contactName: { en: 'the contact name', th: 'ชื่อผู้ติดต่อ', zh: '联系人姓名' },
+  contactPhone: { en: 'the phone number', th: 'เบอร์โทร', zh: '电话号码' },
+  contactEmail: { en: 'the email address', th: 'อีเมล', zh: '电子邮箱' },
+  note: { en: 'the note', th: 'หมายเหตุ', zh: '备注' },
+};
+
 const blank = (v: string | null | undefined): boolean => (v ?? '').trim().length === 0;
 
 /** Nine digits is the shortest a Thai mobile or landline gets, +66 form included. */
@@ -215,10 +239,11 @@ export function scrapBuyerProblems(
   for (const [field, limit] of Object.entries(SCRAP_BUYER_LIMITS)) {
     const value = input[field as keyof typeof SCRAP_BUYER_LIMITS];
     if ((value ?? '').length > limit) {
+      const label = SCRAP_BUYER_FIELD_LABEL[field as keyof typeof SCRAP_BUYER_LIMITS];
       problems.push({
-        en: `Keep ${field} to ${limit} characters or fewer.`,
-        th: `ช่องนี้ยาวเกิน ${limit} ตัวอักษร`,
-        zh: `${field} 请控制在 ${limit} 个字符以内。`,
+        en: `Keep ${label.en} to ${limit} characters or fewer.`,
+        th: `${label.th}ยาวเกิน ${limit} ตัวอักษร`,
+        zh: `${label.zh}请控制在 ${limit} 个字符以内。`,
       });
     }
   }

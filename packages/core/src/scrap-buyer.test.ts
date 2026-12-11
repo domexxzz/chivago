@@ -122,6 +122,29 @@ describe('A BUYER HAS TO SAY WHAT THEY BUY', () => {
     }, TODAY);
     assert.ok(problems.length > 0);
   });
+
+  /*
+    The refusal has to name the field the way the form does, in whatever
+    language is being read. The first version of this interpolated the
+    property name, so a shopkeeper in Si Racha was told to keep
+    `businessName` shorter - a sentence about a variable, to somebody who has
+    never seen one.
+  */
+  test('a field over its limit is named in words, in every language', () => {
+    const [problem] = scrapBuyerProblems({
+      ...BUNROD, contactPhone: '0'.repeat(SCRAP_BUYER_LIMITS.contactPhone + 1),
+    }, TODAY);
+    assert.ok(problem, 'a field over its limit was not refused at all');
+    for (const lang of ['en', 'th', 'zh'] as const) {
+      const sentence = said(problem, lang);
+      assert.doesNotMatch(sentence, /contactPhone|businessName|whereLabel/,
+        `the ${lang} refusal names the property instead of the field`);
+      assert.match(sentence, new RegExp(String(SCRAP_BUYER_LIMITS.contactPhone)),
+        `the ${lang} refusal does not say what the limit is`);
+    }
+    assert.match(said(problem, 'en'), /phone/i);
+    assert.match(said(problem, 'th'), /เบอร์โทร/);
+  });
 });
 
 describe('A PRICE IS A QUOTE ON A DATE, AND THE MODEL SAYS WHEN IT GOES QUIET', () => {
