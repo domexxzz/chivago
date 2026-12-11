@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { openTestDb, row, type DB } from './db-node.ts';
 import {
   InvalidScrapBuyer, approveScrapBuyer, buyersBuying, pendingScrapBuyers,
-  rejectScrapBuyer, scrapBuyerById, scrapBuyersWaiting, submitScrapBuyer,
+  rejectScrapBuyer, scrapBuyerById, submitScrapBuyer,
 } from './scrap-buyer-service.ts';
 
 /*
@@ -109,12 +109,12 @@ describe('a buyer is a request, and it grants nothing', () => {
 });
 
 describe('the queue, oldest first', () => {
-  test('waiting counts only the undecided', () => {
+  test('the queue holds only the undecided', () => {
     submitScrapBuyer(db, BUNROD, NOW);
-    assert.equal(scrapBuyersWaiting(db), 1);
+    assert.equal(pendingScrapBuyers(db).length, 1);
     const [first] = pendingScrapBuyers(db);
     approveScrapBuyer(db, { id: first!.id, by: 'moderator', now: NOW });
-    assert.equal(scrapBuyersWaiting(db), 0);
+    assert.equal(pendingScrapBuyers(db).length, 0);
   });
 
   test('the one that has waited longest is first', () => {

@@ -220,12 +220,6 @@ export function decidedScrapBuyers(db: DB, limit = 50): ScrapBuyer[] {
   ).map((r) => toBuyer(db, r));
 }
 
-/** How many are waiting. For the moderator's nav. */
-export const scrapBuyersWaiting = (db: DB): number =>
-  row<{ n: number }>(
-    db.prepare("SELECT COUNT(*) n FROM scrap_buyer_applications WHERE state = 'pending'").get(),
-  )?.n ?? 0;
-
 function decide(
   db: DB,
   args: { id: string; by: string; state: 'approved' | 'rejected'; reason: string | null; now: Date },
