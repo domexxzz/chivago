@@ -45,7 +45,7 @@ import { color, onFill } from '../theme/index.ts';
 import { zoneTone } from './fair-tones.ts';
 import { edgeNudge, edgeNudgeTop, haloMetres, metreRing, mappable, servicePoints, tightPins, UNPINNED_NOTE, type PinBox } from './map-geometry.ts';
 import { API_BASE } from '../api/client.ts';
-import { SAMUI_BBOX as SAMUI_FRAME, areaByKey, piersIn } from '@chivago/core';
+import { SAMUI_BBOX as SAMUI_FRAME, areaByKey, pierName, piersIn } from '@chivago/core';
 
 /** The island, for a map that was not told which area it is drawing. */
 const SAMUI_AREA = areaByKey('samui');
@@ -1659,7 +1659,7 @@ export function TerrainMap({
       const el = document.createElement('div');
       el.className = 'cg-pier';
       el.setAttribute('role', 'img');
-      const named = t({ en: pier.name.en ?? pier.name.th, th: pier.name.th, zh: pier.name.zh ?? pier.name.th });
+      const named = t(pierName(pier));
       el.setAttribute('aria-label', `${t({ en: 'Pier', th: 'ท่าเรือ', zh: '码头' })}: ${named}`);
       el.innerHTML = PIER_SVG;
       markers.current.push(

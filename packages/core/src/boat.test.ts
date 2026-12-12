@@ -6,6 +6,7 @@ import {
   isFromTheOperator, isSailingTime, lastSeenMinAgo, nextSailing, piersIn, sailsOn,
   sayBookability, sayDepartures, sayWho, seatsLeft, statedSailings,
   type BoatCrossing, type BoatSailing, type BoatSighting,
+  pierName,
 } from './boat.ts';
 
 /**
@@ -307,5 +308,32 @@ describe('the seed carries what is surveyed and nothing else', () => {
     assert.equal(piersIn('samui').length, 0, 'a Sichang pier showed up on Samui');
     assert.equal(crossingsIn('koh-sichang').length, 2);
     assert.deepEqual(crossingsIn('samui'), [], 'a Sichang crossing showed up on Samui');
+  });
+});
+
+describe('a pier reads as the name somebody said, never as an id', () => {
+  test('Thai stands in for the languages nobody has given', () => {
+    const noEnglish = { ...BOAT_PIERS[0], name: { th: 'ท่าทดสอบ', en: null } };
+    assert.deepEqual(pierName(noEnglish), { th: 'ท่าทดสอบ', en: 'ท่าทดสอบ', zh: 'ท่าทดสอบ' });
+  });
+
+  test('a name that was given is used as given', () => {
+    const full = { ...BOAT_PIERS[0], name: { th: 'ท่าล่าง', en: 'Tha Lang', zh: '塔朗' } };
+    assert.deepEqual(pierName(full), { th: 'ท่าล่าง', en: 'Tha Lang', zh: '塔朗' });
+  });
+
+  /*
+    The fallback must never be the id. `pier-ko-loy` reads like a name to an
+    English speaker and is not one - it is ours, not the pier's.
+  */
+  test('no pier in the seed falls back to anything resembling its id', () => {
+    for (const pier of BOAT_PIERS) {
+      const shown = Object.values(pierName(pier));
+      for (const value of shown) {
+        assert.ok(value.length > 0, `${pier.id} shows an empty name`);
+        assert.notEqual(value, pier.id, `${pier.id} shows its own id as a name`);
+        assert.ok(!/^pier-/.test(value), `${pier.id} shows an id-shaped name: ${value}`);
+      }
+    }
   });
 });
