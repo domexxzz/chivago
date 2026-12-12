@@ -45,7 +45,7 @@ import { color, onFill } from '../theme/index.ts';
 import { zoneTone } from './fair-tones.ts';
 import { edgeNudge, edgeNudgeTop, haloMetres, metreRing, mappable, servicePoints, tightPins, UNPINNED_NOTE, type PinBox } from './map-geometry.ts';
 import { API_BASE } from '../api/client.ts';
-import { SAMUI_BBOX as SAMUI_FRAME, areaByKey, pierName, piersIn } from '@chivago/core';
+import { SAMUI_BBOX as SAMUI_FRAME, areaByKey, pierName, piersIn, sayCaught, trapsIn } from '@chivago/core';
 
 /** The island, for a map that was not told which area it is drawing. */
 const SAMUI_AREA = areaByKey('samui');
@@ -380,6 +380,13 @@ const MARK_CSS = `
   background:${color.brand};border:2px solid #ffffff;box-shadow:0 2px 6px rgba(8,26,48,.4)}
 .cg-pier svg{width:13px;height:13px;display:block}
 .cg-night .cg-pier{box-shadow:0 0 7px rgba(140,200,255,.55)}
+/* A trap is not a pier and must not read as one. They sit on the same map a
+   few hundred metres apart: a square net in the accent green, against the
+   round anchor in the brand blue the piers wear. */
+.cg-trap{display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;
+  background:${color.accent};border:2px solid #ffffff;box-shadow:0 2px 6px rgba(8,26,48,.4)}
+.cg-trap svg{width:13px;height:13px;display:block}
+.cg-night .cg-trap{box-shadow:0 0 7px rgba(140,200,255,.55)}
 .cg-here{display:flex;align-items:center;justify-content:center;width:18px;height:18px}
 .cg-here i{display:block;width:18px;height:18px;border-radius:50%;background:${color.brand};border:3px solid #ffffff;
   box-shadow:0 2px 8px rgba(8,26,48,.45);animation:cg-here-beat 2.6s ease-in-out infinite;will-change:transform}
@@ -516,6 +523,19 @@ const PIER_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true">
 <path d="M12 7.4V21" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round"/>
 <path d="M6.5 11.5h11" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round"/>
 <path d="M4 15.5a8 8 0 0 0 16 0" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round"/>
+</svg>`;
+
+/*
+  A floating trash trap: a square net on the water line.
+
+  Deliberately unlike PIER_SVG. The two sit on the same map a few hundred
+  metres apart and a traveller who mistakes one for the other walks to the
+  wrong side of a beach.
+*/
+const TRAP_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true">
+<rect x="4.5" y="4.5" width="15" height="12" rx="1.6" fill="none" stroke="#ffffff" stroke-width="2"/>
+<path d="M4.5 10.5h15M12 4.5v12" stroke="#ffffff" stroke-width="1.4"/>
+<path d="M3 20.2c1.8 0 1.8-1.5 3.6-1.5s1.8 1.5 3.6 1.5 1.8-1.5 3.6-1.5 1.8 1.5 3.6 1.5 1.8-1.5 3.6-1.5" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round"/>
 </svg>`;
 
 /** The existing compass rose for the ordinary map view. */
@@ -1664,6 +1684,38 @@ export function TerrainMap({
       el.innerHTML = PIER_SVG;
       markers.current.push(
         new Marker({ element: el, anchor: 'center' }).setLngLat([pier.lng, pier.lat]).addTo(m),
+      );
+    }
+
+    /*
+      THE TRASH TRAPS (CHV-37), DERIVED THE SAME WAY THE PIERS ARE.
+
+      `trapsIn` ships empty today - no trap is in any water and docs/87 §4 is
+      the form that finds out where one could go - so this loop draws nothing
+      and is meant to. The day a trap is seeded the pin appears here with no
+      other change, which is what `trash-trap.ts` promises in its header.
+
+      A PROPOSED TRAP IS NOT DRAWN. `proposed` means somebody suggested the
+      spot, not that a net is floating there, and the whole argument in
+      `drop-off.ts` about pins for things that are not there applies: a
+      traveller does not walk to a beach to see a plan.
+    */
+    for (const trap of (area ? trapsIn(area.key) : []).filter((t) => !t.proposed)) {
+      const el = document.createElement('div');
+      el.className = 'cg-trap';
+      el.setAttribute('role', 'img');
+      /*
+        The label carries the catch, because a pin that says only "trap" says
+        nothing a sponsor or a traveller wanted to know - and `sayCaught`
+        already refuses to turn an unweighed trap into a zero.
+      */
+      el.setAttribute(
+        'aria-label',
+        `${t({ en: 'Trash trap', th: 'ตะแกรงดักขยะ', zh: '垃圾拦截网' })}: ${t(trap.name)}. ${t(sayCaught(trap))}`,
+      );
+      el.innerHTML = TRAP_SVG;
+      markers.current.push(
+        new Marker({ element: el, anchor: 'center' }).setLngLat([trap.lng, trap.lat]).addTo(m),
       );
     }
 
