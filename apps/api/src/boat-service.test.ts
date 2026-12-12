@@ -53,11 +53,26 @@ beforeEach(() => {
   addUser('rider-b');
 });
 
-describe('the catalogue is empty until somebody has stood at the pier', () => {
-  test('every area has no crossing, and that is the shipped answer', () => {
-    assert.deepEqual([...BOAT_CROSSINGS], []);
-    for (const area of ['koh-sichang', 'samui', 'rmutt'] as const) {
+describe('the shipped catalogue serves one island and invents nothing for the rest', () => {
+  test('Sichang has both directions; no other area grew a crossing', () => {
+    assert.equal(BOAT_CROSSINGS.length, 2, 'the shipped catalogue changed shape');
+    assert.equal(crossingsForArea(db, 'koh-sichang', noon).length, 2,
+      'the island lost a direction');
+    for (const area of ['samui', 'rmutt'] as const) {
       assert.deepEqual(crossingsForArea(db, area, noon), [], `${area} grew a crossing from nowhere`);
+    }
+  });
+
+  /*
+    The shipped times carry no capacity, so the service must keep passing
+    requests rather than counting seats. This is the end-to-end form of the
+    guard in `packages/core/src/boat.test.ts`.
+  */
+  test('the shipped crossings offer a request, never a counted seat', () => {
+    for (const today of crossingsForArea(db, 'koh-sichang', noon)) {
+      assert.equal(today.bookability, 'request-only', `${today.crossing.id} firmed up a request`);
+      assert.equal(today.seatsLeft, null, `${today.crossing.id} put a number on uncounted seats`);
+      assert.match(today.says.holding.en, /not a reserved seat/);
     }
   });
 
