@@ -10,7 +10,7 @@
 
 import { Pressable, View } from 'react-native';
 import { ChevronRight, Ship } from 'lucide-react-native';
-import { piersIn, type AreaKey } from '@chivago/core';
+import { crossingsIn, piersIn, statedSailings, type AreaKey } from '@chivago/core';
 import { BusStrip } from '../../components/BusStrip.tsx';
 import { DebrisReportCard } from '../../components/DebrisReportCard.tsx';
 import { api } from '../../api/client.ts';
@@ -43,16 +43,26 @@ export function Bus({ areaKey, onToast }: { areaKey: AreaKey; onToast?: (m: stri
  * rule: `piersIn` is a shipped fact, checked with no request, so an area
  * nobody has surveyed shows no row rather than an empty one.
  *
- * WHAT IT DELIBERATELY DOES NOT DO is name a time. The sailings are not
- * written down yet (docs/87, the 18-20 December trip), and a row on Home is
- * the worst place to guess at one - it is the line somebody reads at a glance
- * and plans their afternoon around. So the row says what it has, which today
- * is the pier, and the screen behind it says the rest in the server's own
- * careful words.
+ * WHAT IT DELIBERATELY DOES NOT DO is name a time, even now that there are
+ * times to name. A row on Home is the worst place for one - it is the line
+ * somebody reads at a glance and plans their afternoon around, and the times
+ * this app holds were read off a page that dates itself to 2022 (docs/85
+ * §18). A glanceable row cannot carry that caveat, so it carries none of the
+ * authority either: it says how much is known and sends the reader to the
+ * screen that says who said it and when.
+ *
+ * THE LINE IS DERIVED, NOT WRITTEN. It used to read "Sailing times are not
+ * written down yet" as a fixed string, and on 12 Dec 2026 that sentence went
+ * on being shown for hours after the timetable landed - the row asserted a
+ * fact about the data instead of asking it. Anything this row says about how
+ * much is known now comes from the seed it is describing.
  */
 export function Boat({ areaKey, onOpen }: { areaKey: AreaKey; onOpen?: () => void }) {
   const piers = piersIn(areaKey);
   if (piers.length === 0 || !onOpen) return null;
+
+  const rounds = crossingsIn(areaKey)
+    .reduce((n, c) => n + statedSailings(c).length, 0);
 
   return (
     <View style={{ paddingHorizontal: gutter, paddingTop: 18 }}>
@@ -70,11 +80,17 @@ export function Boat({ areaKey, onOpen }: { areaKey: AreaKey; onOpen?: () => voi
         <View style={{ flex: 1, flexShrink: 1 }}>
           <Label>{t({ en: 'Boats and piers', th: 'เรือและท่าเรือ', zh: '船班与码头' })}</Label>
           <Body size={13} colour={color.neutral700} numberOfLines={2} style={{ marginTop: 2 }}>
-            {t({
-              en: 'Sailing times are not written down yet. The pier is.',
-              th: 'เวลารอบเรือยังไม่ได้จด แต่รู้ตำแหน่งท่าเรือแล้ว',
-              zh: '班次时间尚未记录，但码头位置已知。',
-            })}
+            {rounds === 0
+              ? t({
+                  en: 'Sailing times are not written down yet. The pier is.',
+                  th: 'เวลารอบเรือยังไม่ได้จด แต่รู้ตำแหน่งท่าเรือแล้ว',
+                  zh: '班次时间尚未记录，但码头位置已知。',
+                })
+              : t({
+                  en: `${rounds} sailings written down. Open for the times and who said so.`,
+                  th: `มีรอบเรือที่จดไว้ ${rounds} รอบ กดดูเวลาและว่าใครบอก`,
+                  zh: `已记录 ${rounds} 个班次。点开查看时间和消息来源。`,
+                })}
           </Body>
         </View>
         <ChevronRight size={18} color={color.neutral400} strokeWidth={2} />
