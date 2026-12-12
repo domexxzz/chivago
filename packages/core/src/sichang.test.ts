@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { describe, test } from 'node:test';
 import { KOH_SICHANG_BBOX, KU_SRIRACHA_BBOX, areaByKey, areaOfPlace, inArea } from './areas.ts';
+import { DROP_OFF_POINTS } from './drop-off.ts';
 import { ACTIVE_QUESTS, SAFETY_PHRASES, SEED_HOSTS, SEED_OFFERS, SEED_PLACES, SEED_QUESTS } from './seed.ts';
 
 const area = areaByKey('koh-sichang');
@@ -152,5 +153,73 @@ describe('Koh Sichang', () => {
   test('the field-trial quests award the published EXP and no spendable points', () => {
     assert.equal(ACTIVE_QUESTS.reduce((sum, q) => sum + (q.rewardExp ?? 0), 0), 800);
     assert.ok(ACTIVE_QUESTS.every((q) => q.rewardPoints === 0));
+  });
+});
+
+/**
+ * The two glass samples, and the assumption they were written to replace.
+ *
+ * `docs/85-the-waste-problem-th.md` §1 found that source separation on Ko
+ * Sichang is already running - two apps, a sorting belt, 13 government units
+ * and 110 businesses - so a quest about sorting fills no gap. §3 found the
+ * bottleneck instead: ฿700-900 per tonne to ship recyclable material off the
+ * island, against glass at 58.8% of everything recovered. SC-06 and SC-07 are
+ * the pair written on that, and these tests hold the three properties that
+ * make them that pair rather than two more clean-ups.
+ */
+describe('Koh Sichang, the glass hand-over samples', () => {
+  const glass = SEED_QUESTS.filter((q) => q.code === 'SC-06' || q.code === 'SC-07');
+
+  test('both exist, and both are the island\'s own environmental work', () => {
+    assert.equal(glass.length, 2, 'SC-06 and SC-07 are the glass pair');
+    for (const q of glass) {
+      assert.ok(inArea(area, q), `${q.code} is not on the island`);
+      assert.equal(q.esgPillar, 'environmental', `${q.code} must report under the right pillar`);
+      assert.equal(q.host.id, SEED_HOSTS.sichangTeam!.id, `${q.code} names a host nobody has signed`);
+    }
+  });
+
+  /*
+    THE FENCE IS ON THE GATE, not on a bin and not on a stretch of beach.
+    `docs/86-can-a-bin-read-itself-th.md` §10: a bin cannot read itself, so
+    what gets measured is the hand-over - and a hand-over has a place. Both
+    coordinates are gates the drop-off layer already proposes a point at, so
+    a quest fence and a bin can never drift apart into two different spots.
+  */
+  test('each one is anchored on a hand-over gate the drop-off layer already names', () => {
+    for (const q of glass) {
+      const point = DROP_OFF_POINTS.find((p) => p.lat === q.lat && p.lng === q.lng);
+      assert.ok(point, `${q.code} is fenced somewhere no drop-off point stands`);
+      assert.ok(point.accepts.includes('glass'), `${point.id} does not take glass`);
+    }
+  });
+
+  /*
+    Nobody has agreed to weigh anything or sign for it, so neither is
+    published. Publishing is a host saying yes, an operator running
+    `POST /internal/open-area`, and the deck's "5 quests · up to 800 XP"
+    changing to match - three things, and this test is the one that notices
+    if the first two happen without the third.
+  */
+  test('neither is published, and both say sample in all three languages', () => {
+    for (const q of glass) {
+      assert.ok(!ACTIVE_QUESTS.some((a) => a.code === q.code), `${q.code} went live without a host`);
+      assert.match(q.name.en, /\(sample\)/, `${q.code}: the English does not say sample`);
+      assert.match(q.name.th, /\(ตัวอย่าง\)/, `${q.code}: the Thai does not say sample`);
+      assert.ok(q.name.zh, `${q.code}: no Chinese name at all`);
+      assert.match(q.name.zh, /（示例）/, `${q.code}: the Chinese does not say sample`);
+    }
+  });
+
+  /*
+    The figures the earlier proposal leaned on - 338 kg/day avoided and 46.3%
+    - have no source outside the organisers' own data pack (`docs/85` §7.1),
+    so no copy on this island may carry them. A quest name is copy.
+  */
+  test('no island quest repeats a figure the research could not source', () => {
+    for (const q of SEED_QUESTS.filter((item) => inArea(area, item))) {
+      const copy = [q.name.en, q.name.th, q.name.zh, q.where.en, q.where.th, q.where.zh].join(' ');
+      assert.doesNotMatch(copy, /338|46\.3/, `${q.code} prints an unsourced figure`);
+    }
   });
 });

@@ -19,6 +19,13 @@ import sichangGreenJourney from '../../assets/quest-sichang-green-journey.png';
  * the new codes put all five of the live quests on the generic community
  * image, so the demo island showed one picture five times. Both map to the
  * same artwork, which is the truth: it is the same activity either way.
+ *
+ * SC-06 AND SC-07 ARE DELIBERATELY NOT HERE. They are the island's two glass
+ * hand-over samples (`seed.ts`), not a sixth and seventh numbering of these
+ * five, and no photograph in this bundle shows sorted glass being weighed at
+ * a gate. They fall through to the community image, which claims nothing
+ * about a place or a measured result, and that stays the right answer until
+ * there is a picture of the thing itself.
  */
 const SICHANG_ARTWORK: Record<string, ImageSourcePropType> = {
   'SG-01': sichangExplorer,

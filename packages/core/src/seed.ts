@@ -1266,6 +1266,125 @@ export const SEED_QUESTS: Quest[] = [
     lat: 13.1454, lng: 100.806835, geofenceRadiusM: 120,
   },
   /*
+    THE TWO SAMPLES THE WASTE RESEARCH PUT BACK ON THE DRAWING BOARD.
+
+    Every Koh Sichang quest above this line, and the five pilot briefs below
+    it, rest on one assumption: that the island's problem is sorting at the
+    source, and that a traveller who sorts and a host who signs for it is the
+    missing piece. `docs/85-the-waste-problem-th.md` §1 read that assumption
+    against the municipality's own record and found it already taken. As of
+    13 November 2026 Ko Sichang runs source separation with two apps, a
+    sorting belt at the disposal yard, all 13 government units on the island
+    and 110 businesses, with SCG and Thai Beverage behind it, and new waste
+    to landfill reported down from 90% to 1%. A sorting quest fills no gap
+    here; it is a thing the island already does better than we could offer.
+
+    WHAT THE BOTTLENECK ACTUALLY IS (`docs/85` §3, from the Coca-Cola
+    Foundation / CEWT study at Mae Fah Luang University): shipping recyclable
+    material OFF the island costs ฿700-900 per tonne before subsidy and
+    ฿209-436 after it, so the buy-back shops can only pay a low price, and a
+    low price is why nobody sorts. And of everything recovered - 7,224.97
+    tonnes since 2022 across the project's islands - GLASS IS 58.8%, with
+    metal at 11.7%, paper 8.8% and plastic 8.7%. Glass is the heaviest
+    fraction per baht it fetches, which makes it the exact fraction the
+    freight line eats. The plastic bottle is the image this kind of work
+    always reaches for, and on this island it is the 8.7% answer.
+
+    SO THESE TWO QUESTS SPLIT ALONG THAT LINE, and neither of them asks
+    anybody to report that they sorted:
+
+      SC-06 - the glass that boards the boat, weighed at the pier before it
+      does. The kilogram is the thing somebody can be paid or subsidised
+      against, and `docs/85` §3 has CEWT building a reporting system to
+      confirm the transport of recyclable material, reduce the reliance on a
+      coordinator and increase transparency (translated from the Thai). That
+      is this product's own description, written by somebody else.
+
+      SC-07 - the glass that never buys a ferry ticket. A kilogram that stays
+      on the island, reused or bought back where it already is, costs the
+      ฿700-900 nothing. It is the cheaper half of the same economics and
+      there is no line for it in anybody's report today. How many buy-back
+      shops the island has and what they pay is question 10 of `docs/85` §9
+      and still unanswered, which is exactly why this one carries our own
+      name as host and not a shop's.
+
+    THEY MEASURE A HANDOVER, NOT A BIN. `docs/86-can-a-bin-read-itself-th.md`
+    §10 is the reason: a bin cannot read its own contents, and the question
+    "what is in this pile" is several difficulty classes above "who brought
+    what, when, how heavy, and who vouched for it". So the fence sits on the
+    gate - the coordinates below are the pier and the shop row the drop-off
+    layer already proposes points at (`drop-off.ts`) - and the evidence is the
+    chain this product already has: geofence, dwell, a named host pressing
+    verify, an append-only ledger, `/verify/:id`. A weight needs no new field
+    either; `QuestProgress.weightKg` already carries the figure the host
+    approved.
+
+    WHO THEY ARE FOR. The two apps on the island bill and register HOUSEHOLDS.
+    The 379,000 travellers who came in 2025 (`docs/85` §7.2) have no account
+    with the municipality, cannot be invoiced and cannot be registered - and
+    they are the people carrying the bottles. That is the first of the two
+    lanes `docs/85` §1 found genuinely open. The second is evidence that is
+    not self-report, which is the paragraph above.
+
+    STILL SAMPLES, AND STILL NOT PUBLISHED. `ACTIVE_QUEST_CODES` is the five
+    field-trial briefs and these are not in it, for the same reason
+    `drop-off.ts` ships with no confirmed point: nobody on the island has
+    agreed to weigh anything or sign for it. Publishing them is three things,
+    not one - a host who says yes, an operator running `POST
+    /internal/open-area`, and the deck's own "5 quests · up to 800 XP"
+    changing to match. The "(sample)" comes off the day the first of those
+    happens.
+
+    NOT USED HERE, DELIBERATELY: the 338 kg/day and 46.3% figures the earlier
+    proposal leaned on. `docs/85` §7.1 looked for them outside the organisers'
+    own data pack and found nothing.
+
+    THE RATE, on the same Green band as the three above: 90 for thirty minutes
+    and 120 for forty-five, falling per minute as a quest gets longer. 70 for
+    twenty and 60 for fifteen continue that line, and sixty for a fifteen
+    minute hand-in is the retired pier quest's own old rate. They take the
+    island's sample catalogue from 330 Green to 460, which leaves the cheapest
+    Green reward in the marketplace (250) reachable from this work alone.
+  */
+  {
+    id: 'q-sc-glass-pier',
+    esgPillar: 'environmental',
+    code: 'SC-06',
+    name: {
+      en: 'Glass to the pier (sample)',
+      th: 'ส่งขวดแก้วที่ท่าเรือ (ตัวอย่าง)',
+      zh: '玻璃瓶送到码头（示例）',
+    },
+    where: {
+      en: 'Tha Lang pier, Koh Sichang',
+      th: 'ท่าเรือท่าล่าง เกาะสีชัง',
+      zh: '塔朗码头，锡昌岛',
+    },
+    duration: { en: '20 min', th: '20 นาที', zh: '20 分钟' },
+    rewardPoints: 70, rewardCurrency: 'green',
+    host: SEED_HOSTS.sichangTeam!, kind: 'today',
+    lat: 13.161443, lng: 100.810441, geofenceRadiusM: 120,
+  },
+  {
+    id: 'q-sc-glass-stays',
+    esgPillar: 'environmental',
+    code: 'SC-07',
+    name: {
+      en: 'Glass that stays on the island (sample)',
+      th: 'แก้วที่ไม่ต้องลงเรือ (ตัวอย่าง)',
+      zh: '不必上船的玻璃（示例）',
+    },
+    where: {
+      en: 'Shop row by Tha Lang pier, Koh Sichang',
+      th: 'ย่านร้านค้าหน้าท่าล่าง เกาะสีชัง',
+      zh: '塔朗码头旁的商铺街，锡昌岛',
+    },
+    duration: { en: '15 min', th: '15 นาที', zh: '15 分钟' },
+    rewardPoints: 60, rewardCurrency: 'green',
+    host: SEED_HOSTS.sichangTeam!, kind: 'today',
+    lat: 13.160059, lng: 100.809817, geofenceRadiusM: 120,
+  },
+  /*
     Five Koh Sichang pilot briefs from the 12 Nov 2026 field-trial pack.
 
     They award EXP only. `rewardPoints` therefore stays zero: turning EXP
