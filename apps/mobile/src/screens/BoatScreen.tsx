@@ -24,10 +24,11 @@
 
 import React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { Anchor, Ship, Clock, MapPin, Users } from 'lucide-react-native';
+import { Anchor, ArrowRight, Ship, Clock, MapPin, Users } from 'lucide-react-native';
 import {
   SEATS_PER_HOLD_MAX, islandDateKey,
   type Bilingual, type BoatPier, type CrossingToday, type SeatHold,
+  pierName,
 } from '@chivago/core';
 import { api } from '../api/client.ts';
 import { PushHeader } from '../components/Shell.tsx';
@@ -128,6 +129,7 @@ export function BoatScreen({ onBack, onToast, onOpenTrips }: {
             <Crossing
               key={today.crossing.id}
               today={today}
+              piers={piers}
               busy={working === today.crossing.id}
               seats={Math.min(party[today.crossing.id] ?? 1, partyCeiling(today.seatsLeft))}
               onSeats={(n) => setParty((p) => ({ ...p, [today.crossing.id]: n }))}
@@ -223,7 +225,7 @@ function NotSurveyedYet({ piers }: { piers: BoatPier[] }) {
                 this screen making up a name nobody at the pier uses.
               */}
               <Body size={14}>
-                {t({ en: pier.name.en ?? pier.name.th, th: pier.name.th, zh: pier.name.zh ?? pier.name.th })}
+                {t(pierName(pier))}
               </Body>
             </View>
           ))}
@@ -234,8 +236,33 @@ function NotSurveyedYet({ piers }: { piers: BoatPier[] }) {
 }
 
 /** One crossing: when it goes, who said so, and what asking for a seat means. */
-function Crossing({ today, busy, seats, onSeats, onAsk }: {
-  today: CrossingToday; busy: boolean; seats: number;
+/**
+ * WHICH WAY THIS BOAT GOES, AT THE TOP OF THE CARD.
+ *
+ * Two crossings landed on 12 Dec 2026 and the card carried no direction, so
+ * both of them read "next stated sailing 15:00" and nothing on screen told a
+ * reader which one left the mainland. On a crossing the direction is the
+ * first thing you need and the most expensive thing to get wrong - the wrong
+ * one is a boat going away from where you are standing.
+ *
+ * THE NAMES COME FROM THE PIERS THE SERVER SENT, never from the id. An id
+ * like `pier-ko-loy` reads like a name and is not one: it is ours, not the
+ * pier's. If either pier is missing from that list the line is left out
+ * instead of guessed, because half a direction is worse than none.
+ */
+function Direction({ from, to }: { from: BoatPier | undefined; to: BoatPier | undefined }) {
+  if (!from || !to) return null;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10, flexWrap: 'wrap' }}>
+      <Body size={14} colour={color.text}>{t(pierName(from))}</Body>
+      <ArrowRight size={15} color={color.neutral400} strokeWidth={2.4} />
+      <Body size={14} colour={color.text}>{t(pierName(to))}</Body>
+    </View>
+  );
+}
+
+function Crossing({ today, piers, busy, seats, onSeats, onAsk }: {
+  today: CrossingToday; piers: BoatPier[]; busy: boolean; seats: number;
   onSeats: (n: number) => void; onAsk: (n: number) => void;
 }) {
   const canAsk = today.bookability !== 'not-yet' && today.next !== null;
@@ -244,6 +271,11 @@ function Crossing({ today, busy, seats, onSeats, onAsk }: {
 
   return (
     <View style={{ marginTop: 14, backgroundColor: color.surface, borderRadius: CARD, padding: 18, ...shadow.sm }}>
+      <Direction
+        from={piers.find((p) => p.id === today.crossing.fromPierId)}
+        to={piers.find((p) => p.id === today.crossing.toPierId)}
+      />
+
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Clock size={18} color={color.brand} strokeWidth={2.2} />
         <Label>{t(today.says.departures)}</Label>

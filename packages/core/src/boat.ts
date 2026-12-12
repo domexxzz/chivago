@@ -105,6 +105,23 @@ export interface BoatPier {
   source: string;
 }
 
+/**
+ * A pier's name in all three languages, Thai standing in for the ones nobody
+ * has given.
+ *
+ * `BoatPier.name.en` is null on purpose - see the field's own note - so every
+ * screen that shows a pier has to decide what to do about that. Three of them
+ * had each written the same `?? name.th` by hand, which is three chances to
+ * fall back to an id or an empty string instead. Falling back to the Thai is
+ * the only honest answer: it is the name somebody standing at the pier
+ * actually said.
+ */
+export const pierName = (pier: BoatPier): { th: string; en: string; zh: string } => ({
+  th: pier.name.th,
+  en: pier.name.en ?? pier.name.th,
+  zh: pier.name.zh ?? pier.name.th,
+});
+
 export interface BoatOperator {
   id: string;
   /** As they write it themselves. See `BoatPier.name` for why `en` is nullable. */
