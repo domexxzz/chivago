@@ -227,25 +227,85 @@ describe('a sailing time is a time', () => {
 });
 
 describe('the seed carries what is surveyed and nothing else', () => {
-  test('one pier, positioned from OpenStreetMap, and no invented mainland end', () => {
-    assert.equal(BOAT_PIERS.length, 1, 'a pier arrived without a survey behind it');
-    const [pier] = BOAT_PIERS;
-    assert.equal(pier!.id, 'pier-tha-lang');
-    assert.equal(pier!.side, 'island');
-    assert.equal(pier!.osm, 'way/40354093', 'the position cannot be checked');
-    assert.match(pier!.source, /OpenStreetMap way 40354093/);
-    assert.equal(BOAT_PIERS.some((p) => p.side === 'mainland'), false,
-      'the Si Racha end is in the seed, but nobody has stood at it (docs/87)');
+  test('every pier can have its position checked by somebody else', () => {
+    assert.equal(BOAT_PIERS.length, 2, 'a pier arrived or left without its reason');
+    for (const p of BOAT_PIERS) {
+      assert.ok(p.osm, `${p.id} has no OSM id, so its position cannot be checked`);
+      assert.match(p.source, /OpenStreetMap/, `${p.id} does not name where its position came from`);
+    }
+    const island = BOAT_PIERS.find((p) => p.side === 'island');
+    const mainland = BOAT_PIERS.find((p) => p.side === 'mainland');
+    assert.equal(island?.id, 'pier-tha-lang');
+    assert.equal(island?.osm, 'way/40354093');
+    assert.equal(mainland?.id, 'pier-ko-loy');
+    assert.equal(mainland?.osm, 'node/4666507805');
   });
 
-  test('no operator and no crossing, because the field trip has not happened', () => {
-    assert.deepEqual([...BOAT_OPERATORS], [], 'an operator was named without a source');
-    assert.deepEqual([...BOAT_CROSSINGS], [], 'a crossing was seeded before anybody surveyed one');
+  test('both directions are seeded, and each names the page it was read off', () => {
+    assert.equal(BOAT_CROSSINGS.length, 2, 'the crossing list changed shape');
+    const out = BOAT_CROSSINGS.find((c) => c.fromPierId === 'pier-ko-loy');
+    const back = BOAT_CROSSINGS.find((c) => c.fromPierId === 'pier-tha-lang');
+    assert.ok(out && back, 'a direction went missing');
+    for (const c of BOAT_CROSSINGS) {
+      assert.match(c.source, /chonburi\.go\.th/, `${c.id} does not say where its times came from`);
+      assert.ok(
+        BOAT_OPERATORS.some((o) => o.id === c.operatorId),
+        `${c.id} points at an operator that is not in the seed`,
+      );
+    }
   });
 
-  test('the pier is framed to its own area', () => {
-    assert.equal(piersIn('koh-sichang').length, 1);
+  /*
+    THE GUARD THAT MATTERS MOST HERE.
+
+    The page these times came from gives no fare and no capacity. Numbers for
+    both are in circulation on travel blogs and they disagree with each other.
+    If one ever lands in this seed, the screen stops saying "nobody has stated
+    one" and starts quoting a price the reader may be asked to pay.
+  */
+  test('no fare and no capacity were invented to fill the gap', () => {
+    for (const c of BOAT_CROSSINGS) {
+      assert.equal(c.fare, null, `${c.id} grew a fare the source page does not state`);
+      assert.equal(c.seats, null, `${c.id} grew a capacity nobody counted`);
+      assert.equal(bookability(c), 'request-only',
+        `${c.id} is offering something firmer than a request`);
+    }
+  });
+
+  test('every seeded sailing is dated, and none of them is a passenger talking', () => {
+    for (const c of BOAT_CROSSINGS) {
+      const sailings = statedSailings(c);
+      assert.ok(sailings.length > 0, `${c.id} has no sailing`);
+      for (const s of sailings) {
+        assert.equal(isSailingTime(s.at), true, `${c.id} has a malformed time ${s.at}`);
+        assert.equal(isFromTheOperator(s.saidBy), true,
+          `${c.id} has a sailing attributed to a passenger`);
+        assert.match(s.readOn, /^\d{4}-\d{2}-\d{2}$/, `${c.id} has an undated sailing`);
+      }
+    }
+  });
+
+  /*
+    The source page prints 06.30 and then 08.00 coming back, with no 07.00.
+    It reads like a typo and it is not one - see the note in boat.ts. Pinned
+    so that nobody smooths it into an hourly list, which is what every travel
+    blog covering this crossing has done.
+  */
+  test('the return leg keeps its 06:30 sailing and its missing 07:00', () => {
+    const back = BOAT_CROSSINGS.find((c) => c.fromPierId === 'pier-tha-lang');
+    const times = statedSailings(back!).map((s) => s.at);
+    assert.ok(times.includes('06:30'), 'the dawn sailing back is gone');
+    assert.equal(times.includes('07:00'), false,
+      'a 07:00 return appeared; the source page does not print one');
+    const out = BOAT_CROSSINGS.find((c) => c.fromPierId === 'pier-ko-loy');
+    assert.ok(statedSailings(out!).map((s) => s.at).includes('07:00'),
+      'the outbound 07:00 is printed on the page and should be here');
+  });
+
+  test('the piers and crossings are framed to their own area', () => {
+    assert.equal(piersIn('koh-sichang').length, 2);
     assert.equal(piersIn('samui').length, 0, 'a Sichang pier showed up on Samui');
-    assert.deepEqual(crossingsIn('koh-sichang'), []);
+    assert.equal(crossingsIn('koh-sichang').length, 2);
+    assert.deepEqual(crossingsIn('samui'), [], 'a Sichang crossing showed up on Samui');
   });
 });

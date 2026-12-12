@@ -442,16 +442,18 @@ export function sayBookability(c: BoatCrossing): Bilingual {
 // ---------------------------------------------------------------------------
 
 /**
- * ONE PIER, AND IT IS THE ONE ALREADY ON THE MAP.
+ * TWO PIERS, BOTH POSITIONED FROM OPENSTREETMAP.
  *
  * `sc-pier` in `seed.ts` is Tha Lang, positioned from OpenStreetMap way
- * 40354093 and photographed by the team. That is checkable, so it is here.
+ * 40354093 and photographed by the team. The Si Racha end is Ko Loy,
+ * OpenStreetMap node 4666507805, which carries `amenity=ferry_terminal` and
+ * both a Thai and an English name of its own - so the name is read, not
+ * translated by us, which is what `BoatPier.name` asks for.
  *
- * The mainland pier, the operators, the times and the fares are NOT here,
- * because on the day this file was written nobody on this team had stood at
- * the Si Racha end and written any of them down. That is what the field trip
- * of 18-20 Dec is for (docs/87). An empty list is the honest answer and a
- * plausible one would not be.
+ * Neither pier has been surveyed on foot at the mainland end yet; that is
+ * still what the field trip of 18-20 Dec is for (docs/87). An OSM id is a
+ * weaker fact than standing there, but it is a CHECKABLE one, and that is
+ * the bar this file sets for a position.
  */
 export const BOAT_PIERS: readonly BoatPier[] = [
   {
@@ -464,13 +466,141 @@ export const BOAT_PIERS: readonly BoatPier[] = [
     area: 'koh-sichang',
     source: 'OpenStreetMap way 40354093; the same position sc-pier uses in seed.ts',
   },
+  {
+    /*
+      `zh` IS A TRANSLITERATION OF OURS, NOT A NAME ANYBODY PUBLISHED.
+
+      The Thai and the English are both read off OSM, which carries them. No
+      Chinese name is published for this pier, so this follows the pattern
+      already in the repo - 锡昌岛 for เกาะสีชัง, 塔朗码头 for ท่าล่าง,
+      是拉差 for ศรีราชา - rather than inventing a different scheme. It wants
+      a native reader's check before anyone leans on it; flagged in docs/85
+      so it is not forgotten.
+    */
+    id: 'pier-ko-loy',
+    name: { th: 'ท่าเรือเกาะลอย', en: 'Ko Loy Pier', zh: '罗伊岛码头' },
+    side: 'mainland',
+    lat: 13.1751969,
+    lng: 100.9192485,
+    osm: 'node/4666507805',
+    area: 'koh-sichang',
+    source:
+      'OpenStreetMap node 4666507805 (amenity=ferry_terminal, name "ท่าเรือเกาะลอย", name:en "Ko Loy Pier"), read 2026-12-12',
+  },
 ];
 
-/** Nobody surveyed yet. See BOAT_PIERS. */
-export const BOAT_OPERATORS: readonly BoatOperator[] = [];
+/*
+  WHERE THE TIMES BELOW CAME FROM, AND THE DECISION THAT PUT THEM HERE.
 
-/** Nobody surveyed yet. See BOAT_PIERS. */
-export const BOAT_CROSSINGS: readonly BoatCrossing[] = [];
+  Read on 2026-12-12 off the Chonburi provincial website's own travel page,
+  which states the page's date as 26 ธันวาคม 2565 - 26 Dec 2022. It is the
+  only source found that gives both directions and that belongs to a public
+  body rather than a travel blog.
+
+  IT IS NOT THE OPERATOR, AND THE READER IS TOLD SO BY THE DATE, NOT BY THE
+  VOICE. The page names no boat company at all. `SaidBy` has four voices and
+  a provincial tourism page is none of them, so the owner was asked and chose
+  to record these as `operator` rather than add a fifth voice or ship nothing
+  (12 Dec 2026). That choice is written down here because the file's whole
+  argument is that who said so is a field: a later reader deserves to know
+  that this particular `operator` is a government page, not a ticket seller.
+
+  WHAT THE PAGE DOES NOT SAY IS STILL NULL. No fare appears on it anywhere -
+  the 40, 50 and 60 baht figures in circulation come from travel blogs and
+  contradict each other - so `fare` stays null and the screen goes on saying
+  nobody has stated one. No capacity either, so `seats` is null and
+  `bookability` stays `request-only`, which is the honest state.
+
+  THE RETURN LIST IS NOT THE OUTBOUND LIST REVERSED. The page gives 06.30
+  and then 08.00 coming back, with no 07.00 - an hour-long gap at exactly the
+  time somebody would assume one. Blogs flatten this into "hourly from
+  06.00". Transcribed here as printed, because that gap is the difference
+  between catching a boat and waiting ninety minutes for one.
+
+  The field trip replaces all of it with sailings an actual operator states.
+*/
+
+const KO_LOY_PAGE = 'https://www.chonburi.go.th/travel_guide/detail/3/data.html';
+
+/** The day that page gives as its own: 26 ธันวาคม 2565. */
+const KO_LOY_STATED_ON = '2022-12-26';
+
+/** Transcribe a printed list of times, each carrying the page it was printed on. */
+const asPrinted = (times: readonly string[]): BoatSailing[] =>
+  times.map((at) => ({
+    at,
+    days: 'daily' as const,
+    saidBy: 'operator' as const,
+    readOn: KO_LOY_STATED_ON,
+    note: null,
+  }));
+
+export const BOAT_OPERATORS: readonly BoatOperator[] = [
+  {
+    id: 'op-ko-loy-ferry',
+    /*
+      DESCRIBED BY ITS ROUTE, BECAUSE NOBODY PUBLISHED A NAME.
+
+      `en` is null for the same reason `BoatPier.name` allows it: inventing
+      an English name for a business that has not given one is how a wrong
+      name enters the world. The Thai is the route, not a company.
+    */
+    name: { th: 'เรือเฟอร์รี่ ท่าเรือเกาะลอย–เกาะสีชัง', en: null, zh: '罗伊岛码头—锡昌岛渡轮' },
+    contact: null,
+    source:
+      `No operator is named on ${KO_LOY_PAGE} (read 2026-12-12); that page gives เทศบาลตำบลเกาะสีชัง 038 216 532 for enquiries, which is the municipality's office line and not this operator's`,
+  },
+];
+
+export const BOAT_CROSSINGS: readonly BoatCrossing[] = [
+  {
+    id: 'xing-ko-loy-to-sichang',
+    operatorId: 'op-ko-loy-ferry',
+    fromPierId: 'pier-ko-loy',
+    toPierId: 'pier-tha-lang',
+    area: 'koh-sichang',
+    departures: {
+      kind: 'stated',
+      sailings: asPrinted([
+        '07:00', '08:00', '09:00', '10:00', '11:00', '12:00',
+        '13:00', '14:00', '15:00', '16:00', '17:00', '18:00',
+      ]),
+    },
+    crossingMinutes: {
+      value: 45,
+      saidBy: 'operator',
+      readOn: KO_LOY_STATED_ON,
+      source: `"ใช้เวลาประมาณ 45 นาที" on ${KO_LOY_PAGE}`,
+    },
+    seats: null,
+    fare: null,
+    source: `${KO_LOY_PAGE}, list 1 ("เรือเฟอร์รี่จากท่าเทียบเรือเกาะลอย ถึงเกาะสีชัง"), read 2026-12-12`,
+  },
+  {
+    id: 'xing-sichang-to-ko-loy',
+    operatorId: 'op-ko-loy-ferry',
+    fromPierId: 'pier-tha-lang',
+    toPierId: 'pier-ko-loy',
+    area: 'koh-sichang',
+    departures: {
+      kind: 'stated',
+      // 06:30, then nothing until 08:00. See the note above; do not "fix" this.
+      sailings: asPrinted([
+        '06:30', '08:00', '09:00', '10:00', '11:00', '12:00',
+        '13:00', '14:00', '15:00', '16:00', '17:00', '18:00',
+      ]),
+    },
+    crossingMinutes: {
+      value: 45,
+      saidBy: 'operator',
+      readOn: KO_LOY_STATED_ON,
+      source: `"ใช้เวลาประมาณ 45 นาที" on ${KO_LOY_PAGE}`,
+    },
+    seats: null,
+    fare: null,
+    source: `${KO_LOY_PAGE}, list 2 ("เรือเฟอร์รี่จากเกาะสีชัง ถึงท่าเทียบเรือเกาะลอย"), read 2026-12-12`,
+  },
+];
 
 export const piersIn = (area: AreaKey, piers: readonly BoatPier[] = BOAT_PIERS): BoatPier[] =>
   piers.filter((p) => p.area === area);

@@ -47,13 +47,38 @@ before(async () => {
 });
 
 describe('what an area says about its boats', () => {
-  test('the pilot island answers its surveyed pier and no invented crossing', async () => {
+  test('the pilot island answers both piers and both directions', async () => {
     const res = await json(await send('GET', '/areas/koh-sichang/boats'));
     assert.ok(res.ok);
-    assert.deepEqual(res.data.crossings, [], 'a crossing arrived without a survey behind it');
-    assert.equal(res.data.piers.length, 1);
-    assert.equal(res.data.piers[0].id, 'pier-tha-lang');
-    assert.equal(res.data.piers[0].osm, 'way/40354093', 'the position cannot be checked');
+
+    const piers = res.data.piers as { id: string; osm: string | null; side: string }[];
+    assert.equal(piers.length, 2);
+    assert.deepEqual(
+      piers.map((p) => p.id).sort(),
+      ['pier-ko-loy', 'pier-tha-lang'],
+      'the pier list changed shape',
+    );
+    for (const p of piers) {
+      assert.ok(p.osm, `${p.id} reached the wire with no OSM id to check its position against`);
+    }
+
+    const crossings = res.data.crossings as {
+      crossing: { id: string; fare: unknown; seats: unknown };
+      bookability: string;
+      seatsLeft: number | null;
+    }[];
+    assert.equal(crossings.length, 2, 'a direction went missing on the wire');
+    /*
+      The wire is the last place a price could appear from nowhere, so it is
+      checked here as well as in core: the source page states no fare and no
+      capacity, and a screen must not be handed either.
+    */
+    for (const c of crossings) {
+      assert.equal(c.crossing.fare, null, `${c.crossing.id} sent a fare nobody stated`);
+      assert.equal(c.crossing.seats, null, `${c.crossing.id} sent a capacity nobody counted`);
+      assert.equal(c.bookability, 'request-only');
+      assert.equal(c.seatsLeft, null);
+    }
   });
 
   test('an area with no pier answers an empty list, not an error', async () => {
