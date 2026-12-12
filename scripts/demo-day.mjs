@@ -177,7 +177,12 @@ if (!existsSync(join(WEB_DIR, 'index.html'))) {
 }
 
 step(4, 'Starting the API, serving that build');
-const api = spawn('node', ['--experimental-strip-types', 'src/server.ts'], {
+// server-node.ts, NOT server.ts. `server.ts` is the routes and nothing else
+// since the Durable Object split: it opens no database, binds no port and
+// prints no "listening", so this step used to wait the full 30 seconds and
+// then kill the demo with "the API did not start in 30s". Found by rehearsing
+// this script instead of trusting it - which is the whole reason it exists.
+const api = spawn('node', ['--experimental-strip-types', 'src/server-node.ts'], {
   cwd: join(ROOT, 'apps', 'api'),
   stdio: ['ignore', 'pipe', 'inherit'],
   env: { ...process.env, PORT, CHIVAGO_WEB_DIR: WEB_DIR },
