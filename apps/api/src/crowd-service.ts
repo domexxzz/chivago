@@ -10,6 +10,7 @@
 
 import { CROWD_WINDOW_MINUTES, islandDateKey, type AirHistory, type AirHistoryDay, type LiveCrowd } from '@chivago/core';
 import { rows, type DB } from './db.ts';
+import { checkinPlaceId } from './ledger-sql.ts';
 import { gridKey } from './air.ts';
 
 /**
@@ -22,10 +23,10 @@ export function checkinsLastHour(db: DB, placeIds: readonly string[], now = new 
   const since = new Date(now.getTime() - CROWD_WINDOW_MINUTES * 60_000).toISOString();
   const found = rows<{ place_id: string; n: number }>(
     db.prepare(
-      `SELECT substr(source_ref, 9, instr(substr(source_ref, 9), ':') - 1) AS place_id,
-              COUNT(DISTINCT user_id) AS n
-       FROM ledger
-       WHERE kind = 'checkin' AND occurred_at > ? AND occurred_at <= ?
+      `SELECT ${checkinPlaceId('l')} AS place_id,
+              COUNT(DISTINCT l.user_id) AS n
+       FROM ledger l
+       WHERE l.kind = 'checkin' AND l.occurred_at > ? AND l.occurred_at <= ?
        GROUP BY place_id`,
     ).all(since, now.toISOString()),
   );

@@ -114,3 +114,44 @@ export function awardStands(progressAlias: string): string {
        AND ${AWARD}.source_ref = 'quest:' || ${p}.quest_id || ':user:' || ${p}.user_id
        AND NOT (${notReversed(AWARD)}))`;
 }
+
+/**
+ * A person the app itself signed up.
+ *
+ * MOVED HERE FROM `repo.ts` when a second read needed it. Every real account
+ * is created as `u_…` (`account-service.ts`, `user-account-service.ts`); the
+ * demo scripts insert fixed ids such as `demo-user` and `showcase-demo`,
+ * whose seeded approvals are not work anybody did and must not reach a total
+ * anybody is shown. A second copy of that prefix is a second place to forget
+ * on the day the prefix changes, and the figure that keeps the old one goes
+ * on quietly counting the demo as islanders.
+ *
+ * The alias is guarded like the fragments above, for the same two reasons.
+ */
+export function signedUp(alias: string): string {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(alias)) {
+    throw new Error(`signedUp: ${alias} is not a plain SQL alias`);
+  }
+  return `${alias}.user_id LIKE 'u\\_%' ESCAPE '\\'`;
+}
+
+/**
+ * The place a check-in happened at, dug out of its idempotency key.
+ *
+ * `checkin-service.ts` writes `checkin:<placeId>:user:<userId>:<islandDay>`
+ * and the ledger has no `place_id` column, so every read that wants the place
+ * parses the reference. The offset 9 is `'checkin:'.length + 1` worked out by
+ * hand, and that is exactly the kind of constant that survives in one copy
+ * and rots in the other: a read still using the old offset does not fail, it
+ * returns a truncated id that matches no place and silently counts zero.
+ *
+ * So the expression lives here, next to the other fragments the ledger's
+ * shape forces more than one caller to know.
+ */
+export function checkinPlaceId(alias: string): string {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(alias)) {
+    throw new Error(`checkinPlaceId: ${alias} is not a plain SQL alias`);
+  }
+  const r = `${alias}.source_ref`;
+  return `substr(${r}, 9, instr(substr(${r}, 9), ':') - 1)`;
+}
