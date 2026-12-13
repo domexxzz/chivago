@@ -182,6 +182,9 @@ step(4, 'Starting the API, serving that build');
 // prints no "listening", so this step waited the full 30 seconds and then
 // killed the demo with "the API did not start in 30s". server-node.ts is the
 // one that calls serve() and prints the line the wait below looks for.
+//
+// Found by rehearsing this script instead of trusting it - which is the whole
+// reason it exists.
 const api = spawn('node', ['--experimental-strip-types', 'src/server-node.ts'], {
   cwd: join(ROOT, 'apps', 'api'),
   stdio: ['ignore', 'pipe', 'inherit'],
