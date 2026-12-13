@@ -76,8 +76,13 @@ export interface MapHandle {
   zoomOut: () => void;
   /** Back to the whole area, after wandering off it. */
   recentre: () => void;
-  /** Flips the satellite sheet. The document keeps the state; this asks it to change. */
-  toggleSatellite: () => void;
+  /**
+   * Flips the satellite sheet. The document keeps the state; this asks it to
+   * change. OPTIONAL because the browser's map (`TerrainMap.tsx`) ships no
+   * satellite sheet at all - and the control that asks for one is drawn on
+   * phones only - so a handle there leaves it out rather than answer falsely.
+   */
+  toggleSatellite?: () => void;
   /**
    * Fetches this area's tiles now, so the map still draws when the signal
    * goes. Progress arrives through `onPreloadProgress`; `planIsland` in
@@ -122,6 +127,16 @@ export interface WebTerrainMapProps {
   onSelectDriftPoint?: (point: CoastalDriftPoint) => void;
   /** How the tile download started by `MapHandle.preload` is going. */
   onPreloadProgress?: (progress: { done: number; total: number; finished: boolean }) => void;
+  /**
+   * How many tiles that download will really fetch, reported once the style
+   * has resolved and before anybody presses the button.
+   *
+   * `planIsland` cannot answer this: it counts coordinates, and the number
+   * fetched depends on how deep each source goes, which a source declared as
+   * a TileJSON URL only states once that document has loaded. Until this
+   * arrives the caller has the plan's count, which is an over-estimate.
+   */
+  onPreloadSize?: (tiles: number) => void;
 }
 
 /**
@@ -293,28 +308,37 @@ function start(){
       whole point: it lands in the same IndexedDB the map reads from, so
       nothing here needs to know how the cache works.
     */
-    window.__preload=function(tiles){
+    window.__preloadUrls=function(tiles){
       var templates=[], seen={};
-      function addTemplate(u){ if(u && u.indexOf('{z}')>=0 && !seen['t'+u]){ seen['t'+u]=1; templates.push(u); } }
+      /*
+        A source is taken with the depth it serves, and asked for no more.
+        Measured on the web map, which does the same thing in
+        tile-cache-web.ts: ignoring maxzoom made every download fetch 66
+        elevation tiles that 404 and 90 vector tiles that come back 200 and
+        are never read, because MapLibre stops asking that source at 14 and
+        stretches what it has. No stated depth means no limit.
+      */
+      function addTemplate(u,mz){ if(u && u.indexOf('{z}')>=0 && !seen['t'+u]){ seen['t'+u]=1; templates.push({u:u,mz:(typeof mz==='number'&&isFinite(mz))?mz:Infinity}); } }
       try {
         var style=map.getStyle();
         for(var id in style.sources){
           var live=null; try{ live=map.getSource(id); }catch(e){}
-          var list=(live&&live.tiles)||style.sources[id].tiles;
-          if(list&&list.length) addTemplate(list[0]);
+          var from=(live&&live.tiles&&live.tiles.length)?live:style.sources[id];
+          var list=from&&from.tiles;
+          if(list&&list.length) addTemplate(list[0], from.maxzoom);
         }
       } catch(e){}
       // The satellite sheet is only a style source once somebody has turned
       // it on. Offline is a poor moment to discover that, so it goes anyway.
       addTemplate(SAT);
-      if(!templates.length){ post({type:'preload',done:0,total:0,finished:true}); return; }
 
       var urls=[];
       for(var i=0;i<tiles.length;i++){
         var t=tiles[i];
         for(var j=0;j<templates.length;j++){
+          if(t.z>templates[j].mz) continue;
           var span=Math.pow(2,t.z);
-          var u=templates[j]
+          var u=templates[j].u
             .split('{z}').join(String(t.z))
             .split('{x}').join(String(t.x))
             .split('{-y}').join(String(span-1-t.y))
@@ -322,6 +346,30 @@ function start(){
           if(!seen[u]){ seen[u]=1; urls.push(u); }
         }
       }
+      return urls;
+    };
+
+    /*
+      THE SAME COUNT, WITHOUT FETCHING ANYTHING.
+
+      The button names a size before anybody presses it, and the only number
+      the app had was the plan's: one tile per coordinate, every source,
+      every zoom. Measured on chivargo.com at Koh Sichang that reads 3.7 MB
+      where the download is 2.4, because the plan does not know that the
+      vector sheet stops at 14 and the elevation sheet below it.
+
+      Nothing outside this document can know it either - a source declared
+      as a TileJSON URL learns its own depth only once that document
+      resolves - so the count is answered from here, by the code that builds
+      the very list the download will fetch.
+    */
+    window.__preloadSize=function(tiles){
+      post({type:'preload-size',tiles:window.__preloadUrls(tiles).length});
+    };
+
+    window.__preload=function(tiles){
+      var urls=window.__preloadUrls(tiles);
+      if(!urls.length){ post({type:'preload',done:0,total:0,finished:true}); return; }
 
       var total=urls.length, done=0, next=0, LANES=6;
       function step(){
@@ -492,7 +540,7 @@ document.head.appendChild(s);
  * which is why that drawing is kept rather than deleted.
  */
 export function WebTerrainMap({
-  area, places, highlightedPlaceIds, onSelect, shops = [], onSelectShop, here, height, hour = 12, explored = [], inlineSatellite = true, handleRef, onFallback, partyMembers = [], meetingPoint = null, driftPoints = [], onSelectDriftPoint, onPreloadProgress,
+  area, places, highlightedPlaceIds, onSelect, shops = [], onSelectShop, here, height, hour = 12, explored = [], inlineSatellite = true, handleRef, onFallback, partyMembers = [], meetingPoint = null, driftPoints = [], onSelectDriftPoint, onPreloadProgress, onPreloadSize,
 }: WebTerrainMapProps & { onFallback?: () => void }) {
   const web = React.useRef<WebView>(null);
   // `true;` on the end: injectJavaScript warns about a non-boolean result.
@@ -560,7 +608,7 @@ export function WebTerrainMap({
   }, [partyMembers, meetingPoint]);
 
   const onMessage = React.useCallback((event: WebViewMessageEvent) => {
-    let message: { type?: string; id?: string; error?: string; done?: number; total?: number; finished?: boolean };
+    let message: { type?: string; id?: string; error?: string; done?: number; total?: number; finished?: boolean; tiles?: number };
     try { message = JSON.parse(event.nativeEvent.data) as typeof message; } catch { return; }
     if (message.type === 'select' && message.id) {
       const place = byId.get(message.id);
@@ -573,11 +621,19 @@ export function WebTerrainMap({
       if (point) onSelectDriftPoint?.(point);
     } else if (message.type === 'preload' && typeof message.total === 'number') {
       onPreloadProgress?.({ done: message.done ?? 0, total: message.total, finished: message.finished === true });
+    } else if (message.type === 'preload-size' && typeof message.tiles === 'number') {
+      onPreloadSize?.(message.tiles);
+    } else if (message.type === 'ready' && onPreloadSize) {
+      // The style has resolved, so the document can now count honestly. Asked
+      // for here rather than from inside the page because the tile list is
+      // planned out here, by the same `planIsland` the download uses.
+      const tiles = JSON.stringify(planIsland(area.bbox).tiles);
+      web.current?.injectJavaScript(`window.__preloadSize&&window.__preloadSize(${tiles});true;`);
     } else if (message.type === 'error') {
       // One honest exit: the drawing below still carries the pins.
       onFallback?.();
     }
-  }, [byId, shopsById, driftById, onSelect, onSelectShop, onSelectDriftPoint, onFallback, onPreloadProgress]);
+  }, [byId, shopsById, driftById, onSelect, onSelectShop, onSelectDriftPoint, onFallback, onPreloadProgress, onPreloadSize, area.bbox]);
 
   return (
     <View style={{ height, backgroundColor: color.brandSoft }}>

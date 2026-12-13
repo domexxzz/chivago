@@ -1,43 +1,18 @@
 /**
  * The numbers Home works out for itself rather than draws.
  *
- * Pure functions, so `home.test.ts` checks them without mounting anything:
- * the area's average score, the stalest reading behind it, and the order
- * quests are listed in. `Async` is the shape every block on Home loads into,
- * one `useAsync` each, so that one dead endpoint blanks one block and not the
- * screen.
- */
-
-import { type Quest, type QuestProgress, type ScoredPlace } from '@chivago/core';
-
-/**
- * The island's condition, as one number.
+ * Pure functions, so `home.test.ts` checks them without mounting anything: the
+ * order quests are listed in. `Async` is the shape every block on Home loads
+ * into, one `useAsync` each, so that one dead endpoint blanks one block and
+ * not the screen.
  *
- * A mean of the measured Healthy Scores. It is a summary and says so — the
- * per-place numbers, which are the ones with a breakdown behind them, are one
- * tap away on the map. `null` when there is nothing to average, never 0: an
- * island with no data is not an island scoring zero.
+ * The area average and its provenance used to live here too. They left with
+ * the 48/100 card: an average is only honest beside the places it averaged,
+ * which is the Map tab's list, so they are `packages/core/src/area-score.ts`
+ * now. docs/86 §11 has the reasoning.
  */
-export function islandAverage(places: ScoredPlace[]): number | null {
-  if (places.length === 0) return null;
-  return Math.round(places.reduce((sum, p) => sum + p.healthyScore, 0) / places.length);
-}
 
-/**
- * The weakest provenance in the set, because a summary is only as fresh as its
- * stalest input. Reporting "Live" for an average that contains a stale reading
- * would be the average laundering the weakest number in it.
- */
-export function weakestProvenance(places: ScoredPlace[]): 'live' | 'daily' | 'estimated' | 'stale' {
-  const rank = { live: 0, daily: 1, estimated: 2, stale: 3 } as const;
-  let worst: keyof typeof rank = 'live';
-  for (const p of places) {
-    for (const c of p.breakdown.components) {
-      if (rank[c.provenance] > rank[worst]) worst = c.provenance;
-    }
-  }
-  return worst;
-}
+import { type Quest, type QuestProgress } from '@chivago/core';
 
 /**
  * Yours first, then the rest in the server's order.

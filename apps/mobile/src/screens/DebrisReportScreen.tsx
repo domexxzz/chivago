@@ -212,7 +212,7 @@ function Start({ busy, onCapture, reports }: { busy: boolean; onCapture: () => v
               <Body size={13} colour={color.neutral700} style={{ flexShrink: 1, textAlign: 'right' }}>
                 {r.case?.collection
                   ? t(debrisCollectionWords(r.case.collection))
-                  : r.case ? t(debrisStatusWords(r.case.status)) : t(DEBRIS_REJECT_REASON[r.rejectReason ?? 'outside_area']).split(/[.。]/)[0]}
+                  : r.case ? t(debrisStatusWords(r.case.status, r.case.boat)) : t(DEBRIS_REJECT_REASON[r.rejectReason ?? 'outside_area']).split(/[.。]/)[0]}
               </Body>
             </View>
           ))}
@@ -319,7 +319,7 @@ function Sent({ view, onAgain, onDone }: { view: DebrisReportView; onAgain: () =
         ) : null}
       </View>
       <View style={card}>
-        <DebrisCaseSteps status={view.case.status} />
+        <DebrisCaseSteps status={view.case.status} boat={view.case.boat} />
         {view.access === 'boat_only' ? (
           <Body size={13} colour={color.neutral700}>{t({ en: 'Somewhere only a boat reaches may wait for the boat team’s next round. This screen will show it waiting, not go quiet.', th: 'จุดที่ต้องใช้เรืออาจต้องรอทีมเรือรอบหน้า หน้าจอนี้จะบอกตรงๆ ว่ารออยู่ ไม่เงียบหาย', zh: '只有船能到的地方可能要等船队下一轮。此页面会显示正在等待，而不是没有消息。' })}</Body>
         ) : null}

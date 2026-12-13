@@ -70,7 +70,14 @@ describe('a report that opens a case', () => {
     const view = await send('ana');
     assert.equal(view.verdict, 'opened');
     assert.equal(view.rejectReason, null);
-    assert.deepEqual(view.case, { number: 'KS-2611-0001', status: 'open', openedAt: NOW.toISOString(), reporters: 1, collection: null });
+    // Deep-equal on purpose: this pins EVERYTHING a reporter is sent about
+    // their case, so a field added to the view has to be looked at here
+    // before it reaches a traveller's app. `boat` is null until one is
+    // arranged (CHV-36).
+    assert.deepEqual(view.case, {
+      number: 'KS-2611-0001', status: 'open', openedAt: NOW.toISOString(), reporters: 1,
+      collection: null, boat: null,
+    });
     assert.deepEqual(view.kinds, ['foam', 'net_rope']);
     assert.equal(view.access, 'climb');
   });

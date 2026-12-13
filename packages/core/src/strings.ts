@@ -164,6 +164,17 @@ export const strings = {
   map: {
     legend: (avg: number) => t(`Healthy Score · ${avg} area average`, `คะแนนสุขภาวะ · เฉลี่ยพื้นที่ ${avg}`, `健康评分 · 区域平均 ${avg}`),
     placesInArea: (n: number) => t(`${n} places in this area`, `${n} สถานที่ในพื้นที่นี้`, `此区域有 ${n} 个地点`),
+    /**
+     * The mean of the scores in the list below it, said as an average and
+     * not as a grade. "Average of these N" rather than a bare number,
+     * because the figure belongs to the rows on screen and not to the
+     * island - see packages/core/src/area-score.ts.
+     */
+    areaAverage: (n: number) => t(
+      `Average of these: ${n}/100`,
+      `เฉลี่ยของที่แสดงอยู่ ${n}/100`,
+      `所列地点平均 ${n}/100`,
+    ),
     questsNearYou: t('Quests near you', 'ภารกิจใกล้คุณ', '你附近的任务'),
     /**
      * The dot. Spoken, not tappable: there is nowhere to go by tapping where

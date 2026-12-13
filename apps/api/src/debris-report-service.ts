@@ -19,9 +19,10 @@
 import { randomUUID } from 'node:crypto';
 import {
   DEBRIS_CASE_PREFIX, DEBRIS_REPORTS_PER_HOUR, debrisAreaOf, debrisCaseMonth, debrisCaseNumber,
-  readDebrisReport, triageDebrisReport,
-  type DebrisAccess, type DebrisAmount, type DebrisCaseStatus, type DebrisKind, type DebrisProblem,
-  type DebrisRejectReason, type DebrisReportInput, type DebrisReportView, type OpenDebrisCase,
+  plannedRunIsStale, readDebrisReport, sayCaseOnBoat, triageDebrisReport,
+  type DebrisAccess, type DebrisAmount, type DebrisBoatRun, type DebrisCaseStatus, type DebrisKind,
+  type DebrisProblem, type DebrisRejectReason, type DebrisReportInput, type DebrisReportView,
+  type Localised, type OpenDebrisCase,
 } from '@chivago/core';
 import { blobStore } from './blob-store.ts';
 import { row, rows, transact, type DB } from './db.ts';
@@ -74,7 +75,7 @@ export async function submitDebrisReport(db: DB, input: DebrisSubmission, now = 
   // No await between the cap and this insert, so a refusal cannot race itself.
   if (first.verdict === 'rejected') {
     insertReport(db, { reportId, userId: input.userId, report, now, caseId: null, verdict: 'rejected', rejectReason: first.reason, photo: null });
-    return viewOf(db, input.userId, reportId)!;
+    return viewOf(db, input.userId, reportId, now)!;
   }
   // Triage refuses anything with no island, so this only guards the types.
   if (!area) throw new Error('Triage accepted a report on no island.');
@@ -108,7 +109,7 @@ export async function submitDebrisReport(db: DB, input: DebrisSubmission, now = 
     await blobStore().delete(photoPath).catch(() => undefined);
     throw err;
   }
-  return viewOf(db, input.userId, reportId)!;
+  return viewOf(db, input.userId, reportId, now)!;
 }
 
 /** Refused reports count: a phone sending eleven piles from Si Racha is not reporting rubbish either. */
@@ -210,6 +211,8 @@ interface ReportRow {
   weight_kg: number | null;
   outcome: 'all' | 'partial' | null;
   follow_up_number: string | null;
+  run_planned_for: string | null;
+  run_status: string | null;
 }
 
 /*
@@ -220,13 +223,43 @@ const VIEW_SQL = `
   SELECT r.id, r.submitted_at, r.taken_at, r.kinds, r.amount, r.access, r.verdict, r.reject_reason,
          c.number AS case_number, c.status AS case_status, c.opened_at AS case_opened_at,
          (SELECT COUNT(DISTINCT o.user_id) FROM debris_reports o WHERE o.case_id = r.case_id) AS reporters,
-         k.at AS collected_at, k.actor AS collected_by, k.weight_kg, k.outcome, f.number AS follow_up_number
+         k.at AS collected_at, k.actor AS collected_by, k.weight_kg, k.outcome, f.number AS follow_up_number,
+         br.planned_for AS run_planned_for, br.status AS run_status
   FROM debris_reports r
   LEFT JOIN debris_cases c ON c.id = r.case_id
   LEFT JOIN debris_collections k ON k.case_id = r.case_id
-  LEFT JOIN debris_cases f ON f.id = k.follow_up_case_id`;
+  LEFT JOIN debris_cases f ON f.id = k.follow_up_case_id
+  /*
+    The boat arranged for this pile, if one is (CHV-36). Only the row still on
+    the run (removed_at IS NULL), so a case taken off a boat - or one whose
+    run was called off, which marks every row off - falls back to waiting on
+    its own rather than needing a second rule here.
 
-const toView = (r: ReportRow): DebrisReportView => ({
+    TWO COLUMNS AND NO MORE. The boat's name and the officer who arranged it
+    are deliberately not selected: see sayCaseOnBoat in core for why. A
+    SELECT br.* here would quietly put both into a traveller's app the next
+    time somebody widened this view.
+  */
+  LEFT JOIN debris_run_cases rc ON rc.case_id = r.case_id AND rc.removed_at IS NULL
+  LEFT JOIN debris_boat_runs br ON br.id = rc.run_id`;
+
+/**
+ * The boat a reporter may be shown, or null.
+ *
+ * A planned run only, and not one whose day has gone by with nobody closing
+ * it: `plannedRunIsStale` is the same judgement the desk makes, so the two
+ * never disagree about whether a boat is still coming. A landed or cancelled
+ * run is not shown either - one took the rubbish away, the other never came.
+ */
+const boatFor = (r: ReportRow, now: Date): { plannedFor: string; says: Localised } | null => {
+  if (r.run_planned_for === null || r.run_status !== 'planned') return null;
+  if (plannedRunIsStale(
+    { status: 'planned', plannedFor: r.run_planned_for } as DebrisBoatRun, now,
+  )) return null;
+  return { plannedFor: r.run_planned_for, says: sayCaseOnBoat(r.run_planned_for) };
+};
+
+const toView = (r: ReportRow, now: Date): DebrisReportView => ({
   id: r.id,
   submittedAt: r.submitted_at,
   takenAt: r.taken_at,
@@ -241,23 +274,32 @@ const toView = (r: ReportRow): DebrisReportView => ({
         collection: r.collected_at && r.collected_by && r.weight_kg != null && r.outcome
           ? { at: r.collected_at, by: r.collected_by, weightKg: r.weight_kg, outcome: r.outcome, followUpNumber: r.follow_up_number }
           : null,
+        boat: boatFor(r, now),
       }
     : null,
 });
 
-function viewOf(db: DB, userId: string, reportId: string): DebrisReportView | null {
+function viewOf(db: DB, userId: string, reportId: string, now: Date): DebrisReportView | null {
   const found = row<ReportRow>(db.prepare(`${VIEW_SQL} WHERE r.id = ? AND r.user_id = ?`).get(reportId, userId));
-  return found ? toView(found) : null;
+  return found ? toView(found, now) : null;
 }
 
-/** One of the sender's own reports. Somebody else's is not found, not forbidden. */
-export const debrisReportFor = (db: DB, userId: string, reportId: string): DebrisReportView | null =>
-  viewOf(db, userId, reportId);
+/**
+ * One of the sender's own reports. Somebody else's is not found, not forbidden.
+ *
+ * `now` decides whether an arranged boat is still a boat that is coming, so a
+ * caller that wants yesterday's answer has to ask for it on purpose.
+ */
+export const debrisReportFor = (db: DB, userId: string, reportId: string, now = new Date()): DebrisReportView | null =>
+  viewOf(db, userId, reportId, now);
 
 /** The sender's reports, newest first, refused ones included: they were told why, and can look again. */
-export function debrisReportsOf(db: DB, userId: string, limit = 50): DebrisReportView[] {
+export function debrisReportsOf(db: DB, userId: string, limit = 50, now = new Date()): DebrisReportView[] {
   const bounded = Math.max(1, Math.min(200, Math.floor(limit) || 50));
   return rows<ReportRow>(db.prepare(
     `${VIEW_SQL} WHERE r.user_id = ? ORDER BY r.submitted_at DESC, r.rowid DESC LIMIT ?`,
-  ).all(userId, bounded)).map(toView);
+  ).all(userId, bounded))
+    // Not `.map(toView)`: that hands `map`'s index to `now`, and every row
+    // after the first would judge the boat's staleness against 1970.
+    .map((r) => toView(r, now));
 }

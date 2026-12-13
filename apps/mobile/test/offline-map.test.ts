@@ -29,7 +29,11 @@ import { afterEach, describe, test } from 'node:test';
 
 import { createElement as h } from 'react';
 
-import { mountScreen, offline, server } from './interact.ts';
+import { Text } from 'react-native';
+import { areaByKey } from '@chivago/core';
+
+import { mount, mountScreen, offline, server } from './interact.ts';
+import { useIslandPreload } from '../src/screens/map/expanded-map.tsx';
 import * as fx from './fixtures.ts';
 import { MapScreen } from '../src/screens/MapScreen.tsx';
 import { __setAreaForTests } from '../src/state/area.ts';
@@ -154,5 +158,79 @@ describe('the map when the device says it has no network', () => {
         assert.match(ui.text(), /Could not load businesses. Try again./, 'with a network, retrying is the right offer');
       } finally { ui.unmount(); }
     });
+  });
+});
+
+describe('keeping the island, from a browser', () => {
+  /*
+    THE BUTTON THAT WAS NOT THERE.
+
+    #368 built the whole of this - the tile plan, the cache, the counter -
+    and then put the button inside the expanded map's `Platform.OS !== 'web'`
+    stack, beside zoom and satellite, which are native-only for good
+    reasons. So the one feature meant for somebody about to lose signal was
+    missing from chivargo.com, where most people meet this app, and nothing
+    said so: the machinery was all present and simply unreachable.
+
+    The harness renders through react-native-web, so `Platform.OS` is 'web'
+    here and these tests see exactly what a browser sees.
+  */
+  const expand = /Expand map/;
+  const keepIsland = /Save this island for offline use/;
+
+  test('THE EXPANDED MAP OFFERS TO SAVE THE ISLAND', async () => {
+    __setAreaForTests('samui');
+    const s = server(routes()); restore = s.restore;
+    const ui = await mountScreen(h(MapScreen, mapProps));
+    try {
+      assert.ok(ui.find(expand), 'no way to expand the map, so the rest of this proves nothing');
+      await ui.press(expand);
+      // DISTINCT labels, not nodes: react-native-web renders one Pressable as
+      // a composite, a View and a host div, and the label is on all three.
+      const offer = [...new Set(ui.labels().filter((label) => keepIsland.test(label)))];
+      assert.equal(offer.length, 1, `the browser is offered ${offer.length} different ways to keep the island`);
+      // The size is part of the promise: a download nobody was warned about
+      // is a download somebody on island data will resent.
+      assert.match(offer[0]!, /about \d+(\.\d+)? megabytes/, `the offer does not say what it costs: ${offer[0]}`);
+    } finally { ui.unmount(); }
+  });
+
+  test('ZOOM STAYS OFF THE WEB, where MapLibre draws its own', async () => {
+    // The stack now renders on both platforms, so this is what stops the
+    // move from quietly bringing the native-only buttons along with it.
+    __setAreaForTests('samui');
+    const s = server(routes()); restore = s.restore;
+    const ui = await mountScreen(h(MapScreen, mapProps));
+    try {
+      await ui.press(expand);
+      const labels = ui.labels();
+      assert.ok(!labels.some((l) => /Zoom in|Zoom out/.test(l)), 'two sets of zoom controls on the web map');
+      assert.ok(!labels.some((l) => /Satellite imagery/.test(l)), 'the web map has no satellite sheet to flip');
+    } finally { ui.unmount(); }
+  });
+
+  test('THE DRAWN ISLAND IS NOT OFFERED A DOWNLOAD IT CANNOT DO', () => {
+    /*
+      `IslandDiorama` is an SVG, not a tile map: it replaces the map rather
+      than sitting over it, so the handle the button calls is never
+      attached. Pressing it would do nothing at all, and the screen's own
+      rule is that a button is not offered where it would do nothing.
+
+      Checked at the hook rather than on the screen because the diorama
+      reads `window` as it mounts and cannot be rendered in this harness -
+      `MapScreen` passes `!diorama` straight through to `available`.
+    */
+    const Offer = ({ available }: { available: boolean }) => {
+      const island = useIslandPreload(areaByKey('koh-sichang')!, available);
+      return h(Text, null, island.props.onPreload ? 'offered' : 'withheld');
+    };
+
+    const onTheMap = mount(h(Offer, { available: true }));
+    try { assert.match(onTheMap.text(), /offered/, 'the tile map must offer it'); }
+    finally { onTheMap.unmount(); }
+
+    const onTheDrawing = mount(h(Offer, { available: false }));
+    try { assert.match(onTheDrawing.text(), /withheld/, 'the drawn island must not'); }
+    finally { onTheDrawing.unmount(); }
   });
 });

@@ -24,10 +24,12 @@ import { randomUUID } from 'node:crypto';
 import {
   AREAS, DEBRIS_AMOUNTS, DEBRIS_CASE_PREFIX, DEBRIS_KINDS, debrisAreaOf, debrisPriority, hardestDebrisAccess,
   largestDebrisAmount, metresBetween,
-  type AreaKey, type DebrisAccess, type DebrisAmount, type DebrisCaseStatus, type DebrisKind, type DebrisRejectReason,
+  type AreaKey, type DebrisAccess, type DebrisAmount, type DebrisBoatRun, type DebrisCaseStatus, type DebrisKind,
+  type DebrisRejectReason,
 } from '@chivago/core';
 import { blobStore } from './blob-store.ts';
 import { row, rows, transact, type DB } from './db.ts';
+import { runForCase, runsForDesk, type DebrisRunForDesk } from './debris-boat-service.ts';
 import { openDebrisCase } from './debris-report-service.ts';
 import { sniff, type PhotoBlob } from './uploads.ts';
 
@@ -198,6 +200,15 @@ export interface DebrisDesk {
   boat: DebrisDeskCase[];
   /** Cases somebody has been sent to, oldest first. */
   assigned: DebrisDeskCase[];
+  /**
+   * The boat arranged for the cases only a boat reaches (CHV-36).
+   *
+   * Here rather than left to the console to fetch separately, because the
+   * boat list above is only half an answer without it: a stale run is the
+   * one thing that makes `assigned` misleading, and the officer reading
+   * these two lists together is the person who can fix it.
+   */
+  runs: DebrisRunForDesk[];
 }
 
 export function debrisDesk(db: DB, scope: DebrisDeskScope, now = new Date()): DebrisDesk {
@@ -209,6 +220,7 @@ export function debrisDesk(db: DB, scope: DebrisDeskScope, now = new Date()): De
     land: open.filter((c) => c.access !== 'boat_only').sort(byPriority),
     boat: open.filter((c) => c.access === 'boat_only').sort((a, b) => b.reporters - a.reporters || a.openedAt.localeCompare(b.openedAt)),
     assigned: casesIn(db, scope, ['assigned']).sort((a, b) => a.openedAt.localeCompare(b.openedAt)),
+    runs: runsForDesk(db, scope, now),
   };
 }
 
@@ -243,6 +255,13 @@ export interface DebrisDeskCollection {
 }
 
 export interface DebrisDeskCaseDetail extends DebrisDeskCase {
+  /**
+   * The boat run this case is riding on, when it is on one.
+   *
+   * An assigned case tells an officer that somebody is going; only this
+   * tells them whether that somebody is walking or waiting for a boat.
+   */
+  onRun?: DebrisBoatRun | null;
   reports: DebrisDeskReport[];
   events: DebrisCaseEvent[];
   collection: DebrisDeskCollection | null;
@@ -291,6 +310,7 @@ export function debrisCaseForDesk(db: DB, scope: DebrisDeskScope, caseId: string
       'SELECT at, actor, action, note FROM debris_case_events WHERE case_id = ? ORDER BY at, rowid',
     ).all(c.id)),
     collection: collectionOf(db, c.id),
+    onRun: runForCase(db, scope, c.id),
     followUpOf: c.follow_up_of
       ? row<DebrisCaseLink>(db.prepare('SELECT id, number FROM debris_cases WHERE id = ?').get(c.follow_up_of)) ?? null
       : null,

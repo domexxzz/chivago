@@ -67,8 +67,14 @@ function weatherSource(data: AreaWeather | null | undefined, sea: boolean, words
  */
 export const LIVE_FOR_MS = 15 * 60_000;
 
-/** When this answer reached the phone, on the phone's own clock. */
-function useReceivedAt(data: unknown): number {
+/**
+ * When this answer reached the phone, on the phone's own clock.
+ *
+ * Exported for the bar's weather mark (`WeatherAction.tsx`), which has to
+ * decide "fresh" by the same measure this card does: two answers to that
+ * question would let the corner say one thing and the card another.
+ */
+export function useReceivedAt(data: unknown): number {
   const stamp = React.useRef<{ data: unknown; at: number }>({ data: undefined, at: 0 });
   if (stamp.current.data !== data) stamp.current = { data, at: Date.now() };
   return stamp.current.at;

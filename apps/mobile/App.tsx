@@ -37,6 +37,8 @@ import type { NavDestination } from './src/navigation/session.ts';
 import { ALL_OF_THE_FAIR, FairScreen, type FairView } from './src/screens/FairScreen.tsx';
 import { ALL_OF_THE_CAMPUS, BuildingsScreen, type BuildingsView } from './src/screens/BuildingsScreen.tsx';
 import { CampusServicesScreen } from './src/screens/CampusServicesScreen.tsx';
+import { BoatScreen } from './src/screens/BoatScreen.tsx';
+import { TripPackagesScreen } from './src/screens/TripPackagesScreen.tsx';
 import { PlaceScreen } from './src/screens/PlaceScreen.tsx';
 import { MissionsScreen } from './src/screens/MissionsScreen.tsx';
 import { QuestDetailScreen } from './src/screens/QuestDetail.tsx';
@@ -649,6 +651,7 @@ export default function App() {
             onOpenMarket={() => nav.push('market')}
             onOpenFair={openFair}
             onOpenCampus={() => nav.push('campus')}
+            onOpenBoats={() => nav.push('boats')}
             onOpenBuildings={openBuildings}
             onOpenImpact={() => nav.push('impact')}
             onOpenConcierge={() => nav.push('concierge')}
@@ -879,6 +882,31 @@ export default function App() {
 
       case 'stays':
         return <AskScreen onBack={nav.pop} onToast={toast.show} />;
+
+      case 'boats':
+        return (
+          <BoatScreen
+            onBack={nav.pop}
+            onToast={toast.show}
+            onOpenTrips={() => nav.push('tripPackages')}
+          />
+        );
+
+      /*
+        Reached from the boats page, not from Home. A package needs a seat
+        before it is anything, and the seat is asked for there - a door on
+        Home would open on a screen that, for everybody who had not been to
+        the pier yet, could only explain why it was empty.
+      */
+      case 'tripPackages':
+        return (
+          <TripPackagesScreen
+            onBack={nav.pop}
+            onToast={toast.show}
+            onOpenBoats={() => nav.push('boats')}
+            onOpenStays={() => nav.push('stays')}
+          />
+        );
 
       case 'campus':
         return (

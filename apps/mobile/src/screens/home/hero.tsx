@@ -41,21 +41,37 @@ import { TravelHeroBackdrop } from '../../components/Shell.tsx';
 /** The search field, the gap above it and the room under it: the shade is placed from these. */
 const SEARCH_HEIGHT = 58;
 const SEARCH_GAP = 20;
+/**
+ * The room under the search field.
+ *
+ * TWO FEET, because the foot is not decoration: it is the room a card below
+ * is lifted INTO. `TopCards` pulls itself up 42 over this edge, and the score
+ * card used to pull itself up 38. With nothing lifted over it the same 82
+ * is just a bruise of empty teal at the bottom of the hero - which is what
+ * Home had the moment the score card left it (docs/86).
+ *
+ * So the screen says which it is. `lifted` is true exactly when something
+ * below draws itself over this edge.
+ */
 const HERO_FOOT = 82;
+const HERO_FOOT_BARE = 26;
 /** How strong the shade is: over a pure white photograph, white words still read at 4.5:1. */
 const SHADE = 0.3;
 /** How far below the last line of words the shade takes to fade away. */
 const SHADE_FADE = 48;
 
 export function Hero({
-  now, area, onOpenConcierge,
+  now, area, onOpenConcierge, lifted = true,
 }: {
   now: Date; area: Area; onOpenConcierge: () => void;
+  /** Whether anything below pulls itself up over the hero's bottom edge. */
+  lifted?: boolean;
 }) {
+  const foot = lifted ? HERO_FOOT : HERO_FOOT_BARE;
   return (
-    <View style={{ position: 'relative', backgroundColor: color.brandDeep, minHeight: 260, paddingHorizontal: gutter, paddingTop: 26, paddingBottom: HERO_FOOT, overflow: 'hidden' }}>
+    <View style={{ position: 'relative', backgroundColor: color.brandDeep, minHeight: 260, paddingHorizontal: gutter, paddingTop: 26, paddingBottom: foot, overflow: 'hidden' }}>
       <TravelHeroBackdrop focalPoint="right" />
-      <WordsShade />
+      <WordsShade foot={foot} />
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
         <View style={{ flex: 1 }}>
           <Text style={{ color: onFill.brandDeep, fontSize: 12, fontWeight: '500', letterSpacing: 1.8, textTransform: 'uppercase' }}>{t(greetingFor(now))}</Text>
@@ -102,14 +118,14 @@ export function Hero({
  * search field's gap above its top - then a fade that passes behind the field.
  * Nothing in it can be tapped or heard.
  */
-function WordsShade() {
+function WordsShade({ foot }: { foot: number }) {
   return (
     <View
       testID="hero-scrim"
       accessible={false}
       style={{
         position: 'absolute', top: 0, left: 0, right: 0,
-        bottom: HERO_FOOT + SEARCH_HEIGHT + SEARCH_GAP - SHADE_FADE,
+        bottom: foot + SEARCH_HEIGHT + SEARCH_GAP - SHADE_FADE,
         opacity: SHADE,
         pointerEvents: 'none',
       }}

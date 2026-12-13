@@ -7,7 +7,7 @@ import React from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, Text, View } from 'react-native';
 import { ArrowLeft, Check, Download, Layers3, Map as MapIcon, Minus, Plus, Satellite } from 'lucide-react-native';
 import type { Area, ScoredPlace } from '@chivago/core';
-import { planIsland } from '../../components/tile-preload.ts';
+import { BYTES_PER_TILE, planIsland } from '../../components/tile-preload.ts';
 import type { Shop } from '../../api/shops.ts';
 import type { LayerKey } from '../../state/store.tsx';
 import { LayerChips } from '../../components/SamuiMap.tsx';
@@ -29,20 +29,43 @@ import { MapSelectionCard } from './selection-cards.tsx';
  * The ref comes back out because the map that does the fetching is rendered
  * by the screen, not by this file.
  */
-export function useIslandPreload(area: Area) {
+/**
+ * The state behind the keep-the-island button, beside the button itself.
+ *
+ * `available` is false where the handle will never attach - the drawn
+ * island (`IslandDiorama`) is not a tile map and has no tiles to keep - and
+ * then no `onPreload` goes out, so the button is not drawn at all. A button
+ * that does nothing is worse than no button.
+ */
+export function useIslandPreload(area: Area, available = true) {
   const ref = React.useRef<MapHandle>(null);
   const [progress, setProgress] = React.useState<PreloadProgress | null>(null);
+  /**
+   * Tiles the map says it will really fetch, or null before it has said.
+   *
+   * The plan's own count is one tile per coordinate per source at every
+   * zoom, and no source serves the whole range: measured on chivargo.com at
+   * Koh Sichang the plan reads 3.7 MB where the download is 2.4. Only a
+   * loaded style knows each source's depth, so the map reports it through
+   * `onPreloadSize` and the plan is what the button says until it does.
+   */
+  const [tiles, setTiles] = React.useState<number | null>(null);
+  // A different island is a different count; the old one would be a lie.
+  React.useEffect(() => { setTiles(null); }, [area.key]);
   const start = React.useCallback(() => {
     setProgress({ done: 0, total: 0, finished: false });
     ref.current?.preload();
   }, []);
+  const bytes = tiles === null ? planIsland(area.bbox).estimatedBytes : tiles * BYTES_PER_TILE;
   return {
     ref,
     onProgress: setProgress,
+    /** What the MAP needs, as one spread: the screen renders it, not this file. */
+    mapProps: { mapRef: ref, onPreloadProgress: setProgress, onPreloadSize: setTiles },
     props: {
       preload: progress,
-      onPreload: start,
-      preloadMegabytes: (planIsland(area.bbox).estimatedBytes / (1024 * 1024)).toFixed(1),
+      onPreload: available ? start : undefined,
+      preloadMegabytes: (bytes / (1024 * 1024)).toFixed(1),
     },
   };
 }
@@ -79,6 +102,28 @@ export function ExpandedMap({
   preloadMegabytes?: string;
 }) {
   const downloading = preload != null && !preload.finished;
+  /*
+    Where the right-hand stack stands, and how tall it is.
+
+    Worked out rather than written down because the two platforms no longer
+    hold the same buttons: a phone has zoom, zoom, satellite and keep-the-
+    island, the browser has keep-the-island alone. The count that shows
+    while tiles come in is placed from these, so it cannot land on top of
+    the buttons when the stack changes again.
+  */
+  const BUTTON = 58;
+  const GAP = 12;
+  const stackButtons = Platform.OS === 'web' ? 1 : 4;
+  const stackHeight = stackButtons * BUTTON + (stackButtons - 1) * GAP;
+  /*
+    90, not the left-hand stack's 24, because the browser's map draws its own
+    Healthy Score legend into that corner: measured on the expanded map, it
+    stands 66px tall with a 12px gap, and a button at 24 sat squarely on top
+    of the word AVERAGE. 12 + 66 + 12 clears it. A phone has no legend there
+    and keeps 42, which is the home-indicator inset the rest of the screen
+    uses.
+  */
+  const controlsBottom = selectedPlace || selectedShop ? 218 : Platform.OS === 'web' ? 90 : 42;
   return (
     <Modal visible={expandedMap} animationType="fade" presentationStyle="overFullScreen" statusBarTranslucent onRequestClose={closeExpandedMap}>
     <View style={{ flex: 1, backgroundColor: '#EAF7FB' }}>
@@ -128,12 +173,19 @@ export function ExpandedMap({
         <LayerChips layers={layers} onToggle={(key) => onToggleLayer(key as LayerKey)} />
       </View> : null}
       {/*
-        Zoom, on the opposite edge from the layers so a thumb reaching for
-        one cannot catch the other. Native only: the browser's map carries
-        MapLibre's own controls and would end up with two sets.
+        The right-hand stack, on the opposite edge from the layers so a thumb
+        reaching for one cannot catch the other.
+
+        ZOOM AND SATELLITE ARE NATIVE ONLY: the browser's map carries
+        MapLibre's own controls and would end up with two sets, and it has no
+        satellite sheet to flip. KEEPING THE ISLAND IS NOT - it was in here
+        too until 10 Dec 2026, which hid it from the one place most people
+        meet this app. The stack itself therefore renders on both; what is in
+        it differs.
       */}
-      {Platform.OS !== 'web' ? (
-        <View style={{ position: 'absolute', right: 16, bottom: selectedPlace || selectedShop ? 218 : 42, gap: 12 }}>
+      {Platform.OS !== 'web' || onPreload ? (
+        <View style={{ position: 'absolute', right: 16, bottom: controlsBottom, gap: 12 }}>
+          {Platform.OS !== 'web' ? (<>
           <Pressable
             onPress={() => expandedZoom.current?.zoomIn()}
             accessibilityRole="button"
@@ -147,12 +199,13 @@ export function ExpandedMap({
             style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#E2EEF4', elevation: 5, shadowColor: '#123B64', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }}
           ><Minus size={26} color="#12283D" strokeWidth={2.8} /></Pressable>
           <Pressable
-            onPress={() => { expandedZoom.current?.toggleSatellite(); setExpandedSat((on) => !on); }}
+            onPress={() => { expandedZoom.current?.toggleSatellite?.(); setExpandedSat((on) => !on); }}
             accessibilityRole="button"
             accessibilityState={{ selected: expandedSat }}
             accessibilityLabel={t({ en: 'Satellite imagery', th: 'ภาพถ่ายดาวเทียม', zh: '卫星影像' })}
             style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: expandedSat ? color.brand : color.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: expandedSat ? color.brand : '#E2EEF4', elevation: 5, shadowColor: '#123B64', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }}
           ><Satellite size={25} color={expandedSat ? color.surface : '#12283D'} strokeWidth={2.5} /></Pressable>
+          </>) : null}
           {/*
             KEEP THE ISLAND, while there is still a bar of signal.
 
@@ -192,7 +245,7 @@ export function ExpandedMap({
         the honest thing to show is how many of the island's tiles are in.
       */}
       {downloading && preload && preload.total > 0 ? (
-        <View style={{ position: 'absolute', right: 16, bottom: (selectedPlace || selectedShop ? 218 : 42) + 254, backgroundColor: color.surface, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: '#E2EEF4' }}>
+        <View style={{ position: 'absolute', right: 16, bottom: controlsBottom + stackHeight + 12, backgroundColor: color.surface, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: '#E2EEF4' }}>
           <Text style={{ fontSize: 13, color: '#12283D' }}>{`${preload.done}/${preload.total}`}</Text>
         </View>
       ) : null}

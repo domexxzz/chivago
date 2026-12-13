@@ -198,7 +198,7 @@ export function MapScreen({
     Null on the web and on the drawn island: neither answers to it, and the
     buttons are not offered where they would do nothing.
   */
-  const islandPreload = useIslandPreload(area);
+  const islandPreload = useIslandPreload(area, !diorama);
   /*
     Whether the expanded map is showing satellite.
 
@@ -431,8 +431,7 @@ export function MapScreen({
       and anything more in the key throws away somebody's pan and zoom.
     */
     key={expanded ? `${area.key}-expanded-${height}` : area.key}
-    mapRef={expanded ? islandPreload.ref : undefined}
-    onPreloadProgress={expanded ? islandPreload.onProgress : undefined}
+    {...(expanded ? islandPreload.mapProps : {})}
     inlineSatellite={!expanded}
     area={area}
     storied={storied}

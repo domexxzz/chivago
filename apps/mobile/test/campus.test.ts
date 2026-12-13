@@ -109,7 +109,9 @@ describe('Home frames one area', () => {
     assert.match(said, /Campus park/);
     assert.doesNotMatch(said, /Campus clean-up/, 'only the active Koh Sichang quest catalogue is published');
     assert.doesNotMatch(said, /Chaweng/, 'an island place on the campus screen');
-    assert.match(said, /Average score across 1 place/, 'the average is of the campus only');
+    // The area average used to prove the framing here. It left Home with the
+    // score card (docs/86); the places list above is what frames the area now.
+    assert.doesNotMatch(said, /Average score across/, 'the area average came back to Home');
     ui.unmount();
   });
 
@@ -133,8 +135,7 @@ describe('Home frames one area', () => {
     const said = ui.text();
     assert.match(said, /Kasetsart University Library/);
     assert.doesNotMatch(said, /Three Founders campus walk/, 'retired campus quests stay out of the active catalogue');
-    assert.match(said, /Average score across 1 place/);
-    assert.match(said, /Healthy Score · area average/);
+    assert.doesNotMatch(said, /Average score across|Healthy Score · area average/, 'the score card came back to Home');
     assert.match(said, /Places in this area/);
     assert.doesNotMatch(said, /measured place|Measured places/, 'modeled campus data is not a ground measurement');
     assert.doesNotMatch(said, /Chaweng|Campus park|Campus clean-up/);

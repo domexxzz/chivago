@@ -351,5 +351,16 @@ export interface DebrisReportView {
       /** The case opened for what was left, when only part was carried away. */
       followUpNumber: string | null;
     } | null;
+    /**
+     * The boat arranged for this pile, when one is (CHV-36).
+     *
+     * ONLY THE DAY AND THE WORDS. Not the boat's name, which is hearsay
+     * until somebody surveys it, and not the officer who arranged it, who is
+     * municipality staff - see `sayCaseOnBoat` in `debris-boat.ts` for why
+     * each is left out. Null also covers the two cases a reporter must never
+     * be left looking at a boat for: the run was called off, and its day went
+     * by without anybody closing it.
+     */
+    boat: { plannedFor: string; says: Localised } | null;
   } | null;
 }

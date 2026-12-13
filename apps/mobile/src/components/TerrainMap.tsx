@@ -22,6 +22,11 @@
 import React from 'react';
 import { View } from 'react-native';
 import type { Shop } from '../api/shops.ts';
+import type { MapHandle } from './WebTerrainMap.tsx';
+import { planIsland } from './tile-preload.ts';
+import {
+  installTileCache, runPreload, templatesFromStyle, tileUrls, type PreloadProgress,
+} from './tile-cache-web.ts';
 import type { Area } from '@chivago/core';
 import type * as maplibregl from 'maplibre-gl';
 import {
@@ -40,7 +45,7 @@ import { color, onFill } from '../theme/index.ts';
 import { zoneTone } from './fair-tones.ts';
 import { edgeNudge, edgeNudgeTop, haloMetres, metreRing, mappable, servicePoints, tightPins, UNPINNED_NOTE, type PinBox } from './map-geometry.ts';
 import { API_BASE } from '../api/client.ts';
-import { SAMUI_BBOX as SAMUI_FRAME, areaByKey } from '@chivago/core';
+import { SAMUI_BBOX as SAMUI_FRAME, areaByKey, pierName, piersIn, sayCaught, trapsIn } from '@chivago/core';
 
 /** The island, for a map that was not told which area it is drawing. */
 const SAMUI_AREA = areaByKey('samui');
@@ -371,6 +376,17 @@ const MARK_CSS = `
   background:${color.ctaDeep};border:2px solid #ffffff;box-shadow:0 2px 6px rgba(8,26,48,.4)}
 .cg-stop svg{width:13px;height:13px;display:block}
 .cg-night .cg-stop{box-shadow:0 0 7px rgba(140,200,255,.55)}
+.cg-pier{display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;
+  background:${color.brand};border:2px solid #ffffff;box-shadow:0 2px 6px rgba(8,26,48,.4)}
+.cg-pier svg{width:13px;height:13px;display:block}
+.cg-night .cg-pier{box-shadow:0 0 7px rgba(140,200,255,.55)}
+/* A trap is not a pier and must not read as one. They sit on the same map a
+   few hundred metres apart: a square net in the accent green, against the
+   round anchor in the brand blue the piers wear. */
+.cg-trap{display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;
+  background:${color.accent};border:2px solid #ffffff;box-shadow:0 2px 6px rgba(8,26,48,.4)}
+.cg-trap svg{width:13px;height:13px;display:block}
+.cg-night .cg-trap{box-shadow:0 0 7px rgba(140,200,255,.55)}
 .cg-here{display:flex;align-items:center;justify-content:center;width:18px;height:18px}
 .cg-here i{display:block;width:18px;height:18px;border-radius:50%;background:${color.brand};border:3px solid #ffffff;
   box-shadow:0 2px 8px rgba(8,26,48,.45);animation:cg-here-beat 2.6s ease-in-out infinite;will-change:transform}
@@ -491,6 +507,37 @@ const STOP_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true">
 <circle cx="15.4" cy="19.4" r="1.7" fill="#ffffff"/>
 </svg>`;
 
+/**
+ * A pier (CHV-30). An anchor, drawn exactly as small as a bus stop.
+ *
+ * Same size and same weight as `STOP_SVG` above because it is the same KIND
+ * of thing - a fact about the shore, not somewhere to go and do something -
+ * and the paragraph above that one applies here word for word: it is a mark
+ * and not a button, because there is nothing behind an individual pier to
+ * open. The brand blue rather than the stop's deep teal is the only
+ * difference, so that a pier is not mistaken for a bus stop at the water's
+ * edge, which on a working pier is exactly where one would be.
+ */
+const PIER_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true">
+<circle cx="12" cy="5" r="2.4" fill="none" stroke="#ffffff" stroke-width="2"/>
+<path d="M12 7.4V21" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round"/>
+<path d="M6.5 11.5h11" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round"/>
+<path d="M4 15.5a8 8 0 0 0 16 0" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round"/>
+</svg>`;
+
+/*
+  A floating trash trap: a square net on the water line.
+
+  Deliberately unlike PIER_SVG. The two sit on the same map a few hundred
+  metres apart and a traveller who mistakes one for the other walks to the
+  wrong side of a beach.
+*/
+const TRAP_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true">
+<rect x="4.5" y="4.5" width="15" height="12" rx="1.6" fill="none" stroke="#ffffff" stroke-width="2"/>
+<path d="M4.5 10.5h15M12 4.5v12" stroke="#ffffff" stroke-width="1.4"/>
+<path d="M3 20.2c1.8 0 1.8-1.5 3.6-1.5s1.8 1.5 3.6 1.5 1.8-1.5 3.6-1.5 1.8 1.5 3.6 1.5 1.8-1.5 3.6-1.5" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round"/>
+</svg>`;
+
 /** The existing compass rose for the ordinary map view. */
 const COMPASS_SVG = `<svg viewBox="0 0 46 46" aria-hidden="true">
 <circle cx="23" cy="23" r="17" fill="none" stroke="${color.neutral400}" stroke-width="1"/>
@@ -566,6 +613,7 @@ export function TerrainMap({
   buildings = null, buildingFocus = null,
   partyMembers = [], meetingPoint = null,
   driftPoints = [], onSelectDriftPoint,
+  mapRef, onPreloadProgress, onPreloadSize,
 }: {
   places: ScoredPlace[];
   highlightedPlaceIds?: ReadonlySet<string>;
@@ -583,6 +631,19 @@ export function TerrainMap({
   interactive?: boolean;
   /** Apply the larger map controls only while the map is expanded. */
   fullScreenControls?: boolean;
+  /**
+   * A handle on this map, for controls the SCREEN draws rather than the map.
+   * The same shape the WebView map hands back, so the expanded map can call
+   * one thing on either platform.
+   */
+  mapRef?: React.Ref<MapHandle>;
+  /** How the tile download started by `MapHandle.preload` is going. */
+  onPreloadProgress?: (progress: PreloadProgress) => void;
+  /**
+   * How many tiles that download will really fetch, once the style says how
+   * deep each of its sources goes. See the same prop on `WebTerrainMap`.
+   */
+  onPreloadSize?: (tiles: number) => void;
   /** See SamuiMap's `inset`: the controls and legend step clear of it. */
   inset?: { top: number; bottom: number };
   onPickCoordinate?: (point: { lat: number; lng: number }) => void;
@@ -654,6 +715,46 @@ export function TerrainMap({
   // same heading the compass and reduced motion give, not the intro's swing.
   const settledBearing = React.useRef(0);
   const map = React.useRef<MapLibreMap | null>(null);
+
+  /*
+    THE TILE CACHE, and the island fetched on purpose - on the web.
+
+    The phone's map carries both inside the page it injects; this one had
+    neither, so chivargo.com kept no tiles at all. `tile-cache-web.ts` says
+    why, and holds everything that decides anything.
+
+    Installed on mount rather than at module load: patching a global is the
+    sort of thing that should happen when a map actually exists, and the
+    second map to mount finds it already done.
+  */
+  React.useEffect(() => { installTileCache(); }, []);
+  const preloading = React.useRef(false);
+  const progressRef = React.useRef(onPreloadProgress);
+  progressRef.current = onPreloadProgress;
+  const sizeRef = React.useRef(onPreloadSize);
+  sizeRef.current = onPreloadSize;
+  const areaRef = React.useRef(area);
+  areaRef.current = area;
+
+  React.useImperativeHandle(mapRef, (): MapHandle => ({
+    zoomIn: () => { map.current?.zoomTo((map.current?.getZoom() ?? 0) + 1, { duration: 200 }); },
+    zoomOut: () => { map.current?.zoomTo((map.current?.getZoom() ?? 0) - 1, { duration: 200 }); },
+    // No satellite sheet on this map - the control that asks for one is drawn
+    // on phones only - so the handle leaves it out rather than answer falsely.
+    recentre: () => { window.dispatchEvent(new Event('chivago-map-reset')); },
+    preload: () => {
+      const live = map.current;
+      const bbox = areaRef.current?.bbox;
+      const report = progressRef.current;
+      if (!live || !bbox) { report?.({ done: 0, total: 0, finished: true }); return; }
+      // One at a time. A second press mid-download would double every lane.
+      if (preloading.current) return;
+      preloading.current = true;
+      const urls = tileUrls(templatesFromStyle(live), planIsland(bbox).tiles);
+      void runPreload(urls, (progress) => report?.(progress), (url) => fetch(url))
+        .finally(() => { preloading.current = false; });
+    },
+  }), [mapRef]);
   const hereRef = React.useRef(here);
   hereRef.current = here;
   // Read by the first-view fit, which is set up once but runs when the map loads.
@@ -1204,6 +1305,10 @@ export function TerrainMap({
 
     m.on('load', () => {
       loaded.current = true;
+      // The style has resolved, so each source now states how deep it goes:
+      // the first moment the button can name the size it will really fetch.
+      const planned = areaRef.current?.bbox;
+      if (planned) sizeRef.current?.(tileUrls(templatesFromStyle(m), planIsland(planned).tiles).length);
       lift();
       clearTheAir();
       raiseBuildings();
@@ -1563,6 +1668,65 @@ export function TerrainMap({
       el.innerHTML = STOP_SVG;
       markers.current.push(
         new Marker({ element: el, anchor: 'center' }).setLngLat([stop.lng, stop.lat]).addTo(m),
+      );
+    }
+
+    /*
+      The piers, in the same tier as the stops and for the same reasons.
+
+      A pier may be known only by its Thai name, so the label falls back to
+      it rather than inventing an English one - the same rule the boat screen
+      follows for the same field.
+    */
+    /*
+      DERIVED HERE, NOT PASSED IN. The piers of an area are a shipped fact -
+      `piersIn` reads the surveyed list that travels with the app - so the
+      map, which already knows its area, can ask for them itself. Threading
+      them down from the screen would have made two components carry a prop
+      whose value neither of them chooses, and the drawn island cannot place
+      a pier anyway (a traced silhouette has no real coordinates).
+    */
+    for (const pier of area ? piersIn(area.key) : []) {
+      const el = document.createElement('div');
+      el.className = 'cg-pier';
+      el.setAttribute('role', 'img');
+      const named = t(pierName(pier));
+      el.setAttribute('aria-label', `${t({ en: 'Pier', th: 'ท่าเรือ', zh: '码头' })}: ${named}`);
+      el.innerHTML = PIER_SVG;
+      markers.current.push(
+        new Marker({ element: el, anchor: 'center' }).setLngLat([pier.lng, pier.lat]).addTo(m),
+      );
+    }
+
+    /*
+      THE TRASH TRAPS (CHV-37), DERIVED THE SAME WAY THE PIERS ARE.
+
+      `trapsIn` ships empty today - no trap is in any water and docs/87 §4 is
+      the form that finds out where one could go - so this loop draws nothing
+      and is meant to. The day a trap is seeded the pin appears here with no
+      other change, which is what `trash-trap.ts` promises in its header.
+
+      A PROPOSED TRAP IS NOT DRAWN. `proposed` means somebody suggested the
+      spot, not that a net is floating there, and the whole argument in
+      `drop-off.ts` about pins for things that are not there applies: a
+      traveller does not walk to a beach to see a plan.
+    */
+    for (const trap of (area ? trapsIn(area.key) : []).filter((t) => !t.proposed)) {
+      const el = document.createElement('div');
+      el.className = 'cg-trap';
+      el.setAttribute('role', 'img');
+      /*
+        The label carries the catch, because a pin that says only "trap" says
+        nothing a sponsor or a traveller wanted to know - and `sayCaught`
+        already refuses to turn an unweighed trap into a zero.
+      */
+      el.setAttribute(
+        'aria-label',
+        `${t({ en: 'Trash trap', th: 'ตะแกรงดักขยะ', zh: '垃圾拦截网' })}: ${t(trap.name)}. ${t(sayCaught(trap))}`,
+      );
+      el.innerHTML = TRAP_SVG;
+      markers.current.push(
+        new Marker({ element: el, anchor: 'center' }).setLngLat([trap.lng, trap.lat]).addTo(m),
       );
     }
 

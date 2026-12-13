@@ -1,19 +1,18 @@
 import { strict as assert } from 'node:assert';
 import { test, describe, afterEach, beforeEach } from 'node:test';
 import { createElement as h } from 'react';
-import { Dimensions } from 'react-native';
+import { Dimensions, View } from 'react-native';
 
 import {
-  DOOR_MIN, HomeScreen, islandAverage, questOrder, weakestProvenance,
+  DOOR_MIN, HomeScreen, questOrder,
 } from '../src/screens/HomeScreen.tsx';
-import { act } from 'react-test-renderer';
+import { act, type ReactTestInstance } from 'react-test-renderer';
 import { mountScreen, server, offline } from './interact.ts';
 import { control, resetControl } from './stubs/native.mjs';
 import * as fx from './fixtures.ts';
 import { __setAreaForTests } from '../src/state/area.ts';
 import { getKeepClear, setKeepClear } from '../src/state/keep-clear.ts';
-import { HOME_DOORS, HOME_PLACES_LINK, useKeepClearBands } from '../src/screens/home/keep-clear-bands.ts';
-import { Conditions } from '../src/screens/home/conditions.tsx';
+import { HOME_DOORS, useKeepClearBands } from '../src/screens/home/keep-clear-bands.ts';
 
 /**
  * Home.
@@ -67,41 +66,6 @@ afterEach(() => { restore?.(); restore = null; });
  */
 const cardLabels = (ui: { labels: () => string[] }): string[] =>
   [...new Set(ui.labels().filter((l) => /Healthy Score/.test(l)))];
-
-describe('the average does not launder its worst input', () => {
-  test('it is the mean of the measured scores', () => {
-    assert.equal(islandAverage([fx.place({ healthyScore: 80 }), fx.place({ healthyScore: 90 })]), 85);
-  });
-
-  test('no places is null, never zero', () => {
-    // Zero would render as a catastrophic island. "We have not measured
-    // anything" and "everything measured badly" are different sentences.
-    assert.equal(islandAverage([]), null);
-  });
-
-  test('a summary is only as fresh as its stalest component', () => {
-    // The fixture is live+daily, so it reports daily. One estimated reading
-    // anywhere in the set drags the whole label down, which is the point: an
-    // average labelled "Live" that contains an estimate is the average
-    // borrowing credibility from its best member.
-    assert.equal(weakestProvenance([fx.place()]), 'daily');
-
-    const stale = fx.place({
-      breakdown: {
-        ...fx.place().breakdown,
-        components: [{
-          key: 'aqi', label: { en: 'Air quality', th: 'คุณภาพอากาศ' },
-          display: '42 AQI', subScore: 88, weight: 1, provenance: 'stale',
-        }],
-      },
-    });
-    assert.equal(weakestProvenance([fx.place(), stale]), 'stale');
-  });
-
-  test('an empty set is live rather than throwing', () => {
-    assert.equal(weakestProvenance([]), 'live');
-  });
-});
 
 describe('the quest order claims nothing it cannot support', () => {
   const a = fx.quest({ id: 'a' });
@@ -282,14 +246,23 @@ describe('what Home says', () => {
     });
   });
 
-  test('it leads with the measured condition and names its provenance', async () => {
+  test('the area average has left Home, and each place still carries its own score', async () => {
+    /*
+      It used to lead with the average of every measured place, out of 100,
+      under the provenance of the stalest reading in it. The owner cut it
+      (docs/86): an aggregate with no breakdown behind it was the weakest
+      version of this product's best argument, and 240pt of the first screen.
+      The numbers that CAN be interrogated did not move - they are on each
+      place row here, and on the map and the place screen behind them.
+    */
     const s = server(routes()); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, props));
     const said = ui.text();
 
-    assert.match(said, /82/, 'the island score is missing');
-    assert.match(said, /Updated daily/, 'the provenance is not stated');
-    assert.match(said, /Average score across 1 place/, 'it did not say how many places it averaged');
+    assert.match(said, /82/, "the place's own score went with the average");
+    assert.doesNotMatch(said, /Average score across/, 'the area average is back on Home');
+    assert.doesNotMatch(said, /Healthy Score · area average/, 'the score card is back on Home');
+    assert.doesNotMatch(said, /\/100/, 'the ring is back on Home');
     ui.unmount();
   });
 
@@ -379,9 +352,15 @@ describe('what Home says', () => {
     };
     const s = server(routes({ '/areas/samui/weather': sky })); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, props));
-    // The chip and the warning are on the folded line; the rest is behind it.
-    assert.match(ui.text(), /OBSERVED/, 'the folded line does not say it was observed');
-    assert.match(ui.text(), /TMD: คลื่นลมแรงบริเวณอ่าวไทย/, 'the warning was folded away');
+    /*
+      The warning is on the page without anybody pressing anything; the
+      figures are behind the mark in the bar (docs/86). The reading KIND
+      moved behind the press with them: a corner mark saying OBSERVED would
+      be four more characters in a 44pt target, and nobody boards a boat on
+      whether a number was measured or modelled - they board it on the
+      warning, which is why that is the part that stayed on the page.
+    */
+    assert.match(ui.text(), /TMD: คลื่นลมแรงบริเวณอ่าวไทย/, 'the warning hid behind the mark');
     await ui.press(/^Today’s weather & sea/);
     const said = ui.text();
     assert.match(said, /OBSERVED/, 'an instrument reading is not labelled as a forecast');
@@ -537,7 +516,6 @@ describe('one endpoint dying does not take the screen with it', () => {
     const ui = await mountScreen(h(HomeScreen, props));
     const said = ui.text();
 
-    assert.match(said, /Conditions are unavailable/, 'it did not admit the conditions failed');
     assert.ok(ui.find('Wallet'), 'a dead /places took the doors with it');
     assert.match(said, /Could not load places/, 'the places list did not say it failed');
     ui.unmount();
@@ -668,6 +646,100 @@ describe('the door row fits the width it is given', () => {
 });
 
 /**
+ * Every door is a drawing, and its own drawing.
+ *
+ * The doors were lucide glyphs until 15 November, when they became seven
+ * pieces of artwork (PR #236). A glyph that went missing was a TypeScript
+ * error; a drawing that goes missing is an empty 52px box and a label, which
+ * looks like a door that has not loaded yet and says nothing to anybody.
+ *
+ * THE ROW HAD NO TEST OF ITS OWN CONTENT. The two above measure how it wraps,
+ * which is the question a phone asks; neither looks at what is inside a door.
+ * So an eighth door added without art, or an import pointed at the wrong
+ * file, would ship.
+ *
+ * The second half - that no two doors share a drawing - is not hypothetical
+ * either. `test/register.mjs` resolves an image import to its own FILE NAME
+ * precisely because every mini-game card once showed the waste game's badge
+ * and no test could see it. The same copy-paste reaches a row of seven
+ * near-identical imports more easily than it reached that one.
+ */
+describe('the doors carry their drawings', () => {
+  const doorRow = (ui: Awaited<ReturnType<typeof mountScreen>>) => ui.root.findAll(
+    (n) => typeof n.props.onLayout === 'function' && n.props.style?.paddingTop === 22,
+    { deep: true },
+  )[0]!;
+
+  /*
+    BY LABEL, NOT BY NODE. A Pressable appears three times in a
+    react-test-renderer tree - the component and the host views it renders -
+    so counting matching nodes counts each door three times and counting
+    images would have passed on a row that drew one icon seven times. The
+    door is the distinct LABEL, and the drawing is the distinct file name
+    under it.
+  */
+  const doorLabels = (ui: Awaited<ReturnType<typeof mountScreen>>): string[] => [...new Set(
+    doorRow(ui)
+      .findAll((n) => typeof n.props.accessibilityLabel === 'string', { deep: true })
+      .map((n) => String(n.props.accessibilityLabel)),
+  )];
+
+  const drawingsUnder = (node: ReactTestInstance): string[] => [...new Set(
+    node
+      .findAll((n) => typeof n.props.source === 'string', { deep: true })
+      .map((n) => String(n.props.source)),
+  )];
+
+  test('each door carries exactly one menu drawing, and no two carry the same one', async () => {
+    const s = server(routes()); restore = s.restore;
+    const ui = await mountScreen(h(HomeScreen, {
+      ...props, onOpenSummon: noop, onOpenCommunity: noop, onOpenStays: noop,
+    }));
+
+    const labels = doorLabels(ui);
+    assert.equal(labels.length, 8, `the row should hold eight doors, not ${labels.join(', ')}`);
+
+    const art = new Map<string, string>();
+    for (const label of labels) {
+      // The harness gives an image import its file name, so this asks WHICH
+      // drawing rather than merely whether something was passed.
+      const drawings = drawingsUnder(ui.find(label)!);
+      assert.equal(drawings.length, 1, `${label} should carry exactly one drawing, not ${drawings.length}`);
+      const file = String(drawings[0]);
+      assert.match(file, /^menu-[a-z0-9-]+\.png$/, `${label} is drawn by ${file}, which is not a menu drawing`);
+      art.set(label, file);
+    }
+
+    assert.equal(
+      new Set(art.values()).size,
+      labels.length,
+      `two doors share a drawing: ${[...art].map(([l, f]) => `${l}=${f}`).join(', ')}`,
+    );
+    ui.unmount();
+  });
+
+  test('a door that is not offered takes its drawing with it', async () => {
+    /*
+      The summoning and Community are conditional - `onOpenSummon` and
+      `onOpenCommunity` are optional props, and `home.test.ts` already pins
+      that a door is not drawn with nothing behind it. This is the other half:
+      no orphan drawing left in the row where the door used to be.
+    */
+    const s = server(routes()); restore = s.restore;
+    const ui = await mountScreen(h(HomeScreen, { ...props, onOpenStays: noop }));
+
+    const labels = doorLabels(ui);
+    assert.equal(labels.length, 6, `without the summoning and Community there are six doors, not ${labels.join(', ')}`);
+    assert.deepEqual(
+      drawingsUnder(doorRow(ui)).sort(),
+      labels.map((label) => drawingsUnder(ui.find(label)!)[0]!).sort(),
+      'a drawing is left in the row without a door around it',
+    );
+    ui.unmount();
+  });
+});
+
+/**
  * The one way in.
  *
  * Local Picks is not a door - the door row is full, and the last thing added
@@ -678,41 +750,47 @@ describe('the door row fits the width it is given', () => {
  * that reads as the app being broken, so both directions are pinned here.
  */
 describe('the floating Chivar Bot and Home', () => {
-  test('HOME LETS GO OF ITS DOORS AND THE LINK OVER THEM WHEN IT LEAVES', async () => {
+  test('HOME LETS GO OF ITS DOOR ROW WHEN IT LEAVES', async () => {
     /*
-      Home tells the launcher where its door row and the "See every place"
-      link are, so the launcher does not come to rest on either. Those bands
-      mean nothing on any other screen, and a launcher still dodging them
-      there would be sitting somewhere chosen for a page no longer on screen.
+      Home tells the launcher where its door row is, so the launcher does not
+      come to rest on it. That band means nothing on any other screen, and a
+      launcher still dodging it there would be sitting somewhere chosen for a
+      page no longer on screen.
+
+      IT USED TO BE TWO BANDS. The other was "See every place" in the score
+      card, which the launcher came to rest on once it was kept off the doors
+      alone. The card left Home (docs/86) and took that band with it; the
+      band itself is still wired for whatever shows the card next, and the
+      test below holds its release.
     */
     const s = server(routes()); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, props));
-    setKeepClear(HOME_PLACES_LINK, { top: 603, bottom: 647 });
     setKeepClear(HOME_DOORS, { top: 681, bottom: 901 });
-    assert.equal(getKeepClear().length, 2);
+    assert.equal(getKeepClear().length, 1);
     ui.unmount();
     assert.deepEqual(getKeepClear(), []);
   });
 
-  test('A LINK THAT GOES TAKES ITS BAND WITH IT, WHILE HOME STAYS', async () => {
+  test('A CONTROL THAT GOES TAKES ITS BAND WITH IT, WHILE THE SCREEN STAYS', async () => {
     /*
-      "See every place" is only there once the places have loaded. When a
-      reload fails it goes, and a band left behind would keep the launcher
-      off a link that is no longer on screen.
+      A band is released by the control's OWN ref hearing it go, not by the
+      screen unmounting. That is what lets a row disappear mid-screen - a
+      reload that failed, a card this area does not have - without leaving
+      the launcher dodging something nobody can see.
+
+      It used to be proved on "See every place" in the score card, which has
+      left Home (docs/86). The door row is Home's one measured control now,
+      so the same machinery is proved on that instead of on nothing.
     */
-    type Places = Parameters<typeof Conditions>[0]['places'];
-    const loaded: Places = { data: [fx.place()], loading: false, error: null, reload: () => {} };
-    const failed: Places = { ...loaded, data: null, error: 'NETWORK' };
-    function Card({ places }: { places: Places }) {
+    function Row({ shown }: { shown: boolean }) {
       const kept = useKeepClearBands();
-      return h(Conditions, { places, onOpenMap: () => {}, keptClear: kept.placesLink });
+      return shown ? h(View, { ref: kept.doors.ref, onLayout: kept.doors.onLayout }) : null;
     }
-    const ui = await mountScreen(h(Card, { places: loaded }));
-    assert.ok(ui.find(/See every place|ดูทุกสถานที่/));
-    setKeepClear(HOME_PLACES_LINK, { top: 603, bottom: 647 });
-    act(() => { ui.renderer.update(h(Card, { places: failed })); });
-    assert.equal(ui.find(/See every place|ดูทุกสถานที่/), undefined);
-    assert.deepEqual(getKeepClear(), []);
+    const ui = await mountScreen(h(Row, { shown: true }));
+    setKeepClear(HOME_DOORS, { top: 603, bottom: 647 });
+    assert.equal(getKeepClear().length, 1);
+    act(() => { ui.renderer.update(h(Row, { shown: false })); });
+    assert.deepEqual(getKeepClear(), [], 'the band outlived the control it was measured from');
     ui.unmount();
   });
 });
