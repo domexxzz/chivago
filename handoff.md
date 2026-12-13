@@ -39,7 +39,7 @@ we kept. `coastal-calibration.ts` says it in its own words:
 ### Read `docs/89` before planning that day, because this section used to be wrong
 
 The 6 December version of this page said "one day, six or more beaches" and named three beaches from a
-17 November run. **`docs/89-the-field-day-th.md` (on `docs/the-ships-and-the-partner`, PR #367) checked every
+17 November run. **`docs/99-the-field-day-th.md` (on `docs/the-ships-and-the-partner`, PR #367) checked every
 premise against the files and four of them did not survive.** All four were re-verified from the code before
 this revision:
 
@@ -138,12 +138,12 @@ CLEAN. The table is kept because it says what each change was for.
 | File | State |
 | --- | --- |
 | `packages/core/src/world-prior.ts` + `.test.ts` | **new**, 751 lines + 18 tests. §7 |
-| `docs/88-the-chain-th.md` | **new**, the chain of problems and the five dimensions |
-| `docs/87-we-leave-income-not-homework-th.md` | **new**, + the 16 Dec Orientation row |
+| `docs/98-the-chain-th.md` | **new**, the chain of problems and the five dimensions |
+| `docs/97-we-leave-income-not-homework-th.md` | **new**, + the 16 Dec Orientation row |
 | `docs/01-build-status.md` | rewritten top block — it had been stale since 15 Sept and understated the project about fourfold |
 | `docs/68-spark-hack-sichang-th.md` | the submitted document: furnace three-source table, real quest codes, the full 50/20/30 table |
 | `docs/68-spark-hack-sichang-video-th.md` | partially fixed — **:20 and :67 are still wrong, see §8** |
-| `docs/85-the-waste-problem-th.md` | partially fixed — **:294 and :334 still wrong, see §8** |
+| `docs/95-the-waste-problem-th.md` | partially fixed — **:294 and :334 still wrong, see §8** |
 | `scripts/demo-day.mjs` | **a real bug fixed**: step 4 spawned `src/server.ts`, which binds no port since the Durable Object split, so the demo died after 30 s. Now spawns `server-node.ts` |
 | `apps/api/src/reset-demo.ts` · `seed.ts` · `bootstrap-koh-sichang.ts` | comment corrections only — a documented `--area` flag that does not exist, a "Koh Samui" header, a "Fly volume" reference |
 
@@ -161,7 +161,7 @@ Also open: #361 (from Codex, 27 files, CONFLICTING, unrelated to the island) · 
 #99 #98 #97 (all three from early Oct, mergeability UNKNOWN).
 
 **Document numbers already collide**: #324 adds `docs/81-the-architecture-diagram.md` while #331 carries
-`docs/81-what-the-research-changed-th.md`; #174 adds `docs/70-cloudflare-in-front.md` while #329 edits
+`docs/91-what-the-research-changed-th.md`; #174 adds `docs/70-cloudflare-in-front.md` while #329 edits
 `docs/70-infrastructure-and-bmc-th.md`.
 
 **Four issues have been open since 29 Oct**, untouched: the Sinthani logo missing in production (the column
@@ -233,7 +233,7 @@ an open question nobody has answered, and it is worth half an hour before anybod
 **[#337](https://github.com/domexxzz/chivago/pull/337) — a quote becomes a booking, and a fee hangs on the
 traveller.** The business model moved from inquiry to booking with a fee while this page was still
 describing commission rates. Anything said on stage about how money reaches us should be read against this
-PR and `docs/84` together, not against `docs/84` alone.
+PR and `docs/94` together, not against `docs/94` alone.
 
 **[#368](https://github.com/domexxzz/chivago/pull/368) — fetch the island before the signal goes.** Offline
 map preload. On an island, during a demo, on venue wifi, this is not a nicety.
@@ -386,7 +386,7 @@ cleanup records (Black Sea). An absent search result is never proof, but it is w
 `coastal-calibration.ts` had to invent its own joining rule instead of citing somebody else's.
 
 **EPR is still not law.** PCD commissioned Mae Fah Luang University to draft the Sustainable Packaging
-Management Act; public hearing 18 Mar 2024; expected 2027. `docs/87` marking it as not yet law is correct.
+Management Act; public hearing 18 Mar 2024; expected 2027. `docs/97` marking it as not yet law is correct.
 
 ---
 
@@ -394,7 +394,7 @@ Management Act; public hearing 18 Mar 2024; expected 2027. `docs/87` marking it 
 
 **Items 1–6 of the 6 December list are done**, in PR #367: the cargo-ship numbers and the drift model are
 in `docs/88`, PTT is in `docs/68`, the video script at `:20`/`:67` is fixed and the honesty costs about
-three seconds of a three-minute cap, and `docs/85`'s four errors are corrected — including the CEWT quote,
+three seconds of a three-minute cap, and `docs/95`'s four errors are corrected — including the CEWT quote,
 whose dropped clauses turned out to be the three that most support us. What follows is what is actually
 left.
 
@@ -444,20 +444,20 @@ item says otherwise. Where an item is a **decision** rather than a defect, it sa
    `inquiry.ts:190` — *"THIS IS THE FIELD A COMMISSION HANGS ON. We do not hold the money, so … and at a
    ten per cent fee the incentive to say so is real."* The rate it names is **ten per cent**, which is not
    a rate this project uses anywhere else; the identical comment is duplicated at `migrations.ts:2115`.
-   What was settled in conversation on 11 Dec, re-derived from `docs/84-the-business-model-th.md:61-66`:
+   What was settled in conversation on 11 Dec, re-derived from `docs/94-the-business-model-th.md:61-66`:
 
    | Scheme | Revenue | Δ vs plan |
    | --- | --- | --- |
-   | `docs/84` as written — 12% stays, 18% wellness/tours, no cap | ฿4,972,536 | — |
+   | `docs/94` as written — 12% stays, 18% wellness/tours, no cap | ฿4,972,536 | — |
    | **12 / 18 + a ฿500 per-booking cap** | **฿4,972,536** | **฿0** |
    | 12% on everything + cap | ฿4,406,568 | −฿565,968 (−11.4%) |
    | 12% stays / 15% wellness-tours + cap | ฿4,689,552 | −฿282,984 (−5.7%) |
    | four stepped bands (฿100/250/400/500) | ฿4,398,250 | −฿574,286 (−11.5%) |
 
    - **The cap costs nothing** because it only bites above ฿4,167 at 12% and ฿2,778 at 18%, and no row in
-     `docs/84`'s table reaches either. Charge the cap for the promise, not for the arithmetic.
+     `docs/94`'s table reaches either. Charge the cap for the promise, not for the arithmetic.
    - **Do not re-run this against the "คนที่จอง" column.** I did, once, and reported a ฿840,924 loss that
-     was not real. `docs/84` computes revenue from **จอง/ปี** (6,718 and 2,419 for wellness and tours),
+     was not real. `docs/94` computes revenue from **จอง/ปี** (6,718 and 2,419 for wellness and tours),
      not from the smaller unique-bookers figures (4,799 and 2,016) in the column beside it.
    - **Agoda publishes no rate.** `docs/83-what-the-market-charges-th.md` §3: 15% from a real Thai hotel
      contract (paid to Agoda Company Pte Ltd, Singapore), 20% from Partner Hub's own worked example,
@@ -468,7 +468,7 @@ item says otherwise. Where an item is a **decision** rather than a defect, it sa
      `docs/70-infrastructure-and-bmc-th.md:204-215` says 8–12% rooms, 10–15% spa, 10–15% activities,
      5–10% restaurants and **5–8% for boat tickets, vans and car hire**; `docs/73-checklist-th.md:15`
      says 5–8% while `:107` of the same file says 8–15%.
-   - **Two companies in `docs/81-what-the-research-changed-th.md` died at the rate above ours.**
+   - **Two companies in `docs/91-what-the-research-changed-th.md` died at the rate above ours.**
      Adventure.com *"gambled on charging a 20 percent fee to guides"* and its founder's verdict was
      *"Well, we failed."* (Skift, 9 Jul 2016); Homejoy took 25%, 15–20% on repeats, raised $38M and closed
      17 Jul 2015. Booking.com started at **5%**, free to list, paid only after the stay.
@@ -514,15 +514,25 @@ item says otherwise. Where an item is a **decision** rather than a defect, it sa
    unless `?from=` is passed, and the final is 16 January. Change the default or write the query string
    into the demo script. Do not discover this on stage.
 
-8. **🟠 Document numbers collide six times over, and the collisions are about to land together.** This
-   branch adds `docs/82-what-the-law-says-th.md`, `83-the-thai-numbers`, `84-the-business-model`,
-   `85-the-waste-problem`, `86-can-a-bin-read-itself`, `87-we-leave-income-not-homework`, `88-the-chain`.
-   `main` already carries `82-points-instead-of-a-discount`, `83-what-the-market-charges`,
-   `84-spark-lab-rewrite`, `85-sprint-chv-30-37`, `86-home-redesign`, `87-field-trip-18-20-dec`. PR #367
-   adds `89-the-field-day` and `90-the-host-sheet`; #324 adds a second `81`; #174 a second `70`.
-   **Never cite a doc by number alone in this project — cite the filename.** The first free number is
-   **91**. Note what this does to a sentence like "docs/85 §5": on `main` that is the sprint log, on this
-   branch it is the waste problem.
+8. **✅ Document numbers collided seven times over. FIXED ON 13 DECEMBER 2026 by moving this
+   branch's whole set to 91–100.** It now reads `91-what-the-research-changed`,
+   `92-what-the-law-says`, `93-the-thai-numbers`, `94-the-business-model`, `95-the-waste-problem`,
+   `96-can-a-bin-read-itself`, `97-we-leave-income-not-homework`, `98-the-chain`, `99-the-field-day`,
+   `100-the-host-sheet`. The set moved together rather than only the seven that clashed, so that the
+   reading order survives: the research leads to the law, the law to the numbers, and the numbers to
+   the business model.
+
+   `main` carries `81-the-architecture-diagram` (#324), `82-points-instead-of-a-discount`,
+   `83-what-the-market-charges`, `84-spark-lab-rewrite`, `85-sprint-chv-30-37`, `86-home-redesign`
+   and `87-field-trip-18-20-dec`; none of them are touched. The last of those and `99-the-field-day`
+   are about the SAME 18–20 December trip from different ends — one is the data to bring back, the
+   other is how the collection day runs — which is exactly the pair that two files numbered `87`
+   would have made unreadable.
+
+   **Never cite a doc by number alone in this project — cite the filename.** That rule stands even
+   now: `docs/68` still names three files, `docs/70` and `docs/71` three each. A sentence like
+   "docs/85 §5" was ambiguous between the sprint log and the waste problem; it is now unambiguous,
+   and the references through this file and the docs were rewritten with it.
 
 9. **Answer whether a debris case can feed the calibration table.** #328 gives a weighed kilogram a second
    home (`debris-desk-service.ts:367`) and `docs/89` assumes there is only one. Half an hour of reading
@@ -534,10 +544,10 @@ item says otherwise. Where an item is a **decision** rather than a defect, it sa
 11. **Build `area-parameters.ts`** — layer ③ of §7's architecture, one parameter set per `AreaKey`. Do
     **not** change the `AreaKey` type; 10+ files import it and the risk is not worth the tidiness.
 
-12. **Remove or correct "ซีแพค"** at `docs/84:185`, `docs/85:52`, `docs/85:184` *(line numbers from the
+12. **Remove or correct "ซีแพค"** at `docs/94:185`, `docs/95:52`, `docs/95:184` *(line numbers from the
     10 Dec reading, and see item 8 — check which `84` and which `85` before editing)*.
 
-13. **Reconcile `docs/84-the-business-model-th.md` with #337**, which turned an inquiry into a booking
+13. **Reconcile `docs/94-the-business-model-th.md` with #337**, which turned an inquiry into a booking
     carrying a fee while that document still describes commission rates as a plan.
 
 14. Four older build items: un-pilot one drop-off point and add one Koh Sichang merchant offer; make
@@ -616,7 +626,7 @@ Then, in the order they were already in:
    `apps/api/eval/assist/` holds 38 planned, `photos/` has **0 files**, consent is false on all 38 — and the
    code's own floor is `EVAL_MIN_ITEMS = 40`.
 6. **One real signature** for Business Viability — an MOU with the municipality, or ten shops paying ฿490.
-   `docs/84:527` says *"฿450,000 ต่อสัญญาภาครัฐ ... แต่ยังไม่เคยมีใครเซ็น"*.
+   `docs/94:527` says *"฿450,000 ต่อสัญญาภาครัฐ ... แต่ยังไม่เคยมีใครเซ็น"*.
 7. **Contact ปตท. / GC / ENVICCO / TIPMSE** — §6 now gives real programme names to open with.
 8. **Ferry operator ticket data** (dimension ①) and a municipality meeting for the ten questions in
    `docs/88` §8.
@@ -660,7 +670,7 @@ contribution"* — so this is a prior decision, not an escaped bug. **Ask before
 | **The drift model itself** (since #351, December) | `apps/api/src/drift-model.ts` · `drift-forcing.ts` · `drift-publish.ts` · cron in `wrangler.jsonc:263` · `drift-sidecar.ts` for the fall-through · live output at `https://chivargo.com/islands/koh-sichang.drift.json` |
 | **Debris cases** (since #328, December) | `packages/core/src/debris-report.ts` · `apps/api/src/debris-report-service.ts` · `debris-desk-service.ts` (weight closes a case at `:367`) · `console/debris-desk.ts` · `apps/mobile/src/screens/DebrisReportScreen.tsx` |
 | **The boat** (CHV-30/31/36, December) | `packages/core/src/boat.ts` — read the header first, it is the argument for the whole module · `debris-boat.ts` · `apps/api/src/boat-service.ts` + `boat-service.test.ts` · routes at `server.ts:2186-2251` · `seat_holds` at `migrations.ts:3742` and `trip_bundles` at `:3949`, with their write-once triggers · `apps/mobile/src/screens/BoatScreen.tsx` · `TripPackagesScreen.tsx` · the log at `docs/85-sprint-chv-30-37-th.md` §11–§19 |
-| **The field day, and the host's own sheet** | `docs/89-the-field-day-th.md` · `docs/90-the-host-sheet-th.md` — both on `docs/the-ships-and-the-partner`, PR #367, **not yet on `main`** |
+| **The field day, and the host's own sheet** | `docs/99-the-field-day-th.md` · `docs/100-the-host-sheet-th.md` — both on `docs/the-ships-and-the-partner`, PR #367, **not yet on `main`** |
 | World priors | `packages/core/src/world-prior.ts` — start at `unreadSources()` and `priorNote` |
 | The fence, and everything it governs | `apps/api/src/fence.ts` — **read the header before believing `autoApprove` means what it sounds like**; it is a deprecated alias of `storiesAutoApprove`, and proof is never auto-approved |
 | Evidence and its refusals | `indicator.ts` (there is no `fits`; the nearest thing to yes is `conditional`) · `esg.ts` (NO CARBON FIGURE) · `evidence.ts` · `countersign.ts` · `evidence-level.ts` |
@@ -761,13 +771,13 @@ up to make again.
     had described as impossible before the field trip. On this repository, `main` moves faster than a
     session does. **Re-read `origin/main` at the start of every turn that is about to assert an
     absence**, and say "as of this fetch", not "there is none".
-14. **I computed the cost of a flat 12% from the wrong column and reported ฿840,924.** `docs/84` builds its
+14. **I computed the cost of a flat 12% from the wrong column and reported ฿840,924.** `docs/94` builds its
     revenue from **จอง/ปี**, not from the narrower **คนที่จอง** beside it. The real figure is ฿565,968, and
     my four-band alternative was wrong in the same way (฿4,105,600 reported against ฿4,398,250 actual). I
     caught it before it was published, by re-deriving every row of the table instead of only the one I
     doubted. **Re-derive the whole table; a single checked row proves nothing about the column you read.**
 15. **I understated a criminal penalty.** I said ม.44–45 of the payment act means 2–10 years with a
-    mandatory minimum. `docs/82-what-the-law-says-th.md:381` has **two tiers**: operating unregistered is
+    mandatory minimum. `docs/92-what-the-law-says-th.md:381` has **two tiers**: operating unregistered is
     ≤5 years and/or ≤฿500,000, operating unlicensed is 2–10 years and/or ฿200,000–1,000,000. When quoting
     a penalty, quote every tier or quote none.
 
@@ -814,9 +824,9 @@ Four laws the newest modules state out loud, and which a reader should carry int
 3. **`docs/87-field-trip-18-20-dec-th.md`** before 18 Dec, because the trip answers four tickets at once.
 4. **`packages/core/src/boat.ts` header**, for how this codebase thinks. Then `esg.ts`, `indicator.ts`,
    `coastal-calibration.ts` — the other three that argue with you in their own headers.
-5. **`docs/84-the-business-model-th.md` §2 and `docs/83-what-the-market-charges-th.md` §3** before saying
+5. **`docs/94-the-business-model-th.md` §2 and `docs/83-what-the-market-charges-th.md` §3** before saying
    anything about money, and §8 item 3 of this page before changing a rate.
-6. **`docs/82-what-the-law-says-th.md:366-392`** before building anything that touches payment. The
+6. **`docs/92-what-the-law-says-th.md:366-392`** before building anything that touches payment. The
    thresholds that matter: **รับชำระเงินแทน ≥ ฿10,000,000 paid-up capital**, two penalty tiers, and the one
    good door — **the BOT regulatory sandbox (ข้อ 4.2.2) carries no paid-up-capital requirement at all**.
 7. Never trust a `docs/NN` reference without the filename. See §8 item 8.
