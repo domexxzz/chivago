@@ -697,7 +697,7 @@ describe('the doors carry their drawings', () => {
     }));
 
     const labels = doorLabels(ui);
-    assert.equal(labels.length, 7, `the row should hold seven doors, not ${labels.join(', ')}`);
+    assert.equal(labels.length, 8, `the row should hold eight doors, not ${labels.join(', ')}`);
 
     const art = new Map<string, string>();
     for (const label of labels) {
@@ -729,7 +729,7 @@ describe('the doors carry their drawings', () => {
     const ui = await mountScreen(h(HomeScreen, { ...props, onOpenStays: noop }));
 
     const labels = doorLabels(ui);
-    assert.equal(labels.length, 5, `without the summoning and Community there are five doors, not ${labels.join(', ')}`);
+    assert.equal(labels.length, 6, `without the summoning and Community there are six doors, not ${labels.join(', ')}`);
     assert.deepEqual(
       drawingsUnder(doorRow(ui)).sort(),
       labels.map((label) => drawingsUnder(ui.find(label)!)[0]!).sort(),
