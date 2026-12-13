@@ -133,6 +133,54 @@ export const attributionNote = {
     + 'ตัวเลขนี้จึงใช้จัดอันดับชายฝั่งได้ แต่ไม่ใช่การวัดน้ำหนักของชายฝั่งนั้น',
 } as const;
 
+/**
+ * THE MODEL CANNOT SEE A SOURCE ON LAND, and a page that ranks shorelines by
+ * drift has to say so before anybody reads a kilogram as sea-borne.
+ *
+ * Every particle in a run starts on an even offshore grid. The run says this
+ * about itself, in the seeding field, in its own words: "uniform offshore
+ * grid; no observed debris mass". There is no term in it for rubbish that
+ * entered the sea from the island, and adding one is not something this file
+ * could do - the model lives in electiction/chivargo-sichang.
+ *
+ * That would be an abstract caveat except for where the island's disposal
+ * site is. Residents of Ko Sichang took placards to the municipality on
+ * 11 June 2026 over it (ศูนย์ข่าวศรีราชา, read 14 December 2026): the site
+ * sits on high ground inside a drainage path, above the natural basin that
+ * households pump from free for four or five months a year. Waste has spilled
+ * up the hill and out of the site, and the pile has caught fire. The
+ * municipality's answer, as the residents report it, is that the site is far
+ * from the community.
+ *
+ * Both of those can be true at once - far from the houses, uphill of the
+ * water - which is exactly why the distance that matters here has never been
+ * measured. NOBODY HAS PUBLISHED WHERE THE SITE IS. Its coordinates are not
+ * in OpenStreetMap's landfill tags, not on the municipality's own pages, and
+ * not in any source checked on 14 December 2026; the address that appears on
+ * the municipality's site is its office, not the site.
+ *
+ * So the number this page needs does not exist yet, and `MAX_ATTRIBUTION_M`
+ * is 800 m. If the site turns out to lie within 800 m of any of these
+ * shorelines, then a weighed cleanup near it is credited to drift by this
+ * code while its source may be the hill above it, and the agreement computed
+ * from those rows is measuring the wrong thing. Somebody has to stand at the
+ * site with a GPS and settle it. Until they do, this note is the honest
+ * version of what the table can mean.
+ */
+export const landSourceNote = {
+  en: 'Not evidence that the sea brought it. Every particle in the run starts on an even '
+    + 'offshore grid - "no observed debris mass" is the run\'s own description of its seeding - '
+    + 'so the model has no way to represent a source on the island itself. Ko Sichang\'s '
+    + 'disposal site sits on high ground in a drainage path above the basin the island draws '
+    + 'water from, and nobody has published how far it is from these shorelines. Until somebody '
+    + 'measures that, a kilogram weighed near it is a kilogram of rubbish, not a kilogram of drift.',
+  th: 'ไม่ใช่หลักฐานว่าทะเลพัดมา อนุภาคทุกตัวในรอบนี้เริ่มจากตารางนอกฝั่งที่กระจายเท่ากัน '
+    + '— "no observed debris mass" เป็นคำที่รอบนั้นใช้บรรยายการปล่อยอนุภาคของตัวเอง — '
+    + 'แบบจำลองจึงไม่มีทางแทนแหล่งกำเนิดที่อยู่บนเกาะเองได้ ศูนย์กำจัดขยะของเกาะสีชังอยู่บนที่สูง '
+    + 'ในแนวทางน้ำไหล เหนือแอ่งน้ำที่คนบนเกาะสูบใช้ และยังไม่มีใครเผยแพร่ว่ามันห่างจากชายฝั่งเหล่านี้เท่าไหร่ '
+    + 'ตราบใดที่ยังไม่มีใครวัด น้ำหนักที่ชั่งได้ใกล้ ๆ นั้นคือน้ำหนักของขยะ ไม่ใช่น้ำหนักของสิ่งที่ลอยมา',
+} as const;
+
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 /** Validate a sidecar before any of it reaches a figure on a page. */
