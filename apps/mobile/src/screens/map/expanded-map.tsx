@@ -7,7 +7,7 @@ import React from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, Text, View } from 'react-native';
 import { ArrowLeft, Check, Download, Layers3, Map as MapIcon, Minus, Plus, Satellite } from 'lucide-react-native';
 import type { Area, ScoredPlace } from '@chivago/core';
-import { planIsland } from '../../components/tile-preload.ts';
+import { BYTES_PER_TILE, planIsland } from '../../components/tile-preload.ts';
 import type { Shop } from '../../api/shops.ts';
 import type { LayerKey } from '../../state/store.tsx';
 import { LayerChips } from '../../components/SamuiMap.tsx';
@@ -40,17 +40,32 @@ import { MapSelectionCard } from './selection-cards.tsx';
 export function useIslandPreload(area: Area, available = true) {
   const ref = React.useRef<MapHandle>(null);
   const [progress, setProgress] = React.useState<PreloadProgress | null>(null);
+  /**
+   * Tiles the map says it will really fetch, or null before it has said.
+   *
+   * The plan's own count is one tile per coordinate per source at every
+   * zoom, and no source serves the whole range: measured on chivargo.com at
+   * Koh Sichang the plan reads 3.7 MB where the download is 2.4. Only a
+   * loaded style knows each source's depth, so the map reports it through
+   * `onPreloadSize` and the plan is what the button says until it does.
+   */
+  const [tiles, setTiles] = React.useState<number | null>(null);
+  // A different island is a different count; the old one would be a lie.
+  React.useEffect(() => { setTiles(null); }, [area.key]);
   const start = React.useCallback(() => {
     setProgress({ done: 0, total: 0, finished: false });
     ref.current?.preload();
   }, []);
+  const bytes = tiles === null ? planIsland(area.bbox).estimatedBytes : tiles * BYTES_PER_TILE;
   return {
     ref,
     onProgress: setProgress,
+    /** What the MAP needs, as one spread: the screen renders it, not this file. */
+    mapProps: { mapRef: ref, onPreloadProgress: setProgress, onPreloadSize: setTiles },
     props: {
       preload: progress,
       onPreload: available ? start : undefined,
-      preloadMegabytes: (planIsland(area.bbox).estimatedBytes / (1024 * 1024)).toFixed(1),
+      preloadMegabytes: (bytes / (1024 * 1024)).toFixed(1),
     },
   };
 }

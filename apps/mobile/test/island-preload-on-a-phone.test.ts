@@ -47,16 +47,14 @@ function injectedPage(): string {
 }
 
 /**
- * `window.__preload` lifted out of that document and made callable.
+ * One `window.__…=function(tiles){…}` lifted out of that document, as source.
  *
  * Cut by matching braces rather than by a line count, so moving the function
- * or reindenting it does not quietly turn this into a test of nothing. Its
- * three outside names - the map, the reporter and the satellite template -
- * are passed in, which is also the list of everything it depends on.
+ * or reindenting it does not quietly turn this into a test of nothing.
  */
-function preloadFrom(html: string): (map: unknown, post: (m: unknown) => void, fetchUrl: (u: string) => Promise<unknown>, sat: string) => (tiles: unknown[]) => void {
-  const start = html.indexOf('window.__preload=function(tiles){');
-  assert.ok(start >= 0, 'the injected page no longer defines window.__preload');
+function lift(html: string, name: string): string {
+  const start = html.indexOf(`window.${name}=function(tiles){`);
+  assert.ok(start >= 0, `the injected page no longer defines window.${name}`);
   let depth = 0;
   let end = -1;
   for (let i = html.indexOf('{', start); i < html.length; i += 1) {
@@ -66,10 +64,30 @@ function preloadFrom(html: string): (map: unknown, post: (m: unknown) => void, f
       if (depth === 0) { end = i + 1; break; }
     }
   }
-  assert.ok(end > start, 'window.__preload has no end');
-  const source = html.slice(start, end);
+  assert.ok(end > start, `window.${name} has no end`);
+  return html.slice(start, end);
+}
+
+/** What the lifted document hands back: the download, and the count alone. */
+interface Lifted {
+  __preload: (tiles: unknown[]) => void;
+  __preloadSize: (tiles: unknown[]) => void;
+}
+
+/**
+ * The download lifted out of that document and made callable.
+ *
+ * All three functions go in together because they are one piece of code:
+ * `__preload` and `__preloadSize` both build their list with
+ * `__preloadUrls`, which is the whole reason the size the button names and
+ * the tiles the download fetches cannot drift apart. Their three outside
+ * names - the map, the reporter and the satellite template - are passed in,
+ * which is also the list of everything they depend on.
+ */
+function preloadFrom(html: string): (map: unknown, post: (m: unknown) => void, fetchUrl: (u: string) => Promise<unknown>, sat: string) => Lifted {
+  const source = ['__preloadUrls', '__preloadSize', '__preload'].map((n) => lift(html, n)).join(';\n');
   // eslint-disable-next-line no-new-func
-  const make = new Function('map', 'post', 'fetch', 'SAT', `var window = {}; ${source}; return window.__preload;`) as never;
+  const make = new Function('map', 'post', 'fetch', 'SAT', `var window = {}; ${source}; return window;`) as never;
   return make;
 }
 
@@ -81,7 +99,7 @@ const mapWith = (sourcesIn: Record<string, { tiles?: string[]; maxzoom?: number;
 
 interface Run {
   asked: string[];
-  reports: { type: string; done?: number; total?: number; finished?: boolean }[];
+  reports: { type: string; done?: number; total?: number; finished?: boolean; tiles?: number }[];
 }
 
 /** Run the phone's download against that map, and watch what it asks for. */
@@ -92,13 +110,14 @@ async function run(
 ): Promise<Run> {
   const asked: string[] = [];
   const reports: Run['reports'] = [];
-  const preload = preloadFrom(injectedPage())(
+  const page = preloadFrom(injectedPage())(
     mapWith(sourcesIn),
     (m) => reports.push(m as Run['reports'][number]),
     async (url: string) => { asked.push(url); },
     sat,
   );
-  preload(tiles);
+  page.__preloadSize(tiles);
+  page.__preload(tiles);
   // The walk is promise-driven; let its lanes finish.
   for (let i = 0; i < 50 && !reports.some((r) => r.finished); i += 1) await Promise.resolve();
   await new Promise((resolve) => { setTimeout(resolve, 20); });
@@ -142,6 +161,46 @@ describe('the island download, inside the phone\'s WebView', () => {
     assert.ok(!asked.some((u) => /\/1[56]\//.test(u)), 'zoom 15 or 16 got through a cap');
   });
 
+  test('THE SIZE THE BUTTON NAMES IS THE SIZE IT FETCHES', async () => {
+    /*
+      The button promises a number of megabytes before anybody presses it.
+      It used to get that from the plan - one tile per coordinate, every
+      source, every zoom - and measured on chivargo.com at Koh Sichang the
+      plan read 3.7 MB where the download was 2.4, because the plan cannot
+      know that the vector sheet stops at 14 and the elevation sheet below
+      it. So the count comes from here now, and the one thing that must
+      stay true is that it counts the SAME list the download walks.
+    */
+    const { asked, reports } = await run({
+      vector: { tiles: [VECTOR], maxzoom: 14 },
+      terrain: { tiles: [DEM], maxzoom: 13 },
+    }, TILES, '');
+    const size = reports.find((r) => r.type === 'preload-size');
+    assert.ok(size, 'the page reported no size at all');
+    assert.equal(size.tiles, asked.length, 'the size promised is not the number fetched');
+    assert.equal(size.tiles, reports.find((r) => r.type === 'preload')?.total);
+  });
+
+  test('the size is counted without fetching a single tile', async () => {
+    // It is asked for the moment the style resolves, which on a phone is
+    // the moment somebody opened the map. Costing them an island of mobile
+    // data to label a button would be worse than the wrong label.
+    const asked: string[] = [];
+    const reports: Run['reports'] = [];
+    const page = preloadFrom(injectedPage())(
+      mapWith({ vector: { tiles: [VECTOR], maxzoom: 14 } }),
+      (m) => reports.push(m as Run['reports'][number]),
+      async (url: string) => { asked.push(url); },
+      '',
+    );
+    page.__preloadSize(TILES);
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+    assert.deepEqual(asked, [], 'counting the island downloaded it');
+    assert.equal(reports.length, 1);
+    assert.equal(reports[0].type, 'preload-size');
+    assert.equal(reports[0].tiles, 2, 'zoom 13 and 14 of the vector sheet, and nothing else');
+  });
+
   test('a source that states no depth is fetched as asked', async () => {
     // Being wrong this way costs a request. The other way, an island that
     // would have saved fine quietly does not.
@@ -177,13 +236,13 @@ describe('the island download, inside the phone\'s WebView', () => {
   test('a tile that will not come does not stop the rest', async () => {
     const asked: string[] = [];
     const reports: Run['reports'] = [];
-    const preload = preloadFrom(injectedPage())(
+    const page = preloadFrom(injectedPage())(
       mapWith({ vector: { tiles: [VECTOR] } }),
       (m) => reports.push(m as Run['reports'][number]),
       async (url: string) => { asked.push(url); if (url.includes('/15/')) throw new Error('offline'); },
       '',
     );
-    preload(TILES);
+    page.__preload(TILES);
     for (let i = 0; i < 50 && !reports.some((r) => r.finished); i += 1) await Promise.resolve();
     await new Promise((resolve) => { setTimeout(resolve, 20); });
     assert.equal(asked.length, 4, 'it gave up at the first refusal');
@@ -193,10 +252,12 @@ describe('the island download, inside the phone\'s WebView', () => {
   test('it says how many there are before it starts', async () => {
     // The screen draws `done/total`, so a total that arrives at the end
     // would leave the counter blank for the whole download.
+    // `run` asks for the size first, as the screen does; the download's own
+    // first word is the one this is about.
     const { reports } = await run({ vector: { tiles: [VECTOR] } }, TILES, '');
-    assert.equal(reports[0]?.type, 'preload');
-    assert.equal(reports[0]?.total, 4);
-    assert.equal(reports[0]?.done, 0);
+    const first = reports.filter((r) => r.type === 'preload')[0];
+    assert.equal(first?.total, 4);
+    assert.equal(first?.done, 0);
   });
 
   test('nothing to fetch finishes rather than hanging', async () => {

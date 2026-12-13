@@ -431,8 +431,7 @@ export function MapScreen({
       and anything more in the key throws away somebody's pan and zoom.
     */
     key={expanded ? `${area.key}-expanded-${height}` : area.key}
-    mapRef={expanded ? islandPreload.ref : undefined}
-    onPreloadProgress={expanded ? islandPreload.onProgress : undefined}
+    {...(expanded ? islandPreload.mapProps : {})}
     inlineSatellite={!expanded}
     area={area}
     storied={storied}
