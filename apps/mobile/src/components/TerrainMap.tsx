@@ -613,7 +613,7 @@ export function TerrainMap({
   buildings = null, buildingFocus = null,
   partyMembers = [], meetingPoint = null,
   driftPoints = [], onSelectDriftPoint,
-  mapRef, onPreloadProgress,
+  mapRef, onPreloadProgress, onPreloadSize,
 }: {
   places: ScoredPlace[];
   highlightedPlaceIds?: ReadonlySet<string>;
@@ -639,6 +639,11 @@ export function TerrainMap({
   mapRef?: React.Ref<MapHandle>;
   /** How the tile download started by `MapHandle.preload` is going. */
   onPreloadProgress?: (progress: PreloadProgress) => void;
+  /**
+   * How many tiles that download will really fetch, once the style says how
+   * deep each of its sources goes. See the same prop on `WebTerrainMap`.
+   */
+  onPreloadSize?: (tiles: number) => void;
   /** See SamuiMap's `inset`: the controls and legend step clear of it. */
   inset?: { top: number; bottom: number };
   onPickCoordinate?: (point: { lat: number; lng: number }) => void;
@@ -726,6 +731,8 @@ export function TerrainMap({
   const preloading = React.useRef(false);
   const progressRef = React.useRef(onPreloadProgress);
   progressRef.current = onPreloadProgress;
+  const sizeRef = React.useRef(onPreloadSize);
+  sizeRef.current = onPreloadSize;
   const areaRef = React.useRef(area);
   areaRef.current = area;
 
@@ -1298,6 +1305,10 @@ export function TerrainMap({
 
     m.on('load', () => {
       loaded.current = true;
+      // The style has resolved, so each source now states how deep it goes:
+      // the first moment the button can name the size it will really fetch.
+      const planned = areaRef.current?.bbox;
+      if (planned) sizeRef.current?.(tileUrls(templatesFromStyle(m), planIsland(planned).tiles).length);
       lift();
       clearTheAir();
       raiseBuildings();
