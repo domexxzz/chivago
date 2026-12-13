@@ -131,7 +131,7 @@ import {
   STORY_FORM_MAX_BYTES, StoryTooLarge, locateStoryMedia, storiesAt, storiesInArea, storiesOpen,
   storyEtag, submitStory,
 } from './story-service.ts';
-import { AREAS, areaByKey, inArea, isAreaKey, isHostQuestArea, piersIn, type AreaKey, type TravelLocation } from '@chivago/core';
+import { AREAS, DEFAULT_AREA, areaByKey, inArea, isAreaKey, isHostQuestArea, piersIn, type AreaKey, type TravelLocation } from '@chivago/core';
 import { openArea, refreshPhotos, refreshText } from './area-opening.ts';
 import { TEN_PULL_SIZE } from '@chivago/core';
 import { isLang } from '@chivago/core';
@@ -4251,11 +4251,39 @@ app.post('/prices', async (c) => {
     ? body.date
     : islandDay(now);
 
-  const outlook = outlookAhead(category, now, 6);
+  /*
+    WHICH ISLAND THE PRICE IS FOR. This route answered without ever asking
+    until 13 December 2026, and `BASELINE` is Samui's - so an app whose
+    `DEFAULT_AREA` is `koh-sichang` was quoting a Donsak ferry fare and a
+    flight to Samui's airport. Unknown or missing keys fall back to the
+    default area rather than to Samui, so a caller that forgets the field
+    gets the refusal below, never somebody else's numbers.
+  */
+  const area: AreaKey = isAreaKey(body?.area) ? body.area : DEFAULT_AREA;
+
+  const outlook = outlookAhead(category, now, 6, area);
+  const today = forecastPrice(category, date, now, area);
+
+  /*
+    An area with no sourced baseline is answered, not errored: the screen has
+    something true to render, and the reason travels with it. `boat.ts` keeps
+    `fare: null` on the Ko Loy crossings for the same reason - no published
+    figure, and the ones in circulation contradict each other.
+  */
   return ok(c, {
-    today: forecastPrice(category, date, now),
+    today,
     outlook,
     cheapest: cheapestMonth(outlook),
+    unsourced: today === null
+      ? {
+        area,
+        reason: {
+          en: 'No published rates for this island yet. Nothing here is guessed from another one.',
+          th: 'ยังไม่มีราคาที่ประกาศไว้สำหรับเกาะนี้ และเราจะไม่เอาราคาของเกาะอื่นมาใส่แทน',
+          zh: '尚无该岛的公开价格。我们不会用其他岛屿的价格来代替。',
+        },
+      }
+      : null,
   });
 });
 

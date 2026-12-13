@@ -14,7 +14,8 @@
  */
 
 import {
-  SPECIES_AS_OF, cheapestMonth, chivaBalance, collectionSummary, companionsFor,
+  DEFAULT_AREA, SPECIES_AS_OF, cheapestMonth, chivaBalance, collectionSummary, companionsFor,
+  type AreaKey,
   forecastPrice, islandDay,
   outlookAhead, planDay, progressionFor, routeBiasFor, smartRoute, summarise,
   areaByKey, inArea, isAreaKey, islandDateKey, medalsView, type ExploredPlace,
@@ -563,8 +564,31 @@ const writes: Record<string, (body: Json, m: RegExpMatchArray) => unknown> = {
       ? asked : 'stay') as 'stay' | 'ferry' | 'flight' | 'scooter';
     const at = new Date();
     const date = (body as { date?: string }).date ?? islandDay(at);
-    const outlook = outlookAhead(category, at, 6);
-    return { today: forecastPrice(category, date, at), outlook, cheapest: cheapestMonth(outlook) };
+    /*
+      Same area rule as the real route: unknown or missing falls back to the
+      default area, never to Samui, so the demo cannot show a band the app
+      itself would refuse. Ask for `koh-sichang` and you get the refusal.
+    */
+    const askedArea = (body as { area?: string }).area;
+    const area: AreaKey = isAreaKey(askedArea) ? askedArea : DEFAULT_AREA;
+
+    const outlook = outlookAhead(category, at, 6, area);
+    const today = forecastPrice(category, date, at, area);
+    return {
+      today,
+      outlook,
+      cheapest: cheapestMonth(outlook),
+      unsourced: today === null
+        ? {
+          area,
+          reason: {
+            en: 'No published rates for this island yet. Nothing here is guessed from another one.',
+            th: 'ยังไม่มีราคาที่ประกาศไว้สำหรับเกาะนี้ และเราจะไม่เอาราคาของเกาะอื่นมาใส่แทน',
+            zh: '尚无该岛的公开价格。我们不会用其他岛屿的价格来代替。',
+          },
+        }
+        : null,
+    };
   },
 
   'POST /route': (body) => {
