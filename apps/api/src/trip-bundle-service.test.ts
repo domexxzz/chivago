@@ -56,6 +56,43 @@ beforeEach(() => {
   }
 });
 
+/*
+  WHAT A PACKAGE DOES NOT CHECK, PINNED SO IT IS VISIBLE IN CI AND NOT IN A
+  DEMO.
+
+  `bundleProblems` checks three things - the stay's date parses, it is not
+  before the sailing, and neither half has ended. It does not check WHERE
+  either half is, and it cannot: `listings` carries `where_label`, a free-text
+  line in the operator's own words ("Bophut", "Thong Krut pier"), and neither
+  it nor `hosts` carries an area or a coordinate. A crossing does carry
+  `area`. So there is one side to compare and nothing to compare it with, and
+  parsing the operator's words into a province is the kind of guess this
+  codebase refuses everywhere else.
+
+  The consequence is the test below, and it passes today on purpose. The
+  moment somebody gives `listings` an area, this test should fail and be
+  rewritten as the refusal - which is the point of writing it now.
+*/
+describe('the gap: a package cannot tell one province from another', () => {
+  test('TODAY A SICHANG CROSSING TIES TO A ROOM ON SAMUI, AND NOTHING SAYS A WORD', () => {
+    const samui = addListing(db, {
+      operatorId: 'op-stay', kind: 'stay',
+      titleEn: 'Beachfront villa, Bophut', titleTh: 'วิลลาริมหาด โบ๊พุต',
+      // 700 km from the pier this crossing leaves from.
+      whereLabel: 'Bophut', fromTHB: 1800, licenceNo: null,
+    }, NOW).id;
+    const asked = sendInquiry(db, {
+      listingId: samui, userId: 'ana', forDate: SAILS, partySize: 2,
+      message: 'A room for the night?',
+    } as Parameters<typeof sendInquiry>[1], NOW).id;
+
+    const tied = tieTrip(db, { userId: 'ana', holdId: seats(), inquiryId: asked }, NOW);
+    assert.ok(tied.tied, `the tie was refused for another reason: ${tied.because}`);
+    assert.deepEqual(tied.problems, [],
+      'something started checking geography - good; rewrite this test as the refusal');
+  });
+});
+
 describe('a package is made of two things the traveller already has', () => {
   test('ties a held seat to a question about a bed, and says it is not a booking', () => {
     const result = tieTrip(db, { userId: 'ana', holdId: seats(), inquiryId: room() }, NOW);

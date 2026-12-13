@@ -43,10 +43,17 @@ export type BoatCatalogue = readonly BoatCrossing[];
 /**
  * The crossings serving an area, with today's state.
  *
- * Returns an empty list for every area right now, because the catalogue is
- * empty until the field trip of 18-20 Dec fills it (docs/87). That is the
+ * ONE AREA HAS CROSSINGS AND FOUR DO NOT. `koh-sichang` carries the Ko Loy
+ * ferry in both directions since 12 December 2026; `samui`, `ku-sriracha`,
+ * `rmutt` and `ku-bangkhen` get an empty list, and this comment used to claim
+ * every area did. An empty list is still the honest answer for the four - the
  * same answer `campusRoutesIn` gives for the university shuttle, and for the
  * same reason: an empty list is honest and a plausible one is not.
+ *
+ * What the one populated area returns is not a bookable seat either. Both of
+ * its crossings have `seats: null`, so `bookability` is `request-only` and
+ * `seatsLeft` is null rather than a figure. The capacity arrives with the
+ * field trip of 18-20 Dec (docs/87).
  */
 export function crossingsForArea(
   db: DB, key: AreaKey, now: Date = new Date(), catalogue: BoatCatalogue = BOAT_CROSSINGS,
