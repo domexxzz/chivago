@@ -1,7 +1,8 @@
 # Handoff — ChivarGo
 
-Written 6 Dec 2026 · **revised 10 Dec** after reading December's 33 merged pull requests, which this page
-had missed entirely — see §4 and §11.
+Written 6 Dec 2026 · revised 10 Dec · **revised 13 Dec**, when the boat timetable went live and nineteen
+more pull requests had merged — see §4.
+Written to be handed to another Claude. Read §0, §2, §8 and §9 before touching anything.
 Earlier versions are in git history: `git show 84d58ae:handoff.md` (26 Nov, and the place to look for the
 story-media detail this page compresses) · `git show a62c071:handoff.md` (23 Nov) · `git show 502354f:handoff.md` (17 Nov)
 
@@ -9,7 +10,13 @@ story-media detail this page compresses) · `git show a62c071:handoff.md` (23 No
 
 ## 0. The one thing that matters
 
-**37 days to the final (Sat 16 Jan 2027). 6 days to the Finalist Orientation (Wed 16 Dec 2026).**
+**34 days to the final (Sat 16 Jan 2027). 3 days to the Finalist Orientation (Wed 16 Dec 2026).
+5 days to the field trip (Fri 18 – Sun 20 Dec 2026).**
+
+**The decision that is late: which island the pitch stands on.** `docs/85-sprint-chv-30-37-th.md` §1 says
+the Jira board names สมุย throughout while the code's `DEFAULT_AREA` is `koh-sichang`, and sets the
+deadline for choosing at 16 Dec. Only the owner can make this call, and every seed, every doc and the
+whole demo script point at Koh Sichang.
 
 Nothing is on fire. Production is healthy, the fence is closed, the drift model runs hourly on a real cron
 since #351, and `main` is green.
@@ -114,11 +121,16 @@ Everything else below is smaller than that.
 ## 3. Repo state
 
 ```
-branch: docs/the-numbers-after-the-research   (main merged in on 10 Dec, nothing uncommitted)
-main:   f4c7ccc   9 Dec   Merge PR #369 chore/expo-sdk-58
+branch: docs/the-numbers-after-the-research   (50 behind / 16 ahead of main on 13 Dec, nothing uncommitted)
+main:   6c9f01c   13 Dec   Merge PR #388 fix/island-size-the-button-names
+schema: SCHEMA_VERSION = 35  (apps/api/src/db.ts:384) — was 30 on this branch
 live:   healthy — /health 200, /config {fenceOff:false, storiesAutoApprove:true, aiAssist:false}
+boats:  LIVE — GET /areas/koh-sichang/boats returns 2 crossings × 12 sailings, both piers
 drift:  published hourly by the Worker's own cron since #351 · calibrated: false
 ```
+
+**Merging `main` into this branch touches one file only: `apps/api/src/reset-demo.ts`.** Checked 12 Dec.
+Everything else this branch carries is new files `main` has never seen.
 
 Everything in the table below is **committed and pushed** on this branch, in PR #331, which is green and
 CLEAN. The table is kept because it says what each change was for.
@@ -165,6 +177,28 @@ in four screens.
 them appeared on this page before 10 December. The author filter was the mistake: `electiction` has 91
 pull requests here (87 merged, 4 open, **none ever closed unmerged**), and December's work is not under
 that name.
+
+### 10–13 December — nineteen more, and the boat stopped being empty
+
+Merged after the 10 December revision of this page, newest first: **#388** island button names the real
+size · **#387 CHV-37** trash-trap pins + who has not signed · **#386** crossing card says which way it
+goes · **#385** Home's boat row is derived, not asserted · **#384 CHV-30** the real Ko Loy–Sichang
+timetable, both directions · **#383** area names on 320–360px · **#382** two answers for `docs/86` ·
+**#381 CHV-33** "who buys this" card on the case page · **#380 CHV-33** scrap-buyer sign-up ·
+**#379/#378 CHV-31** boat+stay bundle and its screen · **#377 CHV-35** agency-funded rewards and the
+cost-per-kilo page · **#376 CHV-36** debris boat runs · **#375 CHV-30** boat screen + pier pins ·
+**#374** Home redesign plan · **#373** the CHV-30..37 sprint plan · **#372** the phone's island download ·
+**#371** no fetching past a source's max zoom · **#370** keep the island on the web.
+
+**The one that changes the most is #384.** Until 12 Dec `BOAT_CROSSINGS` was empty and every boat
+refusal was unreachable. It now holds two crossings of twelve sailings each, read off the Chonburi
+provincial website (`chonburi.go.th/travel_guide/detail/3/data.html`, a page dated **26 Dec 2022**), with
+`fare: null` and `seats: null`, so `bookability` is `request-only` on every route the island has. The
+return list is **not** the outbound list reversed — 06:30 then nothing until 08:00 — and `boat.ts` says
+in a comment not to "fix" that gap. The field trip replaces all of it with sailings an operator states.
+
+**`docs/85-sprint-chv-30-37-th.md` is now the project's real log** — 1,007 lines, a section per landed
+ticket (§11–§19), each ending in a `ที่ยังไม่ได้ทำ` list. Read it before planning any of CHV-30..37.
 
 ### The four that change what you do
 
@@ -366,35 +400,215 @@ left.
 
 ### A Claude can do these alone
 
-1. **🔴 Six quests, or the field day returns an empty table.** The blocker in §0 item 2. Add six quests to
-   `packages/core/src/seed.ts` and their codes to `ACTIVE_QUEST_CODES` (`seed.ts:1342`), one per shoreline
-   segment, pins from `docs/89` §2. **Two consequences to handle in the same change**, neither optional:
-   `packages/core/src/sichang.test.ts:153` pins the published EXP total at exactly **800**, so it fails the
-   moment a sixth quest is published and **the deck's own "5 quests · up to 800 XP" has to change with
-   it**; and publishing needs `POST /internal/open-area` plus **an eyes-on check in the app**, because
-   `repo.ts:288` records the allow-list once publishing **0 of 16 quests** to production on 14 November.
-2. **🔴 `/console/coastal` defaults its period to the calendar year** (`console/routes.ts:293`:
-   `${year}-01-01` … `${year}-12-31`). **A December field day is invisible on that page in January**
-   unless `?from=` is passed. The final is 16 January. Either change the default or write the query string
-   into the demo script, but do not discover this on stage.
-3. **Answer whether a debris case can feed the calibration table.** #328 gives a weighed kilogram a second
+Ordered by what breaks first. Every file:line below was read on 13 Dec against `origin/main` unless the
+item says otherwise. Where an item is a **decision** rather than a defect, it says so — do not "fix" those.
+
+1. **🔴 `holdSeats` compares the date but not the time, and that hole went live on 12 Dec.**
+   `apps/api/src/boat-service.ts:132` is `if (args.departDate < islandDateKey(now)) return refuse('past')`
+   and those are the **only two** uses of `now` in the whole function (the other is `createdAt` at `:153`).
+   `departTime` is never compared against the island clock, so at noon a hold on today's 07:00 sailing is
+   accepted. Three doors all stand open: the date is not in the past, the time is in the stated list, and
+   the sailing runs daily.
+   - **Why it was harmless until last week.** `BOAT_CROSSINGS` was empty until #384. There are now 24
+     sailings in production — `curl https://chivargo.com/areas/koh-sichang/boats` and count them.
+   - **Why the app itself cannot reach it.** `BoatScreen.tsx:86` passes `today.next` and `:89` sends it, with the button
+     gated at `:268` on `today.next !== null`; `nextSailing`
+     (`boat.ts:256-261`) filters on `minutesOfDay(s.at) >= islandMinutesNow(now)`, which is correct. The
+     hole opens only to a direct `POST /boats/:crossingId/holds`.
+   - **Why it still matters.** `seats` is `null` on both crossings, so `canHold` never refuses on capacity
+     and nothing downstream catches it. The hold list an operator reads is the only place it surfaces: a
+     party waiting for a boat that left hours ago.
+   - **The fix is one condition and one test.** Refuse with the existing `'past'` code and its existing
+     words — do not invent a new refusal — when `departDate === islandDateKey(now)` and
+     `minutesOfDay(departTime) < islandMinutesNow(now)`. The fixture already exists:
+     `boat-service.test.ts` has a 07:30 sailing, a 16:00 sailing and `noon` as `now`. The past-date test
+     at `:120` exercises only the later one; its comment reads *"Today still counts, even for a sailing
+     later today"*, which is the case it does cover and which the fix must keep passing.
+   - **`debris-boat.ts` names this exact failure mode** — *"A PLAN WHOSE DAY HAS PASSED IS NOT A PLAN.
+     This is the one way the table could lie"* — and guards it with `plannedRunIsStale`. A date-only
+     comparison is right there, because `plannedFor` deliberately carries no time. A sailing does.
+   - **Branch from `main`, not from this one.** None of the boat files exist on
+     `docs/the-numbers-after-the-research`.
+
+2. **🔴 `BoatOperator` has no licence field at all.** `packages/core/src/boat.ts:125-136` is `id`, `name`,
+   `contact`, `source` — nothing else. Carrying passengers for hire needs a Marine Department licence,
+   while `listings` enforces a Department of Tourism licence and only for `kind='tour'`
+   (`apps/api/src/migrations.ts:2054`, the same CHECK repeated for `operator_applications` at `:2252`).
+   A boat is therefore outside both regimes. **This is a decision, not a bug**: the schema cannot express
+   two different regulators today, and the field trip is the first chance to write a real operator's
+   number down. Ask the owner which licence the field form collects before adding a column, because the
+   column decides what the form asks and the trip happens once.
+
+3. **🔴 No commission exists anywhere in the code.** `git grep -nE "COMMISSION|commissionPct"` across
+   `packages/core/src` and `apps/api/src` returns exactly **one** line, and it is prose:
+   `inquiry.ts:190` — *"THIS IS THE FIELD A COMMISSION HANGS ON. We do not hold the money, so … and at a
+   ten per cent fee the incentive to say so is real."* The rate it names is **ten per cent**, which is not
+   a rate this project uses anywhere else; the identical comment is duplicated at `migrations.ts:2115`.
+   What was settled in conversation on 11 Dec, re-derived from `docs/84-the-business-model-th.md:61-66`:
+
+   | Scheme | Revenue | Δ vs plan |
+   | --- | --- | --- |
+   | `docs/84` as written — 12% stays, 18% wellness/tours, no cap | ฿4,972,536 | — |
+   | **12 / 18 + a ฿500 per-booking cap** | **฿4,972,536** | **฿0** |
+   | 12% on everything + cap | ฿4,406,568 | −฿565,968 (−11.4%) |
+   | 12% stays / 15% wellness-tours + cap | ฿4,689,552 | −฿282,984 (−5.7%) |
+   | four stepped bands (฿100/250/400/500) | ฿4,398,250 | −฿574,286 (−11.5%) |
+
+   - **The cap costs nothing** because it only bites above ฿4,167 at 12% and ฿2,778 at 18%, and no row in
+     `docs/84`'s table reaches either. Charge the cap for the promise, not for the arithmetic.
+   - **Do not re-run this against the "คนที่จอง" column.** I did, once, and reported a ฿840,924 loss that
+     was not real. `docs/84` computes revenue from **จอง/ปี** (6,718 and 2,419 for wellness and tours),
+     not from the smaller unique-bookers figures (4,799 and 2,016) in the column beside it.
+   - **Agoda publishes no rate.** `docs/83-what-the-market-charges-th.md` §3: 15% from a real Thai hotel
+     contract (paid to Agoda Company Pte Ltd, Singapore), 20% from Partner Hub's own worked example,
+     15–20% reported, and up to 25% through AGX / Growth Express — *"อัตราจริงของโรงแรมอยู่ใน Partner
+     Portal หัวข้อ Contracted compensation"*. The only grade-A anchor is Booking Holdings' own filing:
+     revenue = **14.5% of gross bookings in 2025**, 14.3% in 2024.
+   - **The rates inside this project contradict each other.**
+     `docs/70-infrastructure-and-bmc-th.md:204-215` says 8–12% rooms, 10–15% spa, 10–15% activities,
+     5–10% restaurants and **5–8% for boat tickets, vans and car hire**; `docs/73-checklist-th.md:15`
+     says 5–8% while `:107` of the same file says 8–15%.
+   - **Two companies in `docs/81-what-the-research-changed-th.md` died at the rate above ours.**
+     Adventure.com *"gambled on charging a 20 percent fee to guides"* and its founder's verdict was
+     *"Well, we failed."* (Skift, 9 Jul 2016); Homejoy took 25%, 15–20% on repeats, raised $38M and closed
+     17 Jul 2015. Booking.com started at **5%**, free to list, paid only after the stay.
+   - **Nothing of this touches boats.** There is no invoice table, no commission statement, no credit
+     ledger, and the 5–8% for boat tickets exists only in prose.
+   - The credit terms agreed in the same conversation and equally unbuilt: **10 free credits, balance may
+     run to −5**, a credit burns at `guest_confirmed_at`, maximum exposure **฿1,750 per operator**, and
+     `listings.active = 0` must read as *"out of credits"* and never as a punishment — in the contract
+     from day one, not added later.
+
+4. **🔴 The project has three booking systems and has not chosen one.**
+   `docs/85-sprint-chv-30-37-th.md` §1 lays them side by side: **CHV-28** (pay in the app, 10% commission,
+   guides — Backlog) · **CHV-30** (boat seats — Sprint 1, built) · **CHV-31** (boat + stay — Sprint 1,
+   built). The code has already answered part of it and the answer is good: `seat_holds` carries
+   `resource_kind`, so CHV-28's guide booking *"plugs in beside the boat instead of arriving as a third
+   table"*. What is unanswered is the money: **the app cannot take any.** `2c2p` appears nowhere in the
+   code — re-checked 13 Dec, the only two hits in the whole repository are the two documents that say so.
+   `promptpay` is in nine files, and **every one of them describes a payment page belonging to somebody
+   else**: a badminton venue (`courts.ts:6`, `seed.ts:576`), a food stall (`stalls.ts:6`,
+   `strings.ts:606`), the demo fixtures, and a comment in `boat.ts:31` restating the same finding. *(The
+   sprint log's own count of "four places", written 10 Dec, is now stale — the files grew, the conclusion
+   did not change.)* **Rule 3 of the field trip is a consequence of this** — never tell a boat
+   operator "book and pay in the app"; the true sentence is *"ยังไม่ได้ ตอนนี้จองแล้วไปจ่ายที่ท่า"*.
+
+5. **🟠 `price-forecast.ts:71` holds the only ferry price in the codebase and it is for the wrong
+   island.** `BASELINE.ferry = 400`, with the header at `:64` reading *"a one-way Donsak crossing"* — that
+   is the Samui route. The real Ko Loy–Sichang crossings carry `fare: null` on purpose, because the
+   provincial page states no fare and the 40 / 50 / 60-baht figures in circulation come from blogs and
+   contradict each other. Either scope `BASELINE` per `AreaKey` or say in the type that it is a Samui
+   constant; do not quietly change 400 to a number nobody stated.
+
+6. **🔴 Six quests, or the field day returns an empty table** *(verified 10 Dec, not re-checked since)*.
+   Add six to `packages/core/src/seed.ts` and their codes to `ACTIVE_QUEST_CODES` (`seed.ts:1342`), one per
+   shoreline segment, pins from `docs/89` §2 (PR #367). Two consequences belong in the same change:
+   `sichang.test.ts:153` pins the published EXP total at exactly **800** and fails the moment a sixth quest
+   publishes, so the deck's *"5 quests · up to 800 XP"* changes with it; and publishing needs
+   `POST /internal/open-area` **plus an eyes-on check in the app**, because `repo.ts:288` records the
+   allow-list once publishing **0 of 16** quests to production on 14 November.
+
+7. **🔴 `/console/coastal` defaults its period to the calendar year** — `console/routes.ts:305-306`,
+   `from: isDate(from) ? from : \`${year}-01-01\`` and `to: … \`${year}-12-31\`` *(re-checked 13 Dec; the
+   10 December note in earlier revisions said `:293`, which has since moved)*. **A December field day is invisible on that page in January**
+   unless `?from=` is passed, and the final is 16 January. Change the default or write the query string
+   into the demo script. Do not discover this on stage.
+
+8. **🟠 Document numbers collide six times over, and the collisions are about to land together.** This
+   branch adds `docs/82-what-the-law-says-th.md`, `83-the-thai-numbers`, `84-the-business-model`,
+   `85-the-waste-problem`, `86-can-a-bin-read-itself`, `87-we-leave-income-not-homework`, `88-the-chain`.
+   `main` already carries `82-points-instead-of-a-discount`, `83-what-the-market-charges`,
+   `84-spark-lab-rewrite`, `85-sprint-chv-30-37`, `86-home-redesign`, `87-field-trip-18-20-dec`. PR #367
+   adds `89-the-field-day` and `90-the-host-sheet`; #324 adds a second `81`; #174 a second `70`.
+   **Never cite a doc by number alone in this project — cite the filename.** The first free number is
+   **91**. Note what this does to a sentence like "docs/85 §5": on `main` that is the sprint log, on this
+   branch it is the waste problem.
+
+9. **Answer whether a debris case can feed the calibration table.** #328 gives a weighed kilogram a second
    home (`debris-desk-service.ts:367`) and `docs/89` assumes there is only one. Half an hour of reading
-   settles it, and it may change what people are asked to do on the island.
-4. **Rehearse `/console/coastal` with synthetic paired data** so somebody has seen the page populated before
-   the day it matters.
-5. **Build `area-parameters.ts`** — layer ③ of §7's architecture, one parameter set per `AreaKey`. Do **not**
-   change the `AreaKey` type; 10+ files import it and the risk is not worth it.
-6. **Remove or correct "ซีแพค"** at `docs/84:185`, `docs/85:52`, `docs/85:184`.
-7. **Reconcile `docs/84` with #337**, which turned an inquiry into a booking carrying a fee while `docs/84`
-   still describes commission rates.
-8. Four older build items: un-pilot one drop-off point and add one Koh Sichang merchant offer; make
-   `weight_kg` required at host confirmation (`evidence.ts:54` is `weightKg: number | null`); build the
-   municipal report page or cut the claim from the video script; write `sec_56_1` rules in `indicator.ts`.
+   settles it, and the answer may change what people are asked to do on the island.
+
+10. **Rehearse `/console/coastal` with synthetic paired data**, so that somebody has seen the page
+    populated before the day it matters.
+
+11. **Build `area-parameters.ts`** — layer ③ of §7's architecture, one parameter set per `AreaKey`. Do
+    **not** change the `AreaKey` type; 10+ files import it and the risk is not worth the tidiness.
+
+12. **Remove or correct "ซีแพค"** at `docs/84:185`, `docs/85:52`, `docs/85:184` *(line numbers from the
+    10 Dec reading, and see item 8 — check which `84` and which `85` before editing)*.
+
+13. **Reconcile `docs/84-the-business-model-th.md` with #337**, which turned an inquiry into a booking
+    carrying a fee while that document still describes commission rates as a plan.
+
+14. Four older build items: un-pilot one drop-off point and add one Koh Sichang merchant offer; make
+    `weight_kg` required at host confirmation (`evidence.ts:54` is `weightKg: number | null`); build the
+    municipal report page or cut the claim from the video script; write `sec_56_1` rules in `indicator.ts`.
+
+### The gaps the sprint log declares about itself
+
+`docs/85-sprint-chv-30-37-th.md` ends every landed-ticket section (§11–§19) with its own
+`ที่ยังไม่ได้ทำ`. These are the authors' words, not findings of mine, and most wait on the field trip
+rather than on code. Read them before planning anything in CHV-30..37:
+
+- **The Chinese names are ours.** `罗伊岛码头` for ท่าเรือเกาะลอย and `罗伊岛码头—锡昌岛渡轮` for the operator are
+  transliterations this repo invented, following its own `锡昌岛` / `塔朗码头` / `是拉差` pattern. **No native
+  reader has checked them**, and the file says so rather than hiding it.
+- **Every sailing time is from 2022** and should be replaced with what an operator states, at which point
+  `readOn` becomes the day somebody stood at the pier instead of the day a web page was published.
+- **The speedboat service** that same page mentions (15–20 min, whole-boat charter) is not in the code at
+  all. It is a different service, not a faster row in the same table.
+- **`TRASH_TRAPS` is empty**, and `backerOf()` returns `null` for any deal that is only `declared`. The
+  TAT sponsorship is unsigned, and §19 argues that printing a state agency's name under a trap it has not
+  agreed to is a different class of error from a stale ferry time: *"เวลาเรือผิดทำให้คนเสียเวลาหนึ่งบ่าย
+  การแต่งว่ารัฐหนุนหลังเป็นเรื่องที่ทำให้โครงการนำร่องจบ"*. A `declared` deal is not shown faintly or with a
+  caveat — it is not shown to travellers at all.
+- **No scrap-buyer data exists.** The form shipped before the answer deliberately, so that what the trip
+  brings back gets typed into a form, rather than a form being written in a hurry around a fresh answer.
+- **A bundle still holds one seat and one inquiry**, ties only to `kind: 'stay'`, and the screen offers
+  "latest seat + latest inquiry" instead of two dropdowns. `accommodation_reservations` is deliberately
+  **not** used: that table is the operator's own counter-book (`guest_name`, `cancelled_by` referencing
+  `hosts`), and the traveller's side is `inquiries`.
+- **Agency reward budgets are one-to-one with an island**, and a login covering two islands falls back to
+  `scope[0]` — flagged in a comment in both CHV-35 and CHV-36, to be asked about the first time it is real.
+- **`quest_coupon_rewards.funded_by_org` must be set in the database by hand**; no screen ties a quest to
+  an agency yet.
+- **User photo uploads must go to R2, not into the Durable Object.** §8 of that doc calls this risk
+  number one: one DO, a 10 GB ceiling, shop images already stored as BLOBs inside it, and CHV-32/34 is
+  the ticket that invites a whole island to upload. `blob-store.ts` exists and is unused. **Decide before
+  the first line of that feature, not after.**
 
 ### Needs the owner — nobody else can
 
+**Due inside 72 hours — these four come before the numbered list below.**
+
+- **🔴 Which island the pitch stands on — deadline 16 Dec, which is 3 days away.** The Jira board says
+   สมุย throughout; `DEFAULT_AREA` is `koh-sichang`; every seed, every December document and the whole
+   demo point at Koh Sichang. `docs/85-sprint-chv-30-37-th.md` §1 sets the deadline and nobody has
+   answered. **Nothing below is safe to plan until this is settled**, because the boat timetable, the
+   piers, the debris cases and the drop-off points are all Koh Sichang facts.
+- **🔴 Close Sprint 1 on the board and put points on it.** Same document, §0: Sprint 1 ran 12–25 Oct and
+   is **46 days overdue**, with CHV-8/9/10/11/12 still open — CHV-12 *is* the Sprint Review itself — and
+   **story points are 0 across the entire board**. CHV-30..37 were filed into that stale sprint, so the
+   board now holds 23 tickets in a sprint that ended seven weeks ago. A Claude cannot touch Jira.
+- **The field trip, 18–20 Dec, is a data-collection job with a written form** —
+   `docs/87-field-trip-18-20-dec-th.md`. What must come back, or four tickets stay blocked:
+   **(1)** a boat operator's own name and their own sailing times, which replace the 2022 provincial page
+   (CHV-30) · **(2)** บุญรอด — where they buy glass, at what price, on what date (CHV-33) ·
+   **(3)** which agency holds a reward budget and how it computes value for money (CHV-35) ·
+   **(4)** where a trash trap could physically go, and the real status of the TAT deal (CHV-37).
+   Three rules in that document before leaving the house, and the third is a promise not to make:
+   **never tell an operator "book and pay in the app"** — the app cannot take money. The honest sentence
+   is *"ยังไม่ได้ ตอนนี้จองแล้วไปจ่ายที่ท่า"*. The privacy rule is equally binding:
+   **อย่าจดชื่อคนทั่วไป** — a business, shop or official position may be written down; a passenger, a
+   customer or a passer-by may not, and neither may a private phone number nobody has published as a
+   business channel.
+- **A native Chinese reader to check two invented names** — `罗伊岛码头` and `罗伊岛码头—锡昌岛渡轮`. They are
+   in production today and nobody has checked them.
+
+Then, in the order they were already in:
+
 1. **The field day** (§0). The single most important variable on this page.
-2. **Wed 16 Dec Orientation, 10 days away** — ask for an introduction to the municipality; call
+2. **Wed 16 Dec Orientation, 3 days away** — ask for an introduction to the municipality; call
    **082-345-3491** about demo length, venue internet, and whether judges may open a URL.
 3. **Node 24 on this machine.** Fixes pnpm, corepack and both failing api tests at once (§8).
 4. **A Bedrock key** to turn on `aiAssist` — via `wrangler secret put`, never through chat.
@@ -445,6 +659,7 @@ contribution"* — so this is a prior decision, not an escaped bug. **Ask before
 | **The calibration join — the crown jewel** | `apps/api/src/coastal-calibration.ts` (read the whole header) · `console/coastal.ts` · route at `console/routes.ts:1064`, archive call at `:1076` |
 | **The drift model itself** (since #351, December) | `apps/api/src/drift-model.ts` · `drift-forcing.ts` · `drift-publish.ts` · cron in `wrangler.jsonc:263` · `drift-sidecar.ts` for the fall-through · live output at `https://chivargo.com/islands/koh-sichang.drift.json` |
 | **Debris cases** (since #328, December) | `packages/core/src/debris-report.ts` · `apps/api/src/debris-report-service.ts` · `debris-desk-service.ts` (weight closes a case at `:367`) · `console/debris-desk.ts` · `apps/mobile/src/screens/DebrisReportScreen.tsx` |
+| **The boat** (CHV-30/31/36, December) | `packages/core/src/boat.ts` — read the header first, it is the argument for the whole module · `debris-boat.ts` · `apps/api/src/boat-service.ts` + `boat-service.test.ts` · routes at `server.ts:2186-2251` · `seat_holds` at `migrations.ts:3742` and `trip_bundles` at `:3949`, with their write-once triggers · `apps/mobile/src/screens/BoatScreen.tsx` · `TripPackagesScreen.tsx` · the log at `docs/85-sprint-chv-30-37-th.md` §11–§19 |
 | **The field day, and the host's own sheet** | `docs/89-the-field-day-th.md` · `docs/90-the-host-sheet-th.md` — both on `docs/the-ships-and-the-partner`, PR #367, **not yet on `main`** |
 | World priors | `packages/core/src/world-prior.ts` — start at `unreadSources()` and `priorNote` |
 | The fence, and everything it governs | `apps/api/src/fence.ts` — **read the header before believing `autoApprove` means what it sounds like**; it is a deprecated alias of `storiesAutoApprove`, and proof is never auto-approved |
@@ -539,8 +754,26 @@ up to make again.
     `electiction` has 91; December's 33 are under `domexxzz`, and one is under `Fanta1049`, who I had not
     known existed. **When counting anything on GitHub here, do not pass `--author`.**
 
-The shape of all three is the same: I reported what a narrowed view showed as though it were what is
-there. The fix is cheap — widen the query, re-read `main`, check the date of what you are quoting.
+### Added 13 December
+
+13. **I told the owner the boat team's queue did not exist, and proposed building it.** True when said and
+    false within hours: #375 and #376 had already built it overnight, and #384 then filled the timetable I
+    had described as impossible before the field trip. On this repository, `main` moves faster than a
+    session does. **Re-read `origin/main` at the start of every turn that is about to assert an
+    absence**, and say "as of this fetch", not "there is none".
+14. **I computed the cost of a flat 12% from the wrong column and reported ฿840,924.** `docs/84` builds its
+    revenue from **จอง/ปี**, not from the narrower **คนที่จอง** beside it. The real figure is ฿565,968, and
+    my four-band alternative was wrong in the same way (฿4,105,600 reported against ฿4,398,250 actual). I
+    caught it before it was published, by re-deriving every row of the table instead of only the one I
+    doubted. **Re-derive the whole table; a single checked row proves nothing about the column you read.**
+15. **I understated a criminal penalty.** I said ม.44–45 of the payment act means 2–10 years with a
+    mandatory minimum. `docs/82-what-the-law-says-th.md:381` has **two tiers**: operating unregistered is
+    ≤5 years and/or ≤฿500,000, operating unlicensed is 2–10 years and/or ฿200,000–1,000,000. When quoting
+    a penalty, quote every tier or quote none.
+
+The shape of all of these is the same: I reported what a narrowed view showed as though it were what is
+there. The fix is cheap — widen the query, re-read `main`, re-derive the table, check the date of what you
+are quoting.
 
 ### What this codebase is, in case the thread is lost
 
@@ -548,5 +781,42 @@ Every strong file here is strong because it **refuses something and says so in i
 `esg.ts` refuses to invent a carbon figure. `coastal-intelligence.ts` refuses to let a forecast award a
 point. `indicator.ts` refuses to output `fits`. `low-carbon.ts` refuses to call a phone's own reading green.
 `proof-assist.ts` refuses to let a model decide. `world-prior.ts` refuses to hide that nobody has read the
-papers yet. That is the product, and it is what no competitor on that stage will have. **Do not add a
-feature that quietly removes one of those refusals in order to look more finished.**
+papers yet. December added three more: `boat.ts` refuses to let a passenger's memory become a timetable —
+`BoatSailing.saidBy` is typed `Exclude<SaidBy, 'passenger'>`, so the refusal is in the type and not in a
+runtime check — `debris-boat.ts` refuses to claim the app sends anybody's boat, and `sponsorship.ts`
+refuses to print an unsigned backer's name at all. That is the product, and it is what no competitor on
+that stage will have. **Do not add a feature that quietly removes one of those refusals in order to look
+more finished.**
+
+Four laws the newest modules state out loud, and which a reader should carry into anything they add:
+
+- **Who said so is a field, not a footnote.** `SaidBy` has four voices, and a provincial government web
+  page is none of them; when one had to be recorded anyway, the owner was asked and the compromise was
+  written into the file rather than resolved by inventing a fifth voice.
+- **What is not known is `null`, and `null` is not a default.** `fare`, `seats`, a trap's caught weight and
+  a buyer's price are all nullable, and in every one of them **`null` and `0` are different answers with
+  different sentences on screen** — "nobody has stated a price" is not "the price is nothing", and "nobody
+  has emptied this trap" is not "this trap caught nothing".
+- **A limit on the request is not a statement about the thing.** `SEATS_PER_HOLD_MAX = 12` is held in place
+  by a test named `IT STOPS AT TWELVE WITHOUT CLAIMING THE BOAT HOLDS TWELVE`.
+- **The honest middle must not be collapsed.** `Bookability` has three values because `request-only` — a
+  boat whose capacity nobody has counted — is the island's actual state, and flattening it into either
+  neighbour would be a lie in one direction or the other.
+
+---
+
+## 12. Reading order, for a Claude arriving cold
+
+1. **§0 and §2 of this page**, then `git fetch origin && git log origin/main --oneline -20`. This page is
+   written on a branch that is 50 commits behind `main`; assume it is already a little stale.
+2. **`docs/85-sprint-chv-30-37-th.md`** — 1,007 lines, the real project log, a section per landed ticket
+   with its own unfinished list. Everything about December is there in more detail than here.
+3. **`docs/87-field-trip-18-20-dec-th.md`** before 18 Dec, because the trip answers four tickets at once.
+4. **`packages/core/src/boat.ts` header**, for how this codebase thinks. Then `esg.ts`, `indicator.ts`,
+   `coastal-calibration.ts` — the other three that argue with you in their own headers.
+5. **`docs/84-the-business-model-th.md` §2 and `docs/83-what-the-market-charges-th.md` §3** before saying
+   anything about money, and §8 item 3 of this page before changing a rate.
+6. **`docs/82-what-the-law-says-th.md:366-392`** before building anything that touches payment. The
+   thresholds that matter: **รับชำระเงินแทน ≥ ฿10,000,000 paid-up capital**, two penalty tiers, and the one
+   good door — **the BOT regulatory sandbox (ข้อ 4.2.2) carries no paid-up-capital requirement at all**.
+7. Never trust a `docs/NN` reference without the filename. See §8 item 8.
