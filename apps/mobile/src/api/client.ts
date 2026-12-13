@@ -1260,12 +1260,21 @@ export const api = {
    * Never a quote: the response carries its own caveat and a confidence that
    * falls with the horizon. Render both.
    */
-  prices: (category: PriceCategory = 'stay', date?: string) =>
+  prices: (category: PriceCategory, area: AreaKey, date?: string) =>
     post<{
-      today: PriceForecast;
+      /** Null where the area has no sourced baseline. Render `unsourced`. */
+      today: PriceForecast | null;
       outlook: MonthOutlook[];
       cheapest: MonthOutlook | null;
-    }>('/prices', { category, date }),
+      /*
+        WHY THERE IS NO BAND. Present only when `today` is null, and it carries
+        the reason in the traveller's own language. `area` is required above
+        because this call used to default to Samui's rates on an app that
+        opens on Koh Sichang; a caller that must name the island cannot
+        inherit somebody else's prices by forgetting to.
+      */
+      unsourced: { area: AreaKey; reason: Bilingual } | null;
+    }>('/prices', { category, area, date }),
 
   // -- wellness engine ----------------------------------------------------
   /** How they say they feel. Appended, never overwritten - the sequence is the point. */
