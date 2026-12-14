@@ -69,6 +69,19 @@ describe('a filled button can carry a label', () => {
     assert.ok(ratio(color.surface, color.ctaDeep) >= AA_TEXT);
   });
 
+  test('white on the SOS fill', () => {
+    // The SOS button was a salmon of its own, #FF746B, at 2.64:1 under its
+    // white label: below even the large-text bar, on the one control a
+    // traveller in trouble has to read at a glance.
+    assert.ok(ratio(onFill.accent2, color.accent2) >= AA_TEXT);
+  });
+
+  test('white on the inverted Safety header', () => {
+    // The Safety screen's header is the one ink-filled header in the app,
+    // so that opening it reads as a change of mode. Its words sit on mist.
+    assert.ok(ratio(onFill.text, color.mist) >= AA_TEXT);
+  });
+
   test('INK on the vivid call-to-action, because white fails on it', () => {
     // The design's orange is 3.16:1 against white and 4.54:1 against ink. It
     // is kept at full vividness and the label colour is what changes - which

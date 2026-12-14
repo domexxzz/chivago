@@ -15,7 +15,10 @@ import {
   SESSION_COOKIE, SESSION_TTL_MS, type HostSession,
 } from '../host-auth.ts';
 import {
-  applicationProblems, esgReport, islandDateKey, isListingKind, isRejectionReasonKey, sponsorOutcome,
+  DEBRIS_KINDS,
+  applicationProblems, esgReport, islandDateKey, isListingKind, isRejectionReasonKey,
+  scrapBuyerProblems,
+  sponsorOutcome,
   type EsgPeriod, type ListingKind, type Sponsor, type Sponsorship,
 } from '@chivago/core';
 import { listQuests } from '../repo.ts';
@@ -26,6 +29,8 @@ import { esgPage } from './esg.ts';
 import { coastalPage } from './coastal.ts';
 import { questsPage } from './quests.ts';
 import { mountQuestDesk } from './quest-desk-routes.ts';
+import { mountDebrisDesk } from './debris-desk-routes.ts';
+import { debrisDeskScope } from '../debris-desk-service.ts';
 import { reviewDeclaredPage } from './review-declared.ts';
 import {
   InvalidCountersignature, countersignaturesFor, recordCountersignature, withdrawCountersignature,
@@ -41,9 +46,9 @@ import {
 } from '../adjustment-service.ts';
 import { InvalidIntent, preflightFor, setIntent } from '../indicator-service.ts';
 import {
-  InvalidInquiry, InvalidListing, MIN_ANSWERS_FOR_RESPONSE_TIME, addListing, answerInquiry,
+  InvalidInquiry, MIN_ANSWERS_FOR_RESPONSE_TIME, answerInquiry,
   cancelBooking, declineInquiry, inquiriesForOperator, isExampleOperator, listingsOf,
-  medianResponseHours, recordBooking, setListingActive,
+  medianResponseHours, recordBooking,
 } from '../inquiry-service.ts';
 import { inquiriesPage } from './inquiries.ts';
 import {
@@ -51,6 +56,7 @@ import {
   reservationsOf, roomTypesOf,
 } from '../accommodation-service.ts';
 import { mountAccommodationRoutes } from './accommodation-routes.ts';
+import { mountListingRoutes } from './listing-routes.ts';
 import { kpiReading } from '../kpi-service.ts';
 import { statementMissingPage, statementPage } from './statement.ts';
 import { storiesPage } from './stories.ts';
@@ -76,6 +82,11 @@ import {
   rejectApplication, submitApplication,
 } from '../operator-application-service.ts';
 import { applicationsPage, applyPage, applySentPage } from './applications.ts';
+import { applyBuyerPage, applyBuyerSentPage, scrapBuyersPage } from './scrap-buyers.ts';
+import {
+  InvalidScrapBuyer, approveScrapBuyer, decidedScrapBuyers, pendingScrapBuyers,
+  rejectScrapBuyer, submitScrapBuyer,
+} from '../scrap-buyer-service.ts';
 import { pendingQueue, queueStats, recentDecisions, reviewItem } from '../review-service.ts';
 import {
   DEFAULT_LOCALE, isLocale, LOCALE_COOKIE, localeFromAcceptLanguage, type Locale,
@@ -283,6 +294,8 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
   /** An operator's login: its listings and its questions, nothing else. */
   const marketplaceOnly = (s: HostSession) => s.hostType === 'operator';
 
+  const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
   /**
    * A reporting period, from a query string or a form. Defaults to the
    * current calendar year, which is what an annual report is filed against;
@@ -290,10 +303,40 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
    */
   const readPeriod = (from: unknown, to: unknown): EsgPeriod => {
     const year = new Date().getUTCFullYear();
-    const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
     return {
       from: isDate(from) ? from : `${year}-01-01`,
       to: isDate(to) ? to : `${year}-12-31`,
+    };
+  };
+
+  /** A year of evidence, counted backwards from today. */
+  const COASTAL_WINDOW_DAYS = 365;
+
+  /**
+   * The shoreline page's own default period: a trailing year, not a calendar
+   * one.
+   *
+   * `readPeriod` above is right for a statement, because a statement is filed
+   * against a calendar year. The shoreline page is not a statement. It asks
+   * whether the model pointed at the shorelines that turned out to matter,
+   * and that question is answered by the evidence that exists, not by the
+   * evidence that happens to share a year number with today.
+   *
+   * A calendar default answers it wrongly twice. Every 1 January the page
+   * discards every cleanup ever weighed and shows an empty table until
+   * somebody walks a beach again - and worse for this pilot, the field day is
+   * 18-20 December 2026 while the final is 16 January 2027, so the default
+   * would hide the whole day's work from the one reading that matters, on a
+   * page that would look like it had simply found nothing.
+   *
+   * A trailing window has no such edge. An explicit `from`/`to` still wins,
+   * and the form on the page can still ask for a calendar year.
+   */
+  const readCoastalPeriod = (from: unknown, to: unknown, now: Date = new Date()): EsgPeriod => {
+    const day = (d: Date): string => d.toISOString().slice(0, 10);
+    return {
+      from: isDate(from) ? from : day(new Date(now.getTime() - COASTAL_WINDOW_DAYS * 86_400_000)),
+      to: isDate(to) ? to : day(now),
     };
   };
 
@@ -492,6 +535,80 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     return c.html(applySentPage({ locale: localeFor(c), id: submitted.id }));
   });
 
+  /*
+    -- The scrap buyer's form (CHV-33) -------------------------------------
+
+    Public, like the one above, and rate limited by the same counter: both
+    write rows on nothing but a stranger's say-so, and a flooded queue is a
+    queue a moderator stops reading. Sharing the counter is deliberate - six
+    submissions an hour from one connection is more than one business filling
+    in one form needs, whichever form it is.
+  */
+  app.get('/apply-buyer', (c) => c.html(applyBuyerPage({ locale: localeFor(c) })));
+
+  app.post('/apply-buyer', async (c) => {
+    const address = clientAddress(c);
+    if (applyBlocked(address)) {
+      return c.text(
+        'พยายามส่งหลายครั้งเกินไป ลองอีกครั้งในหนึ่งชั่วโมง · Too many submissions from this connection. Try again in an hour.',
+        429,
+      );
+    }
+    const form = await c.req.parseBody();
+    const text = (key: string): string => (typeof form[key] === 'string' ? form[key] : '');
+
+    /*
+      The form carries one date for the whole page and a tick plus a price
+      box per material; the model wants one quote an item, each with its own
+      date. Folded here rather than in the service, because this shape
+      belongs to this HTML form and nothing else should have to know it.
+
+      AN EMPTY PRICE BOX STAYS EMPTY. `null`, never 0 - the difference
+      between "would not say" and "takes it for nothing" is the whole point.
+    */
+    const statedOn = text('statedOn');
+    const quotes = DEBRIS_KINDS
+      .filter((kind) => text(`buys_${kind}`) !== '')
+      .map((kind) => ({
+        kind,
+        bahtPerKg: text(`price_${kind}`).trim() === '' ? null : Number(text(`price_${kind}`)),
+        statedOn,
+      }));
+
+    const values: Record<string, string> = {
+      businessName: text('businessName'), whereLabel: text('whereLabel'),
+      contactName: text('contactName'), contactPhone: text('contactPhone'),
+      contactEmail: text('contactEmail'), note: text('note'), statedOn,
+    };
+    // Handed back so a refusal does not clear the ticks and the prices too.
+    for (const kind of DEBRIS_KINDS) {
+      if (text(`buys_${kind}`) !== '') values[`buys_${kind}`] = 'on';
+      if (text(`price_${kind}`) !== '') values[`price_${kind}`] = text(`price_${kind}`);
+    }
+
+    // Checked here as well as in the service, because the page renders the
+    // whole list and a service that throws the first problem would make
+    // somebody submit five times to learn five things.
+    const problems = scrapBuyerProblems({
+      businessName: values.businessName!, whereLabel: values.whereLabel!,
+      contactName: values.contactName!, contactPhone: values.contactPhone!,
+      contactEmail: values.contactEmail || null, note: values.note || null,
+      quotes,
+    }, islandDateKey(new Date()));
+
+    noteApplyAttempt(address);
+    if (problems.length > 0) {
+      return c.html(applyBuyerPage({ locale: localeFor(c), problems, values }), 400);
+    }
+
+    const submitted = submitScrapBuyer(db, {
+      businessName: values.businessName, whereLabel: values.whereLabel,
+      contactName: values.contactName, contactPhone: values.contactPhone,
+      contactEmail: values.contactEmail, note: values.note, quotes,
+    });
+    return c.html(applyBuyerSentPage({ locale: localeFor(c), id: submitted.id }));
+  });
+
   // -- Everything below requires a session --------------------------------
 
   /**
@@ -507,7 +624,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
    */
   const OPERATOR_PATHS = [
     /^\/inquiries$/, /^\/inquiries\/waiting$/, /^\/inquiries\/[^/]+\/(answer|decline)$/,
-    /^\/listings$/, /^\/listings\/[^/]+\/active$/, /^\/logout$/,
+    /^\/listings$/, /^\/listings\/[^/]+\/(active|details)$/, /^\/logout$/,
     /^\/accommodations$/, /^\/accommodations\/[^/]+\/(info|location|facilities|room-types|rate-plans|availability|policies|publish|guest-book)$/,
     /^\/accommodations\/[^/]+\/room-types\/[^/]+\/(confirm-count|basic)$/,
     /^\/accommodations\/[^/]+\/reservations$/, /^\/accommodations\/reservations\/[^/]+\/cancel$/,
@@ -521,6 +638,11 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
       // creates a request that grants no login and appears in no screen until
       // a moderator approves it.
       c.req.path.endsWith('/apply') ||
+      // And the one a scrap buyer fills in (CHV-33). Same reasoning exactly:
+      // it reads nothing, grants nothing, and appears on no screen until a
+      // moderator has rung them. It needs its own line because it does not
+      // end in '/apply'.
+      c.req.path.endsWith('/apply-buyer') ||
       c.req.path.endsWith('/assets/modernist.css') ||
       // An invitation link (host-invite-service.ts): the token is the credential.
       c.req.path.includes('/invite/') ||
@@ -752,7 +874,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     return c.html(
       queuePage(
         localeFor(c), session.hostName, session.reviewer, items, stats,
-        canModerate(session),
+        canModerate(session), debrisDeskScope(db, session).length > 0,
       ),
     );
   });
@@ -1061,7 +1183,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
    */
   app.get('/coastal', async (c) => {
     const session = currentSession(c)!;
-    const period = readPeriod(c.req.query('from'), c.req.query('to'));
+    const period = readCoastalPeriod(c.req.query('from'), c.req.query('to'));
     const run = await publishedDriftRun();
     /*
       Kept the moment it is seen, rather than by a cron somebody will not
@@ -1178,7 +1300,10 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     same shape as funding.
   */
   mountQuestDesk(app, { db, currentSession, localeFor, canModerate, csrfFor, csrfValid });
+  // The debris desk: the island's municipality and the platform's moderators (debris-desk-service.ts).
+  mountDebrisDesk(app, { db, currentSession, localeFor, canModerate, csrfFor, csrfValid });
   mountAccommodationRoutes(app, { db, currentSession, localeFor, canModerate, marketplaceOnly, csrfFor, csrfValid });
+  mountListingRoutes(app, { db, currentSession, localeFor, canModerate, marketplaceOnly, csrfFor, csrfValid });
 
   app.get('/quests', (c) => {
     const session = currentSession(c)!;
@@ -1651,46 +1776,6 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     return Number.isInteger(n) && n >= 0 ? n : 'bad';
   };
 
-  app.post('/listings', async (c) => {
-    const session = currentSession(c)!;
-    const form = await c.req.parseBody();
-    if (!csrfValid(session, form.csrf)) {
-      return c.html(messagePage(localeFor(c), 'sessionExpired', 'signInAgain', '/console/inquiries'), 403);
-    }
-    const from = optionalWholeNumber(form.fromTHB);
-    if (from === 'bad') return back(c, 'A “from” price is whole baht, or left empty.');
-    try {
-      addListing(db, {
-        operatorId: session.hostId,
-        kind: String(form.kind ?? ''),
-        titleEn: String(form.titleEn ?? ''),
-        titleTh: String(form.titleTh ?? ''),
-        whereLabel: String(form.whereLabel ?? ''),
-        fromTHB: from,
-        licenceNo: String(form.licenceNo ?? ''),
-      });
-    } catch (err) {
-      if (err instanceof InvalidListing) return back(c, err.message);
-      throw err;
-    }
-    return back(c);
-  });
-
-  app.post('/listings/:id/active', async (c) => {
-    const session = currentSession(c)!;
-    const form = await c.req.parseBody();
-    if (!csrfValid(session, form.csrf)) {
-      return c.html(messagePage(localeFor(c), 'sessionExpired', 'signInAgain', '/console/inquiries'), 403);
-    }
-    try {
-      setListingActive(db, session.hostId, c.req.param('id'), String(form.active ?? '') === '1');
-    } catch (err) {
-      if (err instanceof InvalidListing) return back(c, err.message);
-      throw err;
-    }
-    return back(c);
-  });
-
   app.post('/inquiries/:id/answer', async (c) => {
     const session = currentSession(c)!;
     const form = await c.req.parseBody();
@@ -1922,6 +2007,75 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
       throw err;
     }
     return c.redirect('/console/applications', 303);
+  });
+
+  /*
+    -- The scrap buyer queue (CHV-33) --------------------------------------
+
+    Behind the moderator gate, beside the operator queue, for the same
+    reason: somebody is deciding whether a business a stranger named may be
+    rung by a crew with a boatload of glass.
+
+    NEITHER DECISION MINTS ANYTHING. Approving is a redirect like any other
+    - there is no key to render once, which is why this pair has none of the
+    care `/applications/:id/approve` takes over not putting a credential
+    through a 303.
+  */
+  app.get('/scrap-buyers', (c) => {
+    const session = currentSession(c)!;
+    if (!canModerate(session)) return c.text('Not found', 404);
+    return c.html(scrapBuyersPage({
+      locale: localeFor(c),
+      hostName: session.hostName,
+      reviewer: session.reviewer,
+      csrf: csrfFor(session),
+      pending: pendingScrapBuyers(db),
+      decided: decidedScrapBuyers(db),
+      error: c.req.query('error') ?? null,
+    }));
+  });
+
+  app.post('/scrap-buyers/:id/approve', async (c) => {
+    const session = currentSession(c)!;
+    if (!canModerate(session)) return c.text('Not found', 404);
+    const form = await c.req.parseBody();
+    if (!csrfValid(session, form.csrf)) {
+      return c.html(messagePage(localeFor(c), 'sessionExpired', 'signInAgain', '/console/scrap-buyers'), 403);
+    }
+    try {
+      approveScrapBuyer(db, {
+        id: c.req.param('id'),
+        by: session.reviewer ?? session.hostName,
+      });
+    } catch (err) {
+      if (err instanceof InvalidScrapBuyer) {
+        return c.redirect(`/console/scrap-buyers?error=${encodeURIComponent(err.message)}`, 303);
+      }
+      throw err;
+    }
+    return c.redirect('/console/scrap-buyers', 303);
+  });
+
+  app.post('/scrap-buyers/:id/reject', async (c) => {
+    const session = currentSession(c)!;
+    if (!canModerate(session)) return c.text('Not found', 404);
+    const form = await c.req.parseBody();
+    if (!csrfValid(session, form.csrf)) {
+      return c.html(messagePage(localeFor(c), 'sessionExpired', 'signInAgain', '/console/scrap-buyers'), 403);
+    }
+    try {
+      rejectScrapBuyer(db, {
+        id: c.req.param('id'),
+        reason: String(form.reason ?? ''),
+        by: session.reviewer ?? session.hostName,
+      });
+    } catch (err) {
+      if (err instanceof InvalidScrapBuyer) {
+        return c.redirect(`/console/scrap-buyers?error=${encodeURIComponent(err.message)}`, 303);
+      }
+      throw err;
+    }
+    return c.redirect('/console/scrap-buyers', 303);
   });
 
   app.post('/organisations', async (c) => {

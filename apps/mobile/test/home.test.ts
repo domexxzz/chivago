@@ -1,16 +1,18 @@
 import { strict as assert } from 'node:assert';
 import { test, describe, afterEach, beforeEach } from 'node:test';
 import { createElement as h } from 'react';
-import { Dimensions } from 'react-native';
+import { Dimensions, View } from 'react-native';
 
 import {
-  DOOR_MIN, HomeScreen, islandAverage, questOrder, weakestProvenance,
+  DOOR_MIN, HomeScreen, questOrder,
 } from '../src/screens/HomeScreen.tsx';
-import { act } from 'react-test-renderer';
+import { act, type ReactTestInstance } from 'react-test-renderer';
 import { mountScreen, server, offline } from './interact.ts';
 import { control, resetControl } from './stubs/native.mjs';
 import * as fx from './fixtures.ts';
 import { __setAreaForTests } from '../src/state/area.ts';
+import { getKeepClear, setKeepClear } from '../src/state/keep-clear.ts';
+import { HOME_DOORS, useKeepClearBands } from '../src/screens/home/keep-clear-bands.ts';
 
 /**
  * Home.
@@ -65,41 +67,6 @@ afterEach(() => { restore?.(); restore = null; });
 const cardLabels = (ui: { labels: () => string[] }): string[] =>
   [...new Set(ui.labels().filter((l) => /Healthy Score/.test(l)))];
 
-describe('the average does not launder its worst input', () => {
-  test('it is the mean of the measured scores', () => {
-    assert.equal(islandAverage([fx.place({ healthyScore: 80 }), fx.place({ healthyScore: 90 })]), 85);
-  });
-
-  test('no places is null, never zero', () => {
-    // Zero would render as a catastrophic island. "We have not measured
-    // anything" and "everything measured badly" are different sentences.
-    assert.equal(islandAverage([]), null);
-  });
-
-  test('a summary is only as fresh as its stalest component', () => {
-    // The fixture is live+daily, so it reports daily. One estimated reading
-    // anywhere in the set drags the whole label down, which is the point: an
-    // average labelled "Live" that contains an estimate is the average
-    // borrowing credibility from its best member.
-    assert.equal(weakestProvenance([fx.place()]), 'daily');
-
-    const stale = fx.place({
-      breakdown: {
-        ...fx.place().breakdown,
-        components: [{
-          key: 'aqi', label: { en: 'Air quality', th: 'คุณภาพอากาศ' },
-          display: '42 AQI', subScore: 88, weight: 1, provenance: 'stale',
-        }],
-      },
-    });
-    assert.equal(weakestProvenance([fx.place(), stale]), 'stale');
-  });
-
-  test('an empty set is live rather than throwing', () => {
-    assert.equal(weakestProvenance([]), 'live');
-  });
-});
-
 describe('the quest order claims nothing it cannot support', () => {
   const a = fx.quest({ id: 'a' });
   const b = fx.quest({ id: 'b' });
@@ -128,7 +95,7 @@ describe('the quest order claims nothing it cannot support', () => {
 });
 
 describe('what Home says', () => {
-  test('the phone header remains the sticky first row while Home scrolls', async () => {
+  test('the top bar remains the sticky first row while Home scrolls', async () => {
     const originalWindow = Dimensions.get('window');
     const originalScreen = Dimensions.get('screen');
     Dimensions.set({
@@ -138,11 +105,11 @@ describe('what Home says', () => {
     const s = server(routes()); restore = s.restore;
     try {
       const ui = await mountScreen(h(HomeScreen, props));
-      assert.ok(ui.root.findAll((node) => node.props.testID === 'mobile-sticky-header').length > 0, 'the compact phone header is missing');
+      assert.ok(ui.root.findAll((node) => node.props.testID === 'top-bar').length > 0, 'the top bar is missing');
       const scroller = ui.root.findAll((node) => Array.isArray(node.props.stickyHeaderIndices) && node.props.stickyHeaderIndices.includes(0))[0];
       assert.ok(scroller, 'Home does not keep its first row sticky');
-      assert.ok(ui.labels().includes('Open main menu'));
       assert.ok(ui.labels().includes('Area: Koh Samui'));
+      assert.ok(ui.labels().includes('Language: English'));
       ui.unmount();
     } finally {
       Dimensions.set({ window: originalWindow, screen: originalScreen });
@@ -182,14 +149,14 @@ describe('what Home says', () => {
     /** The sheet behind an open panel exists only while one is open. */
     const closer = (ui: { labels(): string[] }) => ui.labels().includes('Close menu');
 
-    test('a tap on the page closes the menu', async () => {
+    test('a tap on the page closes the language list', async () => {
       await onPhone(async (ui) => {
-        assert.equal(closer(ui), false, 'nothing should cover the page before the menu opens');
-        await ui.press('Open main menu');
-        assert.ok(ui.text().includes('My Backpack'), 'the menu did not open');
-        assert.equal(closer(ui), true, 'an open menu left no way to dismiss it by tapping away');
+        assert.equal(closer(ui), false, 'nothing should cover the page before a list opens');
+        await ui.press(/^Language: /);
+        assert.ok(ui.text().includes('中文'), 'the language list did not open');
+        assert.equal(closer(ui), true, 'an open list left no way to dismiss it by tapping away');
         await ui.press('Close menu');
-        assert.equal(ui.text().includes('My Backpack'), false, 'the menu survived a tap on the page');
+        assert.equal(ui.text().includes('中文'), false, 'the list survived a tap on the page');
       });
     });
 
@@ -210,8 +177,8 @@ describe('what Home says', () => {
     */
     test('starting to scroll closes it', async () => {
       await onPhone(async (ui) => {
-        await ui.press('Open main menu');
-        assert.ok(ui.text().includes('My Backpack'));
+        await ui.press(/^Language: /);
+        assert.ok(ui.text().includes('中文'));
         const scroller = ui.root.findAll(
           (node) => typeof node.props.onScrollBeginDrag === 'function'
             && Array.isArray(node.props.stickyHeaderIndices),
@@ -225,22 +192,21 @@ describe('what Home says', () => {
         */
         assert.equal(typeof scroller.props.onScroll, 'function', 'a wheel would not close it');
         await act(async () => { scroller.props.onScroll(); });
-        assert.equal(ui.text().includes('My Backpack'), false, 'the menu rode the scroll');
+        assert.equal(ui.text().includes('中文'), false, 'the list rode the scroll');
         assert.equal(closer(ui), false);
 
-        await ui.press('Open main menu');
+        await ui.press(/^Area: /);
         await act(async () => { scroller.props.onScrollBeginDrag(); });
-        assert.equal(ui.text().includes('My Backpack'), false, 'a finger drag left it open');
+        assert.equal(closer(ui), false, 'a finger drag left it open');
       });
     });
 
     /*
-      THE SAME BUG, THE WIDE WAY ROUND. The hero's language flag is the phone
-      header's counterpart at 700px and over, and it had the same single exit.
-      It shares the screen's panel state now, so the scroll that closes one
-      closes the other - and the two are never on screen together.
+      THE SAME BUG, THE WIDE WAY ROUND. At 700px and over the hero used to
+      carry its own language flag, with the same single exit. There is one
+      bar at every width now, so the wide Home is held to the same two ways out.
     */
-    test('the hero language list closes on a tap and on a scroll', async () => {
+    test('at 1024 wide it is the same bar, and its list closes on a tap and on a scroll', async () => {
       const originalWindow = Dimensions.get('window');
       const originalScreen = Dimensions.get('screen');
       Dimensions.set({
@@ -250,23 +216,20 @@ describe('what Home says', () => {
       const s = server(routes()); restore = s.restore;
       try {
         const ui = await mountScreen(h(HomeScreen, props));
-        assert.equal(ui.labels().includes('Open main menu'), false, 'the phone header should be absent here');
-        assert.equal(ui.labels().includes('Close the language list'), false);
+        assert.ok(ui.root.findAll((node) => node.props.testID === 'top-bar').length > 0, 'the wide Home has no top bar');
+        assert.equal(closer(ui), false);
 
         await ui.press(/^Language: /);
-        assert.ok(
-          ui.labels().includes('Close the language list'),
-          'the open language list left no way to dismiss it by clicking away',
-        );
-        await ui.press('Close the language list');
-        assert.equal(ui.labels().includes('Close the language list'), false, 'a click on the page left it open');
+        assert.equal(closer(ui), true, 'the open language list left no way to dismiss it by clicking away');
+        await ui.press('Close menu');
+        assert.equal(closer(ui), false, 'a click on the page left it open');
 
         await ui.press(/^Language: /);
-        // Attached only while a panel is open, which is the point of finding it.
+        // Attached only while a list is open, which is the point of finding it.
         const scroller = ui.root.findAll((node) => typeof node.props.onScroll === 'function')[0];
         assert.ok(scroller, 'Home does not report a scroll while the language list is open');
         await act(async () => { scroller.props.onScroll(); });
-        assert.equal(ui.labels().includes('Close the language list'), false, 'the language list rode the scroll');
+        assert.equal(closer(ui), false, 'the language list rode the scroll');
         ui.unmount();
       } finally {
         Dimensions.set({ window: originalWindow, screen: originalScreen });
@@ -275,21 +238,31 @@ describe('what Home says', () => {
 
     test('and choosing something closes it, as it always did', async () => {
       await onPhone(async (ui) => {
-        await ui.press('Open main menu');
-        await ui.pressText('My Backpack');
-        assert.equal(closer(ui), false, 'choosing a destination left the menu open');
+        await ui.press(/^Area: /);
+        await ui.press('Koh Sichang');
+        assert.equal(closer(ui), false, 'choosing an area left the list open');
+        assert.ok(ui.labels().includes('Area: Koh Sichang'));
       });
     });
   });
 
-  test('it leads with the measured condition and names its provenance', async () => {
+  test('the area average has left Home, and each place still carries its own score', async () => {
+    /*
+      It used to lead with the average of every measured place, out of 100,
+      under the provenance of the stalest reading in it. The owner cut it
+      (docs/86): an aggregate with no breakdown behind it was the weakest
+      version of this product's best argument, and 240pt of the first screen.
+      The numbers that CAN be interrogated did not move - they are on each
+      place row here, and on the map and the place screen behind them.
+    */
     const s = server(routes()); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, props));
     const said = ui.text();
 
-    assert.match(said, /82/, 'the island score is missing');
-    assert.match(said, /Updated daily/, 'the provenance is not stated');
-    assert.match(said, /Average score across 1 place/, 'it did not say how many places it averaged');
+    assert.match(said, /82/, "the place's own score went with the average");
+    assert.doesNotMatch(said, /Average score across/, 'the area average is back on Home');
+    assert.doesNotMatch(said, /Healthy Score · area average/, 'the score card is back on Home');
+    assert.doesNotMatch(said, /\/100/, 'the ring is back on Home');
     ui.unmount();
   });
 
@@ -337,19 +310,6 @@ describe('what Home says', () => {
     } finally { resetControl(); }
   });
 
-  test('places and services stay in one horizontally swipeable row', async () => {
-    const s = server(routes()); restore = s.restore;
-    const ui = await mountScreen(h(HomeScreen, props));
-    const rails = ui.root.findAll((node) => node.props.testID === 'places-horizontal-list');
-    const horizontalRail = rails.find((node) => node.props.horizontal === true);
-    assert.ok(horizontalRail, 'the places rail must scroll sideways');
-    assert.notEqual(horizontalRail.props.contentContainerStyle?.flexWrap, 'wrap', 'cards must not form a second row');
-    assert.ok(ui.root.findAll((node) => node.props.testID === 'place-category-icon-chaweng').length > 0, 'a place card needs its category icon');
-    assert.match(ui.text(), /Quiet at 7am, shade at the north end/, 'a place card should carry its real description');
-    assert.match(ui.text(), /View details/, 'a place card should expose the same detail action as a service card');
-    ui.unmount();
-  });
-
   test('the sea and sky are the feed\'s own figures, and inland has no waves tab', async () => {
     const sky = {
       provenance: 'live', observedAt: '2026-10-24T15:45:00.000Z', source: 'Open-Meteo · forecast and marine',
@@ -357,6 +317,8 @@ describe('what Home says', () => {
     };
     const s = server(routes({ '/areas/samui/weather': sky })); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, props));
+    // Folded to one line on Home; every figure is behind one tap.
+    await ui.press(/^Today’s weather & sea/);
     const said = ui.text();
     // The figure on screen is the one the service gave - 0.1 m, not the 1.2-2.0 m
     // that used to be written into the old marine card.
@@ -390,6 +352,16 @@ describe('what Home says', () => {
     };
     const s = server(routes({ '/areas/samui/weather': sky })); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, props));
+    /*
+      The warning is on the page without anybody pressing anything; the
+      figures are behind the mark in the bar (docs/86). The reading KIND
+      moved behind the press with them: a corner mark saying OBSERVED would
+      be four more characters in a 44pt target, and nobody boards a boat on
+      whether a number was measured or modelled - they board it on the
+      warning, which is why that is the part that stayed on the page.
+    */
+    assert.match(ui.text(), /TMD: คลื่นลมแรงบริเวณอ่าวไทย/, 'the warning hid behind the mark');
+    await ui.press(/^Today’s weather & sea/);
     const said = ui.text();
     assert.match(said, /OBSERVED/, 'an instrument reading is not labelled as a forecast');
     assert.match(said, /Humidity 81%/);
@@ -412,6 +384,7 @@ describe('what Home says', () => {
     ] as const) {
       const s = server(routes({ '/areas/samui/weather': sky })); restore = s.restore;
       const ui = await mountScreen(h(HomeScreen, props));
+      await ui.press(/^Today’s weather & sea/);
       const said = ui.text();
       assert.match(said, expect);
       assert.doesNotMatch(said, refuse);
@@ -493,12 +466,9 @@ describe('what Home says', () => {
       control.permission = { granted: false, status: 'denied' };
       const ui = await mountScreen(h(HomeScreen, props));
       const said = ui.text();
-      assert.match(said, /Chaweng Beach/, 'the card is still there');
-      // Asserted on the spoken label, not on the word "km": the card's own
-      // meta line is "Beach · 2.1 km of sand", which is the collision that
-      // put the distance in a chip on the photograph rather than under the
-      // name in the first place.
-      assert.match(said, /2\.1 km of sand/, 'the meta line is the one that owns "km" here');
+      assert.match(said, /Chaweng Beach/, 'the row is still there');
+      // The row carries no meta line, so "km" anywhere would be a distance.
+      assert.doesNotMatch(said, /\bkm\b/, 'a distance was drawn with no position');
       assert.ok(
         !ui.labels().some((l) => /of you|You're here/.test(l)),
         'a distance was spoken with no position',
@@ -516,16 +486,15 @@ describe('what Home says', () => {
     ui.unmount();
   });
 
-  test('the deals door and marketplace card open the marketplace', async () => {
+  test('the deals door opens the marketplace', async () => {
+    // The marketplace card under the places left Home (UX review item 5):
+    // it opened the same screen as this door, one scroll further down.
     let marketOpened = 0;
     const s = server(routes()); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, { ...props, onOpenMarket: () => { marketOpened += 1; } }));
     assert.match(ui.text(), /Deals/);
-    assert.match(ui.text(), /TRAVEL MARKETPLACE/);
     await ui.press('Deals');
     assert.equal(marketOpened, 1, 'the Deals door opens the marketplace');
-    await ui.press('Marketplace');
-    assert.equal(marketOpened, 2, 'the Travel Marketplace card opens the marketplace');
     ui.unmount();
   });
 
@@ -534,25 +503,6 @@ describe('what Home says', () => {
     // 02:00 UTC is 09:00 on Samui: morning, on a phone that thinks it is night.
     const ui = await mountScreen(h(HomeScreen, props));
     assert.match(ui.text(), /Good morning/);
-    ui.unmount();
-  });
-
-  test('the two purses are labelled by what separates them', async () => {
-    // This is the screen where somebody first learns there are two currencies.
-    // If it shows two numbers and no reason, the distinction is decoration.
-    const s = server(routes()); restore = s.restore;
-    const ui = await mountScreen(h(HomeScreen, props));
-    const said = ui.text();
-    assert.match(said, /120/); assert.match(said, /340/);
-    assert.match(said, /verified/i, 'the green purse does not say what makes it green');
-    assert.match(said, /self/i, 'the trip purse does not say it is self-reported');
-    ui.unmount();
-  });
-
-  test('the passport counts against 77, not against what we opened', async () => {
-    const s = server(routes()); restore = s.restore;
-    const ui = await mountScreen(h(HomeScreen, props));
-    assert.match(ui.text(), /\/ 77/, 'the denominator flattered the app');
     ui.unmount();
   });
 });
@@ -566,84 +516,9 @@ describe('one endpoint dying does not take the screen with it', () => {
     const ui = await mountScreen(h(HomeScreen, props));
     const said = ui.text();
 
-    assert.match(said, /Conditions are unavailable/, 'it did not admit the conditions failed');
-    assert.match(said, /120/, 'a dead /places took the wallet with it');
+    assert.ok(ui.find('Wallet'), 'a dead /places took the doors with it');
+    assert.match(said, /Could not load places/, 'the places list did not say it failed');
     ui.unmount();
-  });
-
-  test('a missing figure shows as an em dash and never as zero', async () => {
-    const s = server(routes({ '/wallet': offline() })); restore = s.restore;
-    const ui = await mountScreen(h(HomeScreen, props));
-    const said = ui.text();
-
-    assert.match(said, /—/, 'the unknown balance was not marked unknown');
-    assert.doesNotMatch(said, /\b0\b\s*G/, 'an unknown balance rendered as zero points');
-    assert.match(said, /shown as —, not as zero/, 'it did not explain the dashes');
-    ui.unmount();
-  });
-});
-
-/**
- * The board on Home.
- *
- * Every phone here is its own account, so a room full of people using the app
- * at once was a room full of private notebooks. The board is where they meet:
- * an approved clip and a written review, newest first, each a door back into
- * the place it came from. What these hold is that it shows real entries when
- * there are any and says so plainly when there are none, because a board that
- * always looks busy tells a reader nothing about whether anybody is here.
- */
-describe('the board on Home', () => {
-  const boardRoute = (entries: unknown[]) => ({
-    '/areas/samui/board': { open: true, entries },
-  });
-
-  const aStory = {
-    kind: 'story', id: 's1', at: '2026-09-02T01:00:00.000Z', placeId: 'chaweng',
-    placeName: { en: 'Chaweng Beach', th: 'หาดเฉวง' },
-    media: 'video', caption: 'the tide going out', mediaUrl: '/m/s1', posterUrl: '/p/s1',
-  };
-  const aReview = {
-    kind: 'review', id: 'r1', at: '2026-09-02T00:30:00.000Z', placeId: 'chaweng',
-    placeName: { en: 'Chaweng Beach', th: 'หาดเฉวง' },
-    rating: 4, body: 'quiet before eight', authorName: 'Ana', language: 'en',
-  };
-
-  test('a clip and a review both reach the board, with where they came from', async () => {
-    const fake = server(routes(boardRoute([aStory, aReview])));
-    restore = fake.restore;
-    const ui = await mountScreen(h(HomeScreen, props));
-    const said = ui.text();
-    assert.match(said, /The board/);
-    assert.match(said, /the tide going out/);
-    assert.match(said, /quiet before eight/);
-    assert.match(said, /Chaweng Beach/);
-  });
-
-  test('an empty board says it is empty, and does not invent a card', async () => {
-    const fake = server(routes(boardRoute([])));
-    restore = fake.restore;
-    const ui = await mountScreen(h(HomeScreen, props));
-    const said = ui.text();
-    assert.match(said, /Nothing on the board yet/);
-    assert.doesNotMatch(said, /the tide going out/);
-  });
-
-  test('a board that will not load does not take the rest of Home with it', async () => {
-    const fake = server(routes({ '/areas/samui/board': offline() }));
-    restore = fake.restore;
-    const ui = await mountScreen(h(HomeScreen, props));
-    // The places and the missions are still there; only the board is missing.
-    assert.match(ui.text(), /Chaweng/);
-  });
-
-  test('each entry is a door into its place', async () => {
-    const opened: string[] = [];
-    const fake = server(routes(boardRoute([aReview])));
-    restore = fake.restore;
-    const ui = await mountScreen(h(HomeScreen, { ...props, onOpenPlace: (id: string) => opened.push(id) }));
-    await ui.pressText(/quiet before eight/);
-    assert.deepEqual(opened, ['chaweng']);
   });
 });
 
@@ -771,6 +646,100 @@ describe('the door row fits the width it is given', () => {
 });
 
 /**
+ * Every door is a drawing, and its own drawing.
+ *
+ * The doors were lucide glyphs until 15 November, when they became seven
+ * pieces of artwork (PR #236). A glyph that went missing was a TypeScript
+ * error; a drawing that goes missing is an empty 52px box and a label, which
+ * looks like a door that has not loaded yet and says nothing to anybody.
+ *
+ * THE ROW HAD NO TEST OF ITS OWN CONTENT. The two above measure how it wraps,
+ * which is the question a phone asks; neither looks at what is inside a door.
+ * So an eighth door added without art, or an import pointed at the wrong
+ * file, would ship.
+ *
+ * The second half - that no two doors share a drawing - is not hypothetical
+ * either. `test/register.mjs` resolves an image import to its own FILE NAME
+ * precisely because every mini-game card once showed the waste game's badge
+ * and no test could see it. The same copy-paste reaches a row of seven
+ * near-identical imports more easily than it reached that one.
+ */
+describe('the doors carry their drawings', () => {
+  const doorRow = (ui: Awaited<ReturnType<typeof mountScreen>>) => ui.root.findAll(
+    (n) => typeof n.props.onLayout === 'function' && n.props.style?.paddingTop === 22,
+    { deep: true },
+  )[0]!;
+
+  /*
+    BY LABEL, NOT BY NODE. A Pressable appears three times in a
+    react-test-renderer tree - the component and the host views it renders -
+    so counting matching nodes counts each door three times and counting
+    images would have passed on a row that drew one icon seven times. The
+    door is the distinct LABEL, and the drawing is the distinct file name
+    under it.
+  */
+  const doorLabels = (ui: Awaited<ReturnType<typeof mountScreen>>): string[] => [...new Set(
+    doorRow(ui)
+      .findAll((n) => typeof n.props.accessibilityLabel === 'string', { deep: true })
+      .map((n) => String(n.props.accessibilityLabel)),
+  )];
+
+  const drawingsUnder = (node: ReactTestInstance): string[] => [...new Set(
+    node
+      .findAll((n) => typeof n.props.source === 'string', { deep: true })
+      .map((n) => String(n.props.source)),
+  )];
+
+  test('each door carries exactly one menu drawing, and no two carry the same one', async () => {
+    const s = server(routes()); restore = s.restore;
+    const ui = await mountScreen(h(HomeScreen, {
+      ...props, onOpenSummon: noop, onOpenCommunity: noop, onOpenStays: noop,
+    }));
+
+    const labels = doorLabels(ui);
+    assert.equal(labels.length, 8, `the row should hold eight doors, not ${labels.join(', ')}`);
+
+    const art = new Map<string, string>();
+    for (const label of labels) {
+      // The harness gives an image import its file name, so this asks WHICH
+      // drawing rather than merely whether something was passed.
+      const drawings = drawingsUnder(ui.find(label)!);
+      assert.equal(drawings.length, 1, `${label} should carry exactly one drawing, not ${drawings.length}`);
+      const file = String(drawings[0]);
+      assert.match(file, /^menu-[a-z0-9-]+\.png$/, `${label} is drawn by ${file}, which is not a menu drawing`);
+      art.set(label, file);
+    }
+
+    assert.equal(
+      new Set(art.values()).size,
+      labels.length,
+      `two doors share a drawing: ${[...art].map(([l, f]) => `${l}=${f}`).join(', ')}`,
+    );
+    ui.unmount();
+  });
+
+  test('a door that is not offered takes its drawing with it', async () => {
+    /*
+      The summoning and Community are conditional - `onOpenSummon` and
+      `onOpenCommunity` are optional props, and `home.test.ts` already pins
+      that a door is not drawn with nothing behind it. This is the other half:
+      no orphan drawing left in the row where the door used to be.
+    */
+    const s = server(routes()); restore = s.restore;
+    const ui = await mountScreen(h(HomeScreen, { ...props, onOpenStays: noop }));
+
+    const labels = doorLabels(ui);
+    assert.equal(labels.length, 6, `without the summoning and Community there are six doors, not ${labels.join(', ')}`);
+    assert.deepEqual(
+      drawingsUnder(doorRow(ui)).sort(),
+      labels.map((label) => drawingsUnder(ui.find(label)!)[0]!).sort(),
+      'a drawing is left in the row without a door around it',
+    );
+    ui.unmount();
+  });
+});
+
+/**
  * The one way in.
  *
  * Local Picks is not a door - the door row is full, and the last thing added
@@ -780,25 +749,48 @@ describe('the door row fits the width it is given', () => {
  * somebody to a map when they asked to see all the shops is the kind of wrong
  * that reads as the app being broken, so both directions are pinned here.
  */
-describe('see all leads where the list is pointing', () => {
-  test('over services it opens Local Picks, over places it still opens the map', async () => {
-    const s = server(routes({ '/shops?area=samui': [fx.shop()] })); restore = s.restore;
-    let picks = 0;
-    let map = 0;
-    const ui = await mountScreen(h(HomeScreen, {
-      ...props,
-      onOpenMap: () => { map += 1; },
-      onOpenLocalPicks: () => { picks += 1; },
-    }));
+describe('the floating Chivar Bot and Home', () => {
+  test('HOME LETS GO OF ITS DOOR ROW WHEN IT LEAVES', async () => {
+    /*
+      Home tells the launcher where its door row is, so the launcher does not
+      come to rest on it. That band means nothing on any other screen, and a
+      launcher still dodging it there would be sitting somewhere chosen for a
+      page no longer on screen.
 
-    await ui.press(/^See all/);
-    assert.equal(map, 1, 'see all over places should open the map');
-    assert.equal(picks, 0, 'places sent the reader to the shop directory');
+      IT USED TO BE TWO BANDS. The other was "See every place" in the score
+      card, which the launcher came to rest on once it was kept off the doors
+      alone. The card left Home (docs/86) and took that band with it; the
+      band itself is still wired for whatever shows the card next, and the
+      test below holds its release.
+    */
+    const s = server(routes()); restore = s.restore;
+    const ui = await mountScreen(h(HomeScreen, props));
+    setKeepClear(HOME_DOORS, { top: 681, bottom: 901 });
+    assert.equal(getKeepClear().length, 1);
+    ui.unmount();
+    assert.deepEqual(getKeepClear(), []);
+  });
 
-    await ui.pressText(/^Services$/);
-    await ui.press(/^See all/);
-    assert.equal(picks, 1, 'see all over services should open Local Picks');
-    assert.equal(map, 1, 'services sent the reader to the map');
+  test('A CONTROL THAT GOES TAKES ITS BAND WITH IT, WHILE THE SCREEN STAYS', async () => {
+    /*
+      A band is released by the control's OWN ref hearing it go, not by the
+      screen unmounting. That is what lets a row disappear mid-screen - a
+      reload that failed, a card this area does not have - without leaving
+      the launcher dodging something nobody can see.
+
+      It used to be proved on "See every place" in the score card, which has
+      left Home (docs/86). The door row is Home's one measured control now,
+      so the same machinery is proved on that instead of on nothing.
+    */
+    function Row({ shown }: { shown: boolean }) {
+      const kept = useKeepClearBands();
+      return shown ? h(View, { ref: kept.doors.ref, onLayout: kept.doors.onLayout }) : null;
+    }
+    const ui = await mountScreen(h(Row, { shown: true }));
+    setKeepClear(HOME_DOORS, { top: 603, bottom: 647 });
+    assert.equal(getKeepClear().length, 1);
+    act(() => { ui.renderer.update(h(Row, { shown: false })); });
+    assert.deepEqual(getKeepClear(), [], 'the band outlived the control it was measured from');
     ui.unmount();
   });
 });

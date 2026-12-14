@@ -8,7 +8,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement as h } from 'react';
 
-import { CoastalDriftSelectionCard, MapSelectionCard } from '../src/screens/MapScreen.tsx';
+import { CoastalDriftSelectionCard, MapSelectionCard } from '../src/screens/map/selection-cards.tsx';
 import type { CoastalDriftFile, CoastalDriftPoint } from '../src/components/coastal-drift.ts';
 import { mount } from './interact.ts';
 import * as fx from './fixtures.ts';

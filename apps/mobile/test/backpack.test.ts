@@ -352,8 +352,8 @@ describe('on a rail the fourth cell is the backpack, not Collect', () => {
       backpackActive: true,
     }));
 
-    assert.equal(ui.find('My Backpack')?.props.accessibilityState?.selected, true);
-    assert.equal(ui.find('Home')?.props.accessibilityState?.selected, false,
+    assert.equal(ui.find('My Backpack')?.props['aria-selected'], true);
+    assert.equal(ui.find('Home')?.props['aria-selected'], false,
       'Home should not read as selected while the backpack is open');
 
     await ui.press('My Backpack');
@@ -389,7 +389,7 @@ describe('on a rail the fourth cell is the backpack, not Collect', () => {
       backpackActive: true,
     }));
 
-    assert.equal(ui.find('My Backpack')?.props.accessibilityState?.selected, true);
+    assert.equal(ui.find('My Backpack')?.props['aria-selected'], true);
     ui.unmount();
   });
 });

@@ -30,7 +30,7 @@
 import React from 'react';
 import { View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
-import type { Area, ExploredPlace, ScoredPlace } from '@chivago/core';
+import { strings, type Area, type ExploredPlace, type ScoredPlace } from '@chivago/core';
 import { MapLegend } from './map-parts.tsx';
 import { chivagoStyle } from './terrain-style.ts';
 import type { CoastalDriftPoint } from './coastal-drift.ts';
@@ -38,8 +38,9 @@ import { color } from '../theme/index.ts';
 import { t } from '../i18n/locale.ts';
 import type { Shop } from '../api/shops.ts';
 import { shopMarkerSvg, shopMarkerVisual } from './shop-map-marker.tsx';
-import { placeMarkerHtml, placeMarkerVisual } from './place-map-marker.tsx';
+import { PLACE_SCORE_CSS, placeMarkerHtml, placeMarkerVisual, placeScoreHtml } from './place-map-marker.tsx';
 import { UNPINNED_NOTE, mappable, servicePoints } from './map-geometry.ts';
+import { planIsland } from './tile-preload.ts';
 
 /**
  * Where the page thinks it lives.
@@ -75,8 +76,19 @@ export interface MapHandle {
   zoomOut: () => void;
   /** Back to the whole area, after wandering off it. */
   recentre: () => void;
-  /** Flips the satellite sheet. The document keeps the state; this asks it to change. */
-  toggleSatellite: () => void;
+  /**
+   * Flips the satellite sheet. The document keeps the state; this asks it to
+   * change. OPTIONAL because the browser's map (`TerrainMap.tsx`) ships no
+   * satellite sheet at all - and the control that asks for one is drawn on
+   * phones only - so a handle there leaves it out rather than answer falsely.
+   */
+  toggleSatellite?: () => void;
+  /**
+   * Fetches this area's tiles now, so the map still draws when the signal
+   * goes. Progress arrives through `onPreloadProgress`; `planIsland` in
+   * `tile-preload.ts` says what it will cost before anybody presses it.
+   */
+  preload: () => void;
 }
 
 export interface WebTerrainMapProps {
@@ -113,6 +125,18 @@ export interface WebTerrainMapProps {
   meetingPoint?: { lat: number; lng: number; label: string } | null;
   driftPoints?: CoastalDriftPoint[];
   onSelectDriftPoint?: (point: CoastalDriftPoint) => void;
+  /** How the tile download started by `MapHandle.preload` is going. */
+  onPreloadProgress?: (progress: { done: number; total: number; finished: boolean }) => void;
+  /**
+   * How many tiles that download will really fetch, reported once the style
+   * has resolved and before anybody presses the button.
+   *
+   * `planIsland` cannot answer this: it counts coordinates, and the number
+   * fetched depends on how deep each source goes, which a source declared as
+   * a TileJSON URL only states once that document has loaded. Until this
+   * arrives the caller has the plan's count, which is an over-estimate.
+   */
+  onPreloadSize?: (tiles: number) => void;
 }
 
 /**
@@ -121,7 +145,7 @@ export interface WebTerrainMapProps {
  * Built as a string rather than a file so there is nothing to bundle, nothing
  * to serve, and no second place for the style to drift out of sync.
  */
-function page(style: unknown, pins: { id: string; lat: number; lng: number; label: string; colour: string; html: string; highlighted: boolean }[],
+function page(style: unknown, pins: { id: string; lat: number; lng: number; label: string; colour: string; html: string; badge: string; highlighted: boolean }[],
   shopPins: { id: string; lat: number; lng: number; name: string; category: string; colour: string; svg: string; approximate: boolean; note: string }[],
   centre: [number, number], here: { lat: number; lng: number } | null,
   box: { minLat: number; maxLat: number; minLng: number; maxLng: number },
@@ -143,6 +167,7 @@ function page(style: unknown, pins: { id: string; lat: number; lng: number; labe
   .pin.recommended .pin-core{box-shadow:0 0 0 4px #F2B84B,0 0 0 7px rgba(255,255,255,.9),0 7px 14px rgba(8,26,48,.5)}
   .pin-tail{position:absolute;top:31px;width:13px;height:13px;transform:rotate(45deg);background:var(--marker-colour);
     border-right:2.5px solid #fff;border-bottom:2.5px solid #fff;border-radius:2px;box-shadow:3px 3px 5px rgba(8,26,48,.32)}
+  ${PLACE_SCORE_CSS}
   .shop-pin{position:relative;display:flex;align-items:center;justify-content:center;width:42px;height:48px;
     padding:0;border:0;background:transparent;color:#fff}
   .shop-pin-core{position:absolute;top:0;z-index:1;display:flex;align-items:center;justify-content:center;width:38px;height:38px;
@@ -267,6 +292,103 @@ function start(){
     window.__zoom=function(d){ map.zoomTo(map.getZoom()+d,{duration:200}); };
 
     /*
+      FETCHING THE ISLAND BEFORE THE SIGNAL GOES.
+
+      The cache above keeps what was looked at. That is no help to somebody
+      who steps off the boat, loses signal at the first hill, and has never
+      opened the map - the cache is empty exactly when the map is needed.
+      This walks a list of tiles on purpose while there is still a bar.
+
+      It is handed COORDINATES, not URLs, and builds the URLs from the style
+      it has actually loaded. The vector template is only known after
+      MapLibre has resolved the TileJSON at tiles.openfreemap.org/planet, so
+      a URL guessed in TypeScript would be a URL that misses the cache.
+
+      Every request goes through the intercepted fetch above, which is the
+      whole point: it lands in the same IndexedDB the map reads from, so
+      nothing here needs to know how the cache works.
+    */
+    window.__preloadUrls=function(tiles){
+      var templates=[], seen={};
+      /*
+        A source is taken with the depth it serves, and asked for no more.
+        Measured on the web map, which does the same thing in
+        tile-cache-web.ts: ignoring maxzoom made every download fetch 66
+        elevation tiles that 404 and 90 vector tiles that come back 200 and
+        are never read, because MapLibre stops asking that source at 14 and
+        stretches what it has. No stated depth means no limit.
+      */
+      function addTemplate(u,mz){ if(u && u.indexOf('{z}')>=0 && !seen['t'+u]){ seen['t'+u]=1; templates.push({u:u,mz:(typeof mz==='number'&&isFinite(mz))?mz:Infinity}); } }
+      try {
+        var style=map.getStyle();
+        for(var id in style.sources){
+          var live=null; try{ live=map.getSource(id); }catch(e){}
+          var from=(live&&live.tiles&&live.tiles.length)?live:style.sources[id];
+          var list=from&&from.tiles;
+          if(list&&list.length) addTemplate(list[0], from.maxzoom);
+        }
+      } catch(e){}
+      // The satellite sheet is only a style source once somebody has turned
+      // it on. Offline is a poor moment to discover that, so it goes anyway.
+      addTemplate(SAT);
+
+      var urls=[];
+      for(var i=0;i<tiles.length;i++){
+        var t=tiles[i];
+        for(var j=0;j<templates.length;j++){
+          if(t.z>templates[j].mz) continue;
+          var span=Math.pow(2,t.z);
+          var u=templates[j].u
+            .split('{z}').join(String(t.z))
+            .split('{x}').join(String(t.x))
+            .split('{-y}').join(String(span-1-t.y))
+            .split('{y}').join(String(t.y));
+          if(!seen[u]){ seen[u]=1; urls.push(u); }
+        }
+      }
+      return urls;
+    };
+
+    /*
+      THE SAME COUNT, WITHOUT FETCHING ANYTHING.
+
+      The button names a size before anybody presses it, and the only number
+      the app had was the plan's: one tile per coordinate, every source,
+      every zoom. Measured on chivargo.com at Koh Sichang that reads 3.7 MB
+      where the download is 2.4, because the plan does not know that the
+      vector sheet stops at 14 and the elevation sheet below it.
+
+      Nothing outside this document can know it either - a source declared
+      as a TileJSON URL learns its own depth only once that document
+      resolves - so the count is answered from here, by the code that builds
+      the very list the download will fetch.
+    */
+    window.__preloadSize=function(tiles){
+      post({type:'preload-size',tiles:window.__preloadUrls(tiles).length});
+    };
+
+    window.__preload=function(tiles){
+      var urls=window.__preloadUrls(tiles);
+      if(!urls.length){ post({type:'preload',done:0,total:0,finished:true}); return; }
+
+      var total=urls.length, done=0, next=0, LANES=6;
+      function step(){
+        if(next>=urls.length) return Promise.resolve();
+        var u=urls[next]; next+=1;
+        // A tile that will not come is not a reason to stop: the rest of the
+        // island is still worth having, and the map draws what it has.
+        return fetch(u).catch(function(){}).then(function(){
+          done+=1;
+          if(done%8===0||done===total) post({type:'preload',done:done,total:total,finished:done===total});
+          return step();
+        });
+      }
+      post({type:'preload',done:0,total:total,finished:false});
+      var lanes=[]; for(var k=0;k<LANES;k++) lanes.push(step());
+      Promise.all(lanes).then(function(){ post({type:'preload',done:total,total:total,finished:true}); });
+    };
+
+    /*
       THE MAP MOVES LIKE A MAP.
 
       Drag to pan anywhere, pinch to zoom, double-tap to zoom in - all of it
@@ -346,7 +468,7 @@ function start(){
       el.className='pin'+(p.highlighted?' recommended':'');
       el.setAttribute('aria-label',p.label);
       el.style.setProperty('--marker-colour',p.colour);
-      el.innerHTML='<span class="pin-tail"></span><span class="pin-core">'+p.html+'</span>';
+      el.innerHTML='<span class="pin-tail"></span><span class="pin-core">'+p.html+'</span>'+p.badge;
       el.addEventListener('click',function(){ post({type:'select',id:p.id}); });
       new maplibregl.Marker({element:el}).setLngLat([p.lng,p.lat]).addTo(map);
     });
@@ -418,7 +540,7 @@ document.head.appendChild(s);
  * which is why that drawing is kept rather than deleted.
  */
 export function WebTerrainMap({
-  area, places, highlightedPlaceIds, onSelect, shops = [], onSelectShop, here, height, hour = 12, explored = [], inlineSatellite = true, handleRef, onFallback, partyMembers = [], meetingPoint = null, driftPoints = [], onSelectDriftPoint,
+  area, places, highlightedPlaceIds, onSelect, shops = [], onSelectShop, here, height, hour = 12, explored = [], inlineSatellite = true, handleRef, onFallback, partyMembers = [], meetingPoint = null, driftPoints = [], onSelectDriftPoint, onPreloadProgress, onPreloadSize,
 }: WebTerrainMapProps & { onFallback?: () => void }) {
   const web = React.useRef<WebView>(null);
   // `true;` on the end: injectJavaScript warns about a non-boolean result.
@@ -430,7 +552,11 @@ export function WebTerrainMap({
     zoomOut: () => zoom(-1),
     toggleSatellite: () => { web.current?.injectJavaScript('window.__sat&&window.__sat();true;'); },
     recentre: () => { web.current?.injectJavaScript('window.__home&&window.__home();true;'); },
-  }), [zoom]);
+    preload: () => {
+      const tiles = JSON.stringify(planIsland(area.bbox).tiles);
+      web.current?.injectJavaScript(`window.__preload&&window.__preload(${tiles});true;`);
+    },
+  }), [zoom, area.bbox]);
   const byId = React.useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
   const shopsById = React.useMemo(() => new Map(shops.map((shop) => [shop.id, shop])), [shops]);
   const driftById = React.useMemo(() => new Map(driftPoints.map((point) => [String(point.id), point])), [driftPoints]);
@@ -443,9 +569,10 @@ export function WebTerrainMap({
       chivagoStyle(hour, { flat: area.flatGround }),
       places.map((p) => ({
         id: p.id, lat: p.lat, lng: p.lng,
-        label: `${t(p.name)}, ${t({ en: 'category pin', th: 'หมุดแยกตามประเภท', zh: '分类图钉' })}`,
+        label: `${t(p.name)}, ${t(strings.place.healthyScore)} ${p.healthyScore}`,
         colour: placeMarkerVisual(p).colour,
         html: placeMarkerHtml(p),
+        badge: placeScoreHtml(p),
         highlighted: highlightedPlaceIds?.has(p.id) ?? false,
       })),
       // Every service, one pin: `servicePoints` stands the unpinned ones on
@@ -481,7 +608,7 @@ export function WebTerrainMap({
   }, [partyMembers, meetingPoint]);
 
   const onMessage = React.useCallback((event: WebViewMessageEvent) => {
-    let message: { type?: string; id?: string; error?: string };
+    let message: { type?: string; id?: string; error?: string; done?: number; total?: number; finished?: boolean; tiles?: number };
     try { message = JSON.parse(event.nativeEvent.data) as typeof message; } catch { return; }
     if (message.type === 'select' && message.id) {
       const place = byId.get(message.id);
@@ -492,15 +619,40 @@ export function WebTerrainMap({
     } else if (message.type === 'selectDrift' && message.id) {
       const point = driftById.get(message.id);
       if (point) onSelectDriftPoint?.(point);
+    } else if (message.type === 'preload' && typeof message.total === 'number') {
+      onPreloadProgress?.({ done: message.done ?? 0, total: message.total, finished: message.finished === true });
+    } else if (message.type === 'preload-size' && typeof message.tiles === 'number') {
+      onPreloadSize?.(message.tiles);
+    } else if (message.type === 'ready' && onPreloadSize) {
+      // The style has resolved, so the document can now count honestly. Asked
+      // for here rather than from inside the page because the tile list is
+      // planned out here, by the same `planIsland` the download uses.
+      const tiles = JSON.stringify(planIsland(area.bbox).tiles);
+      web.current?.injectJavaScript(`window.__preloadSize&&window.__preloadSize(${tiles});true;`);
     } else if (message.type === 'error') {
       // One honest exit: the drawing below still carries the pins.
       onFallback?.();
     }
-  }, [byId, shopsById, driftById, onSelect, onSelectShop, onSelectDriftPoint, onFallback]);
+  }, [byId, shopsById, driftById, onSelect, onSelectShop, onSelectDriftPoint, onFallback, onPreloadProgress, onPreloadSize, area.bbox]);
 
   return (
     <View style={{ height, backgroundColor: color.brandSoft }}>
-      <WebView
+      {/*
+        `WebView<object>`, and the generic is not decoration.
+
+        react-native-webview 14.0.1 declares its class as
+
+            class WebView<P = undefined> extends Component<WebViewProps & P>
+
+        and `WebViewProps & undefined` collapses to `never`, so EVERY prop is
+        rejected with "is not assignable to type 'never'". The default type
+        argument is the bug; naming any object in its place restores
+        `WebViewProps & object`, which is `WebViewProps`.
+
+        Types only. Nothing about the element changes, and the same line is
+        needed at the other two WebViews in this app.
+      */}
+      <WebView<object>
         ref={web}
         originWhitelist={['*']}
         source={{ html, baseUrl: ORIGIN }}

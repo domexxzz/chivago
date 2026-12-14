@@ -51,8 +51,8 @@ import { GameScene, Medal, Tray, TrayLine } from '../components/Game.tsx';
 import { Creature } from '../components/Creature.tsx';
 import { ErrorState, LoadingState } from '../components/States.tsx';
 import { t } from '../i18n/locale.ts';
-import { ProfileButton } from '../components/ProfileButton.tsx';
 import { TravelHeroBackdrop } from '../components/Shell.tsx';
+import { TopBar, useTopBarPanel } from '../components/TopBar.tsx';
 
 /**
  * The companion to put on the big card: the one with a step left to take.
@@ -85,12 +85,13 @@ export function GameScreen({
   const data = held.data;
   const companions = data?.companions ?? [];
   const summary = companions.length > 0 ? collectionSummary(companions) : null;
+  const bar = useTopBarPanel();
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: color.bg }} showsVerticalScrollIndicator={false}>
+    <ScrollView style={{ flex: 1, backgroundColor: color.bg }} showsVerticalScrollIndicator={false} {...bar.scroll}>
+      <TopBar panel={bar.panel} onPanel={bar.setPanel} onOpenProfile={onOpenProfile} />
       <Header
         progression={wallet.data?.progression ?? null}
-        onOpenProfile={onOpenProfile}
         onOpenWallet={onOpenWallet}
         onOpenMascots={onOpenMascots}
         onOpenFashion={onOpenFashion}
@@ -113,12 +114,14 @@ export function GameScreen({
   );
 }
 
-/** The screen's name and the level, which is the game layer's own number. */
+/**
+ * The screen's name and the level, which is the game layer's own number.
+ * The profile is on the bar above, where it is on every tab.
+ */
 function Header({
-  progression, onOpenProfile, onOpenWallet, onOpenMascots, onOpenFashion,
+  progression, onOpenWallet, onOpenMascots, onOpenFashion,
 }: {
   progression: Progression | null;
-  onOpenProfile?: () => void;
   onOpenWallet: () => void;
   onOpenMascots: () => void;
   onOpenFashion: () => void;
@@ -148,10 +151,7 @@ function Header({
             {t({ en: 'Collect & collections', th: 'สะสม & เก็บคอลเลกชัน', zh: '收集与收藏' })}
           </Heading>
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Image source={chivagoLogo} resizeMode="contain" accessibilityLabel="ChivarGo" style={{ width: 62, height: 44 }} />
-          <ProfileButton onPress={onOpenProfile} />
-        </View>
+        <Image source={chivagoLogo} resizeMode="contain" accessibilityLabel="ChivarGo" style={{ width: 62, height: 44, marginLeft: 10 }} />
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 11 }}>
         {progression ? <View style={{ flexShrink: 0, paddingVertical: 5, paddingHorizontal: 12, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.94)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.8)' }}><Label size={9} tracking={0.08} colour="#08748A">{t(strings.profile.levelChip(progression.level, progression.exp))}</Label></View> : null}

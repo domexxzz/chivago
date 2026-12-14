@@ -3,6 +3,8 @@
 export * from './types.ts';
 export * from './localise.ts';
 export * from './healthy-score.ts';
+/* A whole area's scores as one number, and where that may be shown (docs/86 §9). */
+export * from './area-score.ts';
 export * from './progression.ts';
 export * from './trip-planner.ts';
 export * from './emergency.ts';
@@ -29,6 +31,7 @@ export * from './validation.ts';
 export * from './adjustment.ts';
 export * from './indicator.ts';
 export * from './inquiry.ts';
+export * from './listing-facts.ts';
 export * from './companions.ts';
 export * from './province-companions.ts';
 export * from './price-forecast.ts';
@@ -50,6 +53,11 @@ export * from './low-carbon.ts';
 export * from './statement-export.ts';
 export * from './presence.ts';
 export * from './drop-off.ts';
+export * from './debris-report.ts';
+export * from './debris-boat.ts';
+export * from './debris-value.ts';
+/* The last link in the debris story: who takes the glass (CHV-33). */
+export * from './scrap-buyer.ts';
 export * from './wayfinding.ts';
 export {
   ROUTER, ROUTE_MAX_M, beyondRouter, decodePolyline, detourRatio, formatDuration, parseRoute,
@@ -64,6 +72,9 @@ export * from './greeters.ts';
 export * from './greeting.ts';
 export * from './medals.ts';
 export * from './transit.ts';
+export * from './boat.ts';
+export * from './trash-trap.ts';
+export * from './trip-bundle.ts';
 export * from './host-quest.ts';
 export * from './campus-services.ts';
 export * from './room-reminder.ts';

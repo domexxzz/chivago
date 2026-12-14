@@ -17,7 +17,7 @@
  */
 
 import React from 'react';
-import { Image, Linking, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Image, Linking, Modal, Pressable, ScrollView, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { CalendarDays, ChevronLeft, Clock3, CloudSun, Compass, Leaf, MapPin, Mic, Navigation, Phone, Plus, RotateCw, Send, ShieldCheck, Sparkles, Star, Trash2, Trees, Utensils, Waves } from 'lucide-react-native';
 import { OPENERS, detectLang, isHighScore, strings, type AreaWeather, type Bilingual, type ConciergeEvidence, type PlaceRecommendationSet, type Reply, type TripRecommendation } from '@chivago/core';
 import type { ScoredPlace } from '@chivago/core';
@@ -109,7 +109,7 @@ export function ConciergeScreen({
   const [clearModalVisible, setClearModalVisible] = React.useState(false);
   const [clearing, setClearing] = React.useState(false);
   const [clearError, setClearError] = React.useState<string | null>(null);
-  const scroller = React.useRef<ScrollView>(null);
+  const scroller = React.useRef<ScrollViewInstance>(null);
   const turnSequence = React.useRef(0);
 
   React.useEffect(() => {

@@ -15,16 +15,16 @@
  *
  *   pnpm --filter @chivago/api demo:reset
  *   pnpm --filter @chivago/api demo:reset --walk
- *   pnpm --filter @chivago/api demo:reset --area koh-sichang --walk
  *
  * `--walk` reads the seeded state back through the real read paths and exits
  * non-zero naming any screen that would open empty.
  *
- * `--area` picks which area the seeded history happens in. It defaults to
- * `samui`, which is what this script did before the flag existed, so the
- * command without it behaves exactly as it always has. `koh-sichang` is the
- * pilot area: seed that one before a pitch about the island, or the demo
- * opens on five days somebody spent on the wrong island.
+ * THERE IS NO `--area` FLAG. This comment used to document one, and said the
+ * default was `samui` - both untrue since `PLAN` below was rewritten around
+ * Koh Sichang. Only `--walk` is read from argv. The pitch is about the island
+ * and the plan is the island's, so there is nothing left to choose; reading
+ * the old comment cost a session's trust that the demo opens on the right
+ * place, which is exactly what this script exists to guarantee.
  */
 
 import { openDb, type DB } from './db-node.ts';
@@ -38,7 +38,7 @@ import {
 import { getPersonalImpact, getShield, listOffers, listQuests } from './repo.ts';
 import { travellerStandings } from './standing-service.ts';
 import {
-  companionsFor, islandDateKey, isRankable, positionOf, SEED_PLACES, SEED_QUESTS, type MoodKey,
+  DEFAULT_AREA, companionsFor, islandDateKey, isRankable, positionOf, SEED_PLACES, SEED_QUESTS, type MoodKey,
 } from '@chivago/core';
 
 const USER = process.env.CHIVAGO_DEMO_USER ?? 'demo-user';
@@ -114,6 +114,10 @@ export const TRAVELLER_TABLES = [
     nobody can stand behind.
   */
   'bookings',
+  // A package ties one held seat to one question about a bed (CHV-31). Both
+  // halves are the traveller's and both are cleared below, so the tie goes
+  // too - and it goes FIRST, because it points at each of them.
+  'trip_bundles',
   // An inquiry is the traveller's question to an operator (docs/61): theirs,
   // like a story. The listing it was about is content, and stays.
   'inquiries',
@@ -164,6 +168,22 @@ export const TRAVELLER_TABLES = [
   // And a queue report is the same thing about the food court: somebody's word
   // about a moment, which a demo should not open with.
   'canteen_queue_reports',
+  // A held seat on a boat is the traveller's own intention to travel (CHV-30),
+  // so it goes with their check-ins and their sightings. A demo that opened
+  // with seats already held would also be showing an operator a passenger
+  // list for a sailing nobody is coming to.
+  'seat_holds',
+  // A boat run is the municipality's note of an arrangement for cases that
+  // only a boat reaches (CHV-36). It goes with those cases: a demo opening
+  // with a boat already arranged would be showing an officer a run somebody
+  // agreed to for rubbish that, after this reset, is not on any beach.
+  // Before `debris_cases`, which `debris_run_cases` points at.
+  'debris_run_cases', 'debris_boat_runs',
+  // A debris report is a traveller's photograph and their word about a beach,
+  // and the case it opened exists only because they sent it - so both go, with
+  // the officer's decisions about it, everything that points at a case first.
+  // The photographs queue themselves in media_deletions on the way out.
+  'debris_reports', 'debris_collections', 'debris_case_events', 'debris_cases',
   // Summoned spirits are the traveller's collection (docs/68), and the
   // charms behind them are derived from a ledger this reset clears - so
   // leaving the rolls would hand the next demo a collection with no
@@ -229,6 +249,10 @@ export const KEPT_TABLES = [
   // it. A planting is a partner's photographed, append-only evidence, never a
   // traveller's to lose; a quest's locked plan belongs to the quest.
   'organisations', 'org_sponsorships', 'claim_adjustments', 'tree_plantings', 'quest_plan_locks',
+  // A body's beach-reward budget is the same kind of record as a sponsorship
+  // (CHV-35): money a municipality declared, not traveller state. A reset
+  // clears the vouchers that went out and keeps the budget they came from.
+  'debris_reward_funds',
   // Kept, and a reset never reaches them: it refuses to run while either has
   // a row. See checkNothingCited.
   'statement_countersignatures', 'statement_uses',
@@ -241,6 +265,18 @@ export const KEPT_TABLES = [
     reason the audit log is.
   */
   'operator_applications',
+  /*
+    And the scrap buyers beside them (CHV-33), for exactly the same reason.
+    A merchant who said what he pays for glass is a real business that was
+    really asked, and the row is the record of that conversation.
+
+    Their quotes are kept too, and named here rather than left to the
+    foreign key: what somebody said they pay, on the day they said it, is
+    the whole point of having asked. A reset that kept the buyer and dropped
+    the prices would keep a phone number and throw away the answer.
+  */
+  'scrap_buyer_applications',
+  'scrap_buyer_quotes',
   /*
     Where this database's contents came from.
 
@@ -739,7 +775,7 @@ const CHECKS: Check[] = [
   {
     screen: 'Companions',
     run: (db) => {
-      const companions = companionsFor(habitatEvidenceFor(db, USER));
+      const companions = companionsFor(habitatEvidenceFor(db, USER), DEFAULT_AREA);
       if (companions.length === 0) throw new Error('no companions at all');
       // The active Koh Sichang quests may advance every visible companion.
       // Requiring an egg here would force us to withhold real progress just

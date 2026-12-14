@@ -89,10 +89,12 @@ import { addHost, isHostType } from './add-host.ts';
 import { createInvite, HostInviteRefused } from './host-invite-service.ts';
 import { publicBase } from './sos-service.ts';
 import { BodyTooLarge, boundedForm, boundedJson, fail, handleError, num, ok, userId, type AppEnv } from './http.ts';
-import { fenceOff, publicConfig } from './fence.ts';
+import { debrisReader, fenceOff, publicConfig } from './fence.ts';
 import { boardFeed, type BoardEntry } from '@chivago/core';
 import { monstersInArea } from './monster-service.ts';
 import { reportSighting, routesForArea } from './transit-service.ts';
+import { SEATS_PER_HOLD_MAX, cancelHold, crossingsForArea, holdSeats, holdsFor } from './boat-service.ts';
+import { bundlesFor, tieTrip, untie } from './trip-bundle-service.ts';
 import { queueFor, reportQueue, takesQueueReports } from './canteen-service.ts';
 import { forgetStudent, saveStudent, studentOf } from './student-service.ts';
 import { hostQuestById, setHostCampus } from './host-quest-service.ts';
@@ -119,6 +121,7 @@ import {
   AccommodationNotFound, InvalidAccommodation, publicAccommodationCatalogByShop, publicAccommodationDetail,
   readAccommodationPhoto,
 } from './accommodation-service.ts';
+import { readListingPhoto } from './listing-details.ts';
 import { checkedInToday, checkIn } from './checkin-service.ts';
 import { exploredFor, recordSelfVisit, selfReportedProvincesFor, selfVisitsFor } from './visit-service.ts';
 import { airHistoryFor, checkinsLastHour } from './crowd-service.ts';
@@ -128,7 +131,7 @@ import {
   STORY_FORM_MAX_BYTES, StoryTooLarge, locateStoryMedia, storiesAt, storiesInArea, storiesOpen,
   storyEtag, submitStory,
 } from './story-service.ts';
-import { AREAS, areaByKey, inArea, isAreaKey, isHostQuestArea, type AreaKey, type TravelLocation } from '@chivago/core';
+import { AREAS, DEFAULT_AREA, areaByKey, inArea, isAreaKey, isHostQuestArea, piersIn, type AreaKey, type TravelLocation } from '@chivago/core';
 import { openArea, refreshPhotos, refreshText } from './area-opening.ts';
 import { TEN_PULL_SIZE } from '@chivago/core';
 import { isLang } from '@chivago/core';
@@ -185,6 +188,9 @@ import {
   TravelTripError, addTravelTripPhoto, createTravelTrip, deleteTravelTripPhoto,
   readTravelTripPhoto, travelTripFor, travelTripsFor, updateTravelTrip,
 } from './travel-trip-service.ts';
+import {
+  DebrisReportError, debrisReportFor, debrisReportsOf, submitDebrisReport,
+} from './debris-report-service.ts';
 import {
   PetProgressionError, petProgressionForUser, petProgressionsForUser, selectPetGesture,
 } from './pet-progression-service.ts';
@@ -441,9 +447,11 @@ app.route('/console', consoleRoutes(() => db, {
   afterDecision: () => flushNotifications(),
 }));
 
-/** Immutable public room photos uploaded by an accommodation operator. */
-app.get('/accommodation-media/:file', async (c) => {
-  const photo=await readAccommodationPhoto(db,c.req.param('file'));
+/**
+ * An operator's public photograph, served as an image and nothing else. Its
+ * address is a fresh uuid per upload, so it may be cached forever.
+ */
+const servePublicPhoto = (c: Context, photo: { bytes: Uint8Array; mime: string } | null) => {
   if(!photo) return c.body(null,404,{ 'cache-control':'no-store' });
   c.header('access-control-allow-origin','*');
   c.header('cache-control','public, max-age=31536000, immutable');
@@ -453,7 +461,15 @@ app.get('/accommodation-media/:file', async (c) => {
   return c.body(photo.bytes.buffer.slice(
     photo.bytes.byteOffset,photo.bytes.byteOffset+photo.bytes.byteLength,
   ) as ArrayBuffer);
-});
+};
+
+/** Immutable public room photos uploaded by an accommodation operator. */
+app.get('/accommodation-media/:file', async (c) =>
+  servePublicPhoto(c, await readAccommodationPhoto(db,c.req.param('file'))));
+
+/** A listing's one photograph, put up by its operator (UX review item 4). */
+app.get('/listing-media/:file', async (c) =>
+  servePublicPhoto(c, await readListingPhoto(db,c.req.param('file'))));
 
 /**
  * A short link for the form a business fills in (docs/67).
@@ -2156,6 +2172,165 @@ app.get('/areas/:key/transit', (c) => {
 });
 
 /**
+ * The boats to this area, and a seat held on one. CHV-30.
+ *
+ * BESIDE `/areas/:key/transit` ON PURPOSE, and below the CORS middleware for
+ * the reason written above it. These are the same shape of answer - content
+ * from the seed, plus the small part this server actually knows - and the
+ * same discipline: the wording that keeps a stated sailing apart from a
+ * remembered one lives in core (`sayDepartures`), never here.
+ *
+ * It answers an empty list for every area today, because nobody on this team
+ * has stood at the Si Racha pier and written the sailings down yet
+ * (docs/87-field-trip-18-20-dec-th.md). An empty list is the answer; a
+ * plausible timetable would be a traveller missing the last boat.
+ */
+app.get('/areas/:key/boats', (c) => {
+  const key = c.req.param('key');
+  if (!isAreaKey(key)) return fail(c, 'NOT_FOUND', 'No such area', 404);
+  const crossings = crossingsForArea(db, key);
+  return ok(c, { crossings, piers: piersIn(key) }, { total: crossings.length });
+});
+
+/** This traveller's own held seats, newest first. */
+app.get('/boats/holds', (c) => ok(c, { holds: holdsFor(db, userId(c)) }));
+
+/**
+ * Hold seats on a stated sailing.
+ *
+ * EVERY REFUSAL CARRIES THE WORDS, not just a code: the one that matters is
+ * `full`, and on a boat nobody has counted it cannot happen - so a client
+ * that rendered its own copy of these sentences would end up promising a
+ * reserved seat on a request. `says` comes from core and the client shows it.
+ *
+ * 409 for `already-held`, because the traveller's own earlier hold is not a
+ * bad request and not a missing thing - it is the state the server is in,
+ * and the app should show that hold rather than an error.
+ *
+ * THREE CODES RATHER THAN ONE `CONFLICT`, and `test:scripts` is what asked:
+ * every code the API answers with needs its own sentence in
+ * `apps/mobile/src/i18n/api-errors.ts` or an untranslated code reaches
+ * somebody as a raw string. One shared code would have forced one sentence
+ * across "nobody has stated a sailing", "the boat is full" and "you already
+ * hold seats" - three different things to be told, two of which are not the
+ * traveller's mistake at all.
+ */
+app.post('/boats/:crossingId/holds', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as {
+    departDate?: unknown; departTime?: unknown; seats?: unknown;
+  };
+  if (typeof body.departDate !== 'string' || typeof body.departTime !== 'string') {
+    return fail(c, 'BAD_REQUEST', 'departDate and departTime are required', 400);
+  }
+  const result = holdSeats(db, {
+    userId: userId(c),
+    crossingId: c.req.param('crossingId'),
+    departDate: body.departDate,
+    departTime: body.departTime,
+    seats: typeof body.seats === 'number' ? body.seats : 1,
+  });
+  switch (result.because) {
+    case 'unknown-crossing': return fail(c, 'NOT_FOUND', 'No such crossing', 404);
+    case 'unknown-sailing': return fail(c, 'NOT_FOUND', 'That is not a stated sailing on this crossing', 404);
+    case 'none-stated': return fail(c, 'NO_SAILING_STATED', 'No sailing has been stated for this crossing yet', 409);
+    case 'not-that-day': return fail(c, 'BAD_REQUEST', 'That sailing does not run on that day', 400);
+    case 'past': return fail(c, 'BAD_REQUEST', 'departDate must be today or later, and departTime HH:MM', 400);
+    case 'bad-party': return fail(c, 'BAD_REQUEST', `seats must be a whole number from 1 to ${SEATS_PER_HOLD_MAX}`, 400);
+    case 'full': return fail(c, 'SAILING_FULL', 'That sailing is full', 409);
+    case 'already-held': return fail(c, 'ALREADY_HELD', 'You already hold seats on that sailing', 409);
+    default: return ok(c, result);
+  }
+});
+
+/**
+ * Give the seats back.
+ *
+ * Somebody else's hold answers 404, the same as one that does not exist: the
+ * service does not distinguish them and neither does this, because telling a
+ * caller that a hold exists but is not theirs is an answer about another
+ * person's travel.
+ */
+app.delete('/boats/holds/:holdId', (c) => {
+  const result = cancelHold(db, { userId: userId(c), holdId: c.req.param('holdId') });
+  if (result.because === 'unknown-hold') return fail(c, 'NOT_FOUND', 'No such hold', 404);
+  if (result.because === 'already-cancelled') return ok(c, result);
+  return ok(c, result);
+});
+
+/*
+  A crossing and a bed, asked for as one trip. CHV-31.
+  ---------------------------------------------------------------------
+  `trip-packages`, NOT `/trips`, because `/trip/plan` further down plans a
+  day on the island and the two have nothing to do with each other. A reader
+  who confused them would think this reserved an itinerary.
+
+  NOTHING HERE CANCELS A HALF, and there is deliberately no route that does.
+  The ticket's question is whether half a package can be cancelled, and the
+  answer is yes, through the half's own door - `DELETE /boats/holds/:holdId`
+  above, and `POST /inquiries/:id/withdraw`. Both stay exactly as they were.
+  A package only ever READS its halves, so a hotel declining cannot release
+  a seat on what may be the island's only crossing that day.
+
+  EVERY REFUSAL CARRIES THE WORDS, as on the boat routes, and for the same
+  reason: these sentences say that nothing is reserved and no money moves,
+  and a client writing its own would eventually write a friendlier one.
+*/
+app.get('/trip-packages', (c) => {
+  const packages = bundlesFor(db, userId(c));
+  return ok(c, { packages }, { total: packages.length });
+});
+
+/**
+ * Tie a held seat to a question about somewhere to stay.
+ *
+ * Takes two ids and makes neither of them: a package cannot come into being
+ * without the two separate acts that made its halves, so there is no path
+ * here that holds a seat or sends a question as a side effect.
+ *
+ * FOUR CODES RATHER THAN ONE `CONFLICT`, the reasoning the boat routes
+ * already carry: every code needs its own sentence in
+ * `apps/mobile/src/i18n/api-errors.ts`, and "that half is already in another
+ * trip", "the room is for the night before the boat", "that half is over"
+ * and "that question is not about a bed" are four different things to be
+ * told, three of which are not the traveller's mistake.
+ */
+app.post('/trip-packages', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as { holdId?: unknown; inquiryId?: unknown };
+  if (typeof body.holdId !== 'string' || typeof body.inquiryId !== 'string') {
+    return fail(c, 'BAD_REQUEST', 'holdId and inquiryId are required', 400);
+  }
+  const result = tieTrip(db, { userId: userId(c), holdId: body.holdId, inquiryId: body.inquiryId });
+  switch (result.because) {
+    case 'unknown-hold': return fail(c, 'NOT_FOUND', 'No such hold', 404);
+    case 'unknown-inquiry': return fail(c, 'NOT_FOUND', 'No such inquiry', 404);
+    case 'not-a-stay': return fail(c, 'NOT_A_STAY', 'That inquiry is not about a place to stay', 400);
+    case 'already-tied': return fail(c, 'ALREADY_TIED', 'One of those is already part of another trip', 409);
+    case 'boat-ended':
+    case 'stay-ended': return fail(c, 'HALF_ENDED', 'One of those two has already ended', 409);
+    case 'stay-before-sailing':
+      return fail(c, 'STAY_BEFORE_SAILING', 'The room is for a day before the crossing arrives', 400);
+    case 'stay-date-format': return fail(c, 'BAD_REQUEST', 'That inquiry has no usable date', 400);
+    default: return ok(c, result);
+  }
+});
+
+/**
+ * Stop reading the two halves together. CANCELS NEITHER OF THEM.
+ *
+ * `says` spells that out, because "cancel my package" is what a reader will
+ * think they pressed, and walking away believing a seat was freed is the
+ * expensive version of this mistake.
+ *
+ * Untying one already untied answers 200, like cancelling a cancelled hold:
+ * the caller asked for a state that already holds.
+ */
+app.post('/trip-packages/:id/untie', (c) => {
+  const result = untie(db, { userId: userId(c), bundleId: c.req.param('id') });
+  if (result.because === 'unknown-bundle') return fail(c, 'NOT_FOUND', 'No such trip', 404);
+  return ok(c, result);
+});
+
+/**
  * Understand one Chivar Bot message with Groq, then answer from ChivaGo data.
  * The client cannot submit a place, score, action or emergency number for the
  * model to repeat. All of those are reconstructed here after classification.
@@ -2433,6 +2608,51 @@ app.get('/travel/photos/:id', async (c) => {
   return c.body(new Uint8Array(photo.bytes), 200, {
     'content-type': photo.mime, 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff',
   });
+});
+
+/*
+  Debris reports - packages/core/src/debris-report.ts. One photograph and
+  three answers become a case, join one, or come back with the reason. A
+  refusal is a 200 with `verdict: 'rejected'`: the report was received and
+  answered, and the phone shows the answer rather than an error.
+*/
+app.post('/debris-reports', async (c) => {
+  // Refused before the body is read: nobody is there to read the report.
+  if (!debrisReader()) {
+    return fail(c, 'NO_READER', 'Nobody reads debris reports here yet, so this one would go unanswered.', 409);
+  }
+  if (!(c.req.header('content-type') ?? '').includes('multipart/form-data')) {
+    return fail(c, 'MULTIPART_REQUIRED', 'Send the report as multipart form data, with the photo.');
+  }
+  const form = await boundedForm(c, MAX_BYTES + 64 * 1024);
+  const photo = form.get('photo');
+  const kinds = form.getAll('kinds').filter((k): k is string => typeof k === 'string');
+  try {
+    return ok(c, await submitDebrisReport(db, {
+      userId: userId(c),
+      raw: {
+        position: form.get('position') ?? undefined,
+        takenAt: form.get('takenAt') ?? undefined,
+        // One field holding a JSON list, one bare word, or the field repeated.
+        kinds: kinds.length > 1 ? kinds : kinds[0],
+        amount: form.get('amount') ?? undefined,
+        access: form.get('access') ?? undefined,
+      },
+      photo: photo instanceof File ? Buffer.from(await photo.arrayBuffer()) : null,
+    }));
+  } catch (err) {
+    if (err instanceof DebrisReportError) return fail(c, err.code, err.message, err.status);
+    if (err instanceof UnsupportedUpload) return fail(c, 'UNSUPPORTED_UPLOAD', err.message, 415);
+    throw err;
+  }
+});
+
+app.get('/debris-reports', (c) =>
+  ok(c, { reports: debrisReportsOf(db, userId(c), num(c.req.query('limit'), 50)) }));
+
+app.get('/debris-reports/:id', (c) => {
+  const found = debrisReportFor(db, userId(c), c.req.param('id'));
+  return found ? ok(c, found) : fail(c, 'NOT_FOUND', 'No such report.', 404);
 });
 
 app.delete('/travel/photos/:id', async (c) =>
@@ -3935,7 +4155,15 @@ app.post('/invites/:id/decide', async (c) => {
 
 app.get('/companions', (c) => {
   const evidence = habitatEvidenceFor(db, userId(c));
-  const companions = companionsFor(evidence);
+  /*
+    DEFAULT_AREA, because a companion's evidence is not filed under an area:
+    `habitatEvidenceFor` counts island days and approved quests across the
+    whole ledger. Passing the pilot island is honest while the pilot is the
+    only island a companion can be earned on. When evidence learns which area
+    each day belongs to, the reader's area goes here, and `speciesIn` already
+    takes it.
+  */
+  const companions = companionsFor(evidence, DEFAULT_AREA);
   return ok(c, { companions, summary: collectionSummary(companions), speciesAsOf: SPECIES_AS_OF });
 });
 
@@ -4033,11 +4261,39 @@ app.post('/prices', async (c) => {
     ? body.date
     : islandDay(now);
 
-  const outlook = outlookAhead(category, now, 6);
+  /*
+    WHICH ISLAND THE PRICE IS FOR. This route answered without ever asking
+    until 13 December 2026, and `BASELINE` is Samui's - so an app whose
+    `DEFAULT_AREA` is `koh-sichang` was quoting a Donsak ferry fare and a
+    flight to Samui's airport. Unknown or missing keys fall back to the
+    default area rather than to Samui, so a caller that forgets the field
+    gets the refusal below, never somebody else's numbers.
+  */
+  const area: AreaKey = isAreaKey(body?.area) ? body.area : DEFAULT_AREA;
+
+  const outlook = outlookAhead(category, now, 6, area);
+  const today = forecastPrice(category, date, now, area);
+
+  /*
+    An area with no sourced baseline is answered, not errored: the screen has
+    something true to render, and the reason travels with it. `boat.ts` keeps
+    `fare: null` on the Ko Loy crossings for the same reason - no published
+    figure, and the ones in circulation contradict each other.
+  */
   return ok(c, {
-    today: forecastPrice(category, date, now),
+    today,
     outlook,
     cheapest: cheapestMonth(outlook),
+    unsourced: today === null
+      ? {
+        area,
+        reason: {
+          en: 'No published rates for this island yet. Nothing here is guessed from another one.',
+          th: 'ยังไม่มีราคาที่ประกาศไว้สำหรับเกาะนี้ และเราจะไม่เอาราคาของเกาะอื่นมาใส่แทน',
+          zh: '尚无该岛的公开价格。我们不会用其他岛屿的价格来代替。',
+        },
+      }
+      : null,
   });
 });
 

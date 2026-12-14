@@ -239,7 +239,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.brandDeep,
   },
   heroVeil: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0, 45, 64, 0.18)',
   },
   heroTopLine: {

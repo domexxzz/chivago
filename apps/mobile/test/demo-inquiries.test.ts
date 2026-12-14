@@ -39,6 +39,17 @@ describe('the example operator', () => {
     assert.ok(DEMO_LISTINGS.some((l) => l.fromTHB === null));
     assert.ok(DEMO_LISTINGS.some((l) => typeof l.fromTHB === 'number' && l.fromTHB > 0));
   });
+
+  test('ITS FACTS AGREE WITH WHAT ITS OWN ANSWER SAYS, AND IT HAS NO STOCK PHOTOGRAPH', () => {
+    // The demo's answered question says the boat leaves at 8:00 and is back
+    // by noon; a card saying anything else would contradict the reply under it.
+    const boat = DEMO_LISTINGS.find((l) => l.id === 'demo-listing-boat')!;
+    assert.equal(boat.departsAt, '08:00');
+    assert.equal(boat.durationMinutes, 4 * 60);
+    // A made-up business has no photograph of its own, and borrowing a real
+    // place's would put a real view under an invented name.
+    for (const l of DEMO_LISTINGS) assert.equal(l.photoUrl, null, l.id);
+  });
 });
 
 describe('asking it', () => {

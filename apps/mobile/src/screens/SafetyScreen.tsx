@@ -13,7 +13,6 @@ import { useAsync } from '../state/store.tsx';
 import { color, gutter, layout, motion, onFill, radius, shadow } from '../theme/index.ts';
 import { Body, Heading, Label, Thai } from '../components/Type.tsx';
 import { Button, IconButton } from '../components/Button.tsx';
-import { TravelHeroBackdrop } from '../components/Shell.tsx';
 import { ErrorState, LoadingState } from '../components/States.tsx';
 // This screen prints both languages wherever a responder may read the screen,
 // so it reaches for `.en`/`.th` directly. `t` is here for the few strings that
@@ -38,37 +37,47 @@ export function SafetyScreen({
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: color.bg }} showsVerticalScrollIndicator={false}>
+      {/*
+        THE ONE INK HEADER IN THE APP, ON PURPOSE (#164).
+
+        Every other screen opens under a photograph of the island. This one
+        opens on ink, so that arriving here reads as a change of mode - out of
+        the trip, into what to do when something goes wrong - before a word
+        of it is read. That was the design's intent, and it went missing when
+        the headers were aligned (ed81636): matching their layout was right,
+        matching their fill was not. The layout still matches; only the fill
+        differs, and its words are `onFill.text`, the ink fill's own label.
+      */}
       <View
         style={{
-          backgroundColor: '#097097',
+          backgroundColor: color.mist,
           paddingHorizontal: gutter,
           paddingTop: 18,
           paddingBottom: 18,
           borderBottomLeftRadius: 28,
           borderBottomRightRadius: 28,
           overflow: 'hidden',
-          shadowColor: '#00263E',
+          shadowColor: color.text,
           shadowOffset: { width: 0, height: 4 },
           shadowOpacity: 0.14,
           shadowRadius: 10,
           elevation: 3,
         }}
       >
-        <TravelHeroBackdrop compact focalPoint="right" />
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           {onBack ? (
             <View style={{ marginRight: 10 }}>
               <IconButton inverted onPress={onBack} accessibilityLabel={t(strings.common.back)}>
-                <ChevronLeft size={20} color="#FFFFFF" strokeWidth={2.4} />
+                <ChevronLeft size={20} color={onFill.text} strokeWidth={2.4} />
               </IconButton>
             </View>
           ) : null}
           <View style={{ flex: 1 }}>
-            <Label size={10} tracking={0.14} colour="#D5F6FF">{t(greetingFor(new Date()))}</Label>
-            <Heading size={25} colour="#FFFFFF" style={{ marginTop: 3, fontWeight: '800' }}>
+            <Label size={10} tracking={0.14} colour={onFill.text}>{t(greetingFor(new Date()))}</Label>
+            <Heading size={25} colour={onFill.text} style={{ marginTop: 3, fontWeight: '800' }}>
               {t(strings.tabs.safety)}
             </Heading>
-            <Body size={13} colour="#E8FBFF" style={{ marginTop: 4 }}>{t(strings.safety.subtitle)}</Body>
+            <Body size={13} colour={onFill.text} style={{ marginTop: 4 }}>{t(strings.safety.subtitle)}</Body>
           </View>
 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -133,8 +142,14 @@ function QuickEmergencyNumbers() {
     <View style={{ paddingHorizontal: gutter }}>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {numbers.map((n, index) => {
-          const tone = index === 0 ? '#E84D43' : index === 1 ? '#2476C8' : '#008AB2';
-          const soft = index === 0 ? '#FFF1EF' : index === 1 ? '#EDF6FF' : '#EAF9FC';
+          /*
+            By job, from the tokens: the counter-accent for a medical
+            emergency, the brand for the tourist police, the deep brand for
+            the police. Three a glance can tell apart, with an icon and a
+            name on each besides.
+          */
+          const tone = index === 0 ? color.accent2 : index === 1 ? color.brand : color.brandDeep;
+          const soft = index === 0 ? color.coralSoft : index === 1 ? color.brandSoft : color.neutral100;
           const Mark = index === 0 ? Phone : index === 1 ? ShieldCheck : AlertTriangle;
           return (
             <Pressable
@@ -144,7 +159,7 @@ function QuickEmergencyNumbers() {
               accessibilityLabel={`${n.name.en}. ${n.name.th}. ${n.printed}`}
               style={[shadow.card, { flex: 1, minWidth: 0, minHeight: 116, paddingVertical: 12, paddingHorizontal: 7, borderRadius: 18, borderWidth: 1, borderColor: `${tone}33`, backgroundColor: soft, alignItems: 'center', justifyContent: 'center' }]}
             >
-              <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}><Mark size={20} color={tone} strokeWidth={2.3} /></View>
+              <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center' }}><Mark size={20} color={tone} strokeWidth={2.3} /></View>
               <Heading size={20} colour={tone} style={{ marginTop: 7 }}>{n.dial}</Heading>
               <Thai always size={10} style={{ marginTop: 2, textAlign: 'center', fontWeight: '700' }}>{n.name.th}</Thai>
             </Pressable>
@@ -164,14 +179,14 @@ function SafetyGuide() {
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         accessibilityLabel={t({ en: 'Safety guidance', th: 'คำแนะนำความปลอดภัย', zh: '安全指南' })}
-        style={[shadow.card, { minHeight: 72, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: '#DCE8ED', backgroundColor: color.surface, flexDirection: 'row', alignItems: 'center', gap: 12 }]}
+        style={[shadow.card, { minHeight: 72, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: color.neutral300, backgroundColor: color.surface, flexDirection: 'row', alignItems: 'center', gap: 12 }]}
       >
-        <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: '#E8F5F8', alignItems: 'center', justifyContent: 'center' }}><ShieldCheck size={21} color={color.brand} /></View>
+        <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: color.brandSoft, alignItems: 'center', justifyContent: 'center' }}><ShieldCheck size={21} color={color.brand} /></View>
         <View style={{ flex: 1 }}><Heading size={15}>{t({ en: 'Safety guidance', th: 'คำแนะนำความปลอดภัย', zh: '安全指南' })}</Heading><Body size={13} colour={color.neutral600} style={{ marginTop: 2 }}>{t({ en: 'What to do during an emergency', th: 'สิ่งที่ควรทำเมื่อเกิดเหตุฉุกเฉิน', zh: '紧急情况下的应对方法' })}</Body></View>
         <ChevronRight size={19} color={color.neutral500} style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }} />
       </Pressable>
       {open ? (
-        <View style={{ marginTop: 8, padding: 15, borderRadius: 18, backgroundColor: '#F7FBFC', borderWidth: 1, borderColor: '#DCE8ED', gap: 9 }}>
+        <View style={{ marginTop: 8, padding: 15, borderRadius: 18, backgroundColor: color.neutral100, borderWidth: 1, borderColor: color.neutral300, gap: 9 }}>
           {[t({ en: 'Call 1669 for a medical emergency.', th: 'โทร 1669 เมื่อมีเหตุฉุกเฉินทางการแพทย์', zh: '医疗紧急情况请拨打 1669。' }), t({ en: 'Call 1155 for Tourist Police assistance.', th: 'โทร 1155 เมื่อต้องการความช่วยเหลือจากตำรวจท่องเที่ยว', zh: '需要旅游警察协助请拨打 1155。' }), t({ en: 'Share your exact location and stay where responders can find you.', th: 'แจ้งตำแหน่งที่ชัดเจนและอยู่ในจุดที่เจ้าหน้าที่ค้นหาได้', zh: '分享准确位置，并留在救援人员能找到您的地方。' })].map((tip) => <View key={tip} style={{ flexDirection: 'row', gap: 9, alignItems: 'flex-start' }}><View style={{ width: 7, height: 7, borderRadius: 4, marginTop: 6, backgroundColor: color.brand }} /><Body size={13} colour={color.neutral800} style={{ flex: 1 }}>{tip}</Body></View>)}
         </View>
       ) : null}
@@ -193,7 +208,7 @@ function ServiceRow({ service }: { service: ShieldService }) {
         borderRadius: radius.md,
         backgroundColor: color.surface,
         borderWidth: 1,
-        borderColor: '#DCEFF5',
+        borderColor: color.neutral300,
       }]}
     >
       <View
@@ -327,16 +342,20 @@ function SosSection({
               physical one a traveller has ever seen is red.
               The states are told apart by FILL, which is a bigger change than
               a hue swap anyway: ring, then sweeping fill, then solid.
+
+              The counter-accent token, not the salmon it was: white on
+              #FF746B was 2.64:1, under even the large-text bar, on the one
+              control a traveller in trouble has to read at a glance.
             */
             borderColor: 'rgba(255,255,255,0.5)',
-            backgroundColor: '#FF746B',
+            backgroundColor: color.accent2,
             paddingHorizontal: 20,
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'center',
             gap: 16,
             overflow: 'hidden',
-            shadowColor: '#E3473E',
+            shadowColor: color.accent2,
             shadowOffset: { width: 0, height: 8 },
             shadowOpacity: 0.24,
             shadowRadius: 16,
@@ -345,10 +364,10 @@ function SosSection({
         >
           <View pointerEvents="none" style={{ position: 'absolute', width: 150, height: 150, borderRadius: 75, backgroundColor: 'rgba(255,255,255,0.08)', top: -88, right: -24 }} />
           <View pointerEvents="none" style={{ position: 'absolute', width: 92, height: 92, borderRadius: 46, backgroundColor: 'rgba(255,255,255,0.07)', bottom: -60, left: 110 }} />
-          <View style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: 'rgba(255,255,255,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.34)', alignItems: 'center', justifyContent: 'center' }}><Bell size={35} color="#FFFFFF" strokeWidth={1.8} /></View>
+          <View style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: 'rgba(255,255,255,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.34)', alignItems: 'center', justifyContent: 'center' }}><Bell size={35} color={onFill.accent2} strokeWidth={1.8} /></View>
           <View style={{ flex: 1, alignItems: 'center', paddingRight: 36 }}>
-            <Heading size={25} colour="#FFFFFF" tracking={0}>{armed ? t(strings.safety.sosArmed) : t({ en: 'SOS (Simulation)', th: 'SOS (จำลอง)', zh: 'SOS（演示）' })}</Heading>
-            <Body size={13} colour="#FFFFFF" style={{ marginTop: 3, textAlign: 'center', opacity: 0.92 }}>{armed ? t(strings.safety.dispatchDetail) : t({ en: 'Tap to try it · no real alert is sent', th: 'กดเพื่อทดลอง · ไม่มีการส่งแจ้งเตือนจริง', zh: '点击体验 · 不会发送真实警报' })}</Body>
+            <Heading size={25} colour={onFill.accent2} tracking={0}>{armed ? t(strings.safety.sosArmed) : t({ en: 'SOS (Simulation)', th: 'SOS (จำลอง)', zh: 'SOS（演示）' })}</Heading>
+            <Body size={13} colour={onFill.accent2} style={{ marginTop: 3, textAlign: 'center', opacity: 0.92 }}>{armed ? t(strings.safety.dispatchDetail) : t({ en: 'Tap to try it · no real alert is sent', th: 'กดเพื่อทดลอง · ไม่มีการส่งแจ้งเตือนจริง', zh: '点击体验 · 不会发送真实警报' })}</Body>
           </View>
         </Pressable>
       </View>
@@ -357,16 +376,16 @@ function SosSection({
 
       <Modal visible={dialogVisible} transparent animationType="fade" onRequestClose={cancelDemo}>
         <View style={{ flex: 1, backgroundColor: 'rgba(3, 24, 44, 0.58)', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-          <View style={{ width: '100%', maxWidth: 360, borderRadius: 28, padding: 24, backgroundColor: '#fff', alignItems: 'center', borderWidth: 1, borderColor: demoTriggered ? '#A7E8CB' : '#FFD0CC', boxShadow: '0 18px 48px rgba(3,24,44,0.22)' }}>
-            <View style={{ width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', backgroundColor: demoTriggered ? '#ECFDF5' : '#FFF1F0' }}>{demoTriggered ? <ShieldCheck size={29} color="#047857" /> : <AlertTriangle size={29} color={color.coralDeep} />}</View>
-            <Heading size={22} colour={demoTriggered ? '#047857' : color.coralDeep} style={{ textAlign: 'center', marginTop: 14 }}>{demoTriggered ? t({ en: 'Simulation complete', th: 'การทดลองเสร็จสิ้น', zh: '演示已完成' }) : t({ en: 'SOS simulation — no emergency services notified', th: 'ทดลอง SOS — ไม่มีการแจ้งหน่วยฉุกเฉิน', zh: 'SOS 演示 — 不会通知急救部门' })}</Heading>
+          <View style={{ width: '100%', maxWidth: 360, borderRadius: 28, padding: 24, backgroundColor: color.surface, alignItems: 'center', borderWidth: 1, borderColor: demoTriggered ? color.accent300 : `${color.accent2}40`, boxShadow: '0 18px 48px rgba(3,24,44,0.22)' }}>
+            <View style={{ width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', backgroundColor: demoTriggered ? color.accent100 : color.coralSoft }}>{demoTriggered ? <ShieldCheck size={29} color={color.accent700} /> : <AlertTriangle size={29} color={color.coralDeep} />}</View>
+            <Heading size={22} colour={demoTriggered ? color.accent700 : color.coralDeep} style={{ textAlign: 'center', marginTop: 14 }}>{demoTriggered ? t({ en: 'Simulation complete', th: 'การทดลองเสร็จสิ้น', zh: '演示已完成' }) : t({ en: 'SOS simulation — no emergency services notified', th: 'ทดลอง SOS — ไม่มีการแจ้งหน่วยฉุกเฉิน', zh: 'SOS 演示 — 不会通知急救部门' })}</Heading>
             {demoTriggered ? <>
               <Body size={14} colour={color.neutral700} style={{ textAlign: 'center', marginTop: 12 }}>{t({ en: 'No request for help was sent.', th: 'ไม่มีการส่งคำขอความช่วยเหลือ', zh: '未发送求助请求。' })}</Body>
               <Button label={t({ en: 'Close', th: 'ปิด', zh: '关闭' })} onPress={cancelDemo} height={48} style={{ alignSelf: 'stretch', marginTop: 18 }} />
             </> : <>
-              <View style={{ width: 112, height: 112, borderRadius: 56, backgroundColor: '#FFF1F0', borderWidth: 5, borderColor: '#FFD0CC', alignItems: 'center', justifyContent: 'center', marginTop: 16 }}><Text style={{ fontSize: 58, lineHeight: 68, fontWeight: '800', color: color.coralDeep }}>{countdown}</Text></View>
+              <View style={{ width: 112, height: 112, borderRadius: 56, backgroundColor: color.coralSoft, borderWidth: 5, borderColor: `${color.accent2}40`, alignItems: 'center', justifyContent: 'center', marginTop: 16 }}><Text style={{ fontSize: 58, lineHeight: 68, fontWeight: '800', color: color.coralDeep }}>{countdown}</Text></View>
               <Body size={14} colour={color.neutral700} style={{ textAlign: 'center', marginTop: 2 }}>{t({ en: 'This countdown is a simulation only.', th: 'การนับถอยหลังนี้เป็นการทดลองเท่านั้น', zh: '倒计时仅用于演示。' })}</Body>
-              <Button label={t({ en: 'Cancel simulation', th: 'ยกเลิกการทดลอง', zh: '取消演示' })} onPress={cancelDemo} variant="secondary" height={60} style={{ alignSelf: 'stretch', marginTop: 22, borderWidth: 2, borderColor: color.accent2, backgroundColor: '#FFF' }} />
+              <Button label={t({ en: 'Cancel simulation', th: 'ยกเลิกการทดลอง', zh: '取消演示' })} onPress={cancelDemo} variant="secondary" height={60} style={{ alignSelf: 'stretch', marginTop: 22, borderWidth: 2, borderColor: color.accent2, backgroundColor: color.surface }} />
             </>}
           </View>
         </View>
@@ -530,7 +549,7 @@ function EmergencyNumbers({ at }: { at: { lat: number; lng: number } | null }) {
               paddingHorizontal: 14,
               backgroundColor: color.surface,
               borderWidth: 1,
-              borderColor: '#DCEFF5',
+              borderColor: color.neutral300,
               borderRadius: 16,
             },
           ]}

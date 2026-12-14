@@ -305,8 +305,7 @@ describe('the stops reach the map', () => {
   const mapProps = {
     layers: { Green: true, Wellness: true, Food: true, Safe: true, Quest: true },
     onToggleLayer: noop, onPlanDay: noop, onOpenPlace: noop, onOpenQuest: noop, onSeeAllQuests: noop,
-    onAskConcierge: noop, onOpenWallet: noop,
-    balances: { green: 0, trip: 0 },
+    onAskConcierge: noop,
   };
 
   test('the Map tab requests the transit for the area it is framing', async () => {

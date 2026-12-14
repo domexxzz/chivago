@@ -141,7 +141,10 @@ export async function loadCoastalDrift(url: string): Promise<CoastalDriftFile | 
  * word forecast. `parseCoastalDrift` does not require the field, so this is
  * where the absence has to be answered.
  */
-export function coastalDriftExpired(file: CoastalDriftFile | null, now: number = Date.now()): boolean {
+/** The two fields expiry is decided from; the 3D island's own type has both. */
+type DriftClock = Pick<CoastalDriftFile, 'issued' | 'window'>;
+
+export function coastalDriftExpired(file: DriftClock | null, now: number = Date.now()): boolean {
   if (!file) return true;
   if (!file.issued) return true;
   const issued = Date.parse(file.issued);
@@ -150,9 +153,19 @@ export function coastalDriftExpired(file: CoastalDriftFile | null, now: number =
   return now < issued || now - issued > file.window * 3_600_000;
 }
 
+/**
+ * How long a current run has left, in milliseconds, or null if it is not
+ * current. For a view that hands the run on once and has to take it back
+ * on time, rather than asking again on every render.
+ */
+export function coastalDriftExpiresIn(file: DriftClock | null, now: number = Date.now()): number | null {
+  if (!file || coastalDriftExpired(file, now)) return null;
+  return Date.parse(file.issued!) + file.window * 3_600_000 - now;
+}
+
 /** How far past its window the run is, in whole hours, or null if it is not. */
 export function coastalDriftStaleHours(
-  file: CoastalDriftFile | null, now: number = Date.now(),
+  file: DriftClock | null, now: number = Date.now(),
 ): number | null {
   if (!file?.issued) return null;
   const issued = Date.parse(file.issued);

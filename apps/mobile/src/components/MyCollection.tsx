@@ -8,6 +8,7 @@ import {
   useWindowDimensions,
   View,
   type ImageSourcePropType,
+  type ScrollViewInstance,
 } from 'react-native';
 import { ChevronRight, Compass, Images, Map as MapIcon, Mountain, Plus, Sparkles, X } from 'lucide-react-native';
 import {
@@ -76,7 +77,7 @@ export function MyCollection({
   const fitted = shelf > 0 ? Math.floor((shelf - 32 - 6 * 14) / 7) - 8 : 0;
   const phoneWidth = Math.max(92, Math.min(124, (width - gutter * 2 - 58) / 3));
   const cardWidth = fitted > 0 ? Math.max(phoneWidth, Math.min(150, fitted)) : phoneWidth;
-  const rail = React.useRef<ScrollView>(null);
+  const rail = React.useRef<ScrollViewInstance>(null);
   const [lockedSpecies, setLockedSpecies] = React.useState<Species | null>(null);
 
   return (

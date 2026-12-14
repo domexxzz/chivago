@@ -1,8 +1,8 @@
 import React from 'react';
-import { ScrollView, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native';
+import { ScrollView, type NativeSyntheticEvent, type NativeScrollEvent, type ScrollViewInstance } from 'react-native';
 export interface DetailScrollState { offset: number }
 export function useDetailScroll(state?: DetailScrollState, ready = true) {
-  const ref = React.useRef<ScrollView>(null);
+  const ref = React.useRef<ScrollViewInstance>(null);
   const target = React.useRef(state?.offset ?? 0);
   const restored = React.useRef(false);
   return {

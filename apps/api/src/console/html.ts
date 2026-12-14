@@ -83,12 +83,26 @@ interface LayoutOptions {
   signedIn?: boolean;
   activeNav?: 'queue' | 'history' | 'moderation' | 'guides' | 'sponsor' | 'esg' | 'statement' | 'stories'
     | 'coastal'
-    | 'organisations' | 'quests' | 'questDesk' | 'reviewDeclared' | 'inquiries' | 'accommodations' | 'applications' | 'admin';
+    | 'organisations' | 'quests' | 'questDesk' | 'reviewDeclared' | 'inquiries' | 'listings' | 'accommodations' | 'applications'
+    /*
+      Who buys what the island clears (CHV-33). Its tab sits beside the
+      operator queue because it is the same job done by the same person: a
+      business filled in a form and somebody has to ring them. Moderators
+      only, like the queue next to it.
+    */
+    | 'scrapBuyers'
+    | 'admin' | 'debris';
   pendingCount?: number;
   /** Shows the Reviews tab. Moderators only - see place-review-service.ts. */
   canModerate?: boolean;
   /** Global data administration. Never inferred from moderator access. */
   canAdmin?: boolean;
+  /**
+   * Shows the Debris tab: the island's own municipality. Moderators see it
+   * wherever the moderation tabs show. Everybody else, never - see
+   * `debrisDeskScope` in debris-desk-service.ts.
+   */
+  debrisDesk?: boolean;
   /**
    * An operator's console (docs/62): the nav is its questions and the way
    * out, and the badge counts questions waiting on it rather than proofs -
@@ -276,6 +290,7 @@ export function layout(options: LayoutOptions, body: Raw | string): string {
                pendingCount ? ` · ${pendingCount}` : ''
              }</span></a>
              <a href="/console/accommodations" class="${activeNav === 'accommodations' ? 'on' : ''}">${locale === 'en' ? 'Accommodation' : locale === 'zh' ? '住宿' : 'ที่พัก'}</a>
+             <a href="/console/listings" class="${activeNav === 'listings' ? 'on' : ''}">${locale === 'en' ? 'Tours & activities' : locale === 'zh' ? '旅游团与活动' : 'ทัวร์และกิจกรรม'}</a>
              <a href="/console/logout">${tr('signOut')}</a>
            </nav>`
         : signedIn
@@ -289,7 +304,9 @@ export function layout(options: LayoutOptions, body: Raw | string): string {
              ${canModerate ? `<a href="/console/review" class="${activeNav === 'reviewDeclared' ? 'on' : ''}">${tr('reviewDeclared')}</a>` : ''}
              ${canModerate ? `<a href="/console/organisations" class="${activeNav === 'organisations' ? 'on' : ''}">${tr('organisations')}</a>` : ''}
              ${canModerate ? `<a href="/console/applications" class="${activeNav === 'applications' ? 'on' : ''}">${tr('applications')}</a>` : ''}
+             ${canModerate ? `<a href="/console/scrap-buyers" class="${activeNav === 'scrapBuyers' ? 'on' : ''}">${locale === 'en' ? 'Scrap buyers' : locale === 'zh' ? '废品收购' : 'ผู้รับซื้อของเก่า'}</a>` : ''}
              ${canAdmin ? `<a href="/console/admin" class="${activeNav === 'admin' ? 'on' : ''}">ADMIN</a>` : ''}
+             ${canModerate || options.debrisDesk ? `<a href="/console/debris" class="${activeNav === 'debris' ? 'on' : ''}">${locale === 'en' ? 'Debris' : locale === 'zh' ? '垃圾报告' : 'รายงานขยะ'}</a>` : ''}
              <a href="/console/quest-desk" class="${activeNav === 'questDesk' ? 'on' : ''}">${tr('questDesk')}</a>
              <a href="/console/quests" class="${activeNav === 'quests' ? 'on' : ''}">${tr('quests')}</a>
              <a href="/console/sponsor" class="${activeNav === 'sponsor' ? 'on' : ''}">${tr('sponsor')}</a>
@@ -299,6 +316,7 @@ export function layout(options: LayoutOptions, body: Raw | string): string {
              <a href="/console/stories" class="${activeNav === 'stories' ? 'on' : ''}">${tr('stories')}</a>
              <a href="/console/inquiries" class="${activeNav === 'inquiries' ? 'on' : ''}">${tr('inquiries')}</a>
              <a href="/console/accommodations" class="${activeNav === 'accommodations' ? 'on' : ''}">${locale === 'en' ? 'Accommodation' : locale === 'zh' ? '住宿' : 'ที่พัก'}</a>
+             <a href="/console/listings" class="${activeNav === 'listings' ? 'on' : ''}">${locale === 'en' ? 'Tours & activities' : locale === 'zh' ? '旅游团与活动' : 'ทัวร์และกิจกรรม'}</a>
              <a href="/console/sos" style="border-color:var(--color-accent);color:var(--color-accent-700)">SOS</a>
              <a href="/console/logout">${tr('signOut')}</a>
            </nav>`

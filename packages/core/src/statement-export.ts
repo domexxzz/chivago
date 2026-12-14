@@ -122,7 +122,7 @@ export function statementPdf(s: ActivityStatement, origin: string): Uint8Array {
     }
     ops.push(`/F1 8 Tf 1 0 0 1 ${LEFT} 40 Tm (${pdfText(`${s.id} · page ${index + 1} of ${pages.length}`)}) Tj`, 'ET');
     const stream = ops.join('\n');
-    const content = add(`<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}\nendstream`);
+    const content = add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
     const pageId = add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 595 842] /Contents ${content} 0 R /Resources << /Font << /F1 ${fontRegular} 0 R /F2 ${fontBold} 0 R >> >> >>`);
     pageIds.push(pageId);
   });
@@ -133,12 +133,12 @@ export function statementPdf(s: ActivityStatement, origin: string): Uint8Array {
   let out = '%PDF-1.4\n%âãÏÓ\n';
   const offsets: number[] = [];
   objects.forEach((body, i) => {
-    offsets.push(Buffer.byteLength(out, 'latin1'));
+    offsets.push(out.length);
     out += `${i + 1} 0 obj\n${body}\nendobj\n`;
   });
-  const xref = Buffer.byteLength(out, 'latin1');
+  const xref = out.length;
   out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
   for (const o of offsets) out += `${String(o).padStart(10, '0')} 00000 n \n`;
   out += `trailer\n<< /Size ${objects.length + 1} /Root ${catalog} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  return new Uint8Array(Buffer.from(out, 'latin1'));
+  return Uint8Array.from(out, (c) => c.charCodeAt(0) & 0xff);
 }

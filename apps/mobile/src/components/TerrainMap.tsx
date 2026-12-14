@@ -22,6 +22,11 @@
 import React from 'react';
 import { View } from 'react-native';
 import type { Shop } from '../api/shops.ts';
+import type { MapHandle } from './WebTerrainMap.tsx';
+import { planIsland } from './tile-preload.ts';
+import {
+  installTileCache, runPreload, templatesFromStyle, tileUrls, type PreloadProgress,
+} from './tile-cache-web.ts';
 import type { Area } from '@chivago/core';
 import type * as maplibregl from 'maplibre-gl';
 import {
@@ -40,7 +45,7 @@ import { color, onFill } from '../theme/index.ts';
 import { zoneTone } from './fair-tones.ts';
 import { edgeNudge, edgeNudgeTop, haloMetres, metreRing, mappable, servicePoints, tightPins, UNPINNED_NOTE, type PinBox } from './map-geometry.ts';
 import { API_BASE } from '../api/client.ts';
-import { SAMUI_BBOX as SAMUI_FRAME, areaByKey } from '@chivago/core';
+import { SAMUI_BBOX as SAMUI_FRAME, areaByKey, pierName, piersIn, sayCaught, trapsIn } from '@chivago/core';
 
 /** The island, for a map that was not told which area it is drawing. */
 const SAMUI_AREA = areaByKey('samui');
@@ -48,7 +53,8 @@ import type { Here } from '../state/here.ts';
 import { Label } from './Type.tsx';
 import { MapLegend } from './map-parts.tsx';
 import { shopMarkerSvg, shopMarkerVisual } from './shop-map-marker.tsx';
-import { placeMarkerHtml, placeMarkerVisual } from './place-map-marker.tsx';
+import { PLACE_SCORE_CSS, placeMarkerHtml, placeMarkerVisual, placeScoreHtml } from './place-map-marker.tsx';
+import { fitPoseToPlaces, type FitCamera, type ScreenBox } from './camera-fit.ts';
 import { chivarIconUri } from './ChivarIcon.tsx';
 import type { CoastalDriftPoint } from './coastal-drift.ts';
 import { t } from '../i18n/locale.ts';
@@ -253,6 +259,32 @@ function foldAttribution(m: MapLibreMap): void {
   NEXT animation off the marker root, so it stays written down.
 */
 const CSS_ID = 'chivago-map-marks';
+/** Air between a pin and whatever it would otherwise touch, when fitting the first view. */
+const FIT_AIR = 8;
+/**
+ * The part of the map nothing sits over, as margins in from each edge: under
+ * the floating bar, above the sheet and the legend, left of the buttons.
+ * Measured rather than assumed: which buttons stand on the right, and where,
+ * depends on the mode and the width.
+ */
+function clearArea(holder: HTMLElement, inset?: { top: number; bottom: number }): ScreenBox {
+  const box = holder.getBoundingClientRect();
+  let right = FIT_AIR;
+  for (const el of Array.from(holder.querySelectorAll<HTMLElement>('.maplibregl-ctrl-top-right, .cg-compass'))) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.left > box.left + box.width / 2) right = Math.max(right, box.right - r.left + FIT_AIR);
+  }
+  let bottom = (inset?.bottom ?? 0) + FIT_AIR;
+  const legend = holder.parentElement?.querySelector('#cg-legend')?.getBoundingClientRect();
+  if (legend && legend.height > 0) bottom = Math.max(bottom, box.bottom - legend.top + FIT_AIR);
+  return { left: FIT_AIR, top: (inset?.top ?? 0) + FIT_AIR, right, bottom };
+}
+const fitCamera = (m: MapLibreMap): FitCamera => ({
+  jumpTo: (pose) => m.jumpTo(pose),
+  project: (lngLat) => m.project(lngLat),
+  unproject: (point) => m.unproject(point),
+  size: () => ({ width: m.getContainer().clientWidth, height: m.getContainer().clientHeight }),
+});
 /** The accuracy halo's source and fill. Named so the effect can find them again. */
 const HERE_SOURCE = 'chivago-here';
 const HERE_LAYER = 'chivago-here-fill';
@@ -344,18 +376,31 @@ const MARK_CSS = `
   background:${color.ctaDeep};border:2px solid #ffffff;box-shadow:0 2px 6px rgba(8,26,48,.4)}
 .cg-stop svg{width:13px;height:13px;display:block}
 .cg-night .cg-stop{box-shadow:0 0 7px rgba(140,200,255,.55)}
+.cg-pier{display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;
+  background:${color.brand};border:2px solid #ffffff;box-shadow:0 2px 6px rgba(8,26,48,.4)}
+.cg-pier svg{width:13px;height:13px;display:block}
+.cg-night .cg-pier{box-shadow:0 0 7px rgba(140,200,255,.55)}
+/* A trap is not a pier and must not read as one. They sit on the same map a
+   few hundred metres apart: a square net in the accent green, against the
+   round anchor in the brand blue the piers wear. */
+.cg-trap{display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;
+  background:${color.accent};border:2px solid #ffffff;box-shadow:0 2px 6px rgba(8,26,48,.4)}
+.cg-trap svg{width:13px;height:13px;display:block}
+.cg-night .cg-trap{box-shadow:0 0 7px rgba(140,200,255,.55)}
 .cg-here{display:flex;align-items:center;justify-content:center;width:18px;height:18px}
 .cg-here i{display:block;width:18px;height:18px;border-radius:50%;background:${color.brand};border:3px solid #ffffff;
   box-shadow:0 2px 8px rgba(8,26,48,.45);animation:cg-here-beat 2.6s ease-in-out infinite;will-change:transform}
 @keyframes cg-here-beat{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}
-.cg-compass{position:absolute;top:10px;left:10px;width:46px;height:46px;border-radius:50%;padding:0;cursor:pointer;
+.maplibregl-ctrl-top-right{top:var(--cg-inset-top,0px)}
+.maplibregl-ctrl-bottom-left,.maplibregl-ctrl-bottom-right{bottom:var(--cg-inset-bottom,0px)}
+.cg-compass{position:absolute;top:calc(var(--cg-inset-top,0px) + 10px);left:10px;width:46px;height:46px;border-radius:50%;padding:0;cursor:pointer;
   border:2px solid ${color.text};background:rgba(255,250,236,.94);box-shadow:0 2px 8px rgba(8,26,48,.3);z-index:2}
 .cg-compass svg{width:100%;height:100%;transition:transform .2s ease-out}
-.maplibregl-map.cg-fullscreen .maplibregl-ctrl-top-right{top:8px;right:8px}
+.maplibregl-map.cg-fullscreen .maplibregl-ctrl-top-right{top:calc(var(--cg-inset-top,0px) + 8px);right:8px}
 .maplibregl-map.cg-fullscreen .maplibregl-ctrl-group{overflow:hidden;border-radius:30px;background:#fff;box-shadow:0 3px 14px rgba(4,30,55,.24)}
 .maplibregl-map.cg-fullscreen .maplibregl-ctrl-group button{width:58px;height:58px}
 .maplibregl-map.cg-fullscreen .maplibregl-ctrl-bottom-left{left:auto;right:10px}
-.maplibregl-map.cg-fullscreen .cg-compass{top:202px;left:auto;right:10px;width:58px;height:58px;border:0;background:#fff;box-shadow:0 3px 14px rgba(4,30,55,.24)}
+.maplibregl-map.cg-fullscreen .cg-compass{top:calc(var(--cg-inset-top,0px) + 202px);left:auto;right:10px;width:58px;height:58px;border:0;background:#fff;box-shadow:0 3px 14px rgba(4,30,55,.24)}
 .maplibregl-map.cg-fullscreen .cg-compass svg{width:26px;height:26px}
 @keyframes cg-pulse{0%{transform:scale(.7);opacity:.9}100%{transform:scale(2.1);opacity:0}}
 @media (prefers-reduced-motion: reduce){.cg-ring,.cg-here i,.cg-mote{animation:none}.cg-compass svg{transition:none}}
@@ -436,7 +481,7 @@ function ensureMarkCss(): void {
   if (document.getElementById(CSS_ID)) return;
   const style = document.createElement('style');
   style.id = CSS_ID;
-  style.textContent = MARK_CSS;
+  style.textContent = MARK_CSS + PLACE_SCORE_CSS;
   document.head.appendChild(style);
 }
 
@@ -460,6 +505,37 @@ const STOP_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true">
 <path d="M4.5 10.2h15" stroke="#ffffff" stroke-width="2.1"/>
 <circle cx="8.6" cy="19.4" r="1.7" fill="#ffffff"/>
 <circle cx="15.4" cy="19.4" r="1.7" fill="#ffffff"/>
+</svg>`;
+
+/**
+ * A pier (CHV-30). An anchor, drawn exactly as small as a bus stop.
+ *
+ * Same size and same weight as `STOP_SVG` above because it is the same KIND
+ * of thing - a fact about the shore, not somewhere to go and do something -
+ * and the paragraph above that one applies here word for word: it is a mark
+ * and not a button, because there is nothing behind an individual pier to
+ * open. The brand blue rather than the stop's deep teal is the only
+ * difference, so that a pier is not mistaken for a bus stop at the water's
+ * edge, which on a working pier is exactly where one would be.
+ */
+const PIER_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true">
+<circle cx="12" cy="5" r="2.4" fill="none" stroke="#ffffff" stroke-width="2"/>
+<path d="M12 7.4V21" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round"/>
+<path d="M6.5 11.5h11" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round"/>
+<path d="M4 15.5a8 8 0 0 0 16 0" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round"/>
+</svg>`;
+
+/*
+  A floating trash trap: a square net on the water line.
+
+  Deliberately unlike PIER_SVG. The two sit on the same map a few hundred
+  metres apart and a traveller who mistakes one for the other walks to the
+  wrong side of a beach.
+*/
+const TRAP_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true">
+<rect x="4.5" y="4.5" width="15" height="12" rx="1.6" fill="none" stroke="#ffffff" stroke-width="2"/>
+<path d="M4.5 10.5h15M12 4.5v12" stroke="#ffffff" stroke-width="1.4"/>
+<path d="M3 20.2c1.8 0 1.8-1.5 3.6-1.5s1.8 1.5 3.6 1.5 1.8-1.5 3.6-1.5 1.8 1.5 3.6 1.5 1.8-1.5 3.6-1.5" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round"/>
 </svg>`;
 
 /** The existing compass rose for the ordinary map view. */
@@ -532,11 +608,12 @@ const DEM_SOURCES = ['terrain', 'relief', 'deep'];
 export function TerrainMap({
   places, highlightedPlaceIds, onSelect, shops = [], onSelectShop, quests = [], progress = {}, onOpenQuest, explored = [], height = 344, compact = false, area, storied,
   tales, onOpenStory, stops = [], interactive = true, fullScreenControls = false,
-  onPickCoordinate, selectedCoordinate = null,
+  onPickCoordinate, selectedCoordinate = null, inset,
   here = null, way = null, wayIsRoute = false, fairLots = null, fairFocus = null,
   buildings = null, buildingFocus = null,
   partyMembers = [], meetingPoint = null,
   driftPoints = [], onSelectDriftPoint,
+  mapRef, onPreloadProgress, onPreloadSize,
 }: {
   places: ScoredPlace[];
   highlightedPlaceIds?: ReadonlySet<string>;
@@ -554,6 +631,21 @@ export function TerrainMap({
   interactive?: boolean;
   /** Apply the larger map controls only while the map is expanded. */
   fullScreenControls?: boolean;
+  /**
+   * A handle on this map, for controls the SCREEN draws rather than the map.
+   * The same shape the WebView map hands back, so the expanded map can call
+   * one thing on either platform.
+   */
+  mapRef?: React.Ref<MapHandle>;
+  /** How the tile download started by `MapHandle.preload` is going. */
+  onPreloadProgress?: (progress: PreloadProgress) => void;
+  /**
+   * How many tiles that download will really fetch, once the style says how
+   * deep each of its sources goes. See the same prop on `WebTerrainMap`.
+   */
+  onPreloadSize?: (tiles: number) => void;
+  /** See SamuiMap's `inset`: the controls and legend step clear of it. */
+  inset?: { top: number; bottom: number };
   onPickCoordinate?: (point: { lat: number; lng: number }) => void;
   selectedCoordinate?: { lat: number; lng: number } | null;
   /** The island unless told otherwise. A campus is flat, framed at street zoom, and grows buildings. */
@@ -623,8 +715,54 @@ export function TerrainMap({
   // same heading the compass and reduced motion give, not the intro's swing.
   const settledBearing = React.useRef(0);
   const map = React.useRef<MapLibreMap | null>(null);
+
+  /*
+    THE TILE CACHE, and the island fetched on purpose - on the web.
+
+    The phone's map carries both inside the page it injects; this one had
+    neither, so chivargo.com kept no tiles at all. `tile-cache-web.ts` says
+    why, and holds everything that decides anything.
+
+    Installed on mount rather than at module load: patching a global is the
+    sort of thing that should happen when a map actually exists, and the
+    second map to mount finds it already done.
+  */
+  React.useEffect(() => { installTileCache(); }, []);
+  const preloading = React.useRef(false);
+  const progressRef = React.useRef(onPreloadProgress);
+  progressRef.current = onPreloadProgress;
+  const sizeRef = React.useRef(onPreloadSize);
+  sizeRef.current = onPreloadSize;
+  const areaRef = React.useRef(area);
+  areaRef.current = area;
+
+  React.useImperativeHandle(mapRef, (): MapHandle => ({
+    zoomIn: () => { map.current?.zoomTo((map.current?.getZoom() ?? 0) + 1, { duration: 200 }); },
+    zoomOut: () => { map.current?.zoomTo((map.current?.getZoom() ?? 0) - 1, { duration: 200 }); },
+    // No satellite sheet on this map - the control that asks for one is drawn
+    // on phones only - so the handle leaves it out rather than answer falsely.
+    recentre: () => { window.dispatchEvent(new Event('chivago-map-reset')); },
+    preload: () => {
+      const live = map.current;
+      const bbox = areaRef.current?.bbox;
+      const report = progressRef.current;
+      if (!live || !bbox) { report?.({ done: 0, total: 0, finished: true }); return; }
+      // One at a time. A second press mid-download would double every lane.
+      if (preloading.current) return;
+      preloading.current = true;
+      const urls = tileUrls(templatesFromStyle(live), planIsland(bbox).tiles);
+      void runPreload(urls, (progress) => report?.(progress), (url) => fetch(url))
+        .finally(() => { preloading.current = false; });
+    },
+  }), [mapRef]);
   const hereRef = React.useRef(here);
   hereRef.current = here;
+  // Read by the first-view fit, which is set up once but runs when the map loads.
+  const placesRef = React.useRef(places);
+  placesRef.current = places;
+  const insetRef = React.useRef(inset);
+  insetRef.current = inset;
+  const refitRef = React.useRef<(() => void) | null>(null);
   const pickCoordinateRef = React.useRef(onPickCoordinate);
   pickCoordinateRef.current = onPickCoordinate;
   const pickerMarker = React.useRef<Marker | null>(null);
@@ -976,7 +1114,7 @@ export function TerrainMap({
       so the buildings read as buildings, and an intro that turns in place
       rather than approaching from the sea it does not have.
     */
-    const settled: Pose = campusFrame && area
+    let settled: Pose = campusFrame && area
       // Sixty rather than fifty-five: the buildings still read as buildings,
       // and the ridge behind them now has somewhere to be. Bearing from the
       // south-west, which is the side the campus climbs from. The zoom is
@@ -989,6 +1127,36 @@ export function TerrainMap({
     settledBearing.current = settled.bearing;
     // A map opened for a fair lot has no intro to play: it starts settled and flies from there.
     m.jumpTo(still || focusRef.current ? settled : intro);
+
+    /*
+      THE FIRST VIEW HOLDS EVERY PLACE - see camera-fit.ts. The pose above is
+      the area's; this moves it the least it takes for every pin to land
+      clear of the bar, the sheet, the legend and the buttons, through the
+      whole of the drift. Fitted when the map can measure itself, and again
+      if the places arrive later, until somebody moves the map by hand:
+      after that the view is theirs.
+    */
+    const hero = settled;
+    let handled = false;
+    const byHand = (e: { originalEvent?: unknown }) => { if (e.originalEvent) handled = true; };
+    for (const type of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'] as const) m.on(type, byHand);
+    const fitToPlaces = (): boolean => {
+      if (!holder.current) return false;
+      const c = m.getCenter();
+      const was: Pose = { center: [c.lng, c.lat], zoom: m.getZoom(), pitch: m.getPitch(), bearing: m.getBearing() };
+      const next = fitPoseToPlaces(fitCamera(m), hero, placesRef.current, clearArea(holder.current, insetRef.current), {
+        turns: still ? [] : [DRIFT.degrees],
+      });
+      m.jumpTo(was);
+      const moved = next.zoom !== settled.zoom || next.center.some((v, i) => v !== settled.center[i]);
+      settled = next;
+      return moved;
+    };
+    refitRef.current = () => {
+      if (!loaded.current || handled || focusRef.current || !fitToPlaces()) return;
+      m.easeTo({ ...settled, duration: still ? 0 : 900, easing: settleEasing, essential: true });
+      if (!still) m.once('moveend', drift);
+    };
 
     /*
       The camera: a rise and a swing into the settled pose, then a slow turn
@@ -1145,12 +1313,18 @@ export function TerrainMap({
 
     m.on('load', () => {
       loaded.current = true;
+      // The style has resolved, so each source now states how deep it goes:
+      // the first moment the button can name the size it will really fetch.
+      const planned = areaRef.current?.bbox;
+      if (planned) sizeRef.current?.(tileUrls(templatesFromStyle(m), planIsland(planned).tiles).length);
       lift();
       clearTheAir();
       raiseBuildings();
       layFog();
       // A lot to fly to takes the camera: the focus effect moves it, not the intro.
-      if (still || focusRef.current) return;
+      if (focusRef.current) return;
+      fitToPlaces();
+      if (still) { m.jumpTo(settled); return; }
       m.once('moveend', drift);
       m.easeTo({ ...settled, duration: HERO.introMs, easing: settleEasing, essential: true });
     });
@@ -1333,6 +1507,10 @@ export function TerrainMap({
     // mount and a fresh map, not a map of the island asked to show the campus.
   }, []);
 
+  // Places that arrive after the map has loaded get the first view fitted to them too.
+  const placeKey = places.map((place) => place.id).join('|');
+  React.useEffect(() => { refitRef.current?.(); }, [placeKey]);
+
   const recommendedKey = [...(highlightedPlaceIds ?? [])].sort().join('|');
   React.useEffect(() => {
     const m = map.current;
@@ -1406,7 +1584,7 @@ export function TerrainMap({
       */
       const tale = tales?.get(place.id);
       const visual = placeMarkerVisual(place);
-      el.innerHTML = `<span class="cg-top">${tale ? `<button type="button" class="cg-tale" aria-label="${esc(t(strings.place.stories))}: ${esc(t(place.name))}"><img src="${esc(API_BASE)}${esc(tale)}" alt=""></button>` : ''}<span class="cg-place-pin" style="--cg-place-colour:${visual.colour}"><span class="cg-place-pin-tail"></span><span class="cg-place-pin-core">${placeMarkerHtml(place)}</span></span></span>`;
+      el.innerHTML = `<span class="cg-top">${tale ? `<button type="button" class="cg-tale" aria-label="${esc(t(strings.place.stories))}: ${esc(t(place.name))}"><img src="${esc(API_BASE)}${esc(tale)}" alt=""></button>` : ''}<span class="cg-place-pin" style="--cg-place-colour:${visual.colour}"><span class="cg-place-pin-tail"></span><span class="cg-place-pin-core">${placeMarkerHtml(place)}</span>${placeScoreHtml(place)}</span></span>`;
       el.addEventListener('click', () => onSelect(place));
       /*
         The poster answers first and keeps the tap. Without stopping it here
@@ -1498,6 +1676,65 @@ export function TerrainMap({
       el.innerHTML = STOP_SVG;
       markers.current.push(
         new Marker({ element: el, anchor: 'center' }).setLngLat([stop.lng, stop.lat]).addTo(m),
+      );
+    }
+
+    /*
+      The piers, in the same tier as the stops and for the same reasons.
+
+      A pier may be known only by its Thai name, so the label falls back to
+      it rather than inventing an English one - the same rule the boat screen
+      follows for the same field.
+    */
+    /*
+      DERIVED HERE, NOT PASSED IN. The piers of an area are a shipped fact -
+      `piersIn` reads the surveyed list that travels with the app - so the
+      map, which already knows its area, can ask for them itself. Threading
+      them down from the screen would have made two components carry a prop
+      whose value neither of them chooses, and the drawn island cannot place
+      a pier anyway (a traced silhouette has no real coordinates).
+    */
+    for (const pier of area ? piersIn(area.key) : []) {
+      const el = document.createElement('div');
+      el.className = 'cg-pier';
+      el.setAttribute('role', 'img');
+      const named = t(pierName(pier));
+      el.setAttribute('aria-label', `${t({ en: 'Pier', th: 'ท่าเรือ', zh: '码头' })}: ${named}`);
+      el.innerHTML = PIER_SVG;
+      markers.current.push(
+        new Marker({ element: el, anchor: 'center' }).setLngLat([pier.lng, pier.lat]).addTo(m),
+      );
+    }
+
+    /*
+      THE TRASH TRAPS (CHV-37), DERIVED THE SAME WAY THE PIERS ARE.
+
+      `trapsIn` ships empty today - no trap is in any water and docs/87 §4 is
+      the form that finds out where one could go - so this loop draws nothing
+      and is meant to. The day a trap is seeded the pin appears here with no
+      other change, which is what `trash-trap.ts` promises in its header.
+
+      A PROPOSED TRAP IS NOT DRAWN. `proposed` means somebody suggested the
+      spot, not that a net is floating there, and the whole argument in
+      `drop-off.ts` about pins for things that are not there applies: a
+      traveller does not walk to a beach to see a plan.
+    */
+    for (const trap of (area ? trapsIn(area.key) : []).filter((t) => !t.proposed)) {
+      const el = document.createElement('div');
+      el.className = 'cg-trap';
+      el.setAttribute('role', 'img');
+      /*
+        The label carries the catch, because a pin that says only "trap" says
+        nothing a sponsor or a traveller wanted to know - and `sayCaught`
+        already refuses to turn an unweighed trap into a zero.
+      */
+      el.setAttribute(
+        'aria-label',
+        `${t({ en: 'Trash trap', th: 'ตะแกรงดักขยะ', zh: '垃圾拦截网' })}: ${t(trap.name)}. ${t(sayCaught(trap))}`,
+      );
+      el.innerHTML = TRAP_SVG;
+      markers.current.push(
+        new Marker({ element: el, anchor: 'center' }).setLngLat([trap.lng, trap.lat]).addTo(m),
       );
     }
 
@@ -2124,7 +2361,11 @@ export function TerrainMap({
       <div
         ref={holder}
         className={fullScreenControls ? 'cg-fullscreen' : undefined}
-        style={{ position: 'absolute', inset: 0 }}
+        style={{
+          position: 'absolute', inset: 0,
+          ['--cg-inset-top' as string]: `${inset?.top ?? 0}px`,
+          ['--cg-inset-bottom' as string]: `${inset?.bottom ?? 0}px`,
+        }}
       />
       {/*
         Outside the map's rectangle, over the top of it: see the note on
@@ -2132,7 +2373,7 @@ export function TerrainMap({
         inside that div belongs to MapLibre.
       */}
       <div ref={grade} className="cg-grade" />
-      <MapLegend places={places} explored={explored} />
+      <MapLegend places={places} explored={explored} bottom={12 + (inset?.bottom ?? 0)} />
     </View>
   );
 }

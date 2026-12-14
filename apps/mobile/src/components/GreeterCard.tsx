@@ -1,5 +1,12 @@
 /**
- * The island's greeter, on Home.
+ * The island's greeter.
+ *
+ * NOTHING RENDERS THIS TODAY. The owner took it off Home in the redesign
+ * (docs/86), with the score card. The reasoning below about WHERE on Home it
+ * sat is kept as the record of why it was never a hero - but it is no longer
+ * on Home at all. `GreeterMark`, the greeter standing beside the headline in
+ * the hero, is a different component and is NOT affected: ChangChang is still
+ * the first thing on the screen, just not a card of her own.
  *
  * WHERE IT SITS AND WHY IT IS NOT AT THE TOP. Home's header says the order is
  * the argument: what is true here now, then where to go, then what you can do.
@@ -82,7 +89,7 @@ export function GreeterCard({ area }: { area: AreaKey }) {
         <View style={{ overflow: 'hidden' }}>
           <Image
             source={{ uri: photoUri(SHORE) }}
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
             resizeMode="cover"
             // Decorative. The card says in words what it is; a screen reader
             // announcing a beach between the name and the description would
@@ -96,7 +103,7 @@ export function GreeterCard({ area }: { area: AreaKey }) {
             a hard horizontal line across the card. It also lifts the sand
             right where his feet and shadow cross the edge.
           */}
-          <View style={[StyleSheet.absoluteFillObject, { pointerEvents: 'none' }]}>
+          <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
             <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100">
               <Defs>
                 <LinearGradient id="greeter-foot" x1="0" y1="0" x2="0" y2="1">

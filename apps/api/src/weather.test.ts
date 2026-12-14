@@ -96,6 +96,56 @@ describe('getWeather', () => {
     assert.equal(svc.asked.length, 4);
   });
 
+  test('AN AREA WITH NO TMD STATION STILL GETS THE NATIONAL WARNINGS', async () => {
+    /*
+      The warnings used to be fetched inside the station read, and the station
+      read runs only for an area in STATION_AREAS - today only the island. So
+      Samui, both campuses and Si Racha never asked for a warning at all and
+      their cards said the official warnings could not be read.
+
+      A TMD warning is issued for the country. `WeatherWarningNews` answers
+      for all of Thailand in one request and carries no area, so there was
+      never anything to gate it on.
+
+      Samui here, because it has no station: the station feed must not be
+      asked for, and the warning must arrive anyway.
+    */
+    const svc = fakeService((url) => {
+      if (url.includes('marine-api')) return sea();
+      if (url.includes('WeatherWarningNews')) return { WarningNews: [{
+        IssueNo: '7', TitleThai: 'พายุฤดูร้อน', WebUrlThai: 'https://www.tmd.go.th/warning/7',
+      }] };
+      return air();
+    });
+    const r = await getWeather('samui', {
+      now: T0, fetchImpl: svc.fetchImpl, tmd: { uid: 'server-user', apiKey: 'server-key' },
+    });
+    assert.equal(r.officialAlertStatus, 'active',
+      'an area without a station stopped being told what TMD is warning the country about');
+    assert.equal(r.officialAlerts?.[0]?.title, 'พายุฤดูร้อน');
+    assert.ok(
+      !svc.asked.some((u) => u.includes('Weather3HoursBySynop')),
+      'Samui asked for the Ko Sichang station, which reports for an island 500 km away',
+    );
+    assert.equal(r.provider, 'open-meteo', 'the figures still come from the model here');
+  });
+
+  test('the national warnings are fetched once, not once per area', async () => {
+    // One answer for the whole country: five areas must not be five requests.
+    const svc = fakeService((url) => {
+      if (url.includes('marine-api')) return sea();
+      if (url.includes('WeatherWarningNews')) return { WarningNews: [] };
+      return air();
+    });
+    const tmd = { uid: 'server-user', apiKey: 'server-key' };
+    await getWeather('samui', { now: T0, fetchImpl: svc.fetchImpl, tmd });
+    await getWeather('rmutt', { now: T0, fetchImpl: svc.fetchImpl, tmd });
+    assert.equal(
+      svc.asked.filter((u) => u.includes('WeatherWarningNews')).length, 1,
+      'each area asked TMD the same national question again',
+    );
+  });
+
   test('a TMD outage falls back to Open-Meteo without making the weather card fail', async () => {
     const svc = fakeService((url) => url.includes('data.tmd.go.th') ? new Error('TMD unavailable') : bothOk(url));
     const r = await getWeather('koh-sichang', {

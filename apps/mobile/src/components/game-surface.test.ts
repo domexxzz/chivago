@@ -104,6 +104,24 @@ const EVIDENCE_LAYER: Record<string, string> = {
   'FairScreen.tsx': 'where a stall is, on the organiser’s plan',
   'CampusServicesScreen.tsx': 'a university’s own services, and a health line is not play',
   /*
+    The boat is the plainest case on this list. A held seat decides whether
+    somebody gets off an island, the departure time came off an operator's
+    own sign, and the screen's central sentence is that this app cannot take
+    the fare. A bevelled, springy surface under any of those three would be
+    the interface treating a boat somebody has to catch as a thing to play
+    with - and the uncounted case, where a seat is only a REQUEST, is the one
+    that most needs to read as plainly as it is written.
+  */
+  'BoatScreen.tsx': 'a seat on a real boat, from an operator’s own sign, paid for at the pier',
+  /*
+    The package is the boat's case again, doubled. Its central sentences say
+    that neither half is reserved and that a half which ended did not take
+    the other with it - somebody reads those to decide whether they still
+    have a bed on an island. A springy, game-like surface under that would
+    be the interface treating a night with nowhere to sleep as play.
+  */
+  'TripPackagesScreen.tsx': 'a crossing and a bed somebody is relying on, neither of them reserved',
+  /*
     Home is the hard case and it lands here on purpose.
 
     It is a hub carrying both layers at once: the board and the quest strip are
@@ -136,6 +154,12 @@ const EVIDENCE_LAYER: Record<string, string> = {
   'AdventureScreen.tsx': 'story presentation is playful, but its check-in and server-confirmed reward are evidence',
   'AdventureVerificationScreen.tsx': 'camera, GPS, evidence and host approval are security decisions, not play',
   'TravelJournalScreen.tsx': 'personal notes sit on immutable verified travel events and privacy controls',
+  /*
+    A debris report earns nothing on purpose, and a bevel would say the
+    opposite: it is a photograph the municipality decides tomorrow's rounds
+    from, and the screen has to look like the work queue it feeds.
+  */
+  'DebrisReportScreen.tsx': 'a report the municipality acts on, and it pays nothing by design',
 };
 
 const imports = (file: string): string => {

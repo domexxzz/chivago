@@ -17,6 +17,7 @@
  * model over published typical rates, and it says so on every response.
  */
 
+import type { AreaKey } from './areas.ts';
 import { ISLAND_TZ } from './wallet.ts';
 import type { Bilingual } from './types.ts';
 
@@ -59,11 +60,18 @@ export interface PriceForecast {
 }
 
 /**
- * Typical off-peak rates, in THB. NOT quotes.
+ * Typical off-peak rates on KOH SAMUI, in THB. NOT quotes, and NOT the
+ * island the app opens on.
  *
  * `stay` is a mid-range double per night, `ferry` a one-way Donsak crossing,
- * `flight` a one-way Bangkok hop, `scooter` a day's hire. Dated so a constant
- * is never mistaken for live pricing.
+ * `flight` a one-way Bangkok hop into Samui's own airport, `scooter` a day's
+ * hire. Dated so a constant is never mistaken for live pricing.
+ *
+ * EVERY FIGURE HERE IS SAMUI'S, AND NOTHING SAID SO UNTIL 13 DECEMBER 2026.
+ * `DEFAULT_AREA` has been `koh-sichang` for weeks, so `/prices` was answering
+ * about an island twelve kilometres off Si Racha with a Donsak ferry fare and
+ * a flight to an airport that island does not have. The numbers were never
+ * wrong; the question they were answering was.
  */
 export const BASELINE = {
   asOf: '2026-09-01',
@@ -72,6 +80,31 @@ export const BASELINE = {
   flight: 2200,
   scooter: 250,
 } as const;
+
+export type Baseline = typeof BASELINE;
+
+/**
+ * WHICH AREAS HAVE A SOURCED BASELINE. Samui, and only Samui.
+ *
+ * Koh Sichang is absent on purpose, and absence is the answer rather than a
+ * gap waiting to be filled with something plausible. The crossings in
+ * `boat.ts` already carry `fare: null` because the provincial page states no
+ * fare and the 40 / 50 / 60-baht figures in circulation come from blogs that
+ * contradict each other. Putting any of them here would turn a number nobody
+ * published into a band the traveller books on - and `esg.ts` refuses to
+ * print a carbon figure for exactly this reason.
+ *
+ * Filling this in needs somebody to come back from the island with a stated
+ * fare and a stated room rate, which is what the 18-20 December field trip is
+ * for. Until then the honest answer is that we do not know.
+ */
+export const BASELINE_BY_AREA: Partial<Record<AreaKey, Baseline>> = {
+  samui: BASELINE,
+};
+
+/** The baseline for an area, or null where nobody has measured one. */
+export const baselineFor = (area: AreaKey): Baseline | null =>
+  BASELINE_BY_AREA[area] ?? null;
 
 /**
  * Koh Samui's seasons, by month.
@@ -157,7 +190,13 @@ export function forecastPrice(
   category: PriceCategory,
   date: string,
   now: Date,
-): PriceForecast {
+  area: AreaKey,
+): PriceForecast | null {
+  // No sourced rates for this area means no forecast, not a borrowed one.
+  // `area` is required so that adding a caller cannot quietly inherit Samui.
+  const baseline = baselineFor(area);
+  if (baseline === null) return null;
+
   const [, monthStr, dayStr] = date.split('-');
   const month = Number(monthStr);
   const md = `${monthStr}-${dayStr}`;
@@ -177,7 +216,7 @@ export function forecastPrice(
   // A scooter is hired from a shop that does not care what week it is.
   const applicable = category === 'scooter' ? drivers.slice(0, 1) : drivers;
   const multiplier = applicable.reduce((n, d) => n * d.effect, 1);
-  const typical = BASELINE[category] * multiplier;
+  const typical = baseline[category] * multiplier;
 
   const daysAhead = Math.round(
     (new Date(`${date}T12:00:00+07:00`).getTime() - now.getTime()) / DAY_MS,
@@ -198,9 +237,9 @@ export function forecastPrice(
     drivers: applicable,
     confidence,
     caveat: {
-      en: `A range, not a quote. Modelled from season and typical rates as of ${BASELINE.asOf}; no partner inventory yet.`,
-      th: `เป็นช่วงราคา ไม่ใช่ราคาจอง คำนวณจากฤดูกาลและค่าเฉลี่ย ณ ${BASELINE.asOf} ยังไม่ได้เชื่อมราคาจริงจากพาร์ตเนอร์`,
-      zh: `这是价格区间，不是报价。根据季节和截至 ${BASELINE.asOf} 的常见价格建模得出；尚未接入合作伙伴的实际库存。`,
+      en: `A range, not a quote. Modelled from season and typical rates as of ${baseline.asOf}; no partner inventory yet.`,
+      th: `เป็นช่วงราคา ไม่ใช่ราคาจอง คำนวณจากฤดูกาลและค่าเฉลี่ย ณ ${baseline.asOf} ยังไม่ได้เชื่อมราคาจริงจากพาร์ตเนอร์`,
+      zh: `这是价格区间，不是报价。根据季节和截至 ${baseline.asOf} 的常见价格建模得出；尚未接入合作伙伴的实际库存。`,
     },
   };
 }
@@ -231,8 +270,15 @@ export interface MonthOutlook {
 export function outlookAhead(
   category: PriceCategory,
   now: Date,
-  months = 6,
+  months: number,
+  area: AreaKey,
 ): MonthOutlook[] {
+  // Same rule as `forecastPrice`: an area with no sourced baseline gets an
+  // empty outlook, which the caller renders as "we do not know" rather than
+  // as a flat column of Samui's seasons.
+  const baseline = baselineFor(area);
+  if (baseline === null) return [];
+
   const out: MonthOutlook[] = [];
   const [y0, m0] = islandDay(now).split('-').map(Number);
 
@@ -249,7 +295,7 @@ export function outlookAhead(
     ));
     const confidence = confidenceFor(daysAhead);
     const spread = SPREAD[confidence];
-    const typical = BASELINE[category] * season.effect;
+    const typical = baseline[category] * season.effect;
 
     out.push({
       month,

@@ -1,5 +1,9 @@
 /**
- * Seed content for the Koh Samui pilot.
+ * Seed content for the pilot areas.
+ *
+ * This said "the Koh Samui pilot" until 5 December 2026, by which time the
+ * pilot was Koh Sichang and the five `SG-` briefs below were its field-trial
+ * pack. Samui is still seeded and still works; it is no longer the subject.
  *
  * Lifted from the prototype's PLACES / QUESTS / OFFERS constants. The handoff
  * calls these "seed content, not schema - but realistic and worth keeping for
@@ -1323,6 +1327,128 @@ export const SEED_QUESTS: Quest[] = [
     host: SEED_HOSTS.sichangTeam!, kind: 'weekend',
     lat: 13.161443, lng: 100.810441, geofenceRadiusM: 120,
   },
+  /*
+    Six shorelines, because an agreement needs six and the five above reach
+    three.
+
+    `coastalCalibration` credits a weighed proof to the shoreline nearest its
+    QUEST'S pin rather than to wherever the walker stood, and `rankAgreement`
+    returns null below `MIN_SEGMENTS_FOR_AGREEMENT`, which is six. The five
+    pilot quests sit on four distinct pins touching three segments, and
+    `complete: []` in the quest state machine means one person finishes one
+    quest once - so no amount of walking turns one quest into six shorelines.
+    The console route that would let the island write its own is closed here
+    on purpose: `isHostQuestArea()` admits only an area with
+    `university: true`, and `koh-sichang` does not set it. Six seeded quests
+    is the only way left, and without them the field day of 18-20 December
+    2026 returns an empty table however well it is walked.
+
+    Walking order, north to south: segments 36, 37, 32, 31, 30, 29, all on
+    Tham Phang, 3,109 m end to end.
+
+    THE COORDINATES CAME OFF THE PUBLISHED COASTLINE, NOT OFF THE ISLAND.
+    Each is a point on its own segment's OpenStreetMap path - the same points
+    `metresToSegment` measures to - so each sits 0 m from the shoreline it is
+    meant to credit and nearer to none other. The closest two pins are 243 m
+    apart, which clears two touching 120 m fences by 3 m; moving that pair
+    together would put one person inside two quests at once. What none of
+    this establishes is that a human being can stand there: the line is a
+    coastline, not a path, and a point on it may be a cliff, water or
+    somebody's land. Whoever walks the island moves every pin to ground a
+    person can reach and runs the distance check again before the day counts
+    - docs/99-the-field-day-th.md, section 2.
+
+    EXP only and `rewardPoints: 0`, like the five above, because this pilot
+    has never promised a payment and six more quests are not where that
+    starts. 200 each matches SG-03, the only other cleanup in the published
+    set. `duration` stays 'Pilot schedule' for the same reason it does there:
+    it parses to zero volunteer hours, and zero is the honest figure until
+    somebody has actually timed one of these walks.
+  */
+  {
+    id: 'q-sg-shore-36',
+    code: 'SG-06',
+    name: { en: 'Tham Phang shoreline 36', th: 'ชายฝั่งถ้ำพัง ช่วง 36', zh: '探蓬海滩沿岸 36 段' },
+    where: {
+      en: 'Shoreline segment 36, Tham Phang, Koh Sichang',
+      th: 'ชายฝั่งช่วง 36 หาดถ้ำพัง เกาะสีชัง',
+      zh: '锡昌岛探蓬海滩沿岸 36 段',
+    },
+    duration: { en: 'Pilot schedule', th: 'ตามรอบทดลอง', zh: '试运行时段' },
+    rewardPoints: 0, rewardExp: 200, rewardCurrency: 'trip',
+    host: SEED_HOSTS.sichangTeam!, kind: 'today',
+    lat: 13.147910, lng: 100.803682, geofenceRadiusM: 120,
+  },
+  {
+    id: 'q-sg-shore-37',
+    code: 'SG-07',
+    name: { en: 'Tham Phang shoreline 37', th: 'ชายฝั่งถ้ำพัง ช่วง 37', zh: '探蓬海滩沿岸 37 段' },
+    where: {
+      en: 'Shoreline segment 37, Tham Phang, Koh Sichang',
+      th: 'ชายฝั่งช่วง 37 หาดถ้ำพัง เกาะสีชัง',
+      zh: '锡昌岛探蓬海滩沿岸 37 段',
+    },
+    duration: { en: 'Pilot schedule', th: 'ตามรอบทดลอง', zh: '试运行时段' },
+    rewardPoints: 0, rewardExp: 200, rewardCurrency: 'trip',
+    host: SEED_HOSTS.sichangTeam!, kind: 'today',
+    lat: 13.147579, lng: 100.799493, geofenceRadiusM: 120,
+  },
+  {
+    id: 'q-sg-shore-32',
+    code: 'SG-08',
+    name: { en: 'Tham Phang shoreline 32', th: 'ชายฝั่งถ้ำพัง ช่วง 32', zh: '探蓬海滩沿岸 32 段' },
+    where: {
+      en: 'Shoreline segment 32, Tham Phang, Koh Sichang',
+      th: 'ชายฝั่งช่วง 32 หาดถ้ำพัง เกาะสีชัง',
+      zh: '锡昌岛探蓬海滩沿岸 32 段',
+    },
+    duration: { en: 'Pilot schedule', th: 'ตามรอบทดลอง', zh: '试运行时段' },
+    rewardPoints: 0, rewardExp: 200, rewardCurrency: 'trip',
+    host: SEED_HOSTS.sichangTeam!, kind: 'today',
+    lat: 13.136119, lng: 100.805239, geofenceRadiusM: 120,
+  },
+  {
+    id: 'q-sg-shore-31',
+    code: 'SG-09',
+    name: { en: 'Tham Phang shoreline 31', th: 'ชายฝั่งถ้ำพัง ช่วง 31', zh: '探蓬海滩沿岸 31 段' },
+    where: {
+      en: 'Shoreline segment 31, Tham Phang, Koh Sichang',
+      th: 'ชายฝั่งช่วง 31 หาดถ้ำพัง เกาะสีชัง',
+      zh: '锡昌岛探蓬海滩沿岸 31 段',
+    },
+    duration: { en: 'Pilot schedule', th: 'ตามรอบทดลอง', zh: '试运行时段' },
+    rewardPoints: 0, rewardExp: 200, rewardCurrency: 'trip',
+    host: SEED_HOSTS.sichangTeam!, kind: 'today',
+    lat: 13.134918, lng: 100.807114, geofenceRadiusM: 120,
+  },
+  {
+    id: 'q-sg-shore-30',
+    code: 'SG-10',
+    name: { en: 'Tham Phang shoreline 30', th: 'ชายฝั่งถ้ำพัง ช่วง 30', zh: '探蓬海滩沿岸 30 段' },
+    where: {
+      en: 'Shoreline segment 30, Tham Phang, Koh Sichang',
+      th: 'ชายฝั่งช่วง 30 หาดถ้ำพัง เกาะสีชัง',
+      zh: '锡昌岛探蓬海滩沿岸 30 段',
+    },
+    duration: { en: 'Pilot schedule', th: 'ตามรอบทดลอง', zh: '试运行时段' },
+    rewardPoints: 0, rewardExp: 200, rewardCurrency: 'trip',
+    host: SEED_HOSTS.sichangTeam!, kind: 'today',
+    lat: 13.129578, lng: 100.807832, geofenceRadiusM: 120,
+  },
+  {
+    id: 'q-sg-shore-29',
+    code: 'SG-11',
+    name: { en: 'Tham Phang shoreline 29', th: 'ชายฝั่งถ้ำพัง ช่วง 29', zh: '探蓬海滩沿岸 29 段' },
+    where: {
+      en: 'Shoreline segment 29, Tham Phang, Koh Sichang',
+      th: 'ชายฝั่งช่วง 29 หาดถ้ำพัง เกาะสีชัง',
+      zh: '锡昌岛探蓬海滩沿岸 29 段',
+    },
+    duration: { en: 'Pilot schedule', th: 'ตามรอบทดลอง', zh: '试运行时段' },
+    rewardPoints: 0, rewardExp: 200, rewardCurrency: 'trip',
+    host: SEED_HOSTS.sichangTeam!, kind: 'today',
+    lat: 13.126032, lng: 100.807744, geofenceRadiusM: 120,
+  },
 ];
 
 /**
@@ -1330,12 +1456,17 @@ export const SEED_QUESTS: Quest[] = [
  *
  * `SEED_QUESTS` remains the historical content catalogue because completed
  * progress and ledger rows can still refer to an older quest. New clients,
- * API reads and fresh database seeds publish only the five verified Koh
- * Sichang field-trial quests. Keeping that boundary in one exported value
- * prevents a stale database or the offline demo from bringing retired quests
- * back into the UI.
+ * API reads and fresh database seeds publish the five verified Koh Sichang
+ * field-trial quests and the six shoreline quests the drift calibration
+ * needs. Keeping that boundary in one exported value prevents a stale
+ * database or the offline demo from bringing retired quests back into the
+ * UI.
  */
-export const ACTIVE_QUEST_CODES = ['SG-01', 'SG-02', 'SG-03', 'SG-04', 'SG-05'] as const;
+export const ACTIVE_QUEST_CODES = [
+  'SG-01', 'SG-02', 'SG-03', 'SG-04', 'SG-05',
+  // The six shorelines the calibration needs. See the block above them.
+  'SG-06', 'SG-07', 'SG-08', 'SG-09', 'SG-10', 'SG-11',
+] as const;
 
 export function isActiveQuestCode(code: string): boolean {
   return (ACTIVE_QUEST_CODES as readonly string[]).includes(code.toUpperCase());

@@ -1,5 +1,7 @@
 /**
- * The board on Home: what everybody else in this area has left behind.
+ * The area's board: what everybody else in this area has left behind. It
+ * was on Home and now heads the Community screen, beside the posts - the
+ * two places where other people's words are (UX review item 5).
  *
  * Every phone here is its own account - no sign-up, no password, nothing to
  * link - so a room full of people using the app at once used to be a room
@@ -108,16 +110,18 @@ function EntryCard({ entry, onOpenPlace }: { entry: BoardEntry; onOpenPlace: (pl
 }
 
 export function BoardFeed({
-  entries, loading, error, onRetry, onOpenPlace,
+  entries, loading, error, onRetry, onOpenPlace, flush = false,
 }: {
   entries: BoardEntry[] | null;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
   onOpenPlace: (placeId: string) => void;
+  /** Inside a screen that already keeps the gutter: no padding of its own. */
+  flush?: boolean;
 }) {
   return (
-    <View style={{ paddingHorizontal: gutter, paddingTop: 22 }}>
+    <View style={flush ? undefined : { paddingHorizontal: gutter, paddingTop: 22 }}>
       <Heading size={17}>{t(strings.board.title)}</Heading>
       <Body size={13} colour={color.neutral600} style={{ marginTop: 2, marginBottom: 12 }}>
         {t(strings.board.subtitle)}

@@ -38,7 +38,7 @@ import { ensureWallet, grantOpeningBalance } from './wallet-service.ts';
 import { habitatEvidenceFor } from './wellness-service.ts';
 import { issueLinkCode, LINK_CODE_TTL_MS } from './account-service.ts';
 import {
-  areaByKey, collectionSummary, companionsFor, inArea, islandDateKey, LAYERS_WITH_SPECIES,
+  DEFAULT_AREA, areaByKey, collectionSummary, companionsFor, inArea, islandDateKey, LAYERS_WITH_SPECIES,
 } from '@chivago/core';
 
 const USER = process.env.CHIVAGO_SHOWCASE_USER ?? 'showcase-demo';
@@ -131,7 +131,7 @@ for (const daysAgo of DAYS_AGO) {
 // What that produced, read back the way the app reads it
 // ---------------------------------------------------------------------------
 
-const companions = companionsFor(habitatEvidenceFor(db, USER));
+const companions = companionsFor(habitatEvidenceFor(db, USER), DEFAULT_AREA);
 const summary = collectionSummary(companions);
 
 console.log(`\n[showcase] ${written} new check-ins across ${places.length} habitats`);

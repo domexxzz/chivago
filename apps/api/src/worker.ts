@@ -32,6 +32,7 @@ import { nextDueAt, runDueSweeps, type LastRunAt, type Sweep } from './sweeps.ts
 import { servedFromExport } from './served-from-export.ts';
 import { edgeCacheKey, edgeCacheable, forClient, forEdge } from './edge-cache.ts';
 import { containerTranscoder, setTranscoder } from './transcode.ts';
+import { DRIFT_PATH, publishDriftRun, publishedDriftResponse } from './drift-publish.ts';
 import type { ChivagoEncoder as ChivagoEncoderClass } from './encoder-container.ts';
 
 /*
@@ -254,6 +255,17 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
 
+    /*
+      THE DRIFT RUN BEFORE THE FILE OF THE SAME NAME. The hourly run lives in
+      R2 (drift-publish.ts) and the committed one in the export; the newer is
+      the one in R2 whenever there is one, and when there is not, this falls
+      through to the export exactly as before.
+    */
+    if (url.pathname === DRIFT_PATH && (request.method === 'GET' || request.method === 'HEAD')) {
+      const published = await publishedDriftResponse(env.UPLOADS, request.method);
+      if (published) return published;
+    }
+
     const isAsset = servedFromExport(url.pathname);
 
     /*
@@ -291,5 +303,24 @@ export default {
     }
 
     return pilot.fetch(request);
+  },
+
+  /*
+    The cron trigger in wrangler.jsonc: one drift run an hour, in the Worker
+    rather than the Durable Object. It is half a second of arithmetic, and the
+    object is single-threaded - half a second there is half a second in which
+    an SOS waits behind a weather model.
+
+    A throw is logged and rethrown, so a failing run shows as a failed
+    invocation in the dashboard rather than as a quietly stale island.
+  */
+  async scheduled(controller: ScheduledController, env: Env): Promise<void> {
+    try {
+      const run = await publishDriftRun(env.UPLOADS, controller.scheduledTime);
+      console.log(`[chivago] drift run ${run.issued}: ${run.contacts} contacts, busiest ${run.max}`);
+    } catch (err) {
+      console.error('[chivago] drift run failed; the previous one stays until it expires', err);
+      throw err;
+    }
   },
 };

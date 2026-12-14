@@ -3309,6 +3309,143 @@ export function migrate(db: DB): string[] {
   applied.push('drift_runs');
 
   /*
+    Debris reports and the cases they become.
+    -----------------------------------------
+    A traveller photographs rubbish that washed up and answers three questions;
+    packages/core/src/debris-report.ts decides whether that is a new case, one
+    more pair of eyes on an open case, or something to send back.
+
+    TWO TABLES BECAUSE THEY ARE TWO THINGS. A report is something a PERSON did
+    and goes with them (`ON DELETE CASCADE`, which `DELETE /profile` leans on).
+    A case is the municipality's record of a pile - where, since when, what
+    became of it - and carries nobody's identity, so it outlives the reports
+    that opened it.
+
+    `lat`/`lng` on the case are the FIRST report's, never an average: an
+    officer walks to a point somebody stood on, not to the middle of four.
+
+    `photo_path` is NULL exactly when the report was sent back. A photograph we
+    refuse is a photograph we do not keep; the row stays so the triage board
+    can count what it turned away, and so the sender can see why. A row that
+    goes - with its account, usually - queues its photograph for the alarm
+    that drains `media_deletions`, as `proof_files` does: the cascade removes
+    rows, never bytes.
+
+    `number` is UNIQUE so two cases racing for the same month's next number
+    fail loudly rather than share one.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS debris_cases (
+      id             TEXT PRIMARY KEY,
+      number         TEXT NOT NULL UNIQUE,
+      area           TEXT NOT NULL,
+      lat            REAL NOT NULL,
+      lng            REAL NOT NULL,
+      status         TEXT NOT NULL DEFAULT 'open'
+                     CHECK (status IN ('open','assigned','closed','dismissed')),
+      opened_at      TEXT NOT NULL,
+      last_report_at TEXT NOT NULL,
+      -- A case opened for what a part-collection left behind: the case it came
+      -- from, and the signal it carries over until somebody reports it afresh.
+      follow_up_of      TEXT REFERENCES debris_cases(id),
+      carried_amount    TEXT CHECK (carried_amount IN ('bag','pile','strand')),
+      carried_access    TEXT CHECK (carried_access IN ('walk','climb','boat_only')),
+      carried_reporters INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_debris_cases_open ON debris_cases(area, status, last_report_at DESC);
+
+    CREATE TABLE IF NOT EXISTS debris_reports (
+      id            TEXT PRIMARY KEY,
+      user_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      case_id       TEXT REFERENCES debris_cases(id),
+      lat           REAL NOT NULL,
+      lng           REAL NOT NULL,
+      accuracy_m    REAL,
+      taken_at      TEXT NOT NULL,
+      submitted_at  TEXT NOT NULL,
+      kinds         TEXT NOT NULL,
+      amount        TEXT NOT NULL CHECK (amount IN ('bag','pile','strand')),
+      access        TEXT NOT NULL CHECK (access IN ('walk','climb','boat_only')),
+      verdict       TEXT NOT NULL CHECK (verdict IN ('opened','merged','rejected')),
+      reject_reason TEXT CHECK (reject_reason IN ('mocked','outside_area','stale')),
+      photo_path    TEXT,
+      photo_mime    TEXT,
+      CHECK ((verdict = 'rejected') = (case_id IS NULL)),
+      CHECK ((verdict = 'rejected') = (photo_path IS NULL))
+    );
+    CREATE INDEX IF NOT EXISTS idx_debris_reports_case ON debris_reports(case_id);
+    CREATE INDEX IF NOT EXISTS idx_debris_reports_user ON debris_reports(user_id, submitted_at DESC);
+
+    CREATE TRIGGER IF NOT EXISTS debris_reports_queue_deleted_photo
+      AFTER DELETE ON debris_reports
+      WHEN old.photo_path IS NOT NULL
+      BEGIN INSERT OR IGNORE INTO media_deletions(key, queued_at) VALUES (old.photo_path, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
+  `);
+  applied.push('debris_reports');
+
+  /*
+    What an officer decided about a debris case, and who.
+    ---------------------------------------------------------
+    The desk suggests an order and never gives one; the officer who knows the
+    beach decides. So every decision is a row: which, by whom (the name the
+    console session carries), when, and the words they gave. A dismissal must
+    carry words - the reporter is shown that their case was closed, and "no
+    reason" is not something to show them.
+
+    Append-only. A decision is changed by a later decision, never by editing
+    the earlier one, so the record of what was decided stays what was decided.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS debris_case_events (
+      id       TEXT PRIMARY KEY,
+      case_id  TEXT NOT NULL REFERENCES debris_cases(id) ON DELETE CASCADE,
+      at       TEXT NOT NULL,
+      actor    TEXT NOT NULL,
+      action   TEXT NOT NULL CHECK (action IN ('assigned','dismissed','closed')),
+      note     TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_debris_case_events_case ON debris_case_events(case_id, at);
+  `);
+  applied.push('debris_case_events');
+
+  /*
+    What came off the beach when a debris case was closed (board F7).
+    -----------------------------------------------------------------
+    One row a case, written once, by the officer who weighed it. `weight_kg`
+    is the one number in this whole flow that came off a scale, so it is
+    required and positive. `found_kinds` is what was really there, kept beside
+    what the reporters said, so the island learns how well a traveller's
+    report matches the beach.
+
+    A part-collection closes THIS case with what was carried away and opens a
+    new one for what is left (`follow_up_case_id`), rather than leaving a case
+    "closed" with rubbish still on the sand: a case closed while the rubbish
+    is still there makes every number after it a lie.
+
+    The after photograph is the desk's, like the reporters', and queues itself
+    for deletion with the row.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS debris_collections (
+      case_id           TEXT PRIMARY KEY REFERENCES debris_cases(id) ON DELETE CASCADE,
+      at                TEXT NOT NULL,
+      actor             TEXT NOT NULL,
+      weight_kg         REAL NOT NULL CHECK (weight_kg > 0),
+      found_kinds       TEXT NOT NULL,
+      outcome           TEXT NOT NULL CHECK (outcome IN ('all','partial')),
+      follow_up_case_id TEXT REFERENCES debris_cases(id),
+      after_photo_path  TEXT,
+      after_photo_mime  TEXT,
+      CHECK ((outcome = 'partial') = (follow_up_case_id IS NOT NULL))
+    );
+    CREATE TRIGGER IF NOT EXISTS debris_collections_queue_deleted_photo
+      AFTER DELETE ON debris_collections
+      WHEN old.after_photo_path IS NOT NULL
+      BEGIN INSERT OR IGNORE INTO media_deletions(key, queued_at) VALUES (old.after_photo_path, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
+  `);
+  applied.push('debris_collections');
+
+  /*
     Accommodation partner workspace.
     --------------------------------
     A public `listings` row is only the traveller-facing doorway. The property,
@@ -3537,6 +3674,377 @@ export function migrate(db: DB): string[] {
   if (addColumn(db, 'accommodation_reservations', 'room_number', "TEXT NOT NULL DEFAULT ''")) {
     applied.push('accommodation_reservations.room_number');
   }
+
+  /*
+    What an operator says about a listing beyond its title and price (UX
+    review item 4): one photograph, how long, when it leaves, what comes with
+    it, and how many it takes. Every column is nullable because every fact is
+    optional, and a null is "not said", never a default. listing-details.ts
+    checks each value; these columns only hold what it let through.
+
+    The photograph's key queues for deletion when it is replaced or its
+    listing goes, exactly as the shop media above.
+  */
+  if (hasTable(db, 'listings')) {
+    for (const [column, definition] of [
+      ['photo_key', 'TEXT'],
+      ['duration_minutes', 'INTEGER'],
+      ['departs_at', 'TEXT'],
+      ['includes_en', 'TEXT'],
+      ['includes_th', 'TEXT'],
+      ['max_party', 'INTEGER'],
+    ] as const) {
+      if (addColumn(db, 'listings', column, definition)) applied.push(`listings.${column}`);
+    }
+    db.exec(`
+      CREATE TRIGGER IF NOT EXISTS listings_queues_deleted_photo
+        AFTER DELETE ON listings WHEN old.photo_key IS NOT NULL
+        BEGIN INSERT OR IGNORE INTO media_deletions(key, queued_at) VALUES (old.photo_key, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
+      CREATE TRIGGER IF NOT EXISTS listings_queues_replaced_photo
+        AFTER UPDATE OF photo_key ON listings WHEN old.photo_key IS NOT NULL AND old.photo_key IS NOT new.photo_key
+        BEGIN INSERT OR IGNORE INTO media_deletions(key, queued_at) VALUES (old.photo_key, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
+      CREATE INDEX IF NOT EXISTS idx_listings_photo_key ON listings(photo_key) WHERE photo_key IS NOT NULL;
+    `);
+  }
+
+  /*
+    A seat held on something that leaves at a time. CHV-30, and CHV-28 later.
+    ---------------------------------------------------------------------
+    ONE TABLE, BECAUSE THE SPRINT PLAN COUNTED THREE BOOKING ENGINES IN THE
+    BACKLOG (docs/85 §1: CHV-28 a guide, CHV-30 a boat, CHV-31 both at once)
+    and they are the same engine with different cargo. Written as three they
+    would be three tables that cancel in three different ways, and the first
+    traveller to cancel half a package would find out which. `resource_kind`
+    is the seam the guide plugs into without a fourth.
+
+    This is NOT `accommodation_reservations`, which allocates a physical room
+    across a RANGE of dates, and not `bookings`, which records a completed
+    stay a commission may be billed on. This one holds capacity on a single
+    departure. Three different facts, three tables - the comment above the
+    accommodation table makes the same distinction for the same reason.
+
+    `was_counted` IS THE HONEST COLUMN. Nobody has published how many people
+    the Si Racha boats take (packages/core/src/boat.ts), so most of these
+    rows are a request passed to an operator, not a seat anybody counted. It
+    records what was true WHEN THE ROW WAS WRITTEN: the day an operator
+    finally states a capacity, yesterday's requests must not quietly become
+    reservations somebody is relying on.
+
+    A CANCELLATION IS A STATE CHANGE AND CANNOT BE TAKEN BACK, which is the
+    one rule all three tables share - `bookings` puts it in a trigger for the
+    same reason it is in one here, because a service can be bypassed and a
+    hand-edited row is exactly when this matters.
+
+    ON DELETE CASCADE through `users`: a hold is something a person did, and
+    `DELETE /profile` leans on these keys.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS seat_holds (
+      id            TEXT PRIMARY KEY,
+      resource_kind TEXT NOT NULL CHECK (resource_kind IN ('boat','guide')),
+      resource_id   TEXT NOT NULL,
+      user_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      -- The island's date and the stated departure, not an instant: the
+      -- sailing is "07:30 on the 19th" to everybody who sells or rides it.
+      depart_date   TEXT NOT NULL,
+      depart_time   TEXT NOT NULL,
+      seats         INTEGER NOT NULL CHECK (seats > 0),
+      was_counted   INTEGER NOT NULL CHECK (was_counted IN (0, 1)),
+      status        TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'cancelled')),
+      created_at    TEXT NOT NULL,
+      cancelled_at  TEXT,
+      cancelled_by  TEXT CHECK (cancelled_by IS NULL OR cancelled_by IN ('traveller', 'operator')),
+      CHECK ((status = 'open' AND cancelled_at IS NULL AND cancelled_by IS NULL)
+        OR (status = 'cancelled' AND cancelled_at IS NOT NULL AND cancelled_by IS NOT NULL))
+    );
+    CREATE INDEX IF NOT EXISTS idx_seat_holds_departure
+      ON seat_holds(resource_kind, resource_id, depart_date, depart_time, status);
+    CREATE INDEX IF NOT EXISTS idx_seat_holds_traveller
+      ON seat_holds(user_id, created_at DESC);
+
+    CREATE TRIGGER IF NOT EXISTS seat_holds_cancellation_is_set_once
+      BEFORE UPDATE OF cancelled_at ON seat_holds
+      WHEN OLD.cancelled_at IS NOT NULL AND OLD.cancelled_at IS NOT NEW.cancelled_at
+      BEGIN SELECT RAISE(ABORT, 'a cancellation cannot be taken back'); END;
+
+    CREATE TRIGGER IF NOT EXISTS seat_holds_departure_is_written_once
+      BEFORE UPDATE ON seat_holds
+      WHEN OLD.resource_kind IS NOT NEW.resource_kind
+        OR OLD.resource_id IS NOT NEW.resource_id
+        OR OLD.depart_date IS NOT NEW.depart_date
+        OR OLD.depart_time IS NOT NEW.depart_time
+        OR OLD.seats IS NOT NEW.seats
+        OR OLD.was_counted IS NOT NEW.was_counted
+      BEGIN SELECT RAISE(ABORT, 'which sailing, how many seats and whether they were counted are written once'); END;
+  `);
+  applied.push('seat_holds');
+
+  /*
+    Boat runs for the cases nobody can walk to. CHV-36.
+    ---------------------------------------------------------
+    TWO TABLES, because a run and a case are not the same thing and the
+    relationship between them changes: a case joins a run, may come off it
+    again before the boat goes, and the run itself may never happen.
+
+    A RUN IS A NOTE OF AN ARRANGEMENT, NOT AN ORDER THIS APP GAVE. So the
+    columns that matter are the human ones - `boat_name` as the officer was
+    given it, `arranged_by` as the person who made the call. `operator_id`
+    is nullable and stays null until that boat is one somebody has surveyed
+    into BOAT_OPERATORS; the app never fills it in by guessing from a name.
+
+    `landing_pier_id` and `landing_name` are the same pair in the other
+    direction: the pier when the place is one we have surveyed, the words
+    otherwise, and neither when nobody has said yet. The CHECK keeps them
+    from both being set, which would leave two answers to one question.
+
+    CANCELLING IS NOT LANDING, and the difference is the whole point of
+    keeping them apart. A landed run took the rubbish away, so its cases are
+    closed. A cancelled run means the boat never came and the rubbish is
+    still on that beach, so its cases go back on the waiting list - a
+    cancellation that quietly closed them would erase a real pile from the
+    island's record.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS debris_boat_runs (
+      id              TEXT PRIMARY KEY,
+      area            TEXT NOT NULL,
+      planned_for     TEXT NOT NULL,
+      boat_name       TEXT NOT NULL,
+      operator_id     TEXT,
+      said_by         TEXT NOT NULL CHECK (said_by IN ('officer','operator')),
+      read_on         TEXT NOT NULL,
+      landing_pier_id TEXT,
+      landing_name    TEXT NOT NULL DEFAULT '',
+      arranged_by     TEXT NOT NULL,
+      status          TEXT NOT NULL DEFAULT 'planned'
+                      CHECK (status IN ('planned','landed','cancelled')),
+      opened_at       TEXT NOT NULL,
+      -- Set together, and only when the boat actually landed.
+      landed_at       TEXT,
+      landed_by       TEXT,
+      weight_kg       REAL,
+      -- Set together, and only when the run was called off. Words required:
+      -- the officer who reads this next needs to know why no boat came.
+      cancelled_at    TEXT,
+      cancelled_by    TEXT,
+      cancel_reason   TEXT,
+      CHECK (NOT (landing_pier_id IS NOT NULL AND landing_name <> '')),
+      CHECK ((status = 'landed') = (landed_at IS NOT NULL)),
+      CHECK ((status = 'landed') = (weight_kg IS NOT NULL)),
+      CHECK ((status = 'cancelled') = (cancelled_at IS NOT NULL)),
+      CHECK ((status = 'cancelled') = (cancel_reason IS NOT NULL))
+    );
+    CREATE INDEX IF NOT EXISTS idx_debris_runs_area ON debris_boat_runs(area, status, planned_for DESC);
+
+    CREATE TABLE IF NOT EXISTS debris_run_cases (
+      id         TEXT PRIMARY KEY,
+      run_id     TEXT NOT NULL REFERENCES debris_boat_runs(id) ON DELETE CASCADE,
+      case_id    TEXT NOT NULL REFERENCES debris_cases(id),
+      added_at   TEXT NOT NULL,
+      added_by   TEXT NOT NULL,
+      -- A case taken off a run is MARKED OFF, NOT DELETED. The desk's rule is
+      -- that every decision is written down with the name of whoever made it,
+      -- and deciding a pile is not going on Thursday's boat after all is one
+      -- of those decisions. The debris_case_events table cannot hold it:
+      -- its CHECK allows assigned, dismissed and closed, and none of those
+      -- is what happened, so the trail for the boat half lives here.
+      removed_at TEXT,
+      removed_by TEXT,
+      CHECK ((removed_at IS NULL) = (removed_by IS NULL))
+    );
+    CREATE INDEX IF NOT EXISTS idx_debris_run_cases_run ON debris_run_cases(run_id);
+    -- One run at a time per case - but only counting the ones still on. A pile
+    -- cannot be on two boats, and a desk showing it on both would send two
+    -- crews to the same rock; a pile taken off Thursday's boat, though, must
+    -- be free to go on Friday's.
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_debris_run_cases_one
+      ON debris_run_cases(case_id) WHERE removed_at IS NULL;
+
+    -- Which boat and who arranged it are written once. A run edited after
+    -- the fact is a record of what somebody wishes had been arranged.
+    CREATE TRIGGER IF NOT EXISTS debris_runs_arrangement_is_written_once
+      BEFORE UPDATE ON debris_boat_runs
+      WHEN OLD.boat_name IS NOT NEW.boat_name
+        OR OLD.arranged_by IS NOT NEW.arranged_by
+        OR OLD.planned_for IS NOT NEW.planned_for
+      BEGIN SELECT RAISE(ABORT, 'which boat, who arranged it and for when are written once'); END;
+  `);
+  applied.push('debris_boat_runs');
+
+  /*
+    A body's beach-reward money, and whose money each reward was. CHV-35.
+    ---------------------------------------------------------
+    The ticket's reason is that a municipality funding this out of tourism tax
+    has to show its finance people what the money did. Two gaps stopped it.
+
+    WHOSE MONEY. A voucher recorded the shop and the price and not who paid,
+    so no body could total its own spending. `vouchers.funded_by` closes that,
+    and `quest_coupon_rewards.funded_by_org` is where it comes from when the
+    coupon is issued. Nullable, because almost every voucher in this database
+    is a traveller spending their own points at a shop and no body funded it -
+    and a default would make that a lie rather than an absence.
+
+    THE REWARD IS NOT FOR REPORTING. It hangs off a QUEST, which is work
+    somebody did and a reviewer approved, and never off a debris report. The
+    reporting screen promises "reporting earns no points, and that is why the
+    municipality can trust it", with tests holding it; money that paid for
+    reports would buy the island a stream of reports it could not use.
+
+    THE BUDGET. `debris_reward_funds` is per body per island, the shape
+    `org_sponsorships` already uses for a quest, down to `basis` - declared
+    money and signed money are not the same money and the report says which.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS debris_reward_funds (
+      org_id     TEXT NOT NULL REFERENCES organisations(id) ON DELETE CASCADE,
+      area       TEXT NOT NULL,
+      funded_thb INTEGER NOT NULL CHECK (funded_thb >= 0),
+      basis      TEXT NOT NULL DEFAULT 'declared' CHECK (basis IN ('declared','signed')),
+      started_at TEXT NOT NULL,
+      created_by TEXT,
+      PRIMARY KEY (org_id, area)
+    );
+    CREATE INDEX IF NOT EXISTS idx_debris_reward_funds_area ON debris_reward_funds(area);
+  `);
+  applied.push('debris_reward_funds');
+
+  if (hasTable(db, 'vouchers') && addColumn(db, 'vouchers', 'funded_by', 'TEXT')) {
+    applied.push('vouchers.funded_by');
+  }
+  if (hasTable(db, 'quest_coupon_rewards') && addColumn(db, 'quest_coupon_rewards', 'funded_by_org', 'TEXT')) {
+    applied.push('quest_coupon_rewards.funded_by_org');
+  }
+
+  /*
+    A boat and a bed, asked for as one trip. CHV-31.
+    -----------------------------------------------------------------
+    THE TABLE HOLDS A TIE AND NOTHING ELSE - two ids and a time. No price, no
+    status of its own, no copy of either half's state. Everything a reader
+    wants about a package is read from the halves, because a half can end
+    with nobody touching the package: an operator who never answers expires
+    the stay half by silence, and a stored `state` column would have been
+    wrong from that moment on. `packages/core/src/trip-bundle.ts` derives it,
+    the way `inquiryState` derives `expired`.
+
+    NEITHER HALF IS CONDITIONAL ON THE OTHER, which is the ticket's own
+    question (docs/85 §7: can half be cancelled?). There is no cascade from
+    one half's cancellation to the other, deliberately: a hotel that declines
+    must not silently release a seat on what may be the island's only
+    crossing that day. Both halves keep their own door - `seat_holds.status`
+    and the `inquiries` state machine - and this table never stands in one.
+
+    FOREIGN KEYS RATHER THAN COPIED COLUMNS, so there is exactly one answer
+    to "which sailing" and "which question". ON DELETE CASCADE through all
+    three: the tie is something one person did, and `DELETE /profile` leans
+    on `users` the same way `seat_holds` does.
+
+    UNTYING IS A STATE CHANGE, not a deleted row - the rule `seat_holds` and
+    `bookings` already share for anything somebody acted on. The two UNIQUE
+    indexes are PARTIAL (`WHERE untied_at IS NULL`) so one hold is in at most
+    one LIVE package while the history of earlier ties survives; a plain
+    UNIQUE would have made untying and re-tying the same two halves
+    impossible, and the only way to offer that would have been deleting the
+    first row.
+  */
+  if (hasTable(db, 'seat_holds') && hasTable(db, 'inquiries')) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS trip_bundles (
+        id         TEXT PRIMARY KEY,
+        user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        hold_id    TEXT NOT NULL REFERENCES seat_holds(id) ON DELETE CASCADE,
+        inquiry_id TEXT NOT NULL REFERENCES inquiries(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL,
+        untied_at  TEXT
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_trip_bundles_live_hold
+        ON trip_bundles(hold_id) WHERE untied_at IS NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_trip_bundles_live_inquiry
+        ON trip_bundles(inquiry_id) WHERE untied_at IS NULL;
+      CREATE INDEX IF NOT EXISTS idx_trip_bundles_traveller
+        ON trip_bundles(user_id, created_at DESC);
+
+      CREATE TRIGGER IF NOT EXISTS trip_bundles_untying_is_set_once
+        BEFORE UPDATE OF untied_at ON trip_bundles
+        WHEN OLD.untied_at IS NOT NULL AND OLD.untied_at IS NOT NEW.untied_at
+        BEGIN SELECT RAISE(ABORT, 'a package that was untied is not tied again'); END;
+
+      CREATE TRIGGER IF NOT EXISTS trip_bundles_halves_are_written_once
+        BEFORE UPDATE ON trip_bundles
+        WHEN OLD.user_id IS NOT NEW.user_id
+          OR OLD.hold_id IS NOT NEW.hold_id
+          OR OLD.inquiry_id IS NOT NEW.inquiry_id
+        BEGIN SELECT RAISE(ABORT, 'which two halves a package ties are written once'); END;
+    `);
+    applied.push('trip_bundles');
+  }
+
+  /*
+    -- Who buys what the island clears (CHV-33) ----------------------------
+
+    A BUYER IS NOT AN OPERATOR, AND APPROVING ONE MINTS NOTHING. The table
+    beside this one, `operator_applications`, ends in a `hosts` row and a
+    console key because an approved operator answers travellers. A glass
+    merchant in Si Racha answers nobody in this app: there is no key column
+    here, no `host_id`, and no path from an approval to an account. What an
+    approval buys is a phone number the debris desk may ring.
+
+    A BUYER IS NOT A LISTING EITHER. No `kind` column drawn from
+    `ListingKind`, no foreign key to `listings`, nothing a traveller-facing
+    query could reach. The materials are `DebrisKind`, which is the island's
+    own sorting, not the marketplace's.
+
+    ONE PRICE A MATERIAL, ENFORCED BY THE KEY. `PRIMARY KEY (buyer_id, kind)`
+    rather than a surrogate id: two prices for one material is no price,
+    because whichever row is read first wins silently and the merchant never
+    finds out which of the two we quoted.
+
+    THE PRICE IS NULLABLE AND THE DATE IS NOT. "I will not quote over the
+    phone" is a real answer and is held as NULL; "I will take it for nothing"
+    is a different real answer and is held as 0. A price with no date is not
+    a price at all, so `stated_on` is NOT NULL - see `buyerQuoteStanding`,
+    which reads that date and lets a quote go quiet by itself rather than
+    sitting there looking current forever.
+
+    A REFUSAL CARRIES A REASON, as it does next door: a business that filled
+    in a form is owed a sentence either way.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS scrap_buyer_applications (
+      id            TEXT PRIMARY KEY,
+      business_name TEXT NOT NULL,
+      where_label   TEXT NOT NULL,
+      contact_name  TEXT NOT NULL,
+      contact_phone TEXT NOT NULL,
+      contact_email TEXT,
+      note          TEXT,
+      state         TEXT NOT NULL DEFAULT 'pending'
+        CHECK (state IN ('pending','approved','rejected')),
+      submitted_at  TEXT NOT NULL,
+      decided_at    TEXT,
+      decided_by    TEXT,
+      reason        TEXT,
+      CHECK (state <> 'rejected' OR (reason IS NOT NULL AND trim(reason) <> '')),
+      CHECK (state = 'pending' OR (decided_at IS NOT NULL AND decided_by IS NOT NULL))
+    );
+    CREATE TABLE IF NOT EXISTS scrap_buyer_quotes (
+      buyer_id    TEXT NOT NULL REFERENCES scrap_buyer_applications(id) ON DELETE CASCADE,
+      kind        TEXT NOT NULL
+        CHECK (kind IN ('foam','net_rope','plastic_bottle','glass','wood_plant','general')),
+      baht_per_kg REAL,
+      stated_on   TEXT NOT NULL,
+      PRIMARY KEY (buyer_id, kind),
+      CHECK (baht_per_kg IS NULL OR baht_per_kg >= 0)
+    );
+    CREATE INDEX IF NOT EXISTS idx_scrap_buyer_applications_state
+      ON scrap_buyer_applications(state, submitted_at);
+    CREATE INDEX IF NOT EXISTS idx_scrap_buyer_quotes_kind
+      ON scrap_buyer_quotes(kind);
+    CREATE TRIGGER IF NOT EXISTS scrap_buyer_applications_leave_pending_once
+      BEFORE UPDATE ON scrap_buyer_applications
+      WHEN OLD.state <> 'pending'
+      BEGIN SELECT RAISE(ABORT, 'an application that has been decided does not change again'); END;
+  `);
+  applied.push('scrap_buyer_applications');
 
   return applied;
 }

@@ -16,13 +16,24 @@ import { Body, Heading, Label } from '../components/Type.tsx';
 import { formatDateTime, formatInteger } from '../i18n/format.ts';
 import { t } from '../i18n/locale.ts';
 import { useAsync } from '../state/store.tsx';
+import { useArea } from '../state/area.ts';
+import { BoardFeed } from '../components/BoardFeed.tsx';
 import { color, gutter, radius, shadow } from '../theme/index.ts';
 
 const mediaUri = (path: string): string => /^(https?:\/\/|blob:|data:|file:)/.test(path) ? path : `${API_BASE}${path}`;
 
 export function CommunityFeedScreen({
-  onBack, onToast,
-}: { onBack: () => void; onToast: (message: string) => void }) {
+  onBack, onToast, onOpenPlace,
+}: {
+  onBack: () => void;
+  onToast: (message: string) => void;
+  /**
+   * The area's board, above the posts. It was on Home; it is here now, with
+   * the other things people have written (UX review item 5). Its entries are
+   * doors into their places, so it comes with that door or not at all.
+   */
+  onOpenPlace?: (placeId: string) => void;
+}) {
   const { width } = useWindowDimensions();
   const feed = useAsync(() => api.communityFeed(), []);
   const [draft, setDraft] = React.useState('');
@@ -87,6 +98,8 @@ export function CommunityFeedScreen({
             {t({ en: 'Share a moment, ask the community, or pass on a useful find.', th: 'แชร์ช่วงเวลาดี ๆ ถามชุมชน หรือบอกต่อสิ่งที่เป็นประโยชน์', zh: '分享旅途瞬间、向社区提问，或推荐实用信息。' })}
           </Body>
         </View>
+
+        {onOpenPlace ? <AreaBoard onOpenPlace={onOpenPlace} /> : null}
 
         <View style={[shadow.card, { backgroundColor: '#FFFFFF', borderRadius: 22, padding: 16, marginBottom: 18, borderWidth: 1, borderColor: '#D7ECF2' }]}>
           <Label size={10} tracking={0.12} colour="#007E87">{t({ en: 'CREATE A POST', th: 'สร้างโพสต์', zh: '发布动态' })}</Label>
@@ -245,4 +258,22 @@ function PostMedia({ post }: { post: CommunityPost }) {
 
 function Action({ label, a11y, active = false, onPress, Icon }: { label: string; a11y: string; active?: boolean; onPress: () => void | Promise<void>; Icon: typeof Heart }) {
   return <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y} accessibilityState={{ selected: active }} style={{ flex: 1, minHeight: 44, borderRadius: radius.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: active ? '#FFF0F1' : 'transparent' }}><Icon size={19} color={active ? '#E44D61' : '#527282'} fill={active ? '#E44D61' : 'transparent'} /><Body size={13} colour={active ? '#C8344B' : '#527282'}>{label}</Body></Pressable>;
+}
+
+/** The board for the area being looked at, fetched here so the screen owns one request for it. */
+function AreaBoard({ onOpenPlace }: { onOpenPlace: (placeId: string) => void }) {
+  const area = useArea();
+  const board = useAsync(() => api.board(area.key), [area.key]);
+  return (
+    <View style={{ marginBottom: 18 }}>
+      <BoardFeed
+        flush
+        entries={board.data?.entries ?? null}
+        loading={board.loading}
+        error={board.error}
+        onRetry={board.reload}
+        onOpenPlace={onOpenPlace}
+      />
+    </View>
+  );
 }

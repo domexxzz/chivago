@@ -164,6 +164,17 @@ export const strings = {
   map: {
     legend: (avg: number) => t(`Healthy Score · ${avg} area average`, `คะแนนสุขภาวะ · เฉลี่ยพื้นที่ ${avg}`, `健康评分 · 区域平均 ${avg}`),
     placesInArea: (n: number) => t(`${n} places in this area`, `${n} สถานที่ในพื้นที่นี้`, `此区域有 ${n} 个地点`),
+    /**
+     * The mean of the scores in the list below it, said as an average and
+     * not as a grade. "Average of these N" rather than a bare number,
+     * because the figure belongs to the rows on screen and not to the
+     * island - see packages/core/src/area-score.ts.
+     */
+    areaAverage: (n: number) => t(
+      `Average of these: ${n}/100`,
+      `เฉลี่ยของที่แสดงอยู่ ${n}/100`,
+      `所列地点平均 ${n}/100`,
+    ),
     questsNearYou: t('Quests near you', 'ภารกิจใกล้คุณ', '你附近的任务'),
     /**
      * The dot. Spoken, not tappable: there is nowhere to go by tapping where
@@ -566,9 +577,9 @@ export const strings = {
      * to the one request that matters.
      */
     distanceUnknown: t(
-      'Distance needs your location. The map below works either way.',
-      'ต้องมีตำแหน่งของคุณจึงบอกระยะทางได้ ปุ่มด้านล่างใช้ได้อยู่แล้ว',
-      '显示距离需要你的位置。下方地图不受影响。',
+      'Distance needs your location. The map works either way.',
+      'ต้องมีตำแหน่งของคุณจึงบอกระยะทางได้ แผนที่ยังใช้ได้ตามปกติ',
+      '显示距离需要你的位置。地图不受影响。',
     ),
     mapsLeavesApp: t('Opens Google Maps', 'จะเปิดแอป Google Maps', '将打开 Google Maps'),
     addedToast: t('Added to Day 2', 'เพิ่มแล้ว', '已添加'),
@@ -1144,6 +1155,10 @@ export const strings = {
       '还没有商家在此登记。有商家加入后，你就可以在这里向他们咨询。',
     ),
     noPrice: t('No price stated', 'ไม่ได้ระบุราคา', '未标明价格'),
+    // On each listing card, beside the button that opens the question form.
+    askCta: t('Ask', 'สอบถาม', '咨询'),
+    notABookingShort: t('A question, not a booking', 'การสอบถาม ไม่ใช่การจอง', '这是咨询，不是预订'),
+    viewStay: t('View rooms and property details', 'ดูห้องและรายละเอียดที่พัก', '查看房型和住宿详情'),
     fromPrice: (baht: string) => t(`From ${baht} THB, as the operator states`, `เริ่มต้น ${baht} บาท ตามที่ผู้ประกอบการระบุ`, `商家标示：${baht} THB 起`),
     usuallyAnswers: (hours: string) => t(`Usually answers within ${hours} hours`, `ปกติตอบภายใน ${hours} ชั่วโมง`, `通常在 ${hours} 小时内回复`),
     day: t('Which day', 'วันไหน', '哪一天'),
@@ -1160,6 +1175,28 @@ export const strings = {
     ),
     send: t('Send question', 'ส่งคำถาม', '发送咨询'),
     sent: t('Sent — nothing is reserved', 'ส่งแล้ว — ยังไม่มีการจองใดๆ', '已发送 — 未产生任何预订'),
+
+    /*
+      WHAT HAPPENS NEXT (UX review item 6), said in the sheet before "Send".
+      The third step is conditional on purpose: most questions end at the
+      answer, and a step that read as owed would be a booking by another name.
+    */
+    nextSteps: t('What happens next', 'ขั้นตอนต่อจากนี้', '接下来会怎样'),
+    stepAsk: t('You ask', 'คุณถาม', '你提问'),
+    stepAnswer: t('The operator answers', 'ผู้ประกอบการตอบ', '商家回复'),
+    stepConfirm: t('If you go, you confirm it happened', 'ถ้าได้ไป คุณยืนยันว่าไปจริง', '如果去了，由你确认确实去过'),
+    // Said in words under the filled step, so the fill is not the only sign.
+    youAreHere: t('You are here', 'คุณอยู่ขั้นนี้', '当前步骤'),
+    answerUntil: (operator: string, when: string) => t(
+      `${operator} has until ${when} to answer.`,
+      `${operator} ตอบได้ถึง ${when}`,
+      `${operator} 需在 ${when} 前回复。`,
+    ),
+    answerAppears: t(
+      'If they have not answered by then, the question closes. Their answer will appear here, under Your questions.',
+      'ถ้าถึงเวลานั้นยังไม่ตอบ คำถามจะปิดไป คำตอบจะมาอยู่ที่หน้านี้ ในส่วน “คำถามของคุณ”',
+      '若届时仍未回复，该咨询将关闭。回复会显示在本页的“你的咨询”中。',
+    ),
     withdraw: t('Withdraw', 'ถอนคำถาม', '撤回'),
     theirReason: t('Their reason', 'เหตุผลจากผู้ประกอบการ', '商家给出的理由'),
 

@@ -252,5 +252,15 @@
   // Workers Assets reads `_headers` from the assets directory, and `public/`
   // is copied into the export verbatim, so the rules ship with the build.
 
+  /*
+    THE ISLAND'S DRIFT RUN, EVERY HOUR AT SEVEN MINUTES PAST.
+
+    A run's window is six hours, so hourly keeps the band at least five hours
+    from expiring, and three bad hours in a row at Open-Meteo still leave it
+    showing. Seven past rather than on the hour, to stay off the minute every
+    other schedule in the world picks. See drift-publish.ts.
+  */
+  "triggers": { "crons": ["7 * * * *"] },
+
   "observability": { "enabled": true }
 }

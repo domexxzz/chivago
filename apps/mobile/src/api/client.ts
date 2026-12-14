@@ -8,6 +8,8 @@
 
 import { strings } from '@chivago/core';
 import type { DrawnItem, Lang, QueueLevel, QueueReading } from '@chivago/core';
+import type { BoatPier, CrossingToday, SeatHold, TripBundleView } from '@chivago/core';
+import type { DebrisAccess, DebrisAmount, DebrisKind, DebrisReportView } from '@chivago/core';
 import { Platform } from 'react-native';
 import type { Shop, ShopDetail, ShopInput, ShopReview, ShopStats } from './shops.ts';
 import { adoptKey, forgetKey, loadDeviceKey } from './account.ts';
@@ -960,7 +962,35 @@ export const api = {
     storiesAutoApprove?: boolean;
     autoApprove?: boolean;
     aiAssist?: boolean;
+    /** Who reads the debris-report queue. Absent from an older server: read as nobody. */
+    debrisReader?: string | null;
   }>('/config'),
+
+  // -- debris reports (packages/core/src/debris-report.ts) -----------------
+  /**
+   * One photograph and three answers. The photo goes as the picker's own File
+   * on the web, as a URI on a phone; the position is the phone's, never typed.
+   */
+  submitDebrisReport: async (r: {
+    photo: { uri: string; file?: Blob | null; mimeType?: string | null };
+    position: Fix;
+    takenAt: string;
+    kinds: DebrisKind[];
+    amount: DebrisAmount;
+    access: DebrisAccess;
+  }) => {
+    const form = new FormData();
+    if (r.photo.file) form.append('photo', r.photo.file, 'debris.jpg');
+    else if (Platform.OS === 'web') form.append('photo', await fetch(r.photo.uri).then((res) => res.blob()), 'debris.jpg');
+    else form.append('photo', { uri: r.photo.uri, name: 'debris.jpg', type: r.photo.mimeType ?? 'image/jpeg' } as unknown as Blob);
+    form.append('position', JSON.stringify(r.position));
+    form.append('takenAt', r.takenAt);
+    form.append('kinds', JSON.stringify(r.kinds));
+    form.append('amount', r.amount);
+    form.append('access', r.access);
+    return upload<DebrisReportView>('/debris-reports', form);
+  },
+  debrisReports: () => get<{ reports: DebrisReportView[] }>('/debris-reports'),
   /** The area's board: approved stories and visible reviews, newest first. */
   board: (areaKey: string) => get<{ open: boolean; entries: BoardEntry[] }>(`/areas/${areaKey}/board`),
   /** The problems standing in an area, derived from real readings. */
@@ -982,6 +1012,53 @@ export const api = {
    */
   seenBus: (routeId: string, stopId: string) =>
     post<{ recorded: boolean; because: string | null; headway: Headway }>(`/transit/${routeId}/seen`, { stopId }),
+
+  /*
+    THE BOAT (CHV-30). The same shape as `transit` above and for the same
+    reason: both answer with what somebody checkable said, and neither
+    invents a timetable. Today every area answers an empty list of crossings,
+    because nobody has stood at the Si Racha pier and written the sailings
+    down yet - the screen says that rather than dressing it up.
+
+    `says` comes back from the server on every answer, refusals included, and
+    the screen RENDERS IT rather than writing its own sentence. That is not
+    laziness: those sentences are where "pay at the pier, this app takes no
+    money" lives, and a client that rewrote them could promise a paid ticket
+    the whole stack cannot sell.
+  */
+  boats: (areaKey: string) =>
+    get<{ crossings: CrossingToday[]; piers: BoatPier[] }>(`/areas/${areaKey}/boats`),
+  /** This traveller's own held seats, newest first. */
+  boatHolds: () => get<{ holds: SeatHold[] }>('/boats/holds'),
+  holdSeats: (crossingId: string, departDate: string, departTime: string, seats: number) =>
+    post<{ hold: SeatHold | null; because: string | null; says: Bilingual }>(
+      `/boats/${encodeURIComponent(crossingId)}/holds`, { departDate, departTime, seats },
+    ),
+  cancelHold: (holdId: string) =>
+    del<{ cancelled: boolean; because: string | null }>(`/boats/holds/${encodeURIComponent(holdId)}`),
+
+  /*
+    A crossing tied to a question about a bed. CHV-31.
+
+    NOTHING HERE CANCELS A HALF, and there is no method that does: the two
+    doors are `cancelHold` just above and `withdrawInquiry` below, both
+    unchanged. `untieTrip` stops the two being read together and touches
+    neither, which is why its `says` is rendered rather than summarised -
+    a client that shortened it to "trip cancelled" would be telling somebody
+    their seat was given back when it was not.
+  */
+  tripPackages: () => get<{ packages: TripBundleView[] }>('/trip-packages'),
+  tieTrip: (holdId: string, inquiryId: string) =>
+    post<{
+      tied: TripBundleView | null;
+      because: string | null;
+      problems: string[];
+      says: Bilingual;
+    }>('/trip-packages', { holdId, inquiryId }),
+  untieTrip: (bundleId: string) =>
+    post<{ untied: boolean; because: string | null; says: Bilingual }>(
+      `/trip-packages/${encodeURIComponent(bundleId)}/untie`,
+    ),
 
   // -- self-issued visits: recorded, not scored ---------------------------
   /** Stamp a place on the traveller's word. Pays nothing, unlocks nothing. */
@@ -1186,12 +1263,21 @@ export const api = {
    * Never a quote: the response carries its own caveat and a confidence that
    * falls with the horizon. Render both.
    */
-  prices: (category: PriceCategory = 'stay', date?: string) =>
+  prices: (category: PriceCategory, area: AreaKey, date?: string) =>
     post<{
-      today: PriceForecast;
+      /** Null where the area has no sourced baseline. Render `unsourced`. */
+      today: PriceForecast | null;
       outlook: MonthOutlook[];
       cheapest: MonthOutlook | null;
-    }>('/prices', { category, date }),
+      /*
+        WHY THERE IS NO BAND. Present only when `today` is null, and it carries
+        the reason in the traveller's own language. `area` is required above
+        because this call used to default to Samui's rates on an app that
+        opens on Koh Sichang; a caller that must name the island cannot
+        inherit somebody else's prices by forgetting to.
+      */
+      unsourced: { area: AreaKey; reason: Bilingual } | null;
+    }>('/prices', { category, area, date }),
 
   // -- wellness engine ----------------------------------------------------
   /** How they say they feel. Appended, never overwritten - the sequence is the point. */

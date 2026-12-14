@@ -23,6 +23,7 @@ const EXACT: Readonly<Record<string, Localised>> = {
   UNAUTHENTICATED: message('Sign in to continue.', 'เข้าสู่ระบบเพื่อดำเนินการต่อ', '请登录后继续。'),
   LOGIN_REQUIRED: message('Sign in to continue.', 'เข้าสู่ระบบเพื่อดำเนินการต่อ', '请登录后继续。'),
   OPERATOR_REQUIRED: message('Only business operator accounts can manage services.', 'เฉพาะบัญชีผู้ประกอบการเท่านั้นที่จัดการบริการได้', '只有商家账号才能管理服务。'),
+  BUSINESS_NAME_REQUIRED: message('Enter your business name.', 'กรุณากรอกชื่อสถานประกอบการ', '请输入商家名称。'),
   FORBIDDEN: message('You do not have permission to do that.', 'คุณไม่มีสิทธิ์ดำเนินการนี้', '你没有权限执行此操作。'),
   NOT_YOURS: message('Only the owner can do that.', 'เฉพาะเจ้าของเท่านั้นที่ดำเนินการนี้ได้', '只有所有者可以执行此操作。'),
   NOT_YOUR_REVIEW: message('Only the author can manage this review.', 'เฉพาะผู้เขียนเท่านั้นที่จัดการรีวิวนี้ได้', '只有作者可以管理此评价。'),
@@ -40,6 +41,52 @@ const EXACT: Readonly<Record<string, Localised>> = {
   TOO_FAR: message('You need to be at the place to check in.', 'คุณต้องอยู่ที่สถานที่จึงจะเช็กอินได้', '请到达该地点后再签到。'),
   TOO_MANY_REGISTRATIONS: message('Too many attempts. Please try again later.', 'มีการลองหลายครั้งเกินไป กรุณาลองใหม่ภายหลัง', '尝试次数过多，请稍后再试。'),
   BAD_REQUEST: message('Check the information and try again.', 'ตรวจสอบข้อมูลแล้วลองอีกครั้ง', '请检查信息后重试。'),
+  // The boat (CHV-30). Three codes, not one `CONFLICT`, because two of these
+  // three are not the traveller's mistake and should not read like one: the
+  // boat being full is the boat's answer, and a crossing with no stated
+  // sailing is this app not knowing yet. Each says what to do instead, and
+  // none of them promises a paid ticket - the app cannot take money.
+  NO_SAILING_STATED: message(
+    'Nobody who runs this boat has given its times yet. Ask at the pier.',
+    'ยังไม่มีผู้ให้บริการเรือลำนี้บอกเวลารอบมา ถามที่ท่าเรือได้เลย',
+    '尚无船家提供此航班时间，请到码头询问。',
+  ),
+  SAILING_FULL: message(
+    'This sailing is full. Try another time, or ask at the pier.',
+    'รอบนี้เต็มแล้ว ลองรอบอื่น หรือถามที่ท่าเรือ',
+    '此班次已满，请换其他时间或到码头询问。',
+  ),
+  ALREADY_HELD: message(
+    'You already have seats on this sailing.',
+    'คุณจองที่นั่งรอบนี้ไว้แล้ว',
+    '你已预订此班次的座位。',
+  ),
+  /*
+    Tying a held seat to a question about a bed (CHV-31). Four codes rather
+    than one, because three of these four are not the traveller's mistake and
+    each needs its own answer. None of them means anything was cancelled: the
+    two halves are only ever read together, never cancelled together.
+  */
+  NOT_A_STAY: message(
+    'That question is not about somewhere to stay, so there is no room to tie to the boat.',
+    'คำถามนั้นไม่ใช่เรื่องที่พัก จึงไม่มีห้องให้ผูกกับเรือ',
+    '那条咨询不是关于住宿的，没有房间可以与渡船绑定。',
+  ),
+  ALREADY_TIED: message(
+    'One of those two is already part of another trip. Untie that one first.',
+    'หนึ่งในสองส่วนนั้นเป็นส่วนหนึ่งของการเดินทางอื่นอยู่แล้ว ให้แยกอันนั้นออกก่อน',
+    '这两者之中已有一项属于另一趟行程，请先解除那一项的关联。',
+  ),
+  HALF_ENDED: message(
+    'One of those two has already ended, so there is nothing left to tie.',
+    'หนึ่งในสองส่วนนั้นจบไปแล้ว จึงไม่มีอะไรให้ผูก',
+    '这两者之中已有一项结束，没有可以绑定的内容了。',
+  ),
+  STAY_BEFORE_SAILING: message(
+    'The room is for a day before the boat gets you there. Ask about a day on or after the crossing.',
+    'ห้องที่ขอเป็นวันก่อนที่เรือจะพาคุณไปถึง ให้สอบถามวันเดียวกับเรือหรือหลังจากนั้น',
+    '房间的日期早于渡船抵达的日子，请改问开船当天或之后的日期。',
+  ),
   // `POST /internal/open-area` with an area key that is not one of ours. An
   // operator's mistake, not a traveller's, but every code the API can answer
   // with needs a sentence here or `test:scripts` fails - and an untranslated
@@ -52,6 +99,7 @@ const EXACT: Readonly<Record<string, Localised>> = {
   HOST_REQUIRED: message('Only the host can do that.', 'เฉพาะผู้จัดเท่านั้นที่ดำเนินการนี้ได้', '只有主办方可以执行此操作。'),
   INVALID_AREA: message('Choose a valid area.', 'กรุณาเลือกพื้นที่ให้ถูกต้อง', '请选择有效区域。'),
   INVALID_BODY: message('Check the submitted information.', 'ตรวจสอบข้อมูลที่ส่งแล้วลองใหม่', '请检查提交的信息。'),
+  INVALID_STAY: message('Check the stay details and try again.', 'ตรวจสอบรายละเอียดที่พักแล้วลองอีกครั้ง', '请检查住宿信息后重试。'),
   INVALID_DOCUMENT: message('Choose a valid document.', 'กรุณาเลือกเอกสารที่ถูกต้อง', '请选择有效文件。'),
   INVALID_FILE: message('Choose a valid file.', 'กรุณาเลือกไฟล์ที่ถูกต้อง', '请选择有效文件。'),
   INVALID_INQUIRY: message('Check your enquiry and try again.', 'ตรวจสอบคำสอบถามแล้วลองใหม่', '请检查咨询内容后重试。'),
@@ -111,6 +159,38 @@ const EXACT: Readonly<Record<string, Localised>> = {
   BODY_TOO_LARGE: message('The submitted content is too large.', 'ข้อมูลที่ส่งมีขนาดใหญ่เกินไป', '提交的内容过大。'),
   STORY_TOO_LARGE: message('This story file is too large.', 'ไฟล์เรื่องราวมีขนาดใหญ่เกินไป', '故事文件过大。'),
   TOO_MANY_PHOTOS: message('Too many photos were selected.', 'เลือกรูปภาพมากเกินไป', '选择的照片过多。'),
+  // Debris reports (packages/core/src/debris-report.ts).
+  NO_READER: message('Nobody is reading rubbish reports here yet, so this one was not sent.', 'ยังไม่มีผู้รับเรื่องรายงานขยะที่นี่ รายงานนี้จึงยังไม่ได้ส่ง', '这里暂时没有人处理垃圾报告，因此本报告未发送。'),
+  TOO_MANY_REPORTS: message('That is the most reports one person can send in an hour. Try again later.', 'ส่งรายงานครบจำนวนสูงสุดต่อชั่วโมงแล้ว ลองใหม่ภายหลัง', '已达到每小时可发送的报告上限，请稍后再试。'),
+  INVALID_REPORT: message('Check the answers: how much, and how a person gets to it.', 'ตรวจคำตอบอีกครั้ง: มากแค่ไหน และคนจะเข้าไปถึงยังไง', '请检查回答：数量，以及人要怎么过去。'),
+  // The desk's own refusals (debris-desk-service.ts). They are answered on the
+  // console page, but every backend code has its words here too.
+  NOT_OPEN: message('This case has already been decided.', 'เคสนี้ตัดสินไปแล้ว', '此案件已有决定。'),
+  WEIGHT_REQUIRED: message('Weigh it first: the weight in kilograms, as the scale read.', 'ชั่งก่อน ใส่น้ำหนักเป็นกิโลกรัมตามที่ตาชั่งอ่านได้', '请先称重：填写秤上读数（公斤）。'),
+  OUTCOME_REQUIRED: message('Say what is left on the sand: nothing, or how much.', 'ระบุว่าเหลืออะไรบนหาด ไม่เหลือ หรือเหลือมากแค่ไหน', '请说明沙滩上还剩什么：没有，或剩多少。'),
+  LEFT_REQUIRED: message('Say how much is left, so the rest goes back on the queue.', 'ระบุว่าเหลือมากแค่ไหน ส่วนที่เหลือจะกลับเข้าคิว', '请说明剩余多少，以便重新排队。'),
+  // The boat half of the desk (debris-boat-service.ts, CHV-36). Console-only
+  // as well: an officer writes down the boat somebody arranged, and these are
+  // the refusals they can meet. Kept in the traveller's words all the same,
+  // because that is this registry's rule, and none of them blames a reporter.
+  NO_SUCH_RUN: message('No such boat run.', 'ไม่พบเที่ยวเรือนี้', '找不到该船趟。'),
+  NO_SUCH_CASE: message('No such case on this island.', 'ไม่พบเคสนี้บนเกาะนี้', '此岛上找不到该案件。'),
+  NOT_YOUR_ISLAND: message('That belongs to another island.', 'รายการนั้นเป็นของเกาะอื่น', '那属于其他岛。'),
+  BOAT_REQUIRED: message('Say which boat.', 'ระบุว่าเรือลำไหน', '请说明哪条船。'),
+  ARRANGED_BY_REQUIRED: message('Say who arranged it: a run with no name behind it is a rumour.', 'ระบุว่าใครเป็นคนนัด เที่ยวเรือที่ไม่มีชื่อคนนัดคือข่าวลือ', '请说明是谁安排的：没有负责人的船趟只是传闻。'),
+  DAY_HAS_PASSED: message('That day has gone by.', 'วันนั้นผ่านไปแล้ว', '那天已经过去了。'),
+  REACHABLE_ON_FOOT: message('This one can be reached on foot, so it stays on the land list.', 'เคสนี้เดินเข้าถึงได้ จึงอยู่ในรายการฝั่งบกตามเดิม', '此处可步行到达，因此仍留在陆上清单中。'),
+  RUN_IS_OVER: message('That boat run is finished. Use the next one.', 'เที่ยวเรือนั้นจบแล้ว ใช้เที่ยวถัดไป', '那趟船已结束，请用下一趟。'),
+  ALREADY_ON_A_RUN: message('That case is already on a boat.', 'เคสนั้นอยู่บนเที่ยวเรืออื่นแล้ว', '那个案件已在另一趟船上。'),
+  WEIGHT_OUT_OF_RANGE: message('Check the weight: that is more than a boat carries.', 'ตรวจน้ำหนักอีกครั้ง มากกว่าที่เรือบรรทุกได้', '请核对重量：超过船的载量。'),
+  // The reward-budget desk (CHV-35). Console-only, like the boat codes above,
+  // and here because the registry's rule is every code the backend throws.
+  NO_SUCH_ORG: message(
+    'No such body. Pick one that is on the books rather than typing a name.',
+    'ไม่มีหน่วยงานนี้ เลือกจากที่มีในระบบ ไม่ใช่พิมพ์ชื่อเอง',
+    '没有此机构。请从系统中选择，而不是自行输入名称。'),
+  AMOUNT_INVALID: message('A budget is zero or more.', 'งบต้องเป็นศูนย์หรือมากกว่า', '预算须为零或以上。'),
+  AREA_INVALID: message('Say which island.', 'ระบุว่าเกาะไหน', '请说明是哪个岛。'),
   PHOTO_LIMIT: message('The photo limit has been reached.', 'เพิ่มรูปภาพครบจำนวนสูงสุดแล้ว', '已达到照片数量上限。'),
   STORIES_CLOSED: message('Stories are not available here right now.', 'ยังไม่สามารถเพิ่มเรื่องราวที่นี่ได้ในขณะนี้', '此处暂时无法发布故事。'),
   STORY_QUOTA: message('The story limit has been reached for now.', 'เพิ่มเรื่องราวครบจำนวนที่กำหนดแล้ว', '目前已达到故事数量上限。'),

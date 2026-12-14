@@ -123,10 +123,20 @@ describe('Koh Sichang', () => {
     }
   });
 
-  test('only the five field-trial quests are active', () => {
+  test('the five field-trial quests and the six shorelines are active, and nothing else', () => {
+    /*
+      SG-06..SG-11 were added because the drift calibration needs six
+      shorelines and the five above reach three - see the block that declares
+      them in seed.ts. They are listed here by name rather than counted, so
+      that adding a seventh shoreline, or quietly dropping one, fails this
+      test instead of passing it.
+    */
     assert.deepEqual(
       ACTIVE_QUESTS.map((q) => q.code).sort(),
-      ['SG-01', 'SG-02', 'SG-03', 'SG-04', 'SG-05'],
+      [
+        'SG-01', 'SG-02', 'SG-03', 'SG-04', 'SG-05',
+        'SG-06', 'SG-07', 'SG-08', 'SG-09', 'SG-10', 'SG-11',
+      ],
     );
     assert.ok(ACTIVE_QUESTS.every((q) => inArea(area, q) && q.host.id === SEED_HOSTS.sichangTeam!.id));
   });
@@ -150,7 +160,44 @@ describe('Koh Sichang', () => {
   });
 
   test('the field-trial quests award the published EXP and no spendable points', () => {
-    assert.equal(ACTIVE_QUESTS.reduce((sum, q) => sum + (q.rewardExp ?? 0), 0), 800);
+    // 800 across the five briefs of 12 November, plus 200 on each of the six
+    // shorelines, matching SG-03 - the only other cleanup in the set.
+    assert.equal(ACTIVE_QUESTS.reduce((sum, q) => sum + (q.rewardExp ?? 0), 0), 2000);
     assert.ok(ACTIVE_QUESTS.every((q) => q.rewardPoints === 0));
+  });
+
+  /*
+    That each pin is on the shoreline it is named for is checked in
+    apps/api/src/coastal-calibration.test.ts, where the published run lives.
+    What can be checked here, without the geometry, is the property that
+    stops a walker being inside two quests at the same moment - with the
+    drift code's own arithmetic, so the two agree about what a metre is.
+  */
+  test('no two shoreline quests have fences a single person could stand inside at once', () => {
+    const shoreline = ACTIVE_QUESTS.filter((q) => q.id.startsWith('q-sg-shore-'));
+    assert.equal(shoreline.length, 6, 'six shorelines, or there is no agreement to report');
+
+    // metresBetween, as apps/api/src/coastal-calibration.ts computes it.
+    const metres = (aLat: number, aLng: number, bLat: number, bLng: number): number => {
+      const earth = 6371000;
+      const dLat = (bLat - aLat) * (Math.PI / 180);
+      const dLng = (bLng - aLng) * (Math.PI / 180);
+      const midLat = ((aLat + bLat) / 2) * (Math.PI / 180);
+      const x = dLng * Math.cos(midLat);
+      return Math.sqrt(dLat * dLat + x * x) * earth;
+    };
+
+    for (const a of shoreline) {
+      for (const b of shoreline) {
+        if (a.id >= b.id) continue;
+        const apart = metres(a.lat, a.lng, b.lat, b.lng);
+        assert.ok(
+          apart > a.geofenceRadiusM + b.geofenceRadiusM,
+          `${a.code} and ${b.code} are ${Math.round(apart)} m apart with fences of `
+          + `${a.geofenceRadiusM} and ${b.geofenceRadiusM} m: one person standing still `
+          + 'would be inside two quests at once',
+        );
+      }
+    }
   });
 });

@@ -379,7 +379,9 @@ CREATE TABLE IF NOT EXISTS camera_incident_evidence (
  * number. `db-schema-version.test.ts` fails when you forget, which is the only
  * reason this is safe to rely on.
  */
-export const SCHEMA_VERSION = 28;
+// 29: the debris tables (25) back beside the accommodation workspace (27-28); the #352 merge had dropped them.
+// 30: a listing's photo and facts (UX review item 4).
+export const SCHEMA_VERSION = 35;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and

@@ -16,6 +16,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { ChevronRight } from 'lucide-react-native';
 import {
   strings,
+  type AreaKey, type Bilingual,
   type ItineraryItem, type MonthOutlook, type PlanItem, type PriceForecast, type TripPlan,
 } from '@chivago/core';
 import { api } from '../api/client.ts';
@@ -61,7 +62,7 @@ export function TripScreen({
   const [energy, setEnergy] = React.useState<Energy | null>(null);
   const area = useArea();
   const plan = useAsync(() => api.planTrip(energy ?? undefined, area.key), [energy, area.key]);
-  const prices = useAsync(() => api.prices('stay'), []);
+  const prices = useAsync(() => api.prices('stay', area.key), [area.key]);
 
   return (
     <View style={{ flex: 1 }}>
@@ -360,10 +361,58 @@ function Stat({
 function PriceOutlook({
   data,
 }: {
-  data: { today: PriceForecast; outlook: MonthOutlook[]; cheapest: MonthOutlook | null } | null;
+  data: {
+    today: PriceForecast | null;
+    outlook: MonthOutlook[];
+    cheapest: MonthOutlook | null;
+    unsourced: { area: AreaKey; reason: Bilingual } | null;
+  } | null;
 }) {
   if (!data) return null;
   const { today, outlook, cheapest } = data;
+
+  /*
+    NO BAND, AND THE CARD SAYS SO RATHER THAN DISAPPEARING.
+
+    `BASELINE` in `price-forecast.ts` is Samui's - a Donsak ferry fare and a
+    flight into Samui's own airport - and the app opens on Koh Sichang, which
+    has neither and no published room rate anybody on this team has read. The
+    old card showed Samui's numbers under a Sichang heading.
+
+    Rendering nothing would have been the easy fix and the wrong one: a screen
+    that quietly loses a block teaches nobody, and on the stage this is the
+    difference between a product that knows what it does not know and one that
+    guesses. `esg.ts` prints no carbon figure and `boat.ts` keeps `fare: null`
+    on the Ko Loy crossings for the same reason.
+  */
+  if (today === null) {
+    return (
+      <View
+        style={[shadow.card, {
+          marginTop: 22,
+          marginHorizontal: gutter,
+          padding: 16,
+          backgroundColor: color.surface,
+          borderRadius: radius.md,
+          borderWidth: 1,
+          borderColor: color.neutral400,
+        }]}
+      >
+        <Label size={10} tracking={0.16} colour={color.neutral600}>
+          {t({ en: 'Per night', th: 'ราคาที่พักต่อคืน', zh: '每晚住宿' })}
+        </Label>
+        <Heading size={18} colour={color.text} style={{ marginTop: 6 }}>
+          {t({ en: 'Not known yet', th: 'ยังไม่รู้', zh: '尚不清楚' })}
+        </Heading>
+        {data.unsourced !== null && (
+          <Body size={13} colour={color.neutral700} style={{ marginTop: 6 }}>
+            {t(data.unsourced.reason)}
+          </Body>
+        )}
+      </View>
+    );
+  }
+
   const peak = Math.max(...outlook.map((m) => m.band.high), 1);
 
   return (
