@@ -70,6 +70,16 @@ const STATION_AREAS: ReadonlySet<AreaKey> = new Set<AreaKey>(['koh-sichang']);
 `ok:true` กับ `provenance:"live"` ทำให้ดูเหมือนทุกอย่างปกติ ต้องดู
 `officialAlertStatus` กับ `provider` ถึงจะเห็นว่าอะไรหายไป
 
+> **เพิ่มเมื่อ 14 ธ.ค. 2569 — ค่าสถานีมีสาเหตุที่สอง ไม่ใช่แค่ credential**
+> `TMD_OBSERVATION_API` ชี้ไปที่ `Weather3HoursBySynop/**V2**/` ซึ่งกรมอุตุฯ ไม่ได้ให้บริการ
+> เซิร์ฟเวอร์ตอบ **302 กลับไปหน้าแรก** ไม่ใช่ error ค่าสถานีจึงไม่มีทางมาถึงแม้ตั้ง credential ครบ
+> ตารางบนหน้า `data.tmd.go.th/api/index1.php` ระบุว่า `Weather3HoursBySynop` เป็น
+> **version 1.00** ส่วน `WeatherWarningNews` เป็น **2.00** — สองตัวนี้คนละเวอร์ชันกัน
+> แก้เป็น `v1` แล้ว ทดสอบกับเซิร์ฟเวอร์จริง 14 ธ.ค. 2569 ได้ 200 พร้อม 64 สถานี
+> และมี **WMO 48460 ของเกาะสีชัง** อยู่ในนั้น
+>
+> **ประกาศเตือน (`WeatherWarningNews/v2/`) ไม่ได้ผิด** ดับเพราะ credential อย่างเดียว
+
 ## 5 — วิธีตั้ง
 
 `wrangler` ถามค่าแบบ interactive ค่าจึงไม่ตกไปอยู่ใน history หรือในแชต

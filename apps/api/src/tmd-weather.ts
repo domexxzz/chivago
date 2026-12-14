@@ -8,7 +8,23 @@
 import type { OfficialWeatherAlert, WeatherProvider } from '@chivago/core';
 
 export const KOH_SICHANG_WMO = '48460';
-export const TMD_OBSERVATION_API = 'https://data.tmd.go.th/api/Weather3HoursBySynop/V2/';
+/**
+ * THE TWO FEEDS ARE AT DIFFERENT VERSIONS, and this one is v1.
+ *
+ * It read `/V2/` until 14 December 2026, which is not a path TMD serves: the
+ * server answers 302 to its own index page, so the station reading never
+ * arrived and nothing said why. TMD's API index lists
+ * `Weather3HoursBySynop` at version 1.00 and `WeatherWarningNews` at 2.00 -
+ * one number apart on one page, which is how both ended up written the same.
+ *
+ * Checked against the live server on 14 December 2026: `v1` and `V1` answer
+ * 200 with 64 stations, Ko Sichang's WMO 48460 among them; `v2` and `V2`
+ * answer 302. The body carries `"Version":"2.0"` in its own header, which is
+ * the payload format and not the path - do not take it as a reason to move
+ * this back.
+ */
+export const TMD_OBSERVATION_API = 'https://data.tmd.go.th/api/Weather3HoursBySynop/v1/';
+/** Version 2.00 on the same index, and correct as written. */
 export const TMD_WARNING_API = 'https://data.tmd.go.th/api/WeatherWarningNews/v2/';
 /**
  * The oldest station reading that may stand in for now. The station reports
