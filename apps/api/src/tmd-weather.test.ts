@@ -83,4 +83,27 @@ describe('TMD weather adapters', () => {
     assert.equal(tmdObservationUrl({}), null);
     assert.equal(tmdWarningUrl({ uid: 'only-a-user' }), null);
   });
+
+  test('THE STATION FEED IS ASKED FOR AT v1 AND THE WARNINGS AT v2', () => {
+    /*
+      These two are one digit apart on TMD's own index - Weather3HoursBySynop
+      is version 1.00 and WeatherWarningNews is 2.00 - and the station one was
+      written `/V2/` for weeks. TMD answers that path with a 302 to its index
+      page rather than an error, so the station reading simply never arrived
+      and no log said why; `officialAlertStatus` went to `unavailable` and
+      looked exactly like a missing credential.
+
+      Pinned as the literal paths rather than a shape, because the bug was a
+      plausible-looking path and a shape check would have passed it.
+    */
+    const config = { uid: 'u', apiKey: 'k' };
+    assert.ok(
+      tmdObservationUrl(config)!.startsWith('https://data.tmd.go.th/api/Weather3HoursBySynop/v1/?'),
+      'the station feed moved off v1: TMD serves 302 for every other version of this path',
+    );
+    assert.ok(
+      tmdWarningUrl(config)!.startsWith('https://data.tmd.go.th/api/WeatherWarningNews/v2/?'),
+      'the warning feed moved off v2',
+    );
+  });
 });
