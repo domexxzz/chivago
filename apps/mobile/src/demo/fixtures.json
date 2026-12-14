@@ -1,7 +1,7 @@
 {
   "/health": {
     "status": "up",
-    "time": "2026-11-17T06:37:51.514Z"
+    "time": "2026-12-14T11:26:32.204Z"
   },
   "/profile": {
     "purposes": [
@@ -12,7 +12,7 @@
     "watch": [
       "air"
     ],
-    "completedAt": "2026-11-12T06:34:11.750Z"
+    "completedAt": "2026-12-09T11:23:57.425Z"
   },
   "/places": [
     {
@@ -45,7 +45,7 @@
       },
       "metrics": {
         "crowdDensity": 3,
-        "aqi": 33,
+        "aqi": 55,
         "safetyIndex": 6.77,
         "walkability": 8.1
       },
@@ -57,26 +57,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 33,
-          "provenance": "live",
-          "observedAt": "2026-11-17T06:37:10.367Z",
-          "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
+          "value": 55,
+          "provenance": "estimated",
+          "observedAt": "2026-12-14T11:24:21.433Z",
+          "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached) (diverges from Environment Agency Section 14, Surat Thani)"
         },
         "crowdDensity": {
           "value": 3,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.530Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 79,
+      "healthyScore": 74,
       "breakdown": {
-        "total": 79,
+        "total": 74,
         "components": [
           {
             "key": "crowdDensity",
@@ -87,7 +87,7 @@
             },
             "display": "High",
             "subScore": 46.7,
-            "weight": 0.173,
+            "weight": 0.195,
             "provenance": "estimated"
           },
           {
@@ -97,10 +97,10 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "33 AQI",
-            "subScore": 88.2,
-            "weight": 0.375,
-            "provenance": "live"
+            "display": "55 AQI",
+            "subScore": 77.5,
+            "weight": 0.296,
+            "provenance": "estimated"
           },
           {
             "key": "safetyIndex",
@@ -111,7 +111,7 @@
             },
             "display": "Patrolled",
             "subScore": 77.7,
-            "weight": 0.23,
+            "weight": 0.259,
             "provenance": "daily"
           },
           {
@@ -123,7 +123,7 @@
             },
             "display": "8.1 / 10",
             "subScore": 88.8,
-            "weight": 0.222,
+            "weight": 0.25,
             "provenance": "daily"
           }
         ],
@@ -171,7 +171,7 @@
       },
       "metrics": {
         "crowdDensity": 0.4,
-        "aqi": 33,
+        "aqi": 55,
         "safetyIndex": 8.85,
         "walkability": 6.9
       },
@@ -183,26 +183,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 33,
-          "provenance": "live",
-          "observedAt": "2026-11-17T06:37:09.732Z",
-          "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
+          "value": 55,
+          "provenance": "estimated",
+          "observedAt": "2026-12-14T11:24:21.366Z",
+          "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached) (diverges from Environment Agency Section 14, Surat Thani)"
         },
         "crowdDensity": {
           "value": 0.4,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.530Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 89,
+      "healthyScore": 85,
       "breakdown": {
-        "total": 89,
+        "total": 85,
         "components": [
           {
             "key": "crowdDensity",
@@ -213,7 +213,7 @@
             },
             "display": "Low",
             "subScore": 92.9,
-            "weight": 0.173,
+            "weight": 0.195,
             "provenance": "estimated"
           },
           {
@@ -223,10 +223,10 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "33 AQI",
-            "subScore": 88.2,
-            "weight": 0.375,
-            "provenance": "live"
+            "display": "55 AQI",
+            "subScore": 77.5,
+            "weight": 0.296,
+            "provenance": "estimated"
           },
           {
             "key": "safetyIndex",
@@ -237,7 +237,7 @@
             },
             "display": "Ranger post",
             "subScore": 94.9,
-            "weight": 0.23,
+            "weight": 0.259,
             "provenance": "daily"
           },
           {
@@ -249,7 +249,7 @@
             },
             "display": "6.9 / 10",
             "subScore": 79,
-            "weight": 0.222,
+            "weight": 0.25,
             "provenance": "daily"
           }
         ],
@@ -297,7 +297,7 @@
       },
       "metrics": {
         "crowdDensity": 1.4,
-        "aqi": 33,
+        "aqi": 55,
         "safetyIndex": 6.33,
         "walkability": 9
       },
@@ -309,26 +309,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 33,
-          "provenance": "live",
-          "observedAt": "2026-11-17T06:37:09.470Z",
-          "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
+          "value": 55,
+          "provenance": "estimated",
+          "observedAt": "2026-12-14T11:24:21.399Z",
+          "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached) (diverges from Environment Agency Section 14, Surat Thani)"
         },
         "crowdDensity": {
           "value": 1.4,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.530Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 83,
+      "healthyScore": 80,
       "breakdown": {
-        "total": 83,
+        "total": 80,
         "components": [
           {
             "key": "crowdDensity",
@@ -339,7 +339,7 @@
             },
             "display": "Medium",
             "subScore": 72,
-            "weight": 0.173,
+            "weight": 0.195,
             "provenance": "estimated"
           },
           {
@@ -349,10 +349,10 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "33 AQI",
-            "subScore": 88.2,
-            "weight": 0.375,
-            "provenance": "live"
+            "display": "55 AQI",
+            "subScore": 77.5,
+            "weight": 0.296,
+            "provenance": "estimated"
           },
           {
             "key": "safetyIndex",
@@ -363,7 +363,7 @@
             },
             "display": "Verified zone",
             "subScore": 73.3,
-            "weight": 0.23,
+            "weight": 0.259,
             "provenance": "daily"
           },
           {
@@ -375,7 +375,7 @@
             },
             "display": "9.0 / 10",
             "subScore": 94.7,
-            "weight": 0.222,
+            "weight": 0.25,
             "provenance": "daily"
           }
         ],
@@ -422,7 +422,7 @@
       },
       "metrics": {
         "crowdDensity": 0.5,
-        "aqi": 33,
+        "aqi": 55,
         "safetyIndex": 7.39,
         "walkability": 7.4
       },
@@ -434,26 +434,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 33,
-          "provenance": "live",
-          "observedAt": "2026-11-17T06:37:09.732Z",
-          "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
+          "value": 55,
+          "provenance": "estimated",
+          "observedAt": "2026-12-14T11:24:21.366Z",
+          "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached) (diverges from Environment Agency Section 14, Surat Thani)"
         },
         "crowdDensity": {
           "value": 0.5,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.530Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 87,
+      "healthyScore": 83,
       "breakdown": {
-        "total": 87,
+        "total": 83,
         "components": [
           {
             "key": "crowdDensity",
@@ -464,7 +464,7 @@
             },
             "display": "Low",
             "subScore": 90.7,
-            "weight": 0.173,
+            "weight": 0.195,
             "provenance": "estimated"
           },
           {
@@ -474,10 +474,10 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "33 AQI",
-            "subScore": 88.2,
-            "weight": 0.375,
-            "provenance": "live"
+            "display": "55 AQI",
+            "subScore": 77.5,
+            "weight": 0.296,
+            "provenance": "estimated"
           },
           {
             "key": "safetyIndex",
@@ -488,7 +488,7 @@
             },
             "display": "Verified zone",
             "subScore": 83.9,
-            "weight": 0.23,
+            "weight": 0.259,
             "provenance": "daily"
           },
           {
@@ -500,7 +500,7 @@
             },
             "display": "7.4 / 10",
             "subScore": 83.2,
-            "weight": 0.222,
+            "weight": 0.25,
             "provenance": "daily"
           }
         ],
@@ -542,7 +542,7 @@
       "photo": null,
       "metrics": {
         "crowdDensity": 0.3,
-        "aqi": 33,
+        "aqi": 55,
         "safetyIndex": 5.13,
         "walkability": 5.2
       },
@@ -554,26 +554,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 33,
-          "provenance": "live",
-          "observedAt": "2026-11-17T06:37:10.135Z",
-          "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
+          "value": 55,
+          "provenance": "estimated",
+          "observedAt": "2026-12-14T11:24:21.254Z",
+          "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached) (diverges from Environment Agency Section 14, Surat Thani)"
         },
         "crowdDensity": {
           "value": 0.3,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.530Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 77,
+      "healthyScore": 72,
       "breakdown": {
-        "total": 77,
+        "total": 72,
         "components": [
           {
             "key": "crowdDensity",
@@ -584,7 +584,7 @@
             },
             "display": "Low",
             "subScore": 95,
-            "weight": 0.173,
+            "weight": 0.195,
             "provenance": "estimated"
           },
           {
@@ -594,10 +594,10 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "33 AQI",
-            "subScore": 88.2,
-            "weight": 0.375,
-            "provenance": "live"
+            "display": "55 AQI",
+            "subScore": 77.5,
+            "weight": 0.296,
+            "provenance": "estimated"
           },
           {
             "key": "safetyIndex",
@@ -608,7 +608,7 @@
             },
             "display": "Guide required",
             "subScore": 59.1,
-            "weight": 0.23,
+            "weight": 0.259,
             "provenance": "daily"
           },
           {
@@ -620,7 +620,7 @@
             },
             "display": "5.2 / 10",
             "subScore": 62,
-            "weight": 0.222,
+            "weight": 0.25,
             "provenance": "daily"
           }
         ],
@@ -667,7 +667,7 @@
       },
       "metrics": {
         "crowdDensity": 1.8,
-        "aqi": 33,
+        "aqi": 113,
         "safetyIndex": 6.6,
         "walkability": 7.4
       },
@@ -685,26 +685,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 33,
+          "value": 113,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:10.577Z",
+          "observedAt": "2026-12-14T11:24:20.571Z",
           "source": "Air4Thai · Laem Chabang Municipal Stadium (PCD o61) · 0.3 km · ground station (cached)"
         },
         "crowdDensity": {
           "value": 1.8,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.530Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 80,
+      "healthyScore": 66,
       "breakdown": {
-        "total": 80,
+        "total": 66,
         "components": [
           {
             "key": "crowdDensity",
@@ -725,8 +725,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "33 AQI",
-            "subScore": 88.2,
+            "display": "113 AQI",
+            "subScore": 49.8,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -798,7 +798,7 @@
       },
       "metrics": {
         "crowdDensity": 0.6,
-        "aqi": 33,
+        "aqi": 113,
         "safetyIndex": 6,
         "walkability": 7
       },
@@ -816,26 +816,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 33,
+          "value": 113,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:10.577Z",
+          "observedAt": "2026-12-14T11:24:20.571Z",
           "source": "Air4Thai · Laem Chabang Municipal Stadium (PCD o61) · 0.3 km · ground station (cached)"
         },
         "crowdDensity": {
           "value": 0.6,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.530Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 82,
+      "healthyScore": 68,
       "breakdown": {
-        "total": 82,
+        "total": 68,
         "components": [
           {
             "key": "crowdDensity",
@@ -856,8 +856,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "33 AQI",
-            "subScore": 88.2,
+            "display": "113 AQI",
+            "subScore": 49.8,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -929,7 +929,7 @@
       },
       "metrics": {
         "crowdDensity": 0.4,
-        "aqi": 33,
+        "aqi": 113,
         "safetyIndex": 6,
         "walkability": 6.8
       },
@@ -947,26 +947,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 33,
+          "value": 113,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:10.577Z",
+          "observedAt": "2026-12-14T11:24:20.571Z",
           "source": "Air4Thai · Laem Chabang Municipal Stadium (PCD o61) · 0.4 km · ground station (cached)"
         },
         "crowdDensity": {
           "value": 0.4,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.530Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 83,
+      "healthyScore": 68,
       "breakdown": {
-        "total": 83,
+        "total": 68,
         "components": [
           {
             "key": "crowdDensity",
@@ -987,8 +987,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "33 AQI",
-            "subScore": 88.2,
+            "display": "113 AQI",
+            "subScore": 49.8,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -1060,7 +1060,7 @@
       },
       "metrics": {
         "crowdDensity": 1.4,
-        "aqi": 33,
+        "aqi": 113,
         "safetyIndex": 6.2,
         "walkability": 7
       },
@@ -1078,26 +1078,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 33,
+          "value": 113,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:10.577Z",
+          "observedAt": "2026-12-14T11:24:20.571Z",
           "source": "Air4Thai · Laem Chabang Municipal Stadium (PCD o61) · 0.1 km · ground station (cached)"
         },
         "crowdDensity": {
           "value": 1.4,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.530Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 80,
+      "healthyScore": 65,
       "breakdown": {
-        "total": 80,
+        "total": 65,
         "components": [
           {
             "key": "crowdDensity",
@@ -1118,8 +1118,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "33 AQI",
-            "subScore": 88.2,
+            "display": "113 AQI",
+            "subScore": 49.8,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -1191,7 +1191,7 @@
       },
       "metrics": {
         "crowdDensity": 2.6,
-        "aqi": 33,
+        "aqi": 113,
         "safetyIndex": 6.6,
         "walkability": 7.6
       },
@@ -1209,26 +1209,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 33,
+          "value": 113,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:10.577Z",
+          "observedAt": "2026-12-14T11:24:20.571Z",
           "source": "Air4Thai · Laem Chabang Municipal Stadium (PCD o61) · 0.3 km · ground station (cached)"
         },
         "crowdDensity": {
           "value": 2.6,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.531Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 78,
+      "healthyScore": 64,
       "breakdown": {
-        "total": 78,
+        "total": 64,
         "components": [
           {
             "key": "crowdDensity",
@@ -1249,8 +1249,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "33 AQI",
-            "subScore": 88.2,
+            "display": "113 AQI",
+            "subScore": 49.8,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -1322,7 +1322,7 @@
       },
       "metrics": {
         "crowdDensity": 1.6,
-        "aqi": 33,
+        "aqi": 113,
         "safetyIndex": 6.4,
         "walkability": 7.2
       },
@@ -1340,26 +1340,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 33,
+          "value": 113,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:10.577Z",
+          "observedAt": "2026-12-14T11:24:20.571Z",
           "source": "Air4Thai · Laem Chabang Municipal Stadium (PCD o61) · 0.5 km · ground station (cached)"
         },
         "crowdDensity": {
           "value": 1.6,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.531Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 80,
+      "healthyScore": 66,
       "breakdown": {
-        "total": 80,
+        "total": 66,
         "components": [
           {
             "key": "crowdDensity",
@@ -1380,8 +1380,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "33 AQI",
-            "subScore": 88.2,
+            "display": "113 AQI",
+            "subScore": 49.8,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -1448,7 +1448,7 @@
       "photo": null,
       "metrics": {
         "crowdDensity": 1.7,
-        "aqi": 88,
+        "aqi": 73,
         "safetyIndex": 6.5,
         "walkability": 7
       },
@@ -1460,26 +1460,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 88,
+          "value": 73,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:10.705Z",
+          "observedAt": "2026-12-14T11:24:21.479Z",
           "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
         },
         "crowdDensity": {
           "value": 1.7,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.530Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 69,
+      "healthyScore": 72,
       "breakdown": {
-        "total": 69,
+        "total": 72,
         "components": [
           {
             "key": "crowdDensity",
@@ -1500,8 +1500,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "88 AQI",
-            "subScore": 61,
+            "display": "73 AQI",
+            "subScore": 68.5,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -1568,7 +1568,7 @@
       "photo": null,
       "metrics": {
         "crowdDensity": 1.1,
-        "aqi": 88,
+        "aqi": 73,
         "safetyIndex": 6.5,
         "walkability": 7.6
       },
@@ -1580,26 +1580,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 88,
+          "value": 73,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:10.705Z",
+          "observedAt": "2026-12-14T11:24:21.479Z",
           "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
         },
         "crowdDensity": {
           "value": 1.1,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.530Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 72,
+      "healthyScore": 75,
       "breakdown": {
-        "total": 72,
+        "total": 75,
         "components": [
           {
             "key": "crowdDensity",
@@ -1620,8 +1620,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "88 AQI",
-            "subScore": 61,
+            "display": "73 AQI",
+            "subScore": 68.5,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -1688,7 +1688,7 @@
       "photo": null,
       "metrics": {
         "crowdDensity": 3.4,
-        "aqi": 88,
+        "aqi": 73,
         "safetyIndex": 6.4,
         "walkability": 7.2
       },
@@ -1700,26 +1700,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 88,
+          "value": 73,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:10.705Z",
+          "observedAt": "2026-12-14T11:24:21.479Z",
           "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
         },
         "crowdDensity": {
           "value": 3.4,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.530Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 65,
+      "healthyScore": 68,
       "breakdown": {
-        "total": 65,
+        "total": 68,
         "components": [
           {
             "key": "crowdDensity",
@@ -1740,8 +1740,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "88 AQI",
-            "subScore": 61,
+            "display": "73 AQI",
+            "subScore": 68.5,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -1808,7 +1808,7 @@
       "photo": null,
       "metrics": {
         "crowdDensity": 1.4,
-        "aqi": 88,
+        "aqi": 73,
         "safetyIndex": 6.3,
         "walkability": 6.8
       },
@@ -1820,26 +1820,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 88,
+          "value": 73,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:10.705Z",
+          "observedAt": "2026-12-14T11:24:21.479Z",
           "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
         },
         "crowdDensity": {
           "value": 1.4,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.530Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 69,
+      "healthyScore": 72,
       "breakdown": {
-        "total": 69,
+        "total": 72,
         "components": [
           {
             "key": "crowdDensity",
@@ -1860,8 +1860,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "88 AQI",
-            "subScore": 61,
+            "display": "73 AQI",
+            "subScore": 68.5,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -1928,7 +1928,7 @@
       "photo": null,
       "metrics": {
         "crowdDensity": 1.5,
-        "aqi": 88,
+        "aqi": 73,
         "safetyIndex": 6.4,
         "walkability": 7.4
       },
@@ -1940,26 +1940,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 88,
+          "value": 73,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:10.705Z",
+          "observedAt": "2026-12-14T11:24:21.479Z",
           "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
         },
         "crowdDensity": {
           "value": 1.5,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.530Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 70,
+      "healthyScore": 73,
       "breakdown": {
-        "total": 70,
+        "total": 73,
         "components": [
           {
             "key": "crowdDensity",
@@ -1980,8 +1980,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "88 AQI",
-            "subScore": 61,
+            "display": "73 AQI",
+            "subScore": 68.5,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -2056,7 +2056,7 @@
       },
       "metrics": {
         "crowdDensity": 2,
-        "aqi": 88,
+        "aqi": 73,
         "safetyIndex": 6.2,
         "walkability": 5
       },
@@ -2068,26 +2068,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 88,
+          "value": 73,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:10.705Z",
+          "observedAt": "2026-12-14T11:24:21.479Z",
           "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
         },
         "crowdDensity": {
           "value": 2,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.530Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 63,
+      "healthyScore": 66,
       "breakdown": {
-        "total": 63,
+        "total": 66,
         "components": [
           {
             "key": "crowdDensity",
@@ -2108,8 +2108,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "88 AQI",
-            "subScore": 61,
+            "display": "73 AQI",
+            "subScore": 68.5,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -2176,7 +2176,7 @@
       "photo": null,
       "metrics": {
         "crowdDensity": 1.7,
-        "aqi": 53,
+        "aqi": 81,
         "safetyIndex": 6.5,
         "walkability": 7
       },
@@ -2194,26 +2194,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 53,
+          "value": 81,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:10.682Z",
+          "observedAt": "2026-12-14T11:24:20.714Z",
           "source": "Air4Thai · Kasetsart University intersection, roadside (BMA bkp73t) · 1 km · ground station (cached)"
         },
         "crowdDensity": {
           "value": 1.7,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.531Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 76,
+      "healthyScore": 71,
       "breakdown": {
-        "total": 76,
+        "total": 71,
         "components": [
           {
             "key": "crowdDensity",
@@ -2234,8 +2234,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "53 AQI",
-            "subScore": 78.5,
+            "display": "81 AQI",
+            "subScore": 64.5,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -2301,7 +2301,7 @@
       "photo": null,
       "metrics": {
         "crowdDensity": 1.1,
-        "aqi": 53,
+        "aqi": 81,
         "safetyIndex": 6.5,
         "walkability": 7.4
       },
@@ -2319,26 +2319,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 53,
+          "value": 81,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:10.682Z",
+          "observedAt": "2026-12-14T11:24:20.714Z",
           "source": "Air4Thai · Kasetsart University intersection, roadside (BMA bkp73t) · 1.5 km · ground station (cached)"
         },
         "crowdDensity": {
           "value": 1.1,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.531Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 79,
+      "healthyScore": 73,
       "breakdown": {
-        "total": 79,
+        "total": 73,
         "components": [
           {
             "key": "crowdDensity",
@@ -2359,8 +2359,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "53 AQI",
-            "subScore": 78.5,
+            "display": "81 AQI",
+            "subScore": 64.5,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -2426,7 +2426,7 @@
       "photo": null,
       "metrics": {
         "crowdDensity": 1.5,
-        "aqi": 53,
+        "aqi": 81,
         "safetyIndex": 6.4,
         "walkability": 7.2
       },
@@ -2444,26 +2444,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 53,
+          "value": 81,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:10.682Z",
+          "observedAt": "2026-12-14T11:24:20.714Z",
           "source": "Air4Thai · Kasetsart University intersection, roadside (BMA bkp73t) · 0.2 km · ground station (cached)"
         },
         "crowdDensity": {
           "value": 1.5,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.531Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 77,
+      "healthyScore": 71,
       "breakdown": {
-        "total": 77,
+        "total": 71,
         "components": [
           {
             "key": "crowdDensity",
@@ -2484,8 +2484,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "53 AQI",
-            "subScore": 78.5,
+            "display": "81 AQI",
+            "subScore": 64.5,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -2551,7 +2551,7 @@
       "photo": null,
       "metrics": {
         "crowdDensity": 1.4,
-        "aqi": 53,
+        "aqi": 81,
         "safetyIndex": 6.3,
         "walkability": 6.8
       },
@@ -2569,26 +2569,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 53,
+          "value": 81,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:10.682Z",
+          "observedAt": "2026-12-14T11:24:20.714Z",
           "source": "Air4Thai · Kasetsart University intersection, roadside (BMA bkp73t) · 1.3 km · ground station (cached)"
         },
         "crowdDensity": {
           "value": 1.4,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.531Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 76,
+      "healthyScore": 71,
       "breakdown": {
-        "total": 76,
+        "total": 71,
         "components": [
           {
             "key": "crowdDensity",
@@ -2609,8 +2609,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "53 AQI",
-            "subScore": 78.5,
+            "display": "81 AQI",
+            "subScore": 64.5,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -2676,7 +2676,7 @@
       "photo": null,
       "metrics": {
         "crowdDensity": 3.4,
-        "aqi": 53,
+        "aqi": 81,
         "safetyIndex": 6.4,
         "walkability": 7.2
       },
@@ -2694,26 +2694,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 53,
+          "value": 81,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:10.682Z",
+          "observedAt": "2026-12-14T11:24:20.714Z",
           "source": "Air4Thai · Kasetsart University intersection, roadside (BMA bkp73t) · 1.3 km · ground station (cached)"
         },
         "crowdDensity": {
           "value": 3.4,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.531Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 72,
+      "healthyScore": 66,
       "breakdown": {
-        "total": 72,
+        "total": 66,
         "components": [
           {
             "key": "crowdDensity",
@@ -2734,8 +2734,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "53 AQI",
-            "subScore": 78.5,
+            "display": "81 AQI",
+            "subScore": 64.5,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -2806,7 +2806,7 @@
       },
       "metrics": {
         "crowdDensity": 4,
-        "aqi": 56,
+        "aqi": 91,
         "safetyIndex": 6,
         "walkability": 6
       },
@@ -2818,26 +2818,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 56,
+          "value": 91,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:09.670Z",
+          "observedAt": "2026-12-14T11:24:21.487Z",
           "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
         },
         "crowdDensity": {
           "value": 4,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.530Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 66,
+      "healthyScore": 60,
       "breakdown": {
-        "total": 66,
+        "total": 60,
         "components": [
           {
             "key": "crowdDensity",
@@ -2858,8 +2858,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "56 AQI",
-            "subScore": 77,
+            "display": "91 AQI",
+            "subScore": 59.5,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -2930,7 +2930,7 @@
       },
       "metrics": {
         "crowdDensity": 1.5,
-        "aqi": 56,
+        "aqi": 91,
         "safetyIndex": 6.5,
         "walkability": 6
       },
@@ -2942,26 +2942,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 56,
+          "value": 91,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:09.670Z",
+          "observedAt": "2026-12-14T11:24:21.487Z",
           "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
         },
         "crowdDensity": {
           "value": 1.5,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.530Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 74,
+      "healthyScore": 67,
       "breakdown": {
-        "total": 74,
+        "total": 67,
         "components": [
           {
             "key": "crowdDensity",
@@ -2982,8 +2982,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "56 AQI",
-            "subScore": 77,
+            "display": "91 AQI",
+            "subScore": 59.5,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -3029,8 +3029,8 @@
     {
       "id": "sc-thamphang",
       "name": {
-        "en": "Tham Phang Beach",
-        "th": "หาดถ้ำพัง"
+        "en": "Tham Phang Beach (Ao Atsadang)",
+        "th": "หาดถ้ำพัง (อ่าวอัษฎางค์)"
       },
       "short": "Tham Phang",
       "layer": "Green",
@@ -3039,12 +3039,14 @@
       "lng": 100.806835,
       "meta": "Beach · Outdoor · Air modelled",
       "blurb": {
-        "en": "The beach on the west coast, and the one the island's litter reaches first.",
-        "th": "หาดฝั่งตะวันตกของเกาะ และเป็นที่ที่ขยะไปถึงก่อน"
+        "en": "The island's principal swimming beach on the west coast at Ao Atsadang, also known for sunset views.",
+        "th": "ชายหาดเล่นน้ำหลักทางฝั่งตะวันตกของเกาะในอ่าวอัษฎางค์ และเป็นจุดชมพระอาทิตย์ตกสำคัญ"
       },
       "tags": [
         "Beach",
-        "Swimming"
+        "Swimming",
+        "Sunset",
+        "Ao Atsadang"
       ],
       "photo": {
         "url": "/media/places/sc-thamphang.jpg",
@@ -3054,7 +3056,7 @@
       },
       "metrics": {
         "crowdDensity": 2.5,
-        "aqi": 56,
+        "aqi": 91,
         "safetyIndex": 5.8,
         "walkability": 5
       },
@@ -3066,26 +3068,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 56,
+          "value": 91,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:10.938Z",
+          "observedAt": "2026-12-14T11:24:21.488Z",
           "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
         },
         "crowdDensity": {
           "value": 2.5,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.530Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 67,
+      "healthyScore": 60,
       "breakdown": {
-        "total": 67,
+        "total": 60,
         "components": [
           {
             "key": "crowdDensity",
@@ -3106,8 +3108,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "56 AQI",
-            "subScore": 77,
+            "display": "91 AQI",
+            "subScore": 59.5,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -3179,7 +3181,7 @@
       },
       "metrics": {
         "crowdDensity": 3,
-        "aqi": 56,
+        "aqi": 91,
         "safetyIndex": 6.5,
         "walkability": 7
       },
@@ -3191,26 +3193,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 56,
+          "value": 91,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:10.938Z",
+          "observedAt": "2026-12-14T11:24:21.488Z",
           "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
         },
         "crowdDensity": {
           "value": 3,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.530Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 72,
+      "healthyScore": 65,
       "breakdown": {
-        "total": 72,
+        "total": 65,
         "components": [
           {
             "key": "crowdDensity",
@@ -3231,8 +3233,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "56 AQI",
-            "subScore": 77,
+            "display": "91 AQI",
+            "subScore": 59.5,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -3304,7 +3306,7 @@
       },
       "metrics": {
         "crowdDensity": 1.5,
-        "aqi": 56,
+        "aqi": 91,
         "safetyIndex": 6.5,
         "walkability": 6
       },
@@ -3316,26 +3318,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 56,
+          "value": 91,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:09.670Z",
+          "observedAt": "2026-12-14T11:24:21.487Z",
           "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
         },
         "crowdDensity": {
           "value": 1.5,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.530Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 74,
+      "healthyScore": 67,
       "breakdown": {
-        "total": 74,
+        "total": 67,
         "components": [
           {
             "key": "crowdDensity",
@@ -3356,8 +3358,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "56 AQI",
-            "subScore": 77,
+            "display": "91 AQI",
+            "subScore": 59.5,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -3428,7 +3430,7 @@
       },
       "metrics": {
         "crowdDensity": 3.5,
-        "aqi": 56,
+        "aqi": 91,
         "safetyIndex": 6,
         "walkability": 6.5
       },
@@ -3440,26 +3442,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 56,
+          "value": 91,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:09.670Z",
+          "observedAt": "2026-12-14T11:24:21.487Z",
           "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
         },
         "crowdDensity": {
           "value": 3.5,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.530Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 1,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 69,
+      "healthyScore": 62,
       "breakdown": {
-        "total": 69,
+        "total": 62,
         "components": [
           {
             "key": "crowdDensity",
@@ -3480,8 +3482,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "56 AQI",
-            "subScore": 77,
+            "display": "91 AQI",
+            "subScore": 59.5,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -3553,7 +3555,7 @@
       },
       "metrics": {
         "crowdDensity": 1,
-        "aqi": 56,
+        "aqi": 91,
         "safetyIndex": 6,
         "walkability": 6
       },
@@ -3565,26 +3567,26 @@
       },
       "readings": {
         "aqi": {
-          "value": 56,
+          "value": 91,
           "provenance": "live",
-          "observedAt": "2026-11-17T06:37:09.670Z",
+          "observedAt": "2026-12-14T11:24:21.487Z",
           "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
         },
         "crowdDensity": {
           "value": 1,
           "provenance": "estimated",
-          "observedAt": "2026-11-17T06:37:51.530Z",
+          "observedAt": "2026-12-14T11:26:32.246Z",
           "source": "Seeded survey estimate - no live density feed"
         }
       },
       "crowd": {
         "checkinsLastHour": 0,
         "windowMinutes": 60,
-        "countedAt": "2026-11-17T06:37:51.529Z"
+        "countedAt": "2026-12-14T11:26:32.246Z"
       },
-      "healthyScore": 74,
+      "healthyScore": 68,
       "breakdown": {
-        "total": 74,
+        "total": 68,
         "components": [
           {
             "key": "crowdDensity",
@@ -3605,8 +3607,8 @@
               "th": "คุณภาพอากาศ",
               "zh": "空气质量"
             },
-            "display": "56 AQI",
-            "subScore": 77,
+            "display": "91 AQI",
+            "subScore": 59.5,
             "weight": 0.375,
             "provenance": "live"
           },
@@ -3680,7 +3682,7 @@
     },
     "metrics": {
       "crowdDensity": 3,
-      "aqi": 33,
+      "aqi": 55,
       "safetyIndex": 6.77,
       "walkability": 8.1
     },
@@ -3692,26 +3694,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 33,
-        "provenance": "live",
-        "observedAt": "2026-11-17T06:37:10.367Z",
-        "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
+        "value": 55,
+        "provenance": "estimated",
+        "observedAt": "2026-12-14T11:24:21.433Z",
+        "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached) (diverges from Environment Agency Section 14, Surat Thani)"
       },
       "crowdDensity": {
         "value": 3,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:51.546Z",
+        "observedAt": "2026-12-14T11:26:32.257Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:51.545Z"
+      "countedAt": "2026-12-14T11:26:32.256Z"
     },
-    "healthyScore": 79,
+    "healthyScore": 74,
     "breakdown": {
-      "total": 79,
+      "total": 74,
       "components": [
         {
           "key": "crowdDensity",
@@ -3722,7 +3724,7 @@
           },
           "display": "High",
           "subScore": 46.7,
-          "weight": 0.173,
+          "weight": 0.195,
           "provenance": "estimated"
         },
         {
@@ -3732,10 +3734,10 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "33 AQI",
-          "subScore": 88.2,
-          "weight": 0.375,
-          "provenance": "live"
+          "display": "55 AQI",
+          "subScore": 77.5,
+          "weight": 0.296,
+          "provenance": "estimated"
         },
         {
           "key": "safetyIndex",
@@ -3746,7 +3748,7 @@
           },
           "display": "Patrolled",
           "subScore": 77.7,
-          "weight": 0.23,
+          "weight": 0.259,
           "provenance": "daily"
         },
         {
@@ -3758,7 +3760,7 @@
           },
           "display": "8.1 / 10",
           "subScore": 88.8,
-          "weight": 0.222,
+          "weight": 0.25,
           "provenance": "daily"
         }
       ],
@@ -3788,8 +3790,15 @@
       {
         "day": "2026-11-17",
         "min": 33,
-        "max": 33,
-        "avg": 33,
+        "max": 35,
+        "avg": 34,
+        "samples": 2
+      },
+      {
+        "day": "2026-12-14",
+        "min": 55,
+        "max": 55,
+        "avg": 55,
         "samples": 1
       }
     ]
@@ -3828,7 +3837,7 @@
     },
     "metrics": {
       "crowdDensity": 0.4,
-      "aqi": 33,
+      "aqi": 55,
       "safetyIndex": 8.85,
       "walkability": 6.9
     },
@@ -3840,26 +3849,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 33,
-        "provenance": "live",
-        "observedAt": "2026-11-17T06:37:09.732Z",
-        "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
+        "value": 55,
+        "provenance": "estimated",
+        "observedAt": "2026-12-14T11:24:21.366Z",
+        "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached) (diverges from Environment Agency Section 14, Surat Thani)"
       },
       "crowdDensity": {
         "value": 0.4,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:51.612Z",
+        "observedAt": "2026-12-14T11:26:32.299Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:51.610Z"
+      "countedAt": "2026-12-14T11:26:32.299Z"
     },
-    "healthyScore": 89,
+    "healthyScore": 85,
     "breakdown": {
-      "total": 89,
+      "total": 85,
       "components": [
         {
           "key": "crowdDensity",
@@ -3870,7 +3879,7 @@
           },
           "display": "Low",
           "subScore": 92.9,
-          "weight": 0.173,
+          "weight": 0.195,
           "provenance": "estimated"
         },
         {
@@ -3880,10 +3889,10 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "33 AQI",
-          "subScore": 88.2,
-          "weight": 0.375,
-          "provenance": "live"
+          "display": "55 AQI",
+          "subScore": 77.5,
+          "weight": 0.296,
+          "provenance": "estimated"
         },
         {
           "key": "safetyIndex",
@@ -3894,7 +3903,7 @@
           },
           "display": "Ranger post",
           "subScore": 94.9,
-          "weight": 0.23,
+          "weight": 0.259,
           "provenance": "daily"
         },
         {
@@ -3906,7 +3915,7 @@
           },
           "display": "6.9 / 10",
           "subScore": 79,
-          "weight": 0.222,
+          "weight": 0.25,
           "provenance": "daily"
         }
       ],
@@ -3936,8 +3945,15 @@
       {
         "day": "2026-11-17",
         "min": 33,
-        "max": 33,
-        "avg": 33,
+        "max": 35,
+        "avg": 34,
+        "samples": 2
+      },
+      {
+        "day": "2026-12-14",
+        "min": 55,
+        "max": 55,
+        "avg": 55,
         "samples": 1
       }
     ]
@@ -3976,7 +3992,7 @@
     },
     "metrics": {
       "crowdDensity": 1.4,
-      "aqi": 33,
+      "aqi": 55,
       "safetyIndex": 6.33,
       "walkability": 9
     },
@@ -3988,26 +4004,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 33,
-        "provenance": "live",
-        "observedAt": "2026-11-17T06:37:09.470Z",
-        "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
+        "value": 55,
+        "provenance": "estimated",
+        "observedAt": "2026-12-14T11:24:21.399Z",
+        "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached) (diverges from Environment Agency Section 14, Surat Thani)"
       },
       "crowdDensity": {
         "value": 1.4,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:51.641Z",
+        "observedAt": "2026-12-14T11:26:32.345Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:51.640Z"
+      "countedAt": "2026-12-14T11:26:32.345Z"
     },
-    "healthyScore": 83,
+    "healthyScore": 80,
     "breakdown": {
-      "total": 83,
+      "total": 80,
       "components": [
         {
           "key": "crowdDensity",
@@ -4018,7 +4034,7 @@
           },
           "display": "Medium",
           "subScore": 72,
-          "weight": 0.173,
+          "weight": 0.195,
           "provenance": "estimated"
         },
         {
@@ -4028,10 +4044,10 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "33 AQI",
-          "subScore": 88.2,
-          "weight": 0.375,
-          "provenance": "live"
+          "display": "55 AQI",
+          "subScore": 77.5,
+          "weight": 0.296,
+          "provenance": "estimated"
         },
         {
           "key": "safetyIndex",
@@ -4042,7 +4058,7 @@
           },
           "display": "Verified zone",
           "subScore": 73.3,
-          "weight": 0.23,
+          "weight": 0.259,
           "provenance": "daily"
         },
         {
@@ -4054,7 +4070,7 @@
           },
           "display": "9.0 / 10",
           "subScore": 94.7,
-          "weight": 0.222,
+          "weight": 0.25,
           "provenance": "daily"
         }
       ],
@@ -4084,8 +4100,15 @@
       {
         "day": "2026-11-17",
         "min": 33,
-        "max": 33,
-        "avg": 33,
+        "max": 35,
+        "avg": 34,
+        "samples": 2
+      },
+      {
+        "day": "2026-12-14",
+        "min": 55,
+        "max": 55,
+        "avg": 55,
         "samples": 1
       }
     ]
@@ -4123,7 +4146,7 @@
     },
     "metrics": {
       "crowdDensity": 0.5,
-      "aqi": 33,
+      "aqi": 55,
       "safetyIndex": 7.39,
       "walkability": 7.4
     },
@@ -4135,26 +4158,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 33,
-        "provenance": "live",
-        "observedAt": "2026-11-17T06:37:09.732Z",
-        "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
+        "value": 55,
+        "provenance": "estimated",
+        "observedAt": "2026-12-14T11:24:21.366Z",
+        "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached) (diverges from Environment Agency Section 14, Surat Thani)"
       },
       "crowdDensity": {
         "value": 0.5,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:51.702Z",
+        "observedAt": "2026-12-14T11:26:32.395Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:51.701Z"
+      "countedAt": "2026-12-14T11:26:32.395Z"
     },
-    "healthyScore": 87,
+    "healthyScore": 83,
     "breakdown": {
-      "total": 87,
+      "total": 83,
       "components": [
         {
           "key": "crowdDensity",
@@ -4165,7 +4188,7 @@
           },
           "display": "Low",
           "subScore": 90.7,
-          "weight": 0.173,
+          "weight": 0.195,
           "provenance": "estimated"
         },
         {
@@ -4175,10 +4198,10 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "33 AQI",
-          "subScore": 88.2,
-          "weight": 0.375,
-          "provenance": "live"
+          "display": "55 AQI",
+          "subScore": 77.5,
+          "weight": 0.296,
+          "provenance": "estimated"
         },
         {
           "key": "safetyIndex",
@@ -4189,7 +4212,7 @@
           },
           "display": "Verified zone",
           "subScore": 83.9,
-          "weight": 0.23,
+          "weight": 0.259,
           "provenance": "daily"
         },
         {
@@ -4201,7 +4224,7 @@
           },
           "display": "7.4 / 10",
           "subScore": 83.2,
-          "weight": 0.222,
+          "weight": 0.25,
           "provenance": "daily"
         }
       ],
@@ -4231,8 +4254,15 @@
       {
         "day": "2026-11-17",
         "min": 33,
-        "max": 33,
-        "avg": 33,
+        "max": 35,
+        "avg": 34,
+        "samples": 2
+      },
+      {
+        "day": "2026-12-14",
+        "min": 55,
+        "max": 55,
+        "avg": 55,
         "samples": 1
       }
     ]
@@ -4265,7 +4295,7 @@
     "photo": null,
     "metrics": {
       "crowdDensity": 0.3,
-      "aqi": 33,
+      "aqi": 55,
       "safetyIndex": 5.13,
       "walkability": 5.2
     },
@@ -4277,26 +4307,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 33,
-        "provenance": "live",
-        "observedAt": "2026-11-17T06:37:10.135Z",
-        "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
+        "value": 55,
+        "provenance": "estimated",
+        "observedAt": "2026-12-14T11:24:21.254Z",
+        "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached) (diverges from Environment Agency Section 14, Surat Thani)"
       },
       "crowdDensity": {
         "value": 0.3,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:51.765Z",
+        "observedAt": "2026-12-14T11:26:32.442Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:51.764Z"
+      "countedAt": "2026-12-14T11:26:32.442Z"
     },
-    "healthyScore": 77,
+    "healthyScore": 72,
     "breakdown": {
-      "total": 77,
+      "total": 72,
       "components": [
         {
           "key": "crowdDensity",
@@ -4307,7 +4337,7 @@
           },
           "display": "Low",
           "subScore": 95,
-          "weight": 0.173,
+          "weight": 0.195,
           "provenance": "estimated"
         },
         {
@@ -4317,10 +4347,10 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "33 AQI",
-          "subScore": 88.2,
-          "weight": 0.375,
-          "provenance": "live"
+          "display": "55 AQI",
+          "subScore": 77.5,
+          "weight": 0.296,
+          "provenance": "estimated"
         },
         {
           "key": "safetyIndex",
@@ -4331,7 +4361,7 @@
           },
           "display": "Guide required",
           "subScore": 59.1,
-          "weight": 0.23,
+          "weight": 0.259,
           "provenance": "daily"
         },
         {
@@ -4343,7 +4373,7 @@
           },
           "display": "5.2 / 10",
           "subScore": 62,
-          "weight": 0.222,
+          "weight": 0.25,
           "provenance": "daily"
         }
       ],
@@ -4373,8 +4403,15 @@
       {
         "day": "2026-11-17",
         "min": 33,
-        "max": 33,
-        "avg": 33,
+        "max": 35,
+        "avg": 34,
+        "samples": 2
+      },
+      {
+        "day": "2026-12-14",
+        "min": 55,
+        "max": 55,
+        "avg": 55,
         "samples": 1
       }
     ]
@@ -4412,7 +4449,7 @@
     },
     "metrics": {
       "crowdDensity": 1.8,
-      "aqi": 33,
+      "aqi": 113,
       "safetyIndex": 6.6,
       "walkability": 7.4
     },
@@ -4430,26 +4467,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 33,
+        "value": 113,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:10.577Z",
+        "observedAt": "2026-12-14T11:24:20.571Z",
         "source": "Air4Thai · Laem Chabang Municipal Stadium (PCD o61) · 0.3 km · ground station (cached)"
       },
       "crowdDensity": {
         "value": 1.8,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:51.828Z",
+        "observedAt": "2026-12-14T11:26:32.468Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:51.827Z"
+      "countedAt": "2026-12-14T11:26:32.468Z"
     },
-    "healthyScore": 80,
+    "healthyScore": 66,
     "breakdown": {
-      "total": 80,
+      "total": 66,
       "components": [
         {
           "key": "crowdDensity",
@@ -4470,8 +4507,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "33 AQI",
-          "subScore": 88.2,
+          "display": "113 AQI",
+          "subScore": 49.8,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -4528,6 +4565,13 @@
         "min": 33,
         "max": 33,
         "avg": 33,
+        "samples": 6
+      },
+      {
+        "day": "2026-12-14",
+        "min": 113,
+        "max": 113,
+        "avg": 113,
         "samples": 2
       }
     ]
@@ -4565,7 +4609,7 @@
     },
     "metrics": {
       "crowdDensity": 0.6,
-      "aqi": 33,
+      "aqi": 113,
       "safetyIndex": 6,
       "walkability": 7
     },
@@ -4583,26 +4627,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 33,
+        "value": 113,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:10.577Z",
+        "observedAt": "2026-12-14T11:24:20.571Z",
         "source": "Air4Thai · Laem Chabang Municipal Stadium (PCD o61) · 0.3 km · ground station (cached)"
       },
       "crowdDensity": {
         "value": 0.6,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:51.890Z",
+        "observedAt": "2026-12-14T11:26:32.514Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:51.888Z"
+      "countedAt": "2026-12-14T11:26:32.514Z"
     },
-    "healthyScore": 82,
+    "healthyScore": 68,
     "breakdown": {
-      "total": 82,
+      "total": 68,
       "components": [
         {
           "key": "crowdDensity",
@@ -4623,8 +4667,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "33 AQI",
-          "subScore": 88.2,
+          "display": "113 AQI",
+          "subScore": 49.8,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -4681,6 +4725,13 @@
         "min": 33,
         "max": 33,
         "avg": 33,
+        "samples": 6
+      },
+      {
+        "day": "2026-12-14",
+        "min": 113,
+        "max": 113,
+        "avg": 113,
         "samples": 2
       }
     ]
@@ -4718,7 +4769,7 @@
     },
     "metrics": {
       "crowdDensity": 0.4,
-      "aqi": 33,
+      "aqi": 113,
       "safetyIndex": 6,
       "walkability": 6.8
     },
@@ -4736,26 +4787,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 33,
+        "value": 113,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:10.577Z",
+        "observedAt": "2026-12-14T11:24:20.571Z",
         "source": "Air4Thai · Laem Chabang Municipal Stadium (PCD o61) · 0.4 km · ground station (cached)"
       },
       "crowdDensity": {
         "value": 0.4,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:51.935Z",
+        "observedAt": "2026-12-14T11:26:32.560Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:51.934Z"
+      "countedAt": "2026-12-14T11:26:32.560Z"
     },
-    "healthyScore": 83,
+    "healthyScore": 68,
     "breakdown": {
-      "total": 83,
+      "total": 68,
       "components": [
         {
           "key": "crowdDensity",
@@ -4776,8 +4827,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "33 AQI",
-          "subScore": 88.2,
+          "display": "113 AQI",
+          "subScore": 49.8,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -4834,6 +4885,13 @@
         "min": 33,
         "max": 33,
         "avg": 33,
+        "samples": 6
+      },
+      {
+        "day": "2026-12-14",
+        "min": 113,
+        "max": 113,
+        "avg": 113,
         "samples": 2
       }
     ]
@@ -4871,7 +4929,7 @@
     },
     "metrics": {
       "crowdDensity": 1.4,
-      "aqi": 33,
+      "aqi": 113,
       "safetyIndex": 6.2,
       "walkability": 7
     },
@@ -4889,26 +4947,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 33,
+        "value": 113,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:10.577Z",
+        "observedAt": "2026-12-14T11:24:20.571Z",
         "source": "Air4Thai · Laem Chabang Municipal Stadium (PCD o61) · 0.1 km · ground station (cached)"
       },
       "crowdDensity": {
         "value": 1.4,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:51.983Z",
+        "observedAt": "2026-12-14T11:26:32.609Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:51.981Z"
+      "countedAt": "2026-12-14T11:26:32.608Z"
     },
-    "healthyScore": 80,
+    "healthyScore": 65,
     "breakdown": {
-      "total": 80,
+      "total": 65,
       "components": [
         {
           "key": "crowdDensity",
@@ -4929,8 +4987,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "33 AQI",
-          "subScore": 88.2,
+          "display": "113 AQI",
+          "subScore": 49.8,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -4987,6 +5045,13 @@
         "min": 33,
         "max": 33,
         "avg": 33,
+        "samples": 6
+      },
+      {
+        "day": "2026-12-14",
+        "min": 113,
+        "max": 113,
+        "avg": 113,
         "samples": 2
       }
     ]
@@ -5024,7 +5089,7 @@
     },
     "metrics": {
       "crowdDensity": 2.6,
-      "aqi": 33,
+      "aqi": 113,
       "safetyIndex": 6.6,
       "walkability": 7.6
     },
@@ -5042,26 +5107,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 33,
+        "value": 113,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:10.577Z",
+        "observedAt": "2026-12-14T11:24:20.571Z",
         "source": "Air4Thai · Laem Chabang Municipal Stadium (PCD o61) · 0.3 km · ground station (cached)"
       },
       "crowdDensity": {
         "value": 2.6,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:52.045Z",
+        "observedAt": "2026-12-14T11:26:32.656Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:52.044Z"
+      "countedAt": "2026-12-14T11:26:32.656Z"
     },
-    "healthyScore": 78,
+    "healthyScore": 64,
     "breakdown": {
-      "total": 78,
+      "total": 64,
       "components": [
         {
           "key": "crowdDensity",
@@ -5082,8 +5147,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "33 AQI",
-          "subScore": 88.2,
+          "display": "113 AQI",
+          "subScore": 49.8,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -5140,6 +5205,13 @@
         "min": 33,
         "max": 33,
         "avg": 33,
+        "samples": 6
+      },
+      {
+        "day": "2026-12-14",
+        "min": 113,
+        "max": 113,
+        "avg": 113,
         "samples": 2
       }
     ]
@@ -5177,7 +5249,7 @@
     },
     "metrics": {
       "crowdDensity": 1.6,
-      "aqi": 33,
+      "aqi": 113,
       "safetyIndex": 6.4,
       "walkability": 7.2
     },
@@ -5195,26 +5267,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 33,
+        "value": 113,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:10.577Z",
+        "observedAt": "2026-12-14T11:24:20.571Z",
         "source": "Air4Thai · Laem Chabang Municipal Stadium (PCD o61) · 0.5 km · ground station (cached)"
       },
       "crowdDensity": {
         "value": 1.6,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:52.106Z",
+        "observedAt": "2026-12-14T11:26:32.715Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:52.105Z"
+      "countedAt": "2026-12-14T11:26:32.715Z"
     },
-    "healthyScore": 80,
+    "healthyScore": 66,
     "breakdown": {
-      "total": 80,
+      "total": 66,
       "components": [
         {
           "key": "crowdDensity",
@@ -5235,8 +5307,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "33 AQI",
-          "subScore": 88.2,
+          "display": "113 AQI",
+          "subScore": 49.8,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -5293,6 +5365,13 @@
         "min": 33,
         "max": 33,
         "avg": 33,
+        "samples": 6
+      },
+      {
+        "day": "2026-12-14",
+        "min": 113,
+        "max": 113,
+        "avg": 113,
         "samples": 2
       }
     ]
@@ -5325,7 +5404,7 @@
     "photo": null,
     "metrics": {
       "crowdDensity": 1.7,
-      "aqi": 88,
+      "aqi": 73,
       "safetyIndex": 6.5,
       "walkability": 7
     },
@@ -5337,26 +5416,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 88,
+        "value": 73,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:10.705Z",
+        "observedAt": "2026-12-14T11:24:21.479Z",
         "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
       },
       "crowdDensity": {
         "value": 1.7,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:52.154Z",
+        "observedAt": "2026-12-14T11:26:32.777Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:52.153Z"
+      "countedAt": "2026-12-14T11:26:32.776Z"
     },
-    "healthyScore": 69,
+    "healthyScore": 72,
     "breakdown": {
-      "total": 69,
+      "total": 72,
       "components": [
         {
           "key": "crowdDensity",
@@ -5377,8 +5456,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "88 AQI",
-          "subScore": 61,
+          "display": "73 AQI",
+          "subScore": 68.5,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -5432,9 +5511,16 @@
     "days": [
       {
         "day": "2026-11-17",
-        "min": 88,
+        "min": 86,
         "max": 88,
-        "avg": 88,
+        "avg": 87,
+        "samples": 2
+      },
+      {
+        "day": "2026-12-14",
+        "min": 73,
+        "max": 73,
+        "avg": 73,
         "samples": 1
       }
     ]
@@ -5467,7 +5553,7 @@
     "photo": null,
     "metrics": {
       "crowdDensity": 1.1,
-      "aqi": 88,
+      "aqi": 73,
       "safetyIndex": 6.5,
       "walkability": 7.6
     },
@@ -5479,26 +5565,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 88,
+        "value": 73,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:10.705Z",
+        "observedAt": "2026-12-14T11:24:21.479Z",
         "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
       },
       "crowdDensity": {
         "value": 1.1,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:52.213Z",
+        "observedAt": "2026-12-14T11:26:32.822Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:52.212Z"
+      "countedAt": "2026-12-14T11:26:32.821Z"
     },
-    "healthyScore": 72,
+    "healthyScore": 75,
     "breakdown": {
-      "total": 72,
+      "total": 75,
       "components": [
         {
           "key": "crowdDensity",
@@ -5519,8 +5605,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "88 AQI",
-          "subScore": 61,
+          "display": "73 AQI",
+          "subScore": 68.5,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -5574,9 +5660,16 @@
     "days": [
       {
         "day": "2026-11-17",
-        "min": 88,
+        "min": 86,
         "max": 88,
-        "avg": 88,
+        "avg": 87,
+        "samples": 2
+      },
+      {
+        "day": "2026-12-14",
+        "min": 73,
+        "max": 73,
+        "avg": 73,
         "samples": 1
       }
     ]
@@ -5609,7 +5702,7 @@
     "photo": null,
     "metrics": {
       "crowdDensity": 3.4,
-      "aqi": 88,
+      "aqi": 73,
       "safetyIndex": 6.4,
       "walkability": 7.2
     },
@@ -5621,26 +5714,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 88,
+        "value": 73,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:10.705Z",
+        "observedAt": "2026-12-14T11:24:21.479Z",
         "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
       },
       "crowdDensity": {
         "value": 3.4,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:52.262Z",
+        "observedAt": "2026-12-14T11:26:32.873Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:52.261Z"
+      "countedAt": "2026-12-14T11:26:32.872Z"
     },
-    "healthyScore": 65,
+    "healthyScore": 68,
     "breakdown": {
-      "total": 65,
+      "total": 68,
       "components": [
         {
           "key": "crowdDensity",
@@ -5661,8 +5754,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "88 AQI",
-          "subScore": 61,
+          "display": "73 AQI",
+          "subScore": 68.5,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -5716,9 +5809,16 @@
     "days": [
       {
         "day": "2026-11-17",
-        "min": 88,
+        "min": 86,
         "max": 88,
-        "avg": 88,
+        "avg": 87,
+        "samples": 2
+      },
+      {
+        "day": "2026-12-14",
+        "min": 73,
+        "max": 73,
+        "avg": 73,
         "samples": 1
       }
     ]
@@ -5751,7 +5851,7 @@
     "photo": null,
     "metrics": {
       "crowdDensity": 1.4,
-      "aqi": 88,
+      "aqi": 73,
       "safetyIndex": 6.3,
       "walkability": 6.8
     },
@@ -5763,26 +5863,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 88,
+        "value": 73,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:10.705Z",
+        "observedAt": "2026-12-14T11:24:21.479Z",
         "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
       },
       "crowdDensity": {
         "value": 1.4,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:52.323Z",
+        "observedAt": "2026-12-14T11:26:32.932Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:52.322Z"
+      "countedAt": "2026-12-14T11:26:32.931Z"
     },
-    "healthyScore": 69,
+    "healthyScore": 72,
     "breakdown": {
-      "total": 69,
+      "total": 72,
       "components": [
         {
           "key": "crowdDensity",
@@ -5803,8 +5903,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "88 AQI",
-          "subScore": 61,
+          "display": "73 AQI",
+          "subScore": 68.5,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -5858,9 +5958,16 @@
     "days": [
       {
         "day": "2026-11-17",
-        "min": 88,
+        "min": 86,
         "max": 88,
-        "avg": 88,
+        "avg": 87,
+        "samples": 2
+      },
+      {
+        "day": "2026-12-14",
+        "min": 73,
+        "max": 73,
+        "avg": 73,
         "samples": 1
       }
     ]
@@ -5893,7 +6000,7 @@
     "photo": null,
     "metrics": {
       "crowdDensity": 1.5,
-      "aqi": 88,
+      "aqi": 73,
       "safetyIndex": 6.4,
       "walkability": 7.4
     },
@@ -5905,26 +6012,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 88,
+        "value": 73,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:10.705Z",
+        "observedAt": "2026-12-14T11:24:21.479Z",
         "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
       },
       "crowdDensity": {
         "value": 1.5,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:52.369Z",
+        "observedAt": "2026-12-14T11:26:32.994Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:52.368Z"
+      "countedAt": "2026-12-14T11:26:32.993Z"
     },
-    "healthyScore": 70,
+    "healthyScore": 73,
     "breakdown": {
-      "total": 70,
+      "total": 73,
       "components": [
         {
           "key": "crowdDensity",
@@ -5945,8 +6052,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "88 AQI",
-          "subScore": 61,
+          "display": "73 AQI",
+          "subScore": 68.5,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -6000,9 +6107,16 @@
     "days": [
       {
         "day": "2026-11-17",
-        "min": 88,
+        "min": 86,
         "max": 88,
-        "avg": 88,
+        "avg": 87,
+        "samples": 2
+      },
+      {
+        "day": "2026-12-14",
+        "min": 73,
+        "max": 73,
+        "avg": 73,
         "samples": 1
       }
     ]
@@ -6043,7 +6157,7 @@
     },
     "metrics": {
       "crowdDensity": 2,
-      "aqi": 88,
+      "aqi": 73,
       "safetyIndex": 6.2,
       "walkability": 5
     },
@@ -6055,26 +6169,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 88,
+        "value": 73,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:10.705Z",
+        "observedAt": "2026-12-14T11:24:21.479Z",
         "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
       },
       "crowdDensity": {
         "value": 2,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:52.431Z",
+        "observedAt": "2026-12-14T11:26:33.055Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:52.430Z"
+      "countedAt": "2026-12-14T11:26:33.054Z"
     },
-    "healthyScore": 63,
+    "healthyScore": 66,
     "breakdown": {
-      "total": 63,
+      "total": 66,
       "components": [
         {
           "key": "crowdDensity",
@@ -6095,8 +6209,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "88 AQI",
-          "subScore": 61,
+          "display": "73 AQI",
+          "subScore": 68.5,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -6150,9 +6264,16 @@
     "days": [
       {
         "day": "2026-11-17",
-        "min": 88,
+        "min": 86,
         "max": 88,
-        "avg": 88,
+        "avg": 87,
+        "samples": 2
+      },
+      {
+        "day": "2026-12-14",
+        "min": 73,
+        "max": 73,
+        "avg": 73,
         "samples": 1
       }
     ]
@@ -6185,7 +6306,7 @@
     "photo": null,
     "metrics": {
       "crowdDensity": 1.7,
-      "aqi": 53,
+      "aqi": 81,
       "safetyIndex": 6.5,
       "walkability": 7
     },
@@ -6203,26 +6324,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 53,
+        "value": 81,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:10.682Z",
+        "observedAt": "2026-12-14T11:24:20.714Z",
         "source": "Air4Thai · Kasetsart University intersection, roadside (BMA bkp73t) · 1 km · ground station (cached)"
       },
       "crowdDensity": {
         "value": 1.7,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:52.494Z",
+        "observedAt": "2026-12-14T11:26:33.104Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:52.493Z"
+      "countedAt": "2026-12-14T11:26:33.103Z"
     },
-    "healthyScore": 76,
+    "healthyScore": 71,
     "breakdown": {
-      "total": 76,
+      "total": 71,
       "components": [
         {
           "key": "crowdDensity",
@@ -6243,8 +6364,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "53 AQI",
-          "subScore": 78.5,
+          "display": "81 AQI",
+          "subScore": 64.5,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -6299,8 +6420,15 @@
       {
         "day": "2026-11-17",
         "min": 53,
-        "max": 53,
-        "avg": 53,
+        "max": 54,
+        "avg": 54,
+        "samples": 6
+      },
+      {
+        "day": "2026-12-14",
+        "min": 81,
+        "max": 81,
+        "avg": 81,
         "samples": 2
       }
     ]
@@ -6332,7 +6460,7 @@
     "photo": null,
     "metrics": {
       "crowdDensity": 1.1,
-      "aqi": 53,
+      "aqi": 81,
       "safetyIndex": 6.5,
       "walkability": 7.4
     },
@@ -6350,26 +6478,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 53,
+        "value": 81,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:10.682Z",
+        "observedAt": "2026-12-14T11:24:20.714Z",
         "source": "Air4Thai · Kasetsart University intersection, roadside (BMA bkp73t) · 1.5 km · ground station (cached)"
       },
       "crowdDensity": {
         "value": 1.1,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:52.539Z",
+        "observedAt": "2026-12-14T11:26:33.163Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:52.537Z"
+      "countedAt": "2026-12-14T11:26:33.162Z"
     },
-    "healthyScore": 79,
+    "healthyScore": 73,
     "breakdown": {
-      "total": 79,
+      "total": 73,
       "components": [
         {
           "key": "crowdDensity",
@@ -6390,8 +6518,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "53 AQI",
-          "subScore": 78.5,
+          "display": "81 AQI",
+          "subScore": 64.5,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -6446,8 +6574,15 @@
       {
         "day": "2026-11-17",
         "min": 53,
-        "max": 53,
-        "avg": 53,
+        "max": 54,
+        "avg": 54,
+        "samples": 6
+      },
+      {
+        "day": "2026-12-14",
+        "min": 81,
+        "max": 81,
+        "avg": 81,
         "samples": 2
       }
     ]
@@ -6479,7 +6614,7 @@
     "photo": null,
     "metrics": {
       "crowdDensity": 1.5,
-      "aqi": 53,
+      "aqi": 81,
       "safetyIndex": 6.4,
       "walkability": 7.2
     },
@@ -6497,26 +6632,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 53,
+        "value": 81,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:10.682Z",
+        "observedAt": "2026-12-14T11:24:20.714Z",
         "source": "Air4Thai · Kasetsart University intersection, roadside (BMA bkp73t) · 0.2 km · ground station (cached)"
       },
       "crowdDensity": {
         "value": 1.5,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:52.601Z",
+        "observedAt": "2026-12-14T11:26:33.211Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:52.600Z"
+      "countedAt": "2026-12-14T11:26:33.210Z"
     },
-    "healthyScore": 77,
+    "healthyScore": 71,
     "breakdown": {
-      "total": 77,
+      "total": 71,
       "components": [
         {
           "key": "crowdDensity",
@@ -6537,8 +6672,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "53 AQI",
-          "subScore": 78.5,
+          "display": "81 AQI",
+          "subScore": 64.5,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -6593,8 +6728,15 @@
       {
         "day": "2026-11-17",
         "min": 53,
-        "max": 53,
-        "avg": 53,
+        "max": 54,
+        "avg": 54,
+        "samples": 6
+      },
+      {
+        "day": "2026-12-14",
+        "min": 81,
+        "max": 81,
+        "avg": 81,
         "samples": 2
       }
     ]
@@ -6626,7 +6768,7 @@
     "photo": null,
     "metrics": {
       "crowdDensity": 1.4,
-      "aqi": 53,
+      "aqi": 81,
       "safetyIndex": 6.3,
       "walkability": 6.8
     },
@@ -6644,26 +6786,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 53,
+        "value": 81,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:10.682Z",
+        "observedAt": "2026-12-14T11:24:20.714Z",
         "source": "Air4Thai · Kasetsart University intersection, roadside (BMA bkp73t) · 1.3 km · ground station (cached)"
       },
       "crowdDensity": {
         "value": 1.4,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:52.667Z",
+        "observedAt": "2026-12-14T11:26:33.268Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:52.664Z"
+      "countedAt": "2026-12-14T11:26:33.268Z"
     },
-    "healthyScore": 76,
+    "healthyScore": 71,
     "breakdown": {
-      "total": 76,
+      "total": 71,
       "components": [
         {
           "key": "crowdDensity",
@@ -6684,8 +6826,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "53 AQI",
-          "subScore": 78.5,
+          "display": "81 AQI",
+          "subScore": 64.5,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -6740,8 +6882,15 @@
       {
         "day": "2026-11-17",
         "min": 53,
-        "max": 53,
-        "avg": 53,
+        "max": 54,
+        "avg": 54,
+        "samples": 6
+      },
+      {
+        "day": "2026-12-14",
+        "min": 81,
+        "max": 81,
+        "avg": 81,
         "samples": 2
       }
     ]
@@ -6773,7 +6922,7 @@
     "photo": null,
     "metrics": {
       "crowdDensity": 3.4,
-      "aqi": 53,
+      "aqi": 81,
       "safetyIndex": 6.4,
       "walkability": 7.2
     },
@@ -6791,26 +6940,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 53,
+        "value": 81,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:10.682Z",
+        "observedAt": "2026-12-14T11:24:20.714Z",
         "source": "Air4Thai · Kasetsart University intersection, roadside (BMA bkp73t) · 1.3 km · ground station (cached)"
       },
       "crowdDensity": {
         "value": 3.4,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:52.725Z",
+        "observedAt": "2026-12-14T11:26:33.330Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:52.724Z"
+      "countedAt": "2026-12-14T11:26:33.329Z"
     },
-    "healthyScore": 72,
+    "healthyScore": 66,
     "breakdown": {
-      "total": 72,
+      "total": 66,
       "components": [
         {
           "key": "crowdDensity",
@@ -6831,8 +6980,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "53 AQI",
-          "subScore": 78.5,
+          "display": "81 AQI",
+          "subScore": 64.5,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -6887,8 +7036,15 @@
       {
         "day": "2026-11-17",
         "min": 53,
-        "max": 53,
-        "avg": 53,
+        "max": 54,
+        "avg": 54,
+        "samples": 6
+      },
+      {
+        "day": "2026-12-14",
+        "min": 81,
+        "max": 81,
+        "avg": 81,
         "samples": 2
       }
     ]
@@ -6925,7 +7081,7 @@
     },
     "metrics": {
       "crowdDensity": 4,
-      "aqi": 56,
+      "aqi": 91,
       "safetyIndex": 6,
       "walkability": 6
     },
@@ -6937,26 +7093,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 56,
+        "value": 91,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:09.670Z",
+        "observedAt": "2026-12-14T11:24:21.487Z",
         "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
       },
       "crowdDensity": {
         "value": 4,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:52.773Z",
+        "observedAt": "2026-12-14T11:26:33.392Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:52.772Z"
+      "countedAt": "2026-12-14T11:26:33.391Z"
     },
-    "healthyScore": 66,
+    "healthyScore": 60,
     "breakdown": {
-      "total": 66,
+      "total": 60,
       "components": [
         {
           "key": "crowdDensity",
@@ -6977,8 +7133,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "56 AQI",
-          "subScore": 77,
+          "display": "91 AQI",
+          "subScore": 59.5,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -7032,9 +7188,16 @@
     "days": [
       {
         "day": "2026-11-17",
-        "min": 56,
+        "min": 54,
         "max": 56,
-        "avg": 56,
+        "avg": 55,
+        "samples": 2
+      },
+      {
+        "day": "2026-12-14",
+        "min": 91,
+        "max": 91,
+        "avg": 91,
         "samples": 1
       }
     ]
@@ -7071,7 +7234,7 @@
     },
     "metrics": {
       "crowdDensity": 1.5,
-      "aqi": 56,
+      "aqi": 91,
       "safetyIndex": 6.5,
       "walkability": 6
     },
@@ -7083,26 +7246,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 56,
+        "value": 91,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:09.670Z",
+        "observedAt": "2026-12-14T11:24:21.487Z",
         "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
       },
       "crowdDensity": {
         "value": 1.5,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:52.833Z",
+        "observedAt": "2026-12-14T11:26:33.443Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:52.832Z"
+      "countedAt": "2026-12-14T11:26:33.442Z"
     },
-    "healthyScore": 74,
+    "healthyScore": 67,
     "breakdown": {
-      "total": 74,
+      "total": 67,
       "components": [
         {
           "key": "crowdDensity",
@@ -7123,8 +7286,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "56 AQI",
-          "subScore": 77,
+          "display": "91 AQI",
+          "subScore": 59.5,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -7178,9 +7341,16 @@
     "days": [
       {
         "day": "2026-11-17",
-        "min": 56,
+        "min": 54,
         "max": 56,
-        "avg": 56,
+        "avg": 55,
+        "samples": 2
+      },
+      {
+        "day": "2026-12-14",
+        "min": 91,
+        "max": 91,
+        "avg": 91,
         "samples": 1
       }
     ]
@@ -7192,8 +7362,8 @@
   "/places/sc-thamphang": {
     "id": "sc-thamphang",
     "name": {
-      "en": "Tham Phang Beach",
-      "th": "หาดถ้ำพัง"
+      "en": "Tham Phang Beach (Ao Atsadang)",
+      "th": "หาดถ้ำพัง (อ่าวอัษฎางค์)"
     },
     "short": "Tham Phang",
     "layer": "Green",
@@ -7202,12 +7372,14 @@
     "lng": 100.806835,
     "meta": "Beach · Outdoor · Air modelled",
     "blurb": {
-      "en": "The beach on the west coast, and the one the island's litter reaches first.",
-      "th": "หาดฝั่งตะวันตกของเกาะ และเป็นที่ที่ขยะไปถึงก่อน"
+      "en": "The island's principal swimming beach on the west coast at Ao Atsadang, also known for sunset views.",
+      "th": "ชายหาดเล่นน้ำหลักทางฝั่งตะวันตกของเกาะในอ่าวอัษฎางค์ และเป็นจุดชมพระอาทิตย์ตกสำคัญ"
     },
     "tags": [
       "Beach",
-      "Swimming"
+      "Swimming",
+      "Sunset",
+      "Ao Atsadang"
     ],
     "photo": {
       "url": "/media/places/sc-thamphang.jpg",
@@ -7217,7 +7389,7 @@
     },
     "metrics": {
       "crowdDensity": 2.5,
-      "aqi": 56,
+      "aqi": 91,
       "safetyIndex": 5.8,
       "walkability": 5
     },
@@ -7229,26 +7401,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 56,
+        "value": 91,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:10.938Z",
+        "observedAt": "2026-12-14T11:24:21.488Z",
         "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
       },
       "crowdDensity": {
         "value": 2.5,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:52.894Z",
+        "observedAt": "2026-12-14T11:26:33.501Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:52.893Z"
+      "countedAt": "2026-12-14T11:26:33.501Z"
     },
-    "healthyScore": 67,
+    "healthyScore": 60,
     "breakdown": {
-      "total": 67,
+      "total": 60,
       "components": [
         {
           "key": "crowdDensity",
@@ -7269,8 +7441,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "56 AQI",
-          "subScore": 77,
+          "display": "91 AQI",
+          "subScore": 59.5,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -7324,9 +7496,16 @@
     "days": [
       {
         "day": "2026-11-17",
-        "min": 56,
+        "min": 54,
         "max": 56,
-        "avg": 56,
+        "avg": 55,
+        "samples": 2
+      },
+      {
+        "day": "2026-12-14",
+        "min": 91,
+        "max": 91,
+        "avg": 91,
         "samples": 1
       }
     ]
@@ -7364,7 +7543,7 @@
     },
     "metrics": {
       "crowdDensity": 3,
-      "aqi": 56,
+      "aqi": 91,
       "safetyIndex": 6.5,
       "walkability": 7
     },
@@ -7376,26 +7555,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 56,
+        "value": 91,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:10.938Z",
+        "observedAt": "2026-12-14T11:24:21.488Z",
         "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
       },
       "crowdDensity": {
         "value": 3,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:52.957Z",
+        "observedAt": "2026-12-14T11:26:33.563Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:52.956Z"
+      "countedAt": "2026-12-14T11:26:33.562Z"
     },
-    "healthyScore": 72,
+    "healthyScore": 65,
     "breakdown": {
-      "total": 72,
+      "total": 65,
       "components": [
         {
           "key": "crowdDensity",
@@ -7416,8 +7595,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "56 AQI",
-          "subScore": 77,
+          "display": "91 AQI",
+          "subScore": 59.5,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -7471,9 +7650,16 @@
     "days": [
       {
         "day": "2026-11-17",
-        "min": 56,
+        "min": 54,
         "max": 56,
-        "avg": 56,
+        "avg": 55,
+        "samples": 2
+      },
+      {
+        "day": "2026-12-14",
+        "min": 91,
+        "max": 91,
+        "avg": 91,
         "samples": 1
       }
     ]
@@ -7511,7 +7697,7 @@
     },
     "metrics": {
       "crowdDensity": 1.5,
-      "aqi": 56,
+      "aqi": 91,
       "safetyIndex": 6.5,
       "walkability": 6
     },
@@ -7523,26 +7709,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 56,
+        "value": 91,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:09.670Z",
+        "observedAt": "2026-12-14T11:24:21.487Z",
         "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
       },
       "crowdDensity": {
         "value": 1.5,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:53.004Z",
+        "observedAt": "2026-12-14T11:26:33.623Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:53.003Z"
+      "countedAt": "2026-12-14T11:26:33.623Z"
     },
-    "healthyScore": 74,
+    "healthyScore": 67,
     "breakdown": {
-      "total": 74,
+      "total": 67,
       "components": [
         {
           "key": "crowdDensity",
@@ -7563,8 +7749,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "56 AQI",
-          "subScore": 77,
+          "display": "91 AQI",
+          "subScore": 59.5,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -7618,9 +7804,16 @@
     "days": [
       {
         "day": "2026-11-17",
-        "min": 56,
+        "min": 54,
         "max": 56,
-        "avg": 56,
+        "avg": 55,
+        "samples": 2
+      },
+      {
+        "day": "2026-12-14",
+        "min": 91,
+        "max": 91,
+        "avg": 91,
         "samples": 1
       }
     ]
@@ -7657,7 +7850,7 @@
     },
     "metrics": {
       "crowdDensity": 3.5,
-      "aqi": 56,
+      "aqi": 91,
       "safetyIndex": 6,
       "walkability": 6.5
     },
@@ -7669,26 +7862,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 56,
+        "value": 91,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:09.670Z",
+        "observedAt": "2026-12-14T11:24:21.487Z",
         "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
       },
       "crowdDensity": {
         "value": 3.5,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:53.067Z",
+        "observedAt": "2026-12-14T11:26:33.686Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 1,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:53.065Z"
+      "countedAt": "2026-12-14T11:26:33.686Z"
     },
-    "healthyScore": 69,
+    "healthyScore": 62,
     "breakdown": {
-      "total": 69,
+      "total": 62,
       "components": [
         {
           "key": "crowdDensity",
@@ -7709,8 +7902,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "56 AQI",
-          "subScore": 77,
+          "display": "91 AQI",
+          "subScore": 59.5,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -7764,9 +7957,16 @@
     "days": [
       {
         "day": "2026-11-17",
-        "min": 56,
+        "min": 54,
         "max": 56,
-        "avg": 56,
+        "avg": 55,
+        "samples": 2
+      },
+      {
+        "day": "2026-12-14",
+        "min": 91,
+        "max": 91,
+        "avg": 91,
         "samples": 1
       }
     ]
@@ -7804,7 +8004,7 @@
     },
     "metrics": {
       "crowdDensity": 1,
-      "aqi": 56,
+      "aqi": 91,
       "safetyIndex": 6,
       "walkability": 6
     },
@@ -7816,26 +8016,26 @@
     },
     "readings": {
       "aqi": {
-        "value": 56,
+        "value": 91,
         "provenance": "live",
-        "observedAt": "2026-11-17T06:37:09.670Z",
+        "observedAt": "2026-12-14T11:24:21.487Z",
         "source": "Open-Meteo · Copernicus CAMS (~11 km area reading, cached)"
       },
       "crowdDensity": {
         "value": 1,
         "provenance": "estimated",
-        "observedAt": "2026-11-17T06:37:53.100Z",
+        "observedAt": "2026-12-14T11:26:33.718Z",
         "source": "Seeded survey estimate - no live density feed"
       }
     },
     "crowd": {
       "checkinsLastHour": 0,
       "windowMinutes": 60,
-      "countedAt": "2026-11-17T06:37:53.099Z"
+      "countedAt": "2026-12-14T11:26:33.718Z"
     },
-    "healthyScore": 74,
+    "healthyScore": 68,
     "breakdown": {
-      "total": 74,
+      "total": 68,
       "components": [
         {
           "key": "crowdDensity",
@@ -7856,8 +8056,8 @@
             "th": "คุณภาพอากาศ",
             "zh": "空气质量"
           },
-          "display": "56 AQI",
-          "subScore": 77,
+          "display": "91 AQI",
+          "subScore": 59.5,
           "weight": 0.375,
           "provenance": "live"
         },
@@ -7911,9 +8111,16 @@
     "days": [
       {
         "day": "2026-11-17",
-        "min": 56,
+        "min": 54,
         "max": 56,
-        "avg": 56,
+        "avg": 55,
+        "samples": 2
+      },
+      {
+        "day": "2026-12-14",
+        "min": 91,
+        "max": 91,
+        "avg": 91,
         "samples": 1
       }
     ]
@@ -7955,10 +8162,10 @@
       "questId": "q-sg-explorer",
       "userId": "demo-user",
       "stage": "complete",
-      "joinedAt": "2026-11-17T06:34:11.823Z",
-      "arrivedAt": "2026-11-16T14:34:11.750Z",
-      "proofSubmittedAt": "2026-11-16T15:19:11.750Z",
-      "verifiedAt": "2026-11-17T06:34:11.827Z",
+      "joinedAt": "2026-12-14T11:23:57.948Z",
+      "arrivedAt": "2026-12-13T19:23:57.425Z",
+      "proofSubmittedAt": "2026-12-13T20:08:57.425Z",
+      "verifiedAt": "2026-12-14T11:23:57.957Z",
       "weightKg": 3.2,
       "rejectedAt": null,
       "rejectionReason": null
@@ -7997,10 +8204,10 @@
       "questId": "q-sg-secret-recipe",
       "userId": "demo-user",
       "stage": "complete",
-      "joinedAt": "2026-11-17T06:34:11.829Z",
-      "arrivedAt": "2026-11-16T17:34:11.750Z",
-      "proofSubmittedAt": "2026-11-16T18:19:11.750Z",
-      "verifiedAt": "2026-11-17T06:34:11.832Z",
+      "joinedAt": "2026-12-14T11:23:57.966Z",
+      "arrivedAt": "2026-12-13T22:23:57.425Z",
+      "proofSubmittedAt": "2026-12-13T23:08:57.425Z",
+      "verifiedAt": "2026-12-14T11:23:57.974Z",
       "weightKg": 3.2,
       "rejectedAt": null,
       "rejectionReason": null
@@ -8039,10 +8246,10 @@
       "questId": "q-sg-trash-hero",
       "userId": "demo-user",
       "stage": "complete",
-      "joinedAt": "2026-11-17T06:34:11.834Z",
-      "arrivedAt": "2026-11-16T20:34:11.750Z",
-      "proofSubmittedAt": "2026-11-16T21:19:11.750Z",
-      "verifiedAt": "2026-11-17T06:34:11.836Z",
+      "joinedAt": "2026-12-14T11:23:57.981Z",
+      "arrivedAt": "2026-12-14T01:23:57.425Z",
+      "proofSubmittedAt": "2026-12-14T02:08:57.425Z",
+      "verifiedAt": "2026-12-14T11:23:57.988Z",
       "weightKg": 3.2,
       "rejectedAt": null,
       "rejectionReason": null
@@ -8081,10 +8288,10 @@
       "questId": "q-sg-local-treasure",
       "userId": "demo-user",
       "stage": "complete",
-      "joinedAt": "2026-11-17T06:34:11.838Z",
-      "arrivedAt": "2026-11-16T23:34:11.750Z",
-      "proofSubmittedAt": "2026-11-17T00:19:11.750Z",
-      "verifiedAt": "2026-11-17T06:34:11.841Z",
+      "joinedAt": "2026-12-14T11:23:57.995Z",
+      "arrivedAt": "2026-12-14T04:23:57.425Z",
+      "proofSubmittedAt": "2026-12-14T05:08:57.425Z",
+      "verifiedAt": "2026-12-14T11:23:58.002Z",
       "weightKg": 3.2,
       "rejectedAt": null,
       "rejectionReason": null
@@ -8123,14 +8330,200 @@
       "questId": "q-sg-green-journey",
       "userId": "demo-user",
       "stage": "complete",
-      "joinedAt": "2026-11-17T06:34:11.842Z",
-      "arrivedAt": "2026-11-17T02:34:11.750Z",
-      "proofSubmittedAt": "2026-11-17T03:19:11.750Z",
-      "verifiedAt": "2026-11-17T06:34:11.847Z",
+      "joinedAt": "2026-12-14T11:23:58.008Z",
+      "arrivedAt": "2026-12-14T07:23:57.425Z",
+      "proofSubmittedAt": "2026-12-14T08:08:57.425Z",
+      "verifiedAt": "2026-12-14T11:23:58.015Z",
       "weightKg": 3.2,
       "rejectedAt": null,
       "rejectionReason": null
     }
+  },
+  "/quests/q-sg-shore-36": {
+    "quest": {
+      "id": "q-sg-shore-36",
+      "code": "SG-06",
+      "name": {
+        "en": "Tham Phang shoreline 36",
+        "th": "ชายฝั่งถ้ำพัง ช่วง 36"
+      },
+      "where": {
+        "en": "Shoreline segment 36, Tham Phang, Koh Sichang",
+        "th": "ชายฝั่งช่วง 36 หาดถ้ำพัง เกาะสีชัง"
+      },
+      "duration": {
+        "en": "Pilot schedule",
+        "th": "ตามรอบทดลอง"
+      },
+      "rewardPoints": 0,
+      "rewardExp": 200,
+      "rewardCurrency": "trip",
+      "host": {
+        "id": "h-sichang-chivago",
+        "name": "ChivarGo team · Koh Sichang",
+        "type": "community"
+      },
+      "kind": "today",
+      "lat": 13.14791,
+      "lng": 100.803682,
+      "geofenceRadiusM": 120
+    },
+    "progress": null
+  },
+  "/quests/q-sg-shore-37": {
+    "quest": {
+      "id": "q-sg-shore-37",
+      "code": "SG-07",
+      "name": {
+        "en": "Tham Phang shoreline 37",
+        "th": "ชายฝั่งถ้ำพัง ช่วง 37"
+      },
+      "where": {
+        "en": "Shoreline segment 37, Tham Phang, Koh Sichang",
+        "th": "ชายฝั่งช่วง 37 หาดถ้ำพัง เกาะสีชัง"
+      },
+      "duration": {
+        "en": "Pilot schedule",
+        "th": "ตามรอบทดลอง"
+      },
+      "rewardPoints": 0,
+      "rewardExp": 200,
+      "rewardCurrency": "trip",
+      "host": {
+        "id": "h-sichang-chivago",
+        "name": "ChivarGo team · Koh Sichang",
+        "type": "community"
+      },
+      "kind": "today",
+      "lat": 13.147579,
+      "lng": 100.799493,
+      "geofenceRadiusM": 120
+    },
+    "progress": null
+  },
+  "/quests/q-sg-shore-32": {
+    "quest": {
+      "id": "q-sg-shore-32",
+      "code": "SG-08",
+      "name": {
+        "en": "Tham Phang shoreline 32",
+        "th": "ชายฝั่งถ้ำพัง ช่วง 32"
+      },
+      "where": {
+        "en": "Shoreline segment 32, Tham Phang, Koh Sichang",
+        "th": "ชายฝั่งช่วง 32 หาดถ้ำพัง เกาะสีชัง"
+      },
+      "duration": {
+        "en": "Pilot schedule",
+        "th": "ตามรอบทดลอง"
+      },
+      "rewardPoints": 0,
+      "rewardExp": 200,
+      "rewardCurrency": "trip",
+      "host": {
+        "id": "h-sichang-chivago",
+        "name": "ChivarGo team · Koh Sichang",
+        "type": "community"
+      },
+      "kind": "today",
+      "lat": 13.136119,
+      "lng": 100.805239,
+      "geofenceRadiusM": 120
+    },
+    "progress": null
+  },
+  "/quests/q-sg-shore-31": {
+    "quest": {
+      "id": "q-sg-shore-31",
+      "code": "SG-09",
+      "name": {
+        "en": "Tham Phang shoreline 31",
+        "th": "ชายฝั่งถ้ำพัง ช่วง 31"
+      },
+      "where": {
+        "en": "Shoreline segment 31, Tham Phang, Koh Sichang",
+        "th": "ชายฝั่งช่วง 31 หาดถ้ำพัง เกาะสีชัง"
+      },
+      "duration": {
+        "en": "Pilot schedule",
+        "th": "ตามรอบทดลอง"
+      },
+      "rewardPoints": 0,
+      "rewardExp": 200,
+      "rewardCurrency": "trip",
+      "host": {
+        "id": "h-sichang-chivago",
+        "name": "ChivarGo team · Koh Sichang",
+        "type": "community"
+      },
+      "kind": "today",
+      "lat": 13.134918,
+      "lng": 100.807114,
+      "geofenceRadiusM": 120
+    },
+    "progress": null
+  },
+  "/quests/q-sg-shore-30": {
+    "quest": {
+      "id": "q-sg-shore-30",
+      "code": "SG-10",
+      "name": {
+        "en": "Tham Phang shoreline 30",
+        "th": "ชายฝั่งถ้ำพัง ช่วง 30"
+      },
+      "where": {
+        "en": "Shoreline segment 30, Tham Phang, Koh Sichang",
+        "th": "ชายฝั่งช่วง 30 หาดถ้ำพัง เกาะสีชัง"
+      },
+      "duration": {
+        "en": "Pilot schedule",
+        "th": "ตามรอบทดลอง"
+      },
+      "rewardPoints": 0,
+      "rewardExp": 200,
+      "rewardCurrency": "trip",
+      "host": {
+        "id": "h-sichang-chivago",
+        "name": "ChivarGo team · Koh Sichang",
+        "type": "community"
+      },
+      "kind": "today",
+      "lat": 13.129578,
+      "lng": 100.807832,
+      "geofenceRadiusM": 120
+    },
+    "progress": null
+  },
+  "/quests/q-sg-shore-29": {
+    "quest": {
+      "id": "q-sg-shore-29",
+      "code": "SG-11",
+      "name": {
+        "en": "Tham Phang shoreline 29",
+        "th": "ชายฝั่งถ้ำพัง ช่วง 29"
+      },
+      "where": {
+        "en": "Shoreline segment 29, Tham Phang, Koh Sichang",
+        "th": "ชายฝั่งช่วง 29 หาดถ้ำพัง เกาะสีชัง"
+      },
+      "duration": {
+        "en": "Pilot schedule",
+        "th": "ตามรอบทดลอง"
+      },
+      "rewardPoints": 0,
+      "rewardExp": 200,
+      "rewardCurrency": "trip",
+      "host": {
+        "id": "h-sichang-chivago",
+        "name": "ChivarGo team · Koh Sichang",
+        "type": "community"
+      },
+      "kind": "today",
+      "lat": 13.126032,
+      "lng": 100.807744,
+      "geofenceRadiusM": 120
+    },
+    "progress": null
   },
   "/areas/samui/stories": {
     "open": false,
@@ -8293,6 +8686,174 @@
         "lat": 13.161443,
         "lng": 100.810441,
         "geofenceRadiusM": 120
+      },
+      {
+        "id": "q-sg-shore-36",
+        "code": "SG-06",
+        "name": {
+          "en": "Tham Phang shoreline 36",
+          "th": "ชายฝั่งถ้ำพัง ช่วง 36"
+        },
+        "where": {
+          "en": "Shoreline segment 36, Tham Phang, Koh Sichang",
+          "th": "ชายฝั่งช่วง 36 หาดถ้ำพัง เกาะสีชัง"
+        },
+        "duration": {
+          "en": "Pilot schedule",
+          "th": "ตามรอบทดลอง"
+        },
+        "rewardPoints": 0,
+        "rewardExp": 200,
+        "rewardCurrency": "trip",
+        "host": {
+          "id": "h-sichang-chivago",
+          "name": "ChivarGo team · Koh Sichang",
+          "type": "community"
+        },
+        "kind": "today",
+        "lat": 13.14791,
+        "lng": 100.803682,
+        "geofenceRadiusM": 120
+      },
+      {
+        "id": "q-sg-shore-37",
+        "code": "SG-07",
+        "name": {
+          "en": "Tham Phang shoreline 37",
+          "th": "ชายฝั่งถ้ำพัง ช่วง 37"
+        },
+        "where": {
+          "en": "Shoreline segment 37, Tham Phang, Koh Sichang",
+          "th": "ชายฝั่งช่วง 37 หาดถ้ำพัง เกาะสีชัง"
+        },
+        "duration": {
+          "en": "Pilot schedule",
+          "th": "ตามรอบทดลอง"
+        },
+        "rewardPoints": 0,
+        "rewardExp": 200,
+        "rewardCurrency": "trip",
+        "host": {
+          "id": "h-sichang-chivago",
+          "name": "ChivarGo team · Koh Sichang",
+          "type": "community"
+        },
+        "kind": "today",
+        "lat": 13.147579,
+        "lng": 100.799493,
+        "geofenceRadiusM": 120
+      },
+      {
+        "id": "q-sg-shore-32",
+        "code": "SG-08",
+        "name": {
+          "en": "Tham Phang shoreline 32",
+          "th": "ชายฝั่งถ้ำพัง ช่วง 32"
+        },
+        "where": {
+          "en": "Shoreline segment 32, Tham Phang, Koh Sichang",
+          "th": "ชายฝั่งช่วง 32 หาดถ้ำพัง เกาะสีชัง"
+        },
+        "duration": {
+          "en": "Pilot schedule",
+          "th": "ตามรอบทดลอง"
+        },
+        "rewardPoints": 0,
+        "rewardExp": 200,
+        "rewardCurrency": "trip",
+        "host": {
+          "id": "h-sichang-chivago",
+          "name": "ChivarGo team · Koh Sichang",
+          "type": "community"
+        },
+        "kind": "today",
+        "lat": 13.136119,
+        "lng": 100.805239,
+        "geofenceRadiusM": 120
+      },
+      {
+        "id": "q-sg-shore-31",
+        "code": "SG-09",
+        "name": {
+          "en": "Tham Phang shoreline 31",
+          "th": "ชายฝั่งถ้ำพัง ช่วง 31"
+        },
+        "where": {
+          "en": "Shoreline segment 31, Tham Phang, Koh Sichang",
+          "th": "ชายฝั่งช่วง 31 หาดถ้ำพัง เกาะสีชัง"
+        },
+        "duration": {
+          "en": "Pilot schedule",
+          "th": "ตามรอบทดลอง"
+        },
+        "rewardPoints": 0,
+        "rewardExp": 200,
+        "rewardCurrency": "trip",
+        "host": {
+          "id": "h-sichang-chivago",
+          "name": "ChivarGo team · Koh Sichang",
+          "type": "community"
+        },
+        "kind": "today",
+        "lat": 13.134918,
+        "lng": 100.807114,
+        "geofenceRadiusM": 120
+      },
+      {
+        "id": "q-sg-shore-30",
+        "code": "SG-10",
+        "name": {
+          "en": "Tham Phang shoreline 30",
+          "th": "ชายฝั่งถ้ำพัง ช่วง 30"
+        },
+        "where": {
+          "en": "Shoreline segment 30, Tham Phang, Koh Sichang",
+          "th": "ชายฝั่งช่วง 30 หาดถ้ำพัง เกาะสีชัง"
+        },
+        "duration": {
+          "en": "Pilot schedule",
+          "th": "ตามรอบทดลอง"
+        },
+        "rewardPoints": 0,
+        "rewardExp": 200,
+        "rewardCurrency": "trip",
+        "host": {
+          "id": "h-sichang-chivago",
+          "name": "ChivarGo team · Koh Sichang",
+          "type": "community"
+        },
+        "kind": "today",
+        "lat": 13.129578,
+        "lng": 100.807832,
+        "geofenceRadiusM": 120
+      },
+      {
+        "id": "q-sg-shore-29",
+        "code": "SG-11",
+        "name": {
+          "en": "Tham Phang shoreline 29",
+          "th": "ชายฝั่งถ้ำพัง ช่วง 29"
+        },
+        "where": {
+          "en": "Shoreline segment 29, Tham Phang, Koh Sichang",
+          "th": "ชายฝั่งช่วง 29 หาดถ้ำพัง เกาะสีชัง"
+        },
+        "duration": {
+          "en": "Pilot schedule",
+          "th": "ตามรอบทดลอง"
+        },
+        "rewardPoints": 0,
+        "rewardExp": 200,
+        "rewardCurrency": "trip",
+        "host": {
+          "id": "h-sichang-chivago",
+          "name": "ChivarGo team · Koh Sichang",
+          "type": "community"
+        },
+        "kind": "today",
+        "lat": 13.126032,
+        "lng": 100.807744,
+        "geofenceRadiusM": 120
       }
     ],
     "progress": {
@@ -8300,10 +8861,10 @@
         "questId": "q-sg-explorer",
         "userId": "demo-user",
         "stage": "complete",
-        "joinedAt": "2026-11-17T06:34:11.823Z",
-        "arrivedAt": "2026-11-16T14:34:11.750Z",
-        "proofSubmittedAt": "2026-11-16T15:19:11.750Z",
-        "verifiedAt": "2026-11-17T06:34:11.827Z",
+        "joinedAt": "2026-12-14T11:23:57.948Z",
+        "arrivedAt": "2026-12-13T19:23:57.425Z",
+        "proofSubmittedAt": "2026-12-13T20:08:57.425Z",
+        "verifiedAt": "2026-12-14T11:23:57.957Z",
         "weightKg": 3.2,
         "rejectedAt": null,
         "rejectionReason": null
@@ -8312,10 +8873,10 @@
         "questId": "q-sg-green-journey",
         "userId": "demo-user",
         "stage": "complete",
-        "joinedAt": "2026-11-17T06:34:11.842Z",
-        "arrivedAt": "2026-11-17T02:34:11.750Z",
-        "proofSubmittedAt": "2026-11-17T03:19:11.750Z",
-        "verifiedAt": "2026-11-17T06:34:11.847Z",
+        "joinedAt": "2026-12-14T11:23:58.008Z",
+        "arrivedAt": "2026-12-14T07:23:57.425Z",
+        "proofSubmittedAt": "2026-12-14T08:08:57.425Z",
+        "verifiedAt": "2026-12-14T11:23:58.015Z",
         "weightKg": 3.2,
         "rejectedAt": null,
         "rejectionReason": null
@@ -8324,10 +8885,10 @@
         "questId": "q-sg-local-treasure",
         "userId": "demo-user",
         "stage": "complete",
-        "joinedAt": "2026-11-17T06:34:11.838Z",
-        "arrivedAt": "2026-11-16T23:34:11.750Z",
-        "proofSubmittedAt": "2026-11-17T00:19:11.750Z",
-        "verifiedAt": "2026-11-17T06:34:11.841Z",
+        "joinedAt": "2026-12-14T11:23:57.995Z",
+        "arrivedAt": "2026-12-14T04:23:57.425Z",
+        "proofSubmittedAt": "2026-12-14T05:08:57.425Z",
+        "verifiedAt": "2026-12-14T11:23:58.002Z",
         "weightKg": 3.2,
         "rejectedAt": null,
         "rejectionReason": null
@@ -8336,10 +8897,10 @@
         "questId": "q-sg-secret-recipe",
         "userId": "demo-user",
         "stage": "complete",
-        "joinedAt": "2026-11-17T06:34:11.829Z",
-        "arrivedAt": "2026-11-16T17:34:11.750Z",
-        "proofSubmittedAt": "2026-11-16T18:19:11.750Z",
-        "verifiedAt": "2026-11-17T06:34:11.832Z",
+        "joinedAt": "2026-12-14T11:23:57.966Z",
+        "arrivedAt": "2026-12-13T22:23:57.425Z",
+        "proofSubmittedAt": "2026-12-13T23:08:57.425Z",
+        "verifiedAt": "2026-12-14T11:23:57.974Z",
         "weightKg": 3.2,
         "rejectedAt": null,
         "rejectionReason": null
@@ -8348,10 +8909,10 @@
         "questId": "q-sg-trash-hero",
         "userId": "demo-user",
         "stage": "complete",
-        "joinedAt": "2026-11-17T06:34:11.834Z",
-        "arrivedAt": "2026-11-16T20:34:11.750Z",
-        "proofSubmittedAt": "2026-11-16T21:19:11.750Z",
-        "verifiedAt": "2026-11-17T06:34:11.836Z",
+        "joinedAt": "2026-12-14T11:23:57.981Z",
+        "arrivedAt": "2026-12-14T01:23:57.425Z",
+        "proofSubmittedAt": "2026-12-14T02:08:57.425Z",
+        "verifiedAt": "2026-12-14T11:23:57.988Z",
         "weightKg": 3.2,
         "rejectedAt": null,
         "rejectionReason": null
@@ -8443,6 +9004,174 @@
         "lat": 13.160059,
         "lng": 100.809817,
         "geofenceRadiusM": 120
+      },
+      {
+        "id": "q-sg-shore-36",
+        "code": "SG-06",
+        "name": {
+          "en": "Tham Phang shoreline 36",
+          "th": "ชายฝั่งถ้ำพัง ช่วง 36"
+        },
+        "where": {
+          "en": "Shoreline segment 36, Tham Phang, Koh Sichang",
+          "th": "ชายฝั่งช่วง 36 หาดถ้ำพัง เกาะสีชัง"
+        },
+        "duration": {
+          "en": "Pilot schedule",
+          "th": "ตามรอบทดลอง"
+        },
+        "rewardPoints": 0,
+        "rewardExp": 200,
+        "rewardCurrency": "trip",
+        "host": {
+          "id": "h-sichang-chivago",
+          "name": "ChivarGo team · Koh Sichang",
+          "type": "community"
+        },
+        "kind": "today",
+        "lat": 13.14791,
+        "lng": 100.803682,
+        "geofenceRadiusM": 120
+      },
+      {
+        "id": "q-sg-shore-37",
+        "code": "SG-07",
+        "name": {
+          "en": "Tham Phang shoreline 37",
+          "th": "ชายฝั่งถ้ำพัง ช่วง 37"
+        },
+        "where": {
+          "en": "Shoreline segment 37, Tham Phang, Koh Sichang",
+          "th": "ชายฝั่งช่วง 37 หาดถ้ำพัง เกาะสีชัง"
+        },
+        "duration": {
+          "en": "Pilot schedule",
+          "th": "ตามรอบทดลอง"
+        },
+        "rewardPoints": 0,
+        "rewardExp": 200,
+        "rewardCurrency": "trip",
+        "host": {
+          "id": "h-sichang-chivago",
+          "name": "ChivarGo team · Koh Sichang",
+          "type": "community"
+        },
+        "kind": "today",
+        "lat": 13.147579,
+        "lng": 100.799493,
+        "geofenceRadiusM": 120
+      },
+      {
+        "id": "q-sg-shore-32",
+        "code": "SG-08",
+        "name": {
+          "en": "Tham Phang shoreline 32",
+          "th": "ชายฝั่งถ้ำพัง ช่วง 32"
+        },
+        "where": {
+          "en": "Shoreline segment 32, Tham Phang, Koh Sichang",
+          "th": "ชายฝั่งช่วง 32 หาดถ้ำพัง เกาะสีชัง"
+        },
+        "duration": {
+          "en": "Pilot schedule",
+          "th": "ตามรอบทดลอง"
+        },
+        "rewardPoints": 0,
+        "rewardExp": 200,
+        "rewardCurrency": "trip",
+        "host": {
+          "id": "h-sichang-chivago",
+          "name": "ChivarGo team · Koh Sichang",
+          "type": "community"
+        },
+        "kind": "today",
+        "lat": 13.136119,
+        "lng": 100.805239,
+        "geofenceRadiusM": 120
+      },
+      {
+        "id": "q-sg-shore-31",
+        "code": "SG-09",
+        "name": {
+          "en": "Tham Phang shoreline 31",
+          "th": "ชายฝั่งถ้ำพัง ช่วง 31"
+        },
+        "where": {
+          "en": "Shoreline segment 31, Tham Phang, Koh Sichang",
+          "th": "ชายฝั่งช่วง 31 หาดถ้ำพัง เกาะสีชัง"
+        },
+        "duration": {
+          "en": "Pilot schedule",
+          "th": "ตามรอบทดลอง"
+        },
+        "rewardPoints": 0,
+        "rewardExp": 200,
+        "rewardCurrency": "trip",
+        "host": {
+          "id": "h-sichang-chivago",
+          "name": "ChivarGo team · Koh Sichang",
+          "type": "community"
+        },
+        "kind": "today",
+        "lat": 13.134918,
+        "lng": 100.807114,
+        "geofenceRadiusM": 120
+      },
+      {
+        "id": "q-sg-shore-30",
+        "code": "SG-10",
+        "name": {
+          "en": "Tham Phang shoreline 30",
+          "th": "ชายฝั่งถ้ำพัง ช่วง 30"
+        },
+        "where": {
+          "en": "Shoreline segment 30, Tham Phang, Koh Sichang",
+          "th": "ชายฝั่งช่วง 30 หาดถ้ำพัง เกาะสีชัง"
+        },
+        "duration": {
+          "en": "Pilot schedule",
+          "th": "ตามรอบทดลอง"
+        },
+        "rewardPoints": 0,
+        "rewardExp": 200,
+        "rewardCurrency": "trip",
+        "host": {
+          "id": "h-sichang-chivago",
+          "name": "ChivarGo team · Koh Sichang",
+          "type": "community"
+        },
+        "kind": "today",
+        "lat": 13.129578,
+        "lng": 100.807832,
+        "geofenceRadiusM": 120
+      },
+      {
+        "id": "q-sg-shore-29",
+        "code": "SG-11",
+        "name": {
+          "en": "Tham Phang shoreline 29",
+          "th": "ชายฝั่งถ้ำพัง ช่วง 29"
+        },
+        "where": {
+          "en": "Shoreline segment 29, Tham Phang, Koh Sichang",
+          "th": "ชายฝั่งช่วง 29 หาดถ้ำพัง เกาะสีชัง"
+        },
+        "duration": {
+          "en": "Pilot schedule",
+          "th": "ตามรอบทดลอง"
+        },
+        "rewardPoints": 0,
+        "rewardExp": 200,
+        "rewardCurrency": "trip",
+        "host": {
+          "id": "h-sichang-chivago",
+          "name": "ChivarGo team · Koh Sichang",
+          "type": "community"
+        },
+        "kind": "today",
+        "lat": 13.126032,
+        "lng": 100.807744,
+        "geofenceRadiusM": 120
       }
     ],
     "progress": {
@@ -8450,10 +9179,10 @@
         "questId": "q-sg-explorer",
         "userId": "demo-user",
         "stage": "complete",
-        "joinedAt": "2026-11-17T06:34:11.823Z",
-        "arrivedAt": "2026-11-16T14:34:11.750Z",
-        "proofSubmittedAt": "2026-11-16T15:19:11.750Z",
-        "verifiedAt": "2026-11-17T06:34:11.827Z",
+        "joinedAt": "2026-12-14T11:23:57.948Z",
+        "arrivedAt": "2026-12-13T19:23:57.425Z",
+        "proofSubmittedAt": "2026-12-13T20:08:57.425Z",
+        "verifiedAt": "2026-12-14T11:23:57.957Z",
         "weightKg": 3.2,
         "rejectedAt": null,
         "rejectionReason": null
@@ -8462,10 +9191,10 @@
         "questId": "q-sg-green-journey",
         "userId": "demo-user",
         "stage": "complete",
-        "joinedAt": "2026-11-17T06:34:11.842Z",
-        "arrivedAt": "2026-11-17T02:34:11.750Z",
-        "proofSubmittedAt": "2026-11-17T03:19:11.750Z",
-        "verifiedAt": "2026-11-17T06:34:11.847Z",
+        "joinedAt": "2026-12-14T11:23:58.008Z",
+        "arrivedAt": "2026-12-14T07:23:57.425Z",
+        "proofSubmittedAt": "2026-12-14T08:08:57.425Z",
+        "verifiedAt": "2026-12-14T11:23:58.015Z",
         "weightKg": 3.2,
         "rejectedAt": null,
         "rejectionReason": null
@@ -8474,10 +9203,10 @@
         "questId": "q-sg-local-treasure",
         "userId": "demo-user",
         "stage": "complete",
-        "joinedAt": "2026-11-17T06:34:11.838Z",
-        "arrivedAt": "2026-11-16T23:34:11.750Z",
-        "proofSubmittedAt": "2026-11-17T00:19:11.750Z",
-        "verifiedAt": "2026-11-17T06:34:11.841Z",
+        "joinedAt": "2026-12-14T11:23:57.995Z",
+        "arrivedAt": "2026-12-14T04:23:57.425Z",
+        "proofSubmittedAt": "2026-12-14T05:08:57.425Z",
+        "verifiedAt": "2026-12-14T11:23:58.002Z",
         "weightKg": 3.2,
         "rejectedAt": null,
         "rejectionReason": null
@@ -8486,10 +9215,10 @@
         "questId": "q-sg-secret-recipe",
         "userId": "demo-user",
         "stage": "complete",
-        "joinedAt": "2026-11-17T06:34:11.829Z",
-        "arrivedAt": "2026-11-16T17:34:11.750Z",
-        "proofSubmittedAt": "2026-11-16T18:19:11.750Z",
-        "verifiedAt": "2026-11-17T06:34:11.832Z",
+        "joinedAt": "2026-12-14T11:23:57.966Z",
+        "arrivedAt": "2026-12-13T22:23:57.425Z",
+        "proofSubmittedAt": "2026-12-13T23:08:57.425Z",
+        "verifiedAt": "2026-12-14T11:23:57.974Z",
         "weightKg": 3.2,
         "rejectedAt": null,
         "rejectionReason": null
@@ -8498,10 +9227,10 @@
         "questId": "q-sg-trash-hero",
         "userId": "demo-user",
         "stage": "complete",
-        "joinedAt": "2026-11-17T06:34:11.834Z",
-        "arrivedAt": "2026-11-16T20:34:11.750Z",
-        "proofSubmittedAt": "2026-11-16T21:19:11.750Z",
-        "verifiedAt": "2026-11-17T06:34:11.836Z",
+        "joinedAt": "2026-12-14T11:23:57.981Z",
+        "arrivedAt": "2026-12-14T01:23:57.425Z",
+        "proofSubmittedAt": "2026-12-14T02:08:57.425Z",
+        "verifiedAt": "2026-12-14T11:23:57.988Z",
         "weightKg": 3.2,
         "rejectedAt": null,
         "rejectionReason": null
@@ -8520,27 +9249,27 @@
     "places": [
       {
         "placeId": "sc-hospital",
-        "firstAt": "2026-11-13T11:00:00.000Z",
+        "firstAt": "2026-12-10T11:00:00.000Z",
         "how": "checkin"
       },
       {
         "placeId": "sc-thamphang",
-        "firstAt": "2026-11-13T13:00:00.000Z",
+        "firstAt": "2026-12-10T13:00:00.000Z",
         "how": "checkin"
       },
       {
         "placeId": "sc-palace",
-        "firstAt": "2026-11-14T13:00:00.000Z",
+        "firstAt": "2026-12-11T13:00:00.000Z",
         "how": "checkin"
       },
       {
         "placeId": "sc-pier",
-        "firstAt": "2026-11-15T13:00:00.000Z",
+        "firstAt": "2026-12-12T13:00:00.000Z",
         "how": "checkin"
       },
       {
         "placeId": "sc-shops",
-        "firstAt": "2026-11-16T11:00:00.000Z",
+        "firstAt": "2026-12-13T11:00:00.000Z",
         "how": "checkin"
       }
     ]
@@ -8561,7 +9290,7 @@
         },
         "mark": "footprints",
         "earned": true,
-        "earnedAt": "2026-11-13T11:00:00.000Z",
+        "earnedAt": "2026-12-10T11:00:00.000Z",
         "progress": {
           "done": 1,
           "total": 1,
@@ -8582,7 +9311,7 @@
         },
         "mark": "compass",
         "earned": true,
-        "earnedAt": "2026-11-14T13:00:00.000Z",
+        "earnedAt": "2026-12-11T13:00:00.000Z",
         "progress": {
           "done": 3,
           "total": 3,
@@ -8635,7 +9364,7 @@
         "key": "all-of-samui",
         "name": {
           "en": "All of Samui",
-          "th": "ทั่วเกาะ",
+          "th": "ทั่วเกาะสมุย",
           "zh": "走遍苏梅岛"
         },
         "how": {
@@ -8649,6 +9378,48 @@
         "progress": {
           "done": 0,
           "total": 5,
+          "unit": "places"
+        }
+      },
+      {
+        "key": "sichang-landmarks",
+        "name": {
+          "en": "Sichang landmarks",
+          "th": "หมุดหมายสีชัง",
+          "zh": "锡昌地标"
+        },
+        "how": {
+          "en": "Phra Chudadhuj Palace, Cholatassathan Museum and Tham Phang Beach.",
+          "th": "พระจุฑาธุชราชฐาน พิพิธภัณฑ์ชลทัศนสถาน และหาดถ้ำพัง",
+          "zh": "朱他突王宫、乔拉塔沙坦博物馆和探蓬海滩。"
+        },
+        "mark": "compass",
+        "earned": false,
+        "earnedAt": null,
+        "progress": {
+          "done": 2,
+          "total": 3,
+          "unit": "places"
+        }
+      },
+      {
+        "key": "all-of-sichang",
+        "name": {
+          "en": "All of Sichang",
+          "th": "ทั่วเกาะสีชัง",
+          "zh": "走遍锡昌岛"
+        },
+        "how": {
+          "en": "Every place on Ko Sichang.",
+          "th": "ทุกสถานที่บนเกาะสีชัง",
+          "zh": "锡昌岛上的每一个地点。"
+        },
+        "mark": "palm",
+        "earned": false,
+        "earnedAt": null,
+        "progress": {
+          "done": 5,
+          "total": 7,
           "unit": "places"
         }
       },
@@ -8681,9 +9452,9 @@
           "zh": "跨区行者"
         },
         "how": {
-          "en": "Check in on the island and at the campus.",
-          "th": "เช็กอินทั้งบนเกาะและที่แคมปัส",
-          "zh": "在岛上和校园各签到一次。"
+          "en": "Check in in two different areas.",
+          "th": "เช็กอินในสองพื้นที่ที่ต่างกัน",
+          "zh": "在两个不同的区域签到。"
         },
         "mark": "route",
         "earned": false,
@@ -8696,7 +9467,7 @@
       }
     ],
     "earned": 2,
-    "total": 7,
+    "total": 9,
     "basis": {
       "en": "Earned by checking in inside a place’s 250 m fence. Self-issued stamps do not count.",
       "th": "ได้จากการเช็กอินในรั้ว 250 ม. ของสถานที่ แสตมป์ที่บันทึกเองไม่นับ",
@@ -8706,7 +9477,7 @@
   "/me/statements": {
     "statements": [
       {
-        "id": "CG-2026-813FPM",
+        "id": "CG-2026-1SRYSB",
         "host": {
           "id": "h-sichang-chivago",
           "name": "ChivarGo team · Koh Sichang",
@@ -8716,7 +9487,7 @@
           "from": "2026-01-01",
           "to": "2026-12-31"
         },
-        "issuedAt": "2026-11-17T06:34:11.862Z",
+        "issuedAt": "2026-12-14T11:23:58.065Z",
         "quests": [
           {
             "id": "q-sg-explorer",
@@ -8799,6 +9570,7 @@
     "userId": "demo-user",
     "accountType": "traveller",
     "businessName": null,
+    "businessType": null,
     "fullName": null,
     "email": null,
     "phone": null,
@@ -8843,7 +9615,7 @@
         "type": "community",
         "verified": 6,
         "pending": 0,
-        "questsPosted": 5,
+        "questsPosted": 11,
         "greenIssued": 0
       },
       {
@@ -8998,11 +9770,11 @@
         },
         {
           "index": 4,
-          "key": "samuiInsider",
+          "key": "localInsider",
           "label": {
-            "en": "Samui Insider",
-            "th": "คนในสมุย",
-            "zh": "苏梅岛通"
+            "en": "Local Insider",
+            "th": "คนในพื้นที่",
+            "zh": "本地通"
           },
           "fromLevel": 20,
           "earned": false
@@ -9022,10 +9794,10 @@
     },
     "ledger": [
       {
-        "id": "1f5e5702-9058-41d6-9855-ff3bd7058272",
+        "id": "774a9dbe-4505-4b54-9ec9-b7a8180d4aa5",
         "label": "Green Journey",
         "subject": "Green Journey",
-        "occurredAt": "2026-11-17T06:34:11.847Z",
+        "occurredAt": "2026-12-14T11:23:58.016Z",
         "host": "ChivarGo team · Koh Sichang",
         "amount": 0,
         "currency": "trip",
@@ -9034,10 +9806,10 @@
         "sourceRef": "quest:q-sg-green-journey:user:demo-user"
       },
       {
-        "id": "f40e4316-6885-46ef-8835-356d1e9bbbff",
+        "id": "c23e8165-8be5-4905-928f-af6a552d7c79",
         "label": "Local Treasure",
         "subject": "Local Treasure",
-        "occurredAt": "2026-11-17T06:34:11.841Z",
+        "occurredAt": "2026-12-14T11:23:58.002Z",
         "host": "ChivarGo team · Koh Sichang",
         "amount": 0,
         "currency": "trip",
@@ -9046,10 +9818,10 @@
         "sourceRef": "quest:q-sg-local-treasure:user:demo-user"
       },
       {
-        "id": "310be004-729b-4518-aece-ddc0612aaf5e",
+        "id": "55df1d1a-3326-48c5-bf18-0947d19e13a9",
         "label": "Trash Hero",
         "subject": "Trash Hero",
-        "occurredAt": "2026-11-17T06:34:11.837Z",
+        "occurredAt": "2026-12-14T11:23:57.989Z",
         "host": "ChivarGo team · Koh Sichang",
         "amount": 0,
         "currency": "trip",
@@ -9058,10 +9830,10 @@
         "sourceRef": "quest:q-sg-trash-hero:user:demo-user"
       },
       {
-        "id": "16a2104b-64e4-4f27-886b-c58a9a195ebc",
+        "id": "a636f175-c75b-417b-9d2d-ef39959ab659",
         "label": "Secret Recipe",
         "subject": "Secret Recipe",
-        "occurredAt": "2026-11-17T06:34:11.833Z",
+        "occurredAt": "2026-12-14T11:23:57.975Z",
         "host": "ChivarGo team · Koh Sichang",
         "amount": 0,
         "currency": "trip",
@@ -9070,10 +9842,10 @@
         "sourceRef": "quest:q-sg-secret-recipe:user:demo-user"
       },
       {
-        "id": "3a189fe6-7cbd-4a18-9190-4e115c9789b9",
+        "id": "7e4535fa-f584-4891-b258-d99c08504b91",
         "label": "Sichang Explorer",
         "subject": "Sichang Explorer",
-        "occurredAt": "2026-11-17T06:34:11.828Z",
+        "occurredAt": "2026-12-14T11:23:57.958Z",
         "host": "ChivarGo team · Koh Sichang",
         "amount": 0,
         "currency": "trip",
@@ -9082,160 +9854,160 @@
         "sourceRef": "quest:q-sg-explorer:user:demo-user"
       },
       {
-        "id": "74992990-343b-4187-b45e-6c74d273579b",
+        "id": "d8a51670-0bfe-49be-8f5e-9771d07e216e",
         "label": "Walked · Ko Sichang Hospital → Shop row by Tha Lang pier",
         "subject": "Ko Sichang Hospital → Shop row by Tha Lang pier",
-        "occurredAt": "2026-11-17T06:34:11.750Z",
+        "occurredAt": "2026-12-14T11:23:57.425Z",
         "host": "ChivarGo · measured leg on foot",
         "amount": 30,
         "currency": "trip",
         "exp": 30,
         "kind": "walk",
-        "sourceRef": "walk:sc-hospital:sc-shops:user:demo-user:2026-11-17"
+        "sourceRef": "walk:sc-hospital:sc-shops:user:demo-user:2026-12-14"
       },
       {
-        "id": "ae7ea360-6497-4d4c-a73f-a801b51c67c8",
+        "id": "d562ffe6-79ff-4bfa-99f0-7e09562ec064",
         "label": "Checked in · Shop row by Tha Lang pier",
         "subject": "Shop row by Tha Lang pier",
-        "occurredAt": "2026-11-17T06:34:11.750Z",
+        "occurredAt": "2026-12-14T11:23:57.425Z",
         "host": "ChivarGo · self check-in",
         "amount": 20,
         "currency": "trip",
         "exp": 20,
         "kind": "checkin",
-        "sourceRef": "checkin:sc-shops:user:demo-user:2026-11-17"
+        "sourceRef": "checkin:sc-shops:user:demo-user:2026-12-14"
       },
       {
-        "id": "03bcb521-2d7c-4aca-b8d7-63f093b1fcc1",
+        "id": "bc164f87-47d9-4098-a975-8ab033f8160d",
         "label": "Checked in · Ko Sichang Hospital",
         "subject": "Ko Sichang Hospital",
-        "occurredAt": "2026-11-17T04:34:11.750Z",
+        "occurredAt": "2026-12-14T09:23:57.425Z",
         "host": "ChivarGo · self check-in",
         "amount": 20,
         "currency": "trip",
         "exp": 20,
         "kind": "checkin",
-        "sourceRef": "checkin:sc-hospital:user:demo-user:2026-11-17"
+        "sourceRef": "checkin:sc-hospital:user:demo-user:2026-12-14"
       },
       {
-        "id": "c68e7643-95aa-438e-a01f-0d07797e01cc",
+        "id": "9f25771d-f646-468e-a203-0d342bfe2986",
         "label": "Walked · Shop row by Tha Lang pier → Ko Sichang Hospital",
         "subject": "Shop row by Tha Lang pier → Ko Sichang Hospital",
-        "occurredAt": "2026-11-16T13:00:00.000Z",
+        "occurredAt": "2026-12-13T13:00:00.000Z",
         "host": "ChivarGo · measured leg on foot",
         "amount": 30,
         "currency": "trip",
         "exp": 30,
         "kind": "walk",
-        "sourceRef": "walk:sc-shops:sc-hospital:user:demo-user:2026-11-16"
+        "sourceRef": "walk:sc-shops:sc-hospital:user:demo-user:2026-12-13"
       },
       {
-        "id": "a57b9e42-31c1-40f2-bd98-81aa5d516457",
+        "id": "84c12aee-ffc9-46ce-ac8f-63285a07b82d",
         "label": "Checked in · Ko Sichang Hospital",
         "subject": "Ko Sichang Hospital",
-        "occurredAt": "2026-11-16T13:00:00.000Z",
+        "occurredAt": "2026-12-13T13:00:00.000Z",
         "host": "ChivarGo · self check-in",
         "amount": 20,
         "currency": "trip",
         "exp": 20,
         "kind": "checkin",
-        "sourceRef": "checkin:sc-hospital:user:demo-user:2026-11-16"
+        "sourceRef": "checkin:sc-hospital:user:demo-user:2026-12-13"
       },
       {
-        "id": "4bd7c212-0849-40d7-89cd-826db1ffc4af",
+        "id": "213f8707-8a8c-4e67-8293-4ad7dafe2ec9",
         "label": "Checked in · Shop row by Tha Lang pier",
         "subject": "Shop row by Tha Lang pier",
-        "occurredAt": "2026-11-16T11:00:00.000Z",
+        "occurredAt": "2026-12-13T11:00:00.000Z",
         "host": "ChivarGo · self check-in",
         "amount": 20,
         "currency": "trip",
         "exp": 20,
         "kind": "checkin",
-        "sourceRef": "checkin:sc-shops:user:demo-user:2026-11-16"
+        "sourceRef": "checkin:sc-shops:user:demo-user:2026-12-13"
       },
       {
-        "id": "e49168eb-a880-4478-87b4-2946ff8eb5fb",
+        "id": "b36ca016-2fa4-4232-83ce-76dc21bdf04a",
         "label": "Walked · Tham Phang Beach → Tha Lang pier",
         "subject": "Tham Phang Beach → Tha Lang pier",
-        "occurredAt": "2026-11-15T13:00:00.000Z",
+        "occurredAt": "2026-12-12T13:00:00.000Z",
         "host": "ChivarGo · measured leg on foot",
         "amount": 30,
         "currency": "trip",
         "exp": 30,
         "kind": "walk",
-        "sourceRef": "walk:sc-thamphang:sc-pier:user:demo-user:2026-11-15"
+        "sourceRef": "walk:sc-thamphang:sc-pier:user:demo-user:2026-12-12"
       },
       {
-        "id": "ffa8005e-de09-4d9a-808c-611fbac69003",
+        "id": "544217f8-fc0f-483e-8727-a8a8a2debe14",
         "label": "Checked in · Tha Lang pier",
         "subject": "Tha Lang pier",
-        "occurredAt": "2026-11-15T13:00:00.000Z",
+        "occurredAt": "2026-12-12T13:00:00.000Z",
         "host": "ChivarGo · self check-in",
         "amount": 20,
         "currency": "trip",
         "exp": 20,
         "kind": "checkin",
-        "sourceRef": "checkin:sc-pier:user:demo-user:2026-11-15"
+        "sourceRef": "checkin:sc-pier:user:demo-user:2026-12-12"
       },
       {
-        "id": "f84ac501-3560-4759-a60e-af5c48747875",
+        "id": "5bf36f27-3c44-4984-83b5-9d3b324495cd",
         "label": "Checked in · Tham Phang Beach",
         "subject": "Tham Phang Beach",
-        "occurredAt": "2026-11-15T11:00:00.000Z",
+        "occurredAt": "2026-12-12T11:00:00.000Z",
         "host": "ChivarGo · self check-in",
         "amount": 20,
         "currency": "trip",
         "exp": 20,
         "kind": "checkin",
-        "sourceRef": "checkin:sc-thamphang:user:demo-user:2026-11-15"
+        "sourceRef": "checkin:sc-thamphang:user:demo-user:2026-12-12"
       },
       {
-        "id": "db0e5e8a-c13f-4fa4-aa79-68bfbf96112f",
+        "id": "cf265cc6-9506-43ac-8b9f-b2ba8c0035a3",
         "label": "Checked in · Phra Chudadhuj Palace",
         "subject": "Phra Chudadhuj Palace",
-        "occurredAt": "2026-11-14T13:00:00.000Z",
+        "occurredAt": "2026-12-11T13:00:00.000Z",
         "host": "ChivarGo · self check-in",
         "amount": 20,
         "currency": "trip",
         "exp": 20,
         "kind": "checkin",
-        "sourceRef": "checkin:sc-palace:user:demo-user:2026-11-14"
+        "sourceRef": "checkin:sc-palace:user:demo-user:2026-12-11"
       },
       {
-        "id": "def270b3-bed5-46f8-982d-6ede489f5328",
+        "id": "8d3b8204-5544-4f4e-bc8a-7b13d5a020ef",
         "label": "Walked · Ko Sichang Hospital → Tham Phang Beach",
         "subject": "Ko Sichang Hospital → Tham Phang Beach",
-        "occurredAt": "2026-11-13T13:00:00.000Z",
+        "occurredAt": "2026-12-10T13:00:00.000Z",
         "host": "ChivarGo · measured leg on foot",
         "amount": 30,
         "currency": "trip",
         "exp": 30,
         "kind": "walk",
-        "sourceRef": "walk:sc-hospital:sc-thamphang:user:demo-user:2026-11-13"
+        "sourceRef": "walk:sc-hospital:sc-thamphang:user:demo-user:2026-12-10"
       },
       {
-        "id": "e849b2cf-02a8-42f1-80e4-e608c63c423e",
+        "id": "0553be6b-ec49-4a5d-8265-923056135345",
         "label": "Checked in · Tham Phang Beach",
         "subject": "Tham Phang Beach",
-        "occurredAt": "2026-11-13T13:00:00.000Z",
+        "occurredAt": "2026-12-10T13:00:00.000Z",
         "host": "ChivarGo · self check-in",
         "amount": 20,
         "currency": "trip",
         "exp": 20,
         "kind": "checkin",
-        "sourceRef": "checkin:sc-thamphang:user:demo-user:2026-11-13"
+        "sourceRef": "checkin:sc-thamphang:user:demo-user:2026-12-10"
       },
       {
-        "id": "0697ff95-0eea-4c90-befd-576ce5dac02c",
+        "id": "fd090ca2-98e5-45ba-be20-f6101f02358b",
         "label": "Checked in · Ko Sichang Hospital",
         "subject": "Ko Sichang Hospital",
-        "occurredAt": "2026-11-13T11:00:00.000Z",
+        "occurredAt": "2026-12-10T11:00:00.000Z",
         "host": "ChivarGo · self check-in",
         "amount": 20,
         "currency": "trip",
         "exp": 20,
         "kind": "checkin",
-        "sourceRef": "checkin:sc-hospital:user:demo-user:2026-11-13"
+        "sourceRef": "checkin:sc-hospital:user:demo-user:2026-12-10"
       }
     ]
   },
@@ -9549,7 +10321,7 @@
   "/notifications": {
     "items": [
       {
-        "id": "6e06a55b-c4de-452b-81e6-883126d30f45",
+        "id": "201a39e8-cc38-4e63-8bf2-65c1dd688951",
         "kind": "quest_approved",
         "title": {
           "en": "Quest verified",
@@ -9565,11 +10337,11 @@
           "screen": "wallet",
           "questId": "q-sg-green-journey"
         },
-        "createdAt": "2026-11-17T06:34:11.847Z",
+        "createdAt": "2026-12-14T11:23:58.020Z",
         "readAt": null
       },
       {
-        "id": "c262ed92-cb64-4f88-bf41-49d274a621c0",
+        "id": "1ff42ecb-05ba-4f74-b5cb-aa8626f9ff75",
         "kind": "quest_approved",
         "title": {
           "en": "Quest verified",
@@ -9585,11 +10357,11 @@
           "screen": "wallet",
           "questId": "q-sg-local-treasure"
         },
-        "createdAt": "2026-11-17T06:34:11.841Z",
+        "createdAt": "2026-12-14T11:23:58.004Z",
         "readAt": null
       },
       {
-        "id": "2aca6fb8-ec35-4d23-b42b-59c020ee6f25",
+        "id": "0becfc7c-38ee-4268-b7d3-9706a7eac915",
         "kind": "quest_approved",
         "title": {
           "en": "Quest verified",
@@ -9605,11 +10377,11 @@
           "screen": "wallet",
           "questId": "q-sg-trash-hero"
         },
-        "createdAt": "2026-11-17T06:34:11.837Z",
+        "createdAt": "2026-12-14T11:23:57.992Z",
         "readAt": null
       },
       {
-        "id": "89cf5521-e5d1-486f-b275-6dec97cdb7a8",
+        "id": "0465e7b5-6fff-4e67-a97a-c32c39ff42f2",
         "kind": "quest_approved",
         "title": {
           "en": "Quest verified",
@@ -9625,11 +10397,11 @@
           "screen": "wallet",
           "questId": "q-sg-secret-recipe"
         },
-        "createdAt": "2026-11-17T06:34:11.833Z",
+        "createdAt": "2026-12-14T11:23:57.978Z",
         "readAt": null
       },
       {
-        "id": "d2c5b7f8-a0ec-4828-89fa-7c067ea20694",
+        "id": "493d701c-3620-4f61-9980-5445aea0c2cb",
         "kind": "quest_approved",
         "title": {
           "en": "Quest verified",
@@ -9645,7 +10417,7 @@
           "screen": "wallet",
           "questId": "q-sg-explorer"
         },
-        "createdAt": "2026-11-17T06:34:11.828Z",
+        "createdAt": "2026-12-14T11:23:57.963Z",
         "readAt": null
       }
     ],
