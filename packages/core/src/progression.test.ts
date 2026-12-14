@@ -12,6 +12,7 @@ import {
   rankFor,
   rankLadder,
 } from './progression.ts';
+import { AREAS } from './areas.ts';
 
 describe('the level curve', () => {
   test('reproduces the figure on the pitch deck', () => {
@@ -78,8 +79,27 @@ describe('ranks', () => {
   test('the five ranks are the ones on the deck, in order', () => {
     assert.deepEqual(
       RANKS.map((r) => r.label.en),
-      ['Newcomer', 'Wanderer', 'Island Explorer', 'Samui Insider', 'Chiva Legend'],
+      ['Newcomer', 'Wanderer', 'Island Explorer', 'Local Insider', 'Chiva Legend'],
     );
+  });
+
+
+  test('no rank names one area, because one ladder serves all of them', () => {
+    // 'Samui Insider' promoted a traveller on Ko Sichang, at RMUTT or at either
+    // Kasetsart campus to insider of an island they may never have visited. The
+    // ladder is global; the areas are not.
+    const text = (value: string | undefined): readonly string[] => (value ? [value] : []);
+    const placeNames = AREAS.flatMap((area) => [...text(area.name.en), ...text(area.name.th), ...text(area.name.zh)]);
+    for (const rank of RANKS) {
+      for (const label of [...text(rank.label.en), ...text(rank.label.th), ...text(rank.label.zh)]) {
+        for (const place of placeNames) {
+          assert.ok(
+            !label.toLowerCase().includes(place.toLowerCase()),
+            `rank ${rank.key} says "${label}", which names the area ${place}`,
+          );
+        }
+      }
+    }
   });
 
   test('every rank is bilingual - the app shows both languages', () => {

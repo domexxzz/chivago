@@ -46,7 +46,7 @@ describe('the wallet says which purse is which', () => {
 
   test('the rank ladder always shows all five', () => {
     const out = text(h(RankLadder, { wallet: fx.wallet() }));
-    for (const rank of ['Newcomer', 'Wanderer', 'Island Explorer', 'Samui Insider', 'Chiva Legend']) {
+    for (const rank of ['Newcomer', 'Wanderer', 'Island Explorer', 'Local Insider', 'Chiva Legend']) {
       assert.ok(out.includes(rank), `${rank} missing from the ladder`);
     }
   });
