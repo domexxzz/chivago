@@ -79,17 +79,32 @@ export const TMD_STATION_TTL_MS = 15 * 60_000;
 /** The most TMD may add to a reading's wait. A slow second opinion is no opinion. */
 const TMD_TIMEOUT_MS = 2500;
 
-interface StationRead {
-  observation: TmdAirReading | null;
-  /** Null when the warning feed did not answer: "no warning" and "could not ask" are different. */
-  warnings: OfficialWeatherAlert[] | null;
-}
-
 const cache = new Map<string, { at: number; value: AreaWeather }>();
 const failedAt = new Map<string, number>();
 const inFlight = new Map<string, Promise<AreaWeather>>();
 const tmdCache = new Map<string, { at: number; hour: string; value: TmdForecast | null }>();
-const stationCache = new Map<string, { at: number; value: StationRead }>();
+const stationCache = new Map<string, { at: number; value: TmdAirReading | null }>();
+
+/**
+ * THE WARNINGS ARE NATIONAL AND THE STATION IS NOT, which is why they are
+ * cached apart.
+ *
+ * Both used to be fetched together, inside the station read, and the station
+ * read runs only for an area in `STATION_AREAS` - today only the island. So
+ * Samui, both campuses and Si Racha never asked for a warning at all, and
+ * their cards said the official warnings could not be read. They could: TMD's
+ * `WeatherWarningNews` answers for the whole country in one request and
+ * carries no area at all. Four areas were told a true thing was unavailable.
+ *
+ * It did not show until 14 December 2026 because no credential was set, so
+ * every area answered `unavailable` for the honest reason and the four looked
+ * exactly like the one.
+ *
+ * One entry, not one per area: the answer is the same for everywhere, and
+ * five areas asking the same question five times would only spend the quota.
+ * Null is cached too - "could not ask" has to stop being asked as well.
+ */
+let warningCache: { at: number; value: OfficialWeatherAlert[] | null } | null = null;
 
 /** Tests start from nothing. */
 export function __resetWeather(): void {
@@ -98,6 +113,7 @@ export function __resetWeather(): void {
   inFlight.clear();
   tmdCache.clear();
   stationCache.clear();
+  warningCache = null;
 }
 
 /** Only the island has a staffed TMD station of its own (WMO 48460). */
@@ -137,32 +153,55 @@ async function getTmdForecast(
 }
 
 /**
- * The Ko Sichang station reading and TMD's warnings. Never throws.
+ * One TMD feed, parsed, or null if it did not answer. Never throws.
  *
- * Each feed may fail alone. The parsed reading is cached, not the verdict on
- * it: compose() checks its age against the clock every time it is used, so a
- * reading that was fresh when fetched is not served after it has gone old.
+ * The message logged is fetchJson's own ("upstream 401"), never the URL,
+ * which carries the key.
+ */
+async function readTmdFeed<T>(
+  url: string, what: string, impl: typeof fetch, timeout: number, parse: (payload: unknown) => T,
+): Promise<T | null> {
+  try {
+    return parse(await fetchJson(url, impl, timeout, {}, MAX_TMD_BODY_BYTES));
+  } catch (e) {
+    console.warn(`[weather] TMD ${what}: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  }
+}
+
+/**
+ * TMD's warnings for the country, or null. Never throws.
+ *
+ * Null means the feed did not answer, and an empty list means it answered
+ * that nothing is in force. The card says different things for the two, so
+ * they must not be collapsed here.
+ */
+async function getTmdWarnings(
+  config: TmdConfig, now: number, impl: typeof fetch, timeout: number,
+): Promise<OfficialWeatherAlert[] | null> {
+  if (warningCache && now - warningCache.at < TMD_STATION_TTL_MS) return warningCache.value;
+  const url = tmdWarningUrl(config);
+  const value = url ? await readTmdFeed(url, 'warnings', impl, timeout, readTmdWarnings) : null;
+  warningCache = { at: now, value };
+  return value;
+}
+
+/**
+ * The Ko Sichang station reading, or null. Never throws.
+ *
+ * The parsed reading is cached, not the verdict on it: compose() checks its
+ * age against the clock every time it is used, so a reading that was fresh
+ * when fetched is not served after it has gone old.
  */
 async function getTmdStation(
   area: AreaKey, config: TmdConfig, now: number, impl: typeof fetch, timeout: number,
-): Promise<StationRead> {
+): Promise<TmdAirReading | null> {
   const hit = stationCache.get(area);
   if (hit && now - hit.at < TMD_STATION_TTL_MS) return hit.value;
-  const ask = (url: string | null, what: string): Promise<unknown> => (url
-    ? fetchJson(url, impl, timeout, {}, MAX_TMD_BODY_BYTES).catch((e: unknown) => {
-      // The message is fetchJson's own ("upstream 401"), never the URL, which carries the key.
-      console.warn(`[weather] TMD ${what} ${area}: ${e instanceof Error ? e.message : String(e)}`);
-      return undefined;
-    })
-    : Promise.resolve(undefined));
-  const [observationPayload, warningPayload] = await Promise.all([
-    ask(tmdObservationUrl(config), 'station'),
-    ask(tmdWarningUrl(config), 'warnings'),
-  ]);
-  const value: StationRead = {
-    observation: observationPayload === undefined ? null : readKohSichangObservation(observationPayload, now),
-    warnings: warningPayload === undefined ? null : readTmdWarnings(warningPayload),
-  };
+  const url = tmdObservationUrl(config);
+  const value = url
+    ? await readTmdFeed(url, `station ${area}`, impl, timeout, (p) => readKohSichangObservation(p, now))
+    : null;
   stationCache.set(area, { at: now, value });
   return value;
 }
@@ -324,8 +363,15 @@ export async function getWeather(area: AreaKey, opts: WeatherOptions = {}): Prom
     const tmdToken = tmdOff ? '' : (opts.tmdToken ?? opts.tmd?.nwpToken ?? env('TMD_NWP_TOKEN')).trim();
     const stationConfig: TmdConfig = opts.tmd ?? { uid: env('TMD_API_UID'), apiKey: env('TMD_API_KEY') };
     const askStation = !tmdOff && STATION_AREAS.has(area) && tmdObservationUrl(stationConfig) !== null;
+    /*
+      EVERY AREA ASKS FOR THE WARNINGS, and only the island asks for the
+      station. A TMD warning is issued for the country and the feed carries
+      no area, so there is nothing area-shaped to gate this on - gating it on
+      the station was the bug, not a policy.
+    */
+    const askWarnings = !tmdOff && tmdWarningUrl(stationConfig) !== null;
     try {
-      const [forecast, marine, nwp, station] = await Promise.all([
+      const [forecast, marine, nwp, station, warnings] = await Promise.all([
         fetchJson(forecastUrl(lat, lng), impl, timeout).catch(() => null),
         // The sea may fail by itself.
         fetchJson(marineUrl(lat, lng), impl, timeout).catch(() => null),
@@ -333,11 +379,12 @@ export async function getWeather(area: AreaKey, opts: WeatherOptions = {}): Prom
         // Open-Meteo: the card waits for them.
         tmdToken ? getTmdForecast(area, lat, lng, now, tmdToken, impl, tmdTimeout) : null,
         askStation ? getTmdStation(area, stationConfig, now, impl, tmdTimeout) : null,
+        askWarnings ? getTmdWarnings(stationConfig, now, impl, tmdTimeout) : null,
       ]);
       const read = weatherFromOpenMeteo(forecast, marine, TZ_OFFSET, now);
-      const reading = compose(now, read, marine, station?.observation ?? null, nwp);
+      const reading = compose(now, read, marine, station, nwp);
       if (!reading) throw new Error('not a weather answer');
-      const alerts = station?.warnings ?? null;
+      const alerts = warnings;
       const value: AreaWeather = {
         ...reading,
         officialAlertStatus: alerts === null ? 'unavailable' : alerts.length ? 'active' : 'none',
