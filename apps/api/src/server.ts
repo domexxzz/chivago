@@ -4153,7 +4153,15 @@ app.post('/invites/:id/decide', async (c) => {
 
 app.get('/companions', (c) => {
   const evidence = habitatEvidenceFor(db, userId(c));
-  const companions = companionsFor(evidence);
+  /*
+    DEFAULT_AREA, because a companion's evidence is not filed under an area:
+    `habitatEvidenceFor` counts island days and approved quests across the
+    whole ledger. Passing the pilot island is honest while the pilot is the
+    only island a companion can be earned on. When evidence learns which area
+    each day belongs to, the reader's area goes here, and `speciesIn` already
+    takes it.
+  */
+  const companions = companionsFor(evidence, DEFAULT_AREA);
   return ok(c, { companions, summary: collectionSummary(companions), speciesAsOf: SPECIES_AS_OF });
 });
 

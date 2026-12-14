@@ -3,9 +3,10 @@ import { test, describe } from 'node:test';
 
 import {
   HATCH_AT_DAYS, LAYERS_WITH_SPECIES, SPECIES, SPECIES_AS_OF,
-  collectionSummary, companionsFor, stageFor,
+  collectionSummary, companionsFor, speciesIn, stageFor,
   type HabitatEvidence,
 } from './companions.ts';
+import { DEFAULT_AREA } from './areas.ts';
 import type { LayerKey } from './types.ts';
 import { SEED_PLACES } from './seed.ts';
 
@@ -15,7 +16,7 @@ const ev = (layer: LayerKey, visitDays = 0, questsVerified = 0): HabitatEvidence
 describe('the stage is the evidence, not a purchase', () => {
   test('no evidence means no companion at all, not an empty egg', () => {
     assert.equal(stageFor(ev('Green')), null);
-    assert.equal(companionsFor([ev('Green')]).length, 0);
+    assert.equal(companionsFor([ev('Green')], DEFAULT_AREA).length, 0);
   });
 
   test('one check-in earns the egg', () => {
@@ -98,39 +99,39 @@ describe('one species per habitat, and they are real', () => {
 
 describe('the collection, read from what happened', () => {
   test('only habitats with evidence appear', () => {
-    const companions = companionsFor([ev('Green', 1), ev('Food', 3, 1)]);
+    const companions = companionsFor([ev('Green', 1), ev('Food', 3, 1)], DEFAULT_AREA);
     assert.deepEqual(companions.map((c) => c.species.layer).sort(), ['Food', 'Green']);
   });
 
   test('every unfinished companion says exactly what would move it on', () => {
     // A collection that shows a locked slot without saying why is a slot
     // machine with the lever hidden.
-    for (const c of companionsFor([ev('Green', 1), ev('Food', 2)])) {
+    for (const c of companionsFor([ev('Green', 1), ev('Food', 2)], DEFAULT_AREA)) {
       assert.ok(c.nextStep, `${c.species.key} at ${c.stage} offers no next step`);
       assert.ok(c.nextStep!.th.length > 10, `${c.species.key} next step has no Thai`);
     }
   });
 
   test('a grown companion asks for nothing more', () => {
-    const grown = companionsFor([ev('Safe', 2, 1)])[0]!;
+    const grown = companionsFor([ev('Safe', 2, 1)], DEFAULT_AREA)[0]!;
     assert.equal(grown.stage, 'grown');
     assert.equal(grown.nextStep, null);
   });
 
   test('the egg says how many more days, and counts down', () => {
-    const one = companionsFor([ev('Green', 1)])[0]!;
+    const one = companionsFor([ev('Green', 1)], DEFAULT_AREA)[0]!;
     assert.match(one.nextStep!.en, new RegExp(String(HATCH_AT_DAYS - 1)));
   });
 
   test('the summary counts found and grown against the full set', () => {
-    const c = companionsFor([ev('Green', 1), ev('Food', 2), ev('Safe', 2, 1)]);
+    const c = companionsFor([ev('Green', 1), ev('Food', 2), ev('Safe', 2, 1)], DEFAULT_AREA);
     assert.deepEqual(collectionSummary(c), {
       found: 3, total: LAYERS_WITH_SPECIES.length, grown: 1,
     });
   });
 
   test('an empty history is an empty collection, not five locked eggs', () => {
-    assert.deepEqual(collectionSummary(companionsFor([])), {
+    assert.deepEqual(collectionSummary(companionsFor([], DEFAULT_AREA)), {
       found: 0, total: LAYERS_WITH_SPECIES.length, grown: 0,
     });
   });
@@ -175,5 +176,71 @@ describe('the mechanic has to be completable on the island we ship', () => {
     assert.equal(stageFor({ layer, visitDays: 1, questsVerified: 0 }), 'egg');
     assert.equal(stageFor({ layer, visitDays: HATCH_AT_DAYS, questsVerified: 0 }), 'hatchling');
     assert.equal(stageFor({ layer, visitDays: HATCH_AT_DAYS, questsVerified: 1 }), 'grown');
+  });
+});
+
+describe('a companion fact belongs to an area, or to no area at all', () => {
+  /*
+    The companions were chosen for Samui and two of the five facts were
+    written about Samui, with no area on the record. On 14 December 2026 the
+    pitch moved to Ko Sichang (docs/103) and those two sentences became claims
+    the app makes to somebody standing somewhere else.
+  */
+  const ISLAND_WORDS = ['Samui', 'สมุย', '苏梅', 'Sichang', 'สีชัง', '是昌'];
+  const EVERY_HABITAT = LAYERS_WITH_SPECIES.map((layer) => ev(layer, 2, 1));
+
+  test('NO FACT SHOWN ON KO SICHANG NAMES ANOTHER ISLAND', () => {
+    for (const c of companionsFor(EVERY_HABITAT, 'koh-sichang')) {
+      for (const [lang, line] of Object.entries(c.species.fact)) {
+        for (const word of ['Samui', 'สมุย', '苏梅']) {
+          assert.ok(
+            !line.includes(word),
+            `${c.species.key} tells a reader on Ko Sichang about ${word} (${lang}): ${line}`,
+          );
+        }
+      }
+    }
+  });
+
+  test('a base fact names no island in any language, so it is safe anywhere', () => {
+    // The guard that keeps the next place-bound sentence out of the default.
+    for (const species of Object.values(SPECIES)) {
+      for (const [lang, line] of Object.entries(species.fact)) {
+        for (const word of ISLAND_WORDS) {
+          assert.ok(
+            !line.includes(word),
+            `${species.key}'s base fact is about one island (${lang}): ${line}`,
+          );
+        }
+      }
+    }
+  });
+
+  test('Samui keeps the facts somebody checked there', () => {
+    // Kept, not deleted: a verified local fact is the scarce thing, and these
+    // two were written against the place.
+    const onSamui = companionsFor(EVERY_HABITAT, 'samui');
+    const macaque = onSamui.find((c) => c.species.key === 'coconut-macaque')!;
+    const buffalo = onSamui.find((c) => c.species.key === 'water-buffalo')!;
+    assert.match(macaque.species.fact.th, /สมุย/, 'the coconut macaques are a Samui fact');
+    assert.match(buffalo.species.fact.th, /สมุย/, 'the village fights are a Samui fact');
+    assert.notEqual(
+      macaque.species.fact.th, SPECIES.Green.fact.th,
+      'an area with its own fact must not be served the species-level one',
+    );
+  });
+
+  test('an area with nothing of its own gets the species-level fact, not an empty one', () => {
+    for (const c of companionsFor(EVERY_HABITAT, 'rmutt')) {
+      assert.equal(c.species.fact.th, SPECIES[c.species.layer]!.fact.th);
+      assert.ok(c.species.fact.th.length > 0, `${c.species.key} has nothing to say`);
+    }
+  });
+
+  test('the answer carries no other area with it', () => {
+    /* Leaving byArea attached would invite a second caller to choose again,
+       differently, from the same record. */
+    assert.equal(speciesIn(SPECIES.Green, 'samui').byArea, undefined);
+    assert.ok(SPECIES.Green.byArea?.samui, 'the source record still holds it');
   });
 });
