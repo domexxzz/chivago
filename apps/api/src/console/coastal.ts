@@ -16,7 +16,7 @@
  *   2. the agreement between the model's order and the scale's, with its n,
  *      or a plain statement that there is not enough evidence to say;
  *   3. the table, heaviest first, so the eye lands on what was really there;
- *   4. and the three things this page will not claim, with equal weight and
+ *   4. and the four things this page will not claim, with equal weight and
  *      not in a footnote.
  *
  * A reader who takes a per-segment kilogram off this page and publishes it as
@@ -25,7 +25,9 @@
  * table rather than under it.
  */
 
-import { attributionNote, MAX_ATTRIBUTION_M, type CoastalCalibration } from '../coastal-calibration.ts';
+import {
+  attributionNote, landSourceNote, MAX_ATTRIBUTION_M, type CoastalCalibration,
+} from '../coastal-calibration.ts';
 import { esc, html, layout, type Raw } from './html.ts';
 import type { Locale } from './i18n.ts';
 
@@ -296,6 +298,7 @@ export function coastalPage(
             + 'an unreviewed proof is a claim and a rejected one is a claim that failed.'
           : 'ไม่ใช่ทุกอย่างที่เก็บได้ แสดงเฉพาะหลักฐานที่อนุมัติแล้วและมีน้ำหนักกำกับ '
             + 'หลักฐานที่ยังไม่ตรวจคือคำกล่าวอ้าง และที่ถูกปฏิเสธคือคำกล่าวอ้างที่ไม่ผ่าน'}</li>
+        <li>${en(locale) ? landSourceNote.en : landSourceNote.th}</li>
       </ul>
     </section>`;
 

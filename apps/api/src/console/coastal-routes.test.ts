@@ -134,6 +134,29 @@ describe('a current run', () => {
     assert.match(html, /no observed debris mass/, 'the seeding is not shown');
   });
 
+  test('IT REFUSES TO CALL A KILOGRAM SEA-BORNE, AND SAYS WHY', async () => {
+    /*
+      The run seeds particles on an offshore grid and nowhere else, so the
+      model has no term for rubbish that entered the sea from the island. Ko
+      Sichang's own disposal site sits uphill of the basin the island drinks
+      from, residents took placards to the municipality over it in June 2026,
+      and nobody has published where the site is - so the distance that would
+      settle this against MAX_ATTRIBUTION_M does not exist yet.
+
+      A page that ranked shorelines by drift without saying this would be
+      handing a reader a figure to misread. The sentence is pinned here
+      because it is the kind of sentence that gets tidied away.
+    */
+    restoreFetch = serveSidecar(run(new Date().toISOString()));
+    const html = await page();
+    assert.match(html, /ไม่ใช่หลักฐานว่าทะเลพัดมา/,
+      'the page no longer refuses to call a weighed kilogram sea-borne');
+    assert.match(html, /แหล่งกำเนิดที่อยู่บนเกาะ/,
+      'the page stopped naming what the model cannot represent');
+    assert.match(html, /ศูนย์กำจัดขยะ/,
+      'the page stopped naming the island source this is actually about');
+  });
+
   test('it states the attribution it is making, above the table', async () => {
     restoreFetch = serveSidecar(run(new Date().toISOString()));
     const html = await page();
