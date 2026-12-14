@@ -41,7 +41,11 @@ export const RANKS = [
   { index: 1, key: 'newcomer', label: { en: 'Newcomer', th: 'ผู้มาใหม่', zh: '新来者' }, fromLevel: 1 },
   { index: 2, key: 'wanderer', label: { en: 'Wanderer', th: 'นักเดินทาง', zh: '漫游者' }, fromLevel: 5 },
   { index: 3, key: 'islandExplorer', label: { en: 'Island Explorer', th: 'นักสำรวจเกาะ', zh: '岛屿探索者' }, fromLevel: 10 },
-  { index: 4, key: 'samuiInsider', label: { en: 'Samui Insider', th: 'คนในสมุย', zh: '苏梅岛通' }, fromLevel: 20 },
+  // Was 'Samui Insider', from the pilot, when Samui was the only area there was.
+  // The ladder is one ladder for the whole app: a traveller on Ko Sichang, at RMUTT
+  // or at either Kasetsart campus was being promoted to insider of an island they
+  // may never have visited. The rank is about the person, so it names no place.
+  { index: 4, key: 'localInsider', label: { en: 'Local Insider', th: 'คนในพื้นที่', zh: '本地通' }, fromLevel: 20 },
   { index: 5, key: 'chivaLegend', label: { en: 'Chiva Legend', th: 'ตำนานชีวา', zh: 'Chiva 传奇' }, fromLevel: 35 },
 ] as const;
 

@@ -59,7 +59,7 @@ const RANK_ICON: Record<RankKey, Icon> = {
   newcomer: Sprout,
   wanderer: Footprints,
   islandExplorer: Compass,
-  samuiInsider: TreePalm,
+  localInsider: TreePalm,
   chivaLegend: Crown,
 };
 

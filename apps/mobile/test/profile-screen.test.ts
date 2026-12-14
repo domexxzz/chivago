@@ -133,7 +133,7 @@ describe('how far', () => {
     assert.ok(labels.includes('Newcomer, reached'));
     assert.ok(labels.includes('Wanderer, from level 5'));
     assert.ok(labels.includes('Island Explorer, from level 10'));
-    assert.ok(labels.includes('Samui Insider, from level 20'));
+    assert.ok(labels.includes('Local Insider, from level 20'));
     assert.ok(labels.includes('Chiva Legend, from level 35'));
     ui.unmount();
   });

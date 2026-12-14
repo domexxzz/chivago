@@ -38,7 +38,7 @@ import myCollection from '../../assets/backpack/my-collection.png';
 import rankNewcomer from '../../assets/backpack/rank-newcomer-binoculars.png';
 import rankWanderer from '../../assets/backpack/rank-wanderer-hat.png';
 import rankIslandExplorer from '../../assets/backpack/rank-island-explorer.png';
-import rankSamuiInsider from '../../assets/backpack/rank-samui-insider-globe.png';
+import rankLocalInsider from '../../assets/backpack/rank-local-insider-globe.png';
 import rankChivaLegend from '../../assets/backpack/rank-chiva-legend-crown.png';
 import rankFirstSteps from '../../assets/backpack/rank-first-steps-signpost.png';
 import eggGrove from '../../assets/backpack/egg-grove.png';
@@ -63,7 +63,7 @@ export type BackpackIconKey =
   | 'my-backpack' | 'star-points' | 'travel-flag' | 'green-leaves'
   | 'reward-gift' | 'my-collection'
   | 'rank-newcomer' | 'rank-wanderer' | 'rank-island-explorer'
-  | 'rank-samui-insider' | 'rank-chiva-legend' | 'rank-first-steps'
+  | 'rank-local-insider' | 'rank-chiva-legend' | 'rank-first-steps'
   | 'egg-grove' | 'egg-hill-forest' | 'egg-reef' | 'egg-beach' | 'egg-field'
   | 'adventure-journal' | 'exploration-medal'
   | 'companions' | 'ledger' | 'your-account'
@@ -80,7 +80,7 @@ const ART: Record<BackpackIconKey, ImageSourcePropType> = {
   'rank-newcomer': rankNewcomer,
   'rank-wanderer': rankWanderer,
   'rank-island-explorer': rankIslandExplorer,
-  'rank-samui-insider': rankSamuiInsider,
+  'rank-local-insider': rankLocalInsider,
   'rank-chiva-legend': rankChivaLegend,
   'rank-first-steps': rankFirstSteps,
   'egg-grove': eggGrove,
@@ -118,7 +118,7 @@ export const BACKPACK_ICON_NATIVE: Record<BackpackIconKey, { w: number; h: numbe
   'rank-newcomer': { w: 79, h: 59 },
   'rank-wanderer': { w: 86, h: 82 },
   'rank-island-explorer': { w: 78, h: 86 },
-  'rank-samui-insider': { w: 82, h: 87 },
+  'rank-local-insider': { w: 82, h: 87 },
   'rank-chiva-legend': { w: 74, h: 89 },
   'rank-first-steps': { w: 58, h: 89 },
   'egg-grove': { w: 43, h: 51 },

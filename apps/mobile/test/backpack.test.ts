@@ -265,7 +265,7 @@ describe('the reward inventory is the rank ladder, and nothing else', () => {
     const said = ui.labels().join(' | ');
 
     assert.match(said, /Newcomer\. Unlocked/);
-    for (const [rank, level] of [['Wanderer', 5], ['Island Explorer', 10], ['Samui Insider', 20], ['Chiva Legend', 35]] as const) {
+    for (const [rank, level] of [['Wanderer', 5], ['Island Explorer', 10], ['Local Insider', 20], ['Chiva Legend', 35]] as const) {
       assert.match(said, new RegExp(`${rank}\\. Locked until level ${level}`), `${rank} should be locked`);
       assert.match(ui.text(), new RegExp(`Lv\\. ${level}`), `${rank} should show the level it opens at`);
     }

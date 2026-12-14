@@ -6,7 +6,7 @@ import { MedalsScreen, progressLine } from '../src/screens/MedalsScreen.tsx';
 import { ProfileScreen, medalsToShow } from '../src/screens/ProfileScreen.tsx';
 import { mountScreen, server } from './interact.ts';
 import {
-  RANKED_BY, SEED_PLACES, collectionSummary, companionsFor, medalsView, progressionFor,
+  MEDALS, RANKED_BY, SEED_PLACES, collectionSummary, companionsFor, medalsView, progressionFor,
   type ExploredPlace,
 } from '@chivago/core';
 
@@ -39,7 +39,10 @@ describe('the medals screen', () => {
     const s = server({ '/medals': view() }); restore = s.restore;
     const ui = await mountScreen(h(MedalsScreen, { onBack: noop, now: NOW }));
     const said = ui.text();
-    assert.match(said, /1 of 7 earned/);
+    // Counted off the catalogue, not typed in: adding a medal is a one-line change
+    // in packages/core, and this used to go red for it with a number nobody could
+    // place. What the line must say is "1 of however many there are".
+    assert.match(said, new RegExp(`1 of ${MEDALS.length} earned`));
     assert.match(said, /250 m fence/, 'the basis is at the top');
     assert.match(said, /Check in at any one place\./, 'the condition is said, not hidden behind a lock');
     // Dated to the check-in that finished it - the first one, yesterday at
@@ -89,7 +92,7 @@ describe('the medals on the profile', () => {
     const s = server(routes()); restore = s.restore;
     const ui = await mountScreen(h(ProfileScreen, { ...props, onOpenMedals: () => { opened += 1; } }));
     assert.match(ui.text(), /Medals/);
-    assert.match(ui.text(), /1\/7 · See all/);
+    assert.match(ui.text(), new RegExp(`1/${MEDALS.length} · See all`));
     const labels = ui.labels();
     assert.ok(labels.includes('First steps, Earned'));
     assert.ok(labels.includes('Explorer, 2 / 3 places'));

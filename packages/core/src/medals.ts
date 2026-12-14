@@ -75,10 +75,46 @@ export const MEDALS: readonly Medal[] = [
   },
   {
     key: 'all-of-samui',
-    name: { en: 'All of Samui', th: 'ทั่วเกาะ', zh: '走遍苏梅岛' },
+    // 'ทั่วเกาะ' was unambiguous while Samui was the only island. Ko Sichang is an
+    // island too, and the two medals sit in the same list.
+    name: { en: 'All of Samui', th: 'ทั่วเกาะสมุย', zh: '走遍苏梅岛' },
     how: { en: 'Every place on Koh Samui.', th: 'ทุกสถานที่บนเกาะสมุย', zh: '苏梅岛上的每一个地点。' },
     mark: 'palm',
     rule: { kind: 'area', area: 'samui' },
+  },
+  /*
+    Ko Sichang had no medal of its own until 14 December, while Samui had three
+    and KU Sriracha one. Every medal here names places already in the seed; the
+    test that checks named places exist is what keeps that honest.
+
+    The three are not one bay. Tham Phang is on the west coast (13.1454,
+    100.8068); the palace (13.1491, 100.8184) and the museum (13.1522, 100.8147)
+    are on the east, about 1.3 km away. So the medal is named for what the three
+    are - the island's landmarks - and not for a shoreline they do not share.
+
+    The profile grid draws these from `mark`, so both have their icon already.
+    The big PNG on the Medals screen does not exist for either yet, and both
+    fall through `MEDAL_ART[key] ?? FALLBACK_MEDAL` until somebody draws them.
+    They are deliberately not pointed at Samui's medal art, which is a palm, a
+    hibiscus and a conical green island - a different award, not this one.
+  */
+  {
+    key: 'sichang-landmarks',
+    name: { en: 'Sichang landmarks', th: 'หมุดหมายสีชัง', zh: '锡昌地标' },
+    how: {
+      en: 'Phra Chudadhuj Palace, Cholatassathan Museum and Tham Phang Beach.',
+      th: 'พระจุฑาธุชราชฐาน พิพิธภัณฑ์ชลทัศนสถาน และหาดถ้ำพัง',
+      zh: '朱他突王宫、乔拉塔沙坦博物馆和探蓬海滩。',
+    },
+    mark: 'compass',
+    rule: { kind: 'places', placeIds: ['sc-palace', 'sc-marinestation', 'sc-thamphang'] },
+  },
+  {
+    key: 'all-of-sichang',
+    name: { en: 'All of Sichang', th: 'ทั่วเกาะสีชัง', zh: '走遍锡昌岛' },
+    how: { en: 'Every place on Ko Sichang.', th: 'ทุกสถานที่บนเกาะสีชัง', zh: '锡昌岛上的每一个地点。' },
+    mark: 'palm',
+    rule: { kind: 'area', area: 'koh-sichang' },
   },
   {
     key: 'all-of-campus',
@@ -90,7 +126,14 @@ export const MEDALS: readonly Medal[] = [
   {
     key: 'hopper',
     name: { en: 'Hopper', th: 'ข้ามพื้นที่', zh: '跨区行者' },
-    how: { en: 'Check in on the island and at the campus.', th: 'เช็กอินทั้งบนเกาะและที่แคมปัส', zh: '在岛上和校园各签到一次。' },
+    // Said 'on the island and at the campus' while there was one of each. There
+    // are five areas now - two islands and three campuses - and the rule below
+    // never cared which two they were. The line now says what the rule does.
+    how: {
+      en: 'Check in in two different areas.',
+      th: 'เช็กอินในสองพื้นที่ที่ต่างกัน',
+      zh: '在两个不同的区域签到。',
+    },
     mark: 'route',
     rule: { kind: 'areas', count: 2 },
   },
