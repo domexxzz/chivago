@@ -3045,8 +3045,8 @@ describe('an operator account (docs/62)', () => {
     const inquiryDashboardBody = await inquiryDashboard.text();
     assert.match(inquiryDashboardBody, /Hotel Extranet/);
     assert.match(inquiryDashboardBody, /ภาพรวมที่พัก พร้อมต้อนรับทุกการเดินทาง/);
-    assert.match(inquiryDashboardBody, /\/media\/hotel-dashboard\/partner-hero-v1\.png/);
-    assert.match(inquiryDashboardBody, /\/media\/hotel-dashboard\/room-deluxe-sea-view-v1\.png/);
+    assert.match(inquiryDashboardBody, /\/media\/hotel-dashboard\/partner-hero-v1\.jpg/);
+    assert.match(inquiryDashboardBody, /\/media\/hotel-dashboard\/room-deluxe-sea-view-v1\.jpg/);
     assert.match(inquiryDashboardBody, /การจองยืนยันทั้งหมด/);
     assert.match(inquiryDashboardBody, /ปฏิทินห้องว่าง 14 วัน/);
     assert.match(inquiryDashboardBody, /การจองล่าสุด/);
