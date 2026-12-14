@@ -337,3 +337,60 @@ describe('a pier reads as the name somebody said, never as an id', () => {
     }
   });
 });
+
+describe('what a boat can carry, and whether it is allowed to', () => {
+  /*
+    THE WHOLE POINT OF THESE TWO FIELDS IS THAT THEY ARE EMPTY.
+
+    Every tonnes-per-trip figure this project has written down is ours, not an
+    operator's, and the moment one of them is typed into `capacityTonnes` it
+    stops reading as an assumption and starts reading as a survey. Nobody has
+    stood at the pier and asked. Until somebody has, this test is what keeps
+    the guess out of the table.
+  */
+  test('NO OPERATOR CLAIMS A CAPACITY NOBODY HAS ASKED FOR', () => {
+    for (const operator of BOAT_OPERATORS) {
+      assert.equal(operator.capacityTonnes, null,
+        `${operator.id} states a load nobody has surveyed. `
+        + 'A tonnage here must carry saidBy and readOn, from a person, not from us.');
+    }
+  });
+
+  test('NO OPERATOR CLAIMS A LICENCE NOBODY HAS READ', () => {
+    for (const operator of BOAT_OPERATORS) {
+      assert.equal(operator.licence, null,
+        `${operator.id} states a licence class nobody has been told. `
+        + 'A ticket to carry people is not a ticket to carry a load, and '
+        + 'guessing which one this boat holds is how the project ends up '
+        + 'arranging something that is not allowed.');
+    }
+  });
+
+  /*
+    A stated capacity carries its source like every other stated fact in this
+    file, so it ages in the open rather than sitting there looking current.
+  */
+  test('a surveyed capacity is shaped like every other thing somebody said', () => {
+    const surveyed = {
+      ...BOAT_OPERATORS[0]!,
+      capacityTonnes: { value: 8, saidBy: 'operator', readOn: '2026-12-20' },
+    } as const;
+    assert.equal(surveyed.capacityTonnes.value, 8);
+    assert.ok(isFromTheOperator(surveyed.capacityTonnes.saidBy),
+      'a load stated by a passenger is a rumour about a deck, not a capacity');
+  });
+
+  /*
+    "I do not know whether my licence covers cargo" is a real answer from a
+    real person, and it is not the same answer as "no". Null keeps them apart.
+  */
+  test('a licence class with an unknown cargo answer is not a refusal', () => {
+    const partial = {
+      ...BOAT_OPERATORS[0]!,
+      licence: { kind: 'ใบอนุญาตใช้เรือ', mayCarryCargo: null, saidBy: 'operator', readOn: '2026-12-20' },
+    } as const;
+    assert.notEqual(partial.licence.mayCarryCargo, false,
+      'not knowing is not the same as not being allowed');
+    assert.equal(partial.licence.mayCarryCargo, null);
+  });
+});
