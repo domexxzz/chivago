@@ -160,6 +160,18 @@ CREATE TABLE IF NOT EXISTS proofs (
   quest_id      TEXT NOT NULL REFERENCES quests(id),
   photos        TEXT NOT NULL DEFAULT '[]',
   weight_kg     REAL,
+  -- How many of the things weighed came out WHOLE.
+  --
+  -- A separate number because a buyer's unit is not always the kilogram. A
+  -- beer bottle that survives intact is priced by the piece and is worth
+  -- several times the same glass as cullet, so a proof that holds only a
+  -- weight cannot tell the expensive half from the cheap one. And the count
+  -- cannot be recovered later: once the bag is weighed and tipped, nobody can
+  -- go back and say how many were unbroken. It is counted as it is weighed or
+  -- it is lost.
+  --
+  -- NULL is not zero. Null is "nobody counted"; 0 is "counted, none whole".
+  whole_items   INTEGER CHECK (whole_items IS NULL OR whole_items >= 0),
   submitted_at  TEXT NOT NULL,
   -- Host review outcome. NULL while pending.
   reviewed_at   TEXT,
@@ -381,7 +393,8 @@ CREATE TABLE IF NOT EXISTS camera_incident_evidence (
  */
 // 29: the debris tables (25) back beside the accommodation workspace (27-28); the #352 merge had dropped them.
 // 30: a listing's photo and facts (UX review item 4).
-export const SCHEMA_VERSION = 35;
+// 36: proofs.whole_items - a count beside the weight, for buyers who price by the piece.
+export const SCHEMA_VERSION = 36;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and

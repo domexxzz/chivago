@@ -344,6 +344,17 @@ export interface ProofInput {
   photos: ProofPhoto[];
   weightKg: number | null;
   /**
+   * How many of the things weighed came out whole.
+   *
+   * Beside the weight rather than derived from it, because the buyers who
+   * price glass price it by the piece: an unbroken bottle is worth several
+   * times the same glass as cullet, and a weight alone cannot tell them
+   * apart. Left out means nobody counted, which is a different fact from
+   * counting and finding none - so `undefined` and `0` are not the same
+   * answer and neither becomes the other here.
+   */
+  wholeItems?: number | null;
+  /**
    * Where the volunteer is NOW, at submission. Arrival proved they got
    * there; this proves they were still there when the work was done. The
    * route requires it; the service accepts its absence for tests and for a
@@ -463,9 +474,11 @@ export function submitProof(
     // The party, present: in the fence, recently, and not already done.
     const present = partyPresentAt(db, userId, questId, at);
     db.prepare(
-      `INSERT INTO proofs (id, user_id, quest_id, photos, weight_kg, submitted_at, party_present)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(proofId, userId, questId, JSON.stringify(input.photos), input.weightKg, now,
+      `INSERT INTO proofs
+         (id, user_id, quest_id, photos, weight_kg, whole_items, submitted_at, party_present)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(proofId, userId, questId, JSON.stringify(input.photos), input.weightKg,
+          input.wholeItems ?? null, now,
           present.length > 0 ? JSON.stringify(present.map((m) => m.userId)) : null);
 
     db.prepare(

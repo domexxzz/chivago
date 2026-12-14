@@ -142,6 +142,40 @@ export interface BoatOperator {
    * collecting at all.
    */
   contact: string | null;
+  /**
+   * What this boat can carry, in tonnes, and who said so.
+   *
+   * NULL UNTIL SOMEBODY ASKS, like `seats` and `fare` above and for the same
+   * reason. Every tonne-per-trip figure the project has written down so far
+   * is an assumption of ours, and an assumption that lives in a field reads
+   * as a fact the first time somebody opens the table.
+   *
+   * CARGO IS NOT PASSENGERS. This is the deck, not the seats: a boat licensed
+   * to carry people is not thereby licensed to carry a load, which is what
+   * `licence` below is for. A boat may have one number and not the other.
+   */
+  capacityTonnes: Stated<number> | null;
+  /**
+   * The Marine Department licence this boat holds, in the operator's words.
+   *
+   * WHY IT IS A FIELD AND NOT AN ASSUMPTION. The island's rubbish has to
+   * cross water, and the obvious idea - fill the empty legs of the passenger
+   * ferries - may not be legal at all: a ใบอนุญาตใช้เรือ issued for carrying
+   * people does not necessarily permit cargo. That has to be asked before a
+   * price is discussed, not after, and a project that cannot write the answer
+   * down will discuss the price first.
+   *
+   * `mayCarryCargo` is null when the operator named a class but could not say
+   * whether it covers a load; that is a real answer and not the same as "no".
+   */
+  licence: {
+    /** The class as the operator stated it. Never translated, never guessed. */
+    kind: string;
+    mayCarryCargo: boolean | null;
+    saidBy: SaidBy;
+    /** The island day this was heard, `YYYY-MM-DD`. */
+    readOn: string;
+  } | null;
   source: string;
 }
 
@@ -574,6 +608,10 @@ export const BOAT_OPERATORS: readonly BoatOperator[] = [
     */
     name: { th: 'เรือเฟอร์รี่ ท่าเรือเกาะลอย–เกาะสีชัง', en: null, zh: '罗伊岛码头—锡昌岛渡轮' },
     contact: null,
+    // Nobody has stood at this pier and asked either question. Both stay null
+    // until the 18-20 December trip answers them: see docs/87 §1.
+    capacityTonnes: null,
+    licence: null,
     source:
       `No operator is named on ${KO_LOY_PAGE} (read 2026-12-12); that page gives เทศบาลตำบลเกาะสีชัง 038 216 532 for enquiries, which is the municipality's office line and not this operator's`,
   },

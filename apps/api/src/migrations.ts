@@ -63,6 +63,17 @@ export function migrate(db: DB): string[] {
   if (addColumn(db, 'proofs', 'reviewed_by', 'TEXT')) applied.push('proofs.reviewed_by');
   if (addColumn(db, 'proofs', 'review_note', 'TEXT')) applied.push('proofs.review_note');
 
+  // -- Whole things, counted beside the weight -------------------------------
+  // The buyers who price glass do it by the piece, not by the kilogram, and an
+  // unbroken bottle fetches several times what the same glass fetches as
+  // cullet. A proof that carries only `weight_kg` cannot separate the two.
+  // This has to exist before the first weighing rather than after it: the bag
+  // is weighed once and tipped, and nothing can reconstruct the count from the
+  // kilograms afterwards.
+  if (addColumn(db, 'proofs', 'whole_items', 'INTEGER CHECK (whole_items IS NULL OR whole_items >= 0)')) {
+    applied.push('proofs.whole_items');
+  }
+
   // -- Localisable rejection reason ----------------------------------------
   // The reason is stored as a KEY, not as the sentence the reviewer saw.
   // Thai municipal staff work in Thai; the volunteer may read only English.

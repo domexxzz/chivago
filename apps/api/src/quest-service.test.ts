@@ -47,6 +47,52 @@ const runToVerification = () => {
   return submitProof(db, USER, QUEST, { photos: PHOTO, weightKg: 4.2 }, afterDwell());
 };
 
+describe('a count stands beside the weight, and neither stands in for the other', () => {
+  const wholeItemsOf = (proofId: string) =>
+    (db.prepare('SELECT whole_items FROM proofs WHERE id = ?').get(proofId) as
+      unknown as { whole_items: number | null }).whole_items;
+
+  test('A BAG CAN BE WEIGHED AND COUNTED IN THE SAME BREATH', () => {
+    joinQuest(db, USER, QUEST);
+    arriveAtQuest(db, USER, QUEST, SITE);
+    const { proofId } = submitProof(
+      db, USER, QUEST, { photos: PHOTO, weightKg: 4.2, wholeItems: 31 }, afterDwell());
+
+    const row = db.prepare('SELECT weight_kg, whole_items FROM proofs WHERE id = ?')
+      .get(proofId) as unknown as { weight_kg: number; whole_items: number };
+    assert.equal(row.weight_kg, 4.2);
+    assert.equal(row.whole_items, 31,
+      'the count has to survive the write: the bag is tipped after it is weighed, '
+      + 'and nothing can recover how many were unbroken from the kilograms');
+  });
+
+  test('NOT COUNTING IS NOT THE SAME ANSWER AS COUNTING NONE', () => {
+    joinQuest(db, USER, QUEST);
+    arriveAtQuest(db, USER, QUEST, SITE);
+    const silent = submitProof(db, USER, QUEST, { photos: PHOTO, weightKg: 1 }, afterDwell());
+    assert.equal(wholeItemsOf(silent.proofId), null,
+      'a proof whose submitter never counted says so with null, not with a zero '
+      + 'that would read as "counted, none whole"');
+  });
+
+  test('COUNTING AND FINDING NONE IS A NUMBER, AND IT IS KEPT', () => {
+    joinQuest(db, USER, QUEST);
+    arriveAtQuest(db, USER, QUEST, SITE);
+    const counted = submitProof(
+      db, USER, QUEST, { photos: PHOTO, weightKg: 1, wholeItems: 0 }, afterDwell());
+    assert.equal(wholeItemsOf(counted.proofId), 0);
+  });
+
+  test('a negative count is refused rather than stored', () => {
+    joinQuest(db, USER, QUEST);
+    arriveAtQuest(db, USER, QUEST, SITE);
+    assert.throws(
+      () => submitProof(
+        db, USER, QUEST, { photos: PHOTO, weightKg: 1, wholeItems: -1 }, afterDwell()),
+      'fewer than none came out whole is a typo, and the table says so itself');
+  });
+});
+
 /**
  * The ledger without the fixture's opening grant.
  *
