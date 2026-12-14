@@ -233,16 +233,16 @@ export function inquiriesPage(args: {
   const th = locale === 'th';
   const pick=(thai:string,english:string,chinese:string)=>locale==='th'?thai:locale==='zh'?chinese:english;
   const hero=args.gallery?.[0]??null;
-  const dashboardHero='/media/hotel-dashboard/partner-hero-v1.png';
+  const dashboardHero='/media/hotel-dashboard/partner-hero-v1.jpg';
   const propertyPhoto=hero?.url??dashboardHero;
   // When the operator has uploaded nothing, propertyPhoto falls back to a drawn hero. The alt
   // used to read the property's name, so a picture that is not this hotel was announced as this
   // hotel. Name it for what it is instead; the operator's own photo keeps its own alt text.
   const illustrationNote=pick('ภาพประกอบ ไม่ใช่ภาพถ่ายของที่พักนี้','Illustration, not a photograph of this property','示意图，并非该住宿的实际照片');
   const roomFallbacks=[
-    '/media/hotel-dashboard/room-deluxe-sea-view-v1.png',
-    '/media/hotel-dashboard/room-pool-villa-v1.png',
-    '/media/hotel-dashboard/room-family-villa-v1.png',
+    '/media/hotel-dashboard/room-deluxe-sea-view-v1.jpg',
+    '/media/hotel-dashboard/room-pool-villa-v1.jpg',
+    '/media/hotel-dashboard/room-family-villa-v1.jpg',
   ];
   const roomPhotos=new Map(
     (args.gallery??[])

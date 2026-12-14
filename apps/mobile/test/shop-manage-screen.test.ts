@@ -79,7 +79,11 @@ describe('operator dashboard after registration', () => {
     } finally { net.restore(); }
   });
 
-  it('shows a dashboard for the registered business type and hides other business types', async () => {
+  it('scopes the dashboard to the registered type, and leaves the other shops reachable', async () => {
+    // The scoping is the point of the workspace. What was missing is any trace of the rest:
+    // a shop of another category left the list, the counts and the review manager with no
+    // way back to it. The names stay out; a count and a way in do not.
+    let opened = '';
     const baseShop = {
       description: '', address: '', lat: 13.16, lng: 100.81, phone: '', email: '', openingHours: '09:00-18:00', amenities: [],
       active: true, rating: null, reviewCount: 4, coverUrl: null, guideProfilePhotoUrl: null, owner: true,
@@ -92,7 +96,8 @@ describe('operator dashboard after registration', () => {
     ] });
     try {
       const ui = await mountScreen(h(ShopManageScreen, {
-        initialBusinessType: 'restaurant', initialBusinessName: 'ครัวเกาะสีชัง', onBack: () => {}, onOpenShop: () => {},
+        initialBusinessType: 'restaurant', initialBusinessName: 'ครัวเกาะสีชัง', onBack: () => {},
+        onOpenShop: (id: string) => { opened = id; },
       }));
 
       assert.match(ui.text(), /ภาพรวม/);
@@ -101,6 +106,11 @@ describe('operator dashboard after registration', () => {
       assert.match(ui.text(), /ครัวเกาะสีชัง/);
       assert.match(ui.text(), /4 รีวิว/);
       assert.doesNotMatch(ui.text(), /โรงแรมที่ไม่ควรแสดง/);
+
+      assert.match(ui.text(), /ในบัญชีนี้ยังมีรายการนอกพื้นที่ทำงานนี้/);
+      assert.match(ui.text(), /ที่พัก · 1/);
+      await ui.press('เปิดที่พัก');
+      assert.equal(opened, 'hotel-1', 'the shop outside this workspace could not be reached');
       assert.equal(net.missing.length, 0);
       ui.unmount();
     } finally { net.restore(); }

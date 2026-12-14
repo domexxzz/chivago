@@ -128,12 +128,30 @@ export default function App() {
   React.useEffect(() => {
     if (!loggedIn || guest) return;
     let live = true;
-    void api.account().then((result) => {
-      if (!live || !result.ok) return;
-      setSignedInAccountType(result.data.accountType);
-      setSignedInBusinessType(result.data.businessType);
-      setSignedInBusinessName(result.data.businessName);
-    });
+    /*
+      This used to be `if (!live || !result.ok) return;`. One dropped request - a tunnel, a
+      cold start, a phone waking up - left signedInBusinessType null for the rest of the
+      session, so an accommodation operator landed in the generic workspace and nothing
+      anywhere said why. Nothing retried, because nothing knew it had failed. Try twice,
+      then say so where it can be read, the way TerrainMap reports a missing elevation tile.
+    */
+    const load = async (attempt: number): Promise<void> => {
+      const result = await api.account();
+      if (!live) return;
+      if (result.ok) {
+        setSignedInAccountType(result.data.accountType);
+        setSignedInBusinessType(result.data.businessType);
+        setSignedInBusinessName(result.data.businessName);
+        return;
+      }
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+        if (live) await load(1);
+        return;
+      }
+      console.warn(`[chivago] /account did not answer, so the workspace stays generic: ${result.error}`);
+    };
+    void load(0);
     return () => { live = false; };
   }, [loggedIn, guest]);
 
