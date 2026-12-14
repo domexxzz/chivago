@@ -33,9 +33,19 @@
  * seat held to be paid for at the pier, and `BoatFare` exists to SHOW a
  * price, never to charge one.
  *
- * The data itself arrives from the field trip of 18-20 Dec
- * (docs/87-field-trip-18-20-dec-th.md), which is why the seed in this file
- * holds the one pier that is already surveyed and no sailing times at all.
+ * THE SEED IS NO LONGER EMPTY, and this paragraph used to say it was. Two
+ * piers and one crossing in each direction are in it, with 24 sailing times
+ * between them, all read off เทศบาลตำบลเกาะสีชัง's own page on 12 December
+ * 2026 and carried with that `saidBy: 'operator'`. What is still missing is
+ * every number a seat depends on: `seats` and `fare` are null on both
+ * crossings, so `bookability` answers `request-only` and nothing in this file
+ * can refuse a seat - the refusal happens at the pier, and `sayBookability`
+ * has to say so out loud.
+ *
+ * The rest arrives from the field trip of 18-20 Dec
+ * (docs/87-field-trip-18-20-dec-th.md): the operator's own name, its own
+ * times, its capacity and its fare, from the person who runs the boat rather
+ * than from a municipal web page about it.
  */
 
 import type { AreaKey } from './areas.ts';

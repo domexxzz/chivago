@@ -306,9 +306,18 @@ function TieSomething({ holds, stays, busy, onTie, onOpenBoats, onOpenStays }: {
   /*
     Both halves exist, so the simplest honest offer: the newest seat and the
     newest question, named in full, tied in one press. A pair of dropdowns
-    would be the right answer for somebody holding four of each, and nobody
-    is - the crossings catalogue is empty, so today this branch renders for
-    no one. It is written plainly rather than cleverly for that reason.
+    would be the right answer for somebody holding four of each.
+
+    THIS BRANCH NOW RENDERS. It was written when the crossings catalogue was
+    empty and the comment said so - "today this branch renders for no one" -
+    and the Ko Loy ferry went in on 12 December 2026 with 24 sailings. So a
+    traveller CAN hold three seats now, and this takes `holds[0]` and
+    `stays[0]`, the newest of each, with no way on the screen to choose
+    another. That is a real limit, named here rather than left for somebody to
+    find at the pier. No seat is lost by it - `MyHolds` on the boats page
+    lists every hold a traveller has, and each can be given back from there -
+    but a second or third seat cannot be TIED from this screen at all.
+    Dropdowns are the fix, and they are not pretended to exist.
   */
   const hold = holds[0]!;
   const stay = stays[0]!;
