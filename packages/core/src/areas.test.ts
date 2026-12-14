@@ -168,6 +168,38 @@ describe('the campus is real, and its seed stays inside it', () => {
   });
 });
 
+/*
+  THE HOST NAME IS READ BY PEOPLE, so one campus spelling itself differently
+  from the others is a visible defect, not a style question: the three campus
+  hosts appear side by side in the console's host list, where "ChivarGo Team
+  · KU Bangkhen" sat two rows above "ChivarGo team · KU Sriracha".
+
+  Reported in #99 by a contributor who has since left the team. The branch
+  could no longer be merged, so the fix was redone here; this test is the part
+  that was missing, because a single corrected string says nothing about the
+  next host someone adds.
+*/
+describe('the team hosts name themselves the same way', () => {
+  test('every team host reads "ChivarGo team · <where>", with the same lower-case team', () => {
+    /*
+      The brand followed by a place: that is what a team host is. Filtering on
+      the lower-case "team" would make this test agree with whatever it found,
+      and `SEED_HOSTS.platform` is named "ChivarGo" with no place at all, so it
+      is not one of these.
+    */
+    const teamHosts = Object.entries(SEED_HOSTS)
+      .filter(([, h]) => h.name.startsWith('ChivarGo') && h.name.includes('\u00b7'));
+    assert.ok(teamHosts.length >= 4, 'the team hosts went missing, so this test checks nothing');
+    for (const [key, host] of teamHosts) {
+      assert.match(
+        host.name,
+        /^ChivarGo team \u00b7 .+$/,
+        `SEED_HOSTS.${key} is named ${JSON.stringify(host.name)}, which does not match the others`,
+      );
+    }
+  });
+});
+
 describe('the campus quests', () => {
   test('exist, are hosted by the team, and keep their fences at campus size', () => {
     assert.ok(kuQuests.length >= 1);
