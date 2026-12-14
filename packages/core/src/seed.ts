@@ -32,6 +32,25 @@ import { dropOffQuests } from './drop-off.ts';
 // Hosts
 // ---------------------------------------------------------------------------
 
+/*
+  THE BRAND, A SEPARATOR, A PLACE: that is a team host's name, and every one of
+  them spells it the same way. `kuBangkhen` did not - it read "ChivarGo Team"
+  while the others read "ChivarGo team" - and the host name is shown to people,
+  so the three campuses sat in the console's list with one capital among them.
+
+  Both halves are deliberate. `isTeamHostName` asks whether a name is of this
+  kind, by the brand and the separator, NOT by the lower-case word: a check
+  that looked for "team" would agree with whatever spelling it was given.
+  `SEED_HOSTS.platform` is named "ChivarGo" with no place, so it is not one.
+*/
+export const TEAM_HOST_NAME = /^ChivarGo team \u00b7 .+$/;
+
+export const namesATeamHost = (name: string): boolean =>
+  name.startsWith('ChivarGo') && name.includes('\u00b7');
+
+export const isTeamHostName = (name: string): boolean =>
+  !namesATeamHost(name) || TEAM_HOST_NAME.test(name);
+
 export const SEED_HOSTS: Record<string, QuestHost> = {
   municipality: { id: 'h-samui-muni', name: 'Samui Municipality', type: 'municipality' },
   greenFoundation: { id: 'h-samui-green', name: 'Samui Green Foundation (NGO)', type: 'ngo' },
