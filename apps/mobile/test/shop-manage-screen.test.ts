@@ -157,44 +157,97 @@ describe('operator dashboard after registration', () => {
     } finally { net.restore(); }
   });
 
-  it('opens review management with mockups, reply and report actions but no delete action', async () => {
-    const shop = {
-      id: 'restaurant-1', name: 'ครัวเกาะสีชัง', category: 'ร้านอาหาร', areaKey: 'sichang', description: '', address: '',
-      lat: 13.16, lng: 100.81, phone: '', email: '', openingHours: '09:00-18:00', amenities: [], active: true,
-      rating: null, reviewCount: 0, coverUrl: null, guideProfilePhotoUrl: null, owner: true,
-      createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z', serviceType: 'business',
-      guideLanguages: [], guideSkills: [], guideTourStyles: [], guideLineId: '', guideStatus: 'not_required', hasGuideDocument: false,
-    };
+  /*
+    #408 showed three invented reviewers whenever `reviews.length === 0`, which is
+    true for a new shop, while the request is in flight, and after it fails. Their
+    ratings were averaged into the header, so a shop with no reviews advertised 4.7,
+    and the notice saying the rows were samples sat below that number rather than on
+    it. These three tests pin the three states apart: none yet, a real one, and a
+    load that failed.
+  */
+  const reviewShop = {
+    id: 'restaurant-1', name: 'ครัวเกาะสีชัง', category: 'ร้านอาหาร', areaKey: 'sichang', description: '', address: '',
+    lat: 13.16, lng: 100.81, phone: '', email: '', openingHours: '09:00-18:00', amenities: [], active: true,
+    rating: null, reviewCount: 0, coverUrl: null, guideProfilePhotoUrl: null, owner: true,
+    createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z', serviceType: 'business',
+    guideLanguages: [], guideSkills: [], guideTourStyles: [], guideLineId: '', guideStatus: 'not_required', hasGuideDocument: false,
+  };
+  const openReviews = async () => {
+    const ui = await mountScreen(h(ShopManageScreen, {
+      initialBusinessType: 'restaurant', initialBusinessName: 'ครัวเกาะสีชัง', onBack: () => {}, onOpenShop: () => {},
+    }));
+    await ui.press('ดูรีวิวจากนักเดินทาง');
+    await settle();
+    return ui;
+  };
+
+  it('a shop with no reviews says so, and invents none', async () => {
     const net = server({
-      'GET /shops': [shop],
+      'GET /shops': [reviewShop],
       'GET /shops/restaurant-1/reviews': { reviews: [], nextCursor: null },
     });
     try {
-      const ui = await mountScreen(h(ShopManageScreen, {
-        initialBusinessType: 'restaurant', initialBusinessName: 'ครัวเกาะสีชัง', onBack: () => {}, onOpenShop: () => {},
-      }));
-      await ui.press('ดูรีวิวจากนักเดินทาง');
-      await settle();
-
+      const ui = await openReviews();
       assert.match(ui.text(), /จัดการรีวิวจากนักเดินทาง/);
-      assert.match(ui.text(), /ข้อมูลตัวอย่างสำหรับดูหน้าจอ \(Mockup\)/);
-      assert.match(ui.text(), /พิมพ์ชนก/);
-      assert.match(ui.text(), /ตอบรีวิว/);
-      assert.match(ui.text(), /รายงานรีวิว/);
-      assert.equal(ui.labels().some((label) => /ลบรีวิว/.test(label)), false);
-
-      await ui.press('ตอบรีวิวของ พิมพ์ชนก');
-      await ui.type('ขอบคุณที่มาอุดหนุนค่ะ', 'คำตอบถึง พิมพ์ชนก');
-      await ui.press('เผยแพร่คำตอบถึง พิมพ์ชนก');
-      assert.match(ui.text(), /คำตอบจากร้าน/);
-      assert.match(ui.text(), /ขอบคุณที่มาอุดหนุนค่ะ/);
-
-      await ui.press('รายงานรีวิวของ Daniel W.');
-      await ui.type('เนื้อหาไม่เกี่ยวข้อง', 'เหตุผลรายงานรีวิวของ Daniel W.');
-      await ui.press('ส่งรายงานรีวิวของ Daniel W.');
-      assert.match(ui.text(), /บันทึกรายงานตัวอย่างแล้ว/);
-      assert.match(ui.text(), /รายงานแล้ว/);
+      assert.match(ui.text(), /ยังไม่มีรีวิวจากนักเดินทาง/);
+      assert.match(ui.text(), /0 รีวิว/);
+      for (const invented of ['พิมพ์ชนก', 'Daniel W.', 'Mei Lin', '4.7', 'Mockup']) {
+        assert.equal(ui.text().includes(invented), false, `a shop with no reviews still shows ${invented}`);
+      }
       assert.equal(net.missing.length, 0);
+      ui.unmount();
+    } finally { net.restore(); }
+  });
+
+  it('a reply reaches the server, and only then says it was published', async () => {
+    let replied = false;
+    const net = server({
+      'GET /shops': [reviewShop],
+      'GET /shops/restaurant-1/reviews': () => ({
+        reviews: [{
+          id: 'r1', rating: 5, body: 'อาหารสด บริการดี', author: 'ชลธิชา', mine: false,
+          ownerReply: replied ? 'ขอบคุณที่มาอุดหนุนค่ะ' : null,
+          createdAt: '2026-12-02T10:30:00.000Z', updatedAt: '2026-12-02T10:30:00.000Z', photoUrl: null,
+        }],
+        nextCursor: null,
+      }),
+      'PUT /shops/restaurant-1/reviews/r1/reply': () => { replied = true; return { replied: true }; },
+      'POST /shops/restaurant-1/reviews/r1/reports': { reported: true },
+    });
+    try {
+      const ui = await openReviews();
+      assert.match(ui.text(), /ชลธิชา/);
+      assert.match(ui.text(), /5.0 คะแนนเฉลี่ย|5.0/);
+
+      await ui.press('ตอบรีวิวของ ชลธิชา');
+      await ui.type('ขอบคุณที่มาอุดหนุนค่ะ', 'คำตอบถึง ชลธิชา');
+      await ui.press('เผยแพร่คำตอบถึง ชลธิชา');
+      await settle();
+      assert.equal(replied, true, 'the reply never left the device');
+      assert.match(ui.text(), /เผยแพร่คำตอบแล้ว/);
+      assert.equal(ui.text().includes('บันทึกคำตอบตัวอย่างแล้ว'), false);
+
+      await ui.press('รายงานรีวิวของ ชลธิชา');
+      await ui.type('เนื้อหาไม่เกี่ยวข้อง', 'เหตุผลรายงานรีวิวของ ชลธิชา');
+      await ui.press('ส่งรายงานรีวิวของ ชลธิชา');
+      await settle();
+      assert.match(ui.text(), /ส่งรายงานให้ทีมตรวจสอบแล้ว/);
+      assert.equal(ui.labels().some((label) => /ลบรีวิว/.test(label)), false);
+      assert.equal(net.missing.length, 0);
+      ui.unmount();
+    } finally { net.restore(); }
+  });
+
+  it('a failed load shows the error, not three invented reviews', async () => {
+    // The reviews route is left out on purpose, so the fetch is refused.
+    const net = server({ 'GET /shops': [reviewShop] });
+    try {
+      const ui = await openReviews();
+      assert.ok(net.missing.length > 0, 'the screen never asked for the reviews');
+      assert.match(ui.text(), /ลองใหม่/);
+      assert.equal(ui.text().includes('พิมพ์ชนก'), false);
+      // an empty shop and a broken request are different things, and must read differently
+      assert.equal(ui.text().includes('ยังไม่มีรีวิวจากนักเดินทาง'), false);
       ui.unmount();
     } finally { net.restore(); }
   });
