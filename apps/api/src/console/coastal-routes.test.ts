@@ -263,4 +263,52 @@ describe('the period bounds the evidence', () => {
     assert.match(html, /หาดถ้ำพัง/, 'the shorelines went away with the evidence');
     assert.doesNotMatch(html, /23\.4 kg/, 'a cleanup outside the period was counted');
   });
+
+  /*
+    THE DEFAULT PERIOD IS A TRAILING YEAR, NOT A CALENDAR ONE, and this is
+    the page where that distinction has teeth. Every other period on the
+    console belongs to a statement, and a statement is filed against a
+    calendar year. This page asks whether the model pointed at the shorelines
+    that turned out to matter, and a calendar default answers that by
+    throwing away the entire archive every 1 January.
+
+    For this pilot it is not a theoretical edge: the field day is 18-20
+    December 2026 and the final is 16 January 2027. Under a calendar default
+    the page a judge opens would have shown an empty table, and would have
+    looked exactly like a day on which nothing was found.
+  */
+  const daysAgo = (n: number): string =>
+    new Date(Date.now() - n * 86_400_000).toISOString();
+
+  test('with no period asked for, the page offers a year back from today', async () => {
+    restoreFetch = serveSidecar(run(new Date().toISOString()));
+    const html = await page();
+    assert.match(
+      html,
+      new RegExp(`name="from" value="${daysAgo(365).slice(0, 10)}"`),
+      'the page defaulted somewhere other than a year back',
+    );
+    assert.match(
+      html,
+      new RegExp(`name="to" value="${daysAgo(0).slice(0, 10)}"`),
+      'the page defaulted to an end date that is not today',
+    );
+  });
+
+  test('a cleanup from almost a year ago is still counted, across the new year', async () => {
+    // 364 days back falls in the previous calendar year on every day but the
+    // last two of December, so this is the cleanup a calendar default drops.
+    db.prepare(
+      `INSERT INTO proofs (id,user_id,quest_id,photos,weight_kg,submitted_at,reviewed_at,approved)
+       VALUES (?,?,?,?,?,?,?,1)`,
+    ).run('p-old', 'u1', 'q-tp', '[]', 7.5, daysAgo(364), daysAgo(364));
+
+    restoreFetch = serveSidecar(run(new Date().toISOString()));
+    const html = await page();
+    assert.match(
+      html,
+      /30\.9 kg/,
+      'a cleanup 364 days old fell out of the default period: the archive is being discarded by the calendar',
+    );
+  });
 });

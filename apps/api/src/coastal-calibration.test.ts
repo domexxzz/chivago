@@ -19,6 +19,8 @@ import { before, describe, test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { URL, fileURLToPath } from 'node:url';
 
+import { ACTIVE_QUESTS } from '@chivago/core';
+
 import { openTestDb, type DB } from './db-node.ts';
 import {
   MAX_ATTRIBUTION_M, MIN_SEGMENTS_FOR_AGREEMENT, coastalCalibration, parseDriftRun,
@@ -385,5 +387,61 @@ describe('the calibration set is counted, and it starts at zero', () => {
     assert.equal(report.totals.weightKg, 8, 'the period should count it by its approval');
     assert.equal(report.calibrationSet.paired, 1,
       'approving a week later moved the cleanup out of the run it actually tested');
+  });
+});
+
+describe('the six shoreline quests land on the shorelines they are named for', () => {
+  /*
+    The pins in `seed.ts` are six pairs of numbers that nothing else in the
+    repository would catch if one of them lost a digit. A pin that drifts more
+    than MAX_ATTRIBUTION_M from its shoreline does not fail, warn or log - the
+    kilograms walked off that beach simply arrive as `unattributed`, and the
+    agreement is computed from five shorelines instead of six, which is below
+    MIN_SEGMENTS_FOR_AGREEMENT and therefore null.
+
+    So the pins are checked here, against the run the app actually serves,
+    through the same attribution the page runs. This is not a check that a
+    person can stand on them; that one can only be made on the island.
+  */
+  const shoreline = ACTIVE_QUESTS.filter((q) => q.id.startsWith('q-sg-shore-'));
+
+  test('there are six of them, which is what an agreement needs', () => {
+    assert.equal(shoreline.length, MIN_SEGMENTS_FOR_AGREEMENT,
+      `${shoreline.length} shoreline quests: the field day cannot report an agreement`);
+  });
+
+  test('a cleanup on each is credited to its own segment and nothing is unattributed', () => {
+    assert.ok(published, 'the published run is what the pins have to match');
+
+    for (const quest of shoreline) {
+      const wanted = Number(quest.id.replace('q-sg-shore-', ''));
+      const own = openTestDb();
+      own.prepare('INSERT INTO hosts (id, name, type) VALUES (?,?,?)')
+        .run('host-1', 'Ko Sichang Municipality', 'municipality');
+      own.prepare('INSERT INTO users (id, display_name, created_at) VALUES (?,?,?)')
+        .run('u-1', 'Cleaner', `${DAY}T00:00:00Z`);
+      own.prepare(
+        `INSERT INTO quests (id, code, name_en, name_th, where_label, duration, reward_points,
+           host_id, kind, lat, lng, geofence_radius_m)
+         VALUES (?, ?, ?, ?, 'shore', 'Pilot schedule', 0, 'host-1', 'today', ?, ?, ?)`,
+      ).run(quest.id, quest.code, quest.name.en, quest.name.th, quest.lat, quest.lng,
+        quest.geofenceRadiusM);
+      own.prepare(
+        `INSERT INTO proofs (id, user_id, quest_id, photos, weight_kg, submitted_at, reviewed_at, approved)
+         VALUES ('p-1', 'u-1', ?, '[]', 4.2, ?, ?, 1)`,
+      ).run(quest.id, `${DAY}T01:00:00Z`, `${DAY}T02:00:00Z`);
+
+      const report = coastalCalibration(own, published, DAY, DAY, Date.parse(published.issued!));
+      assert.equal(report.unattributed.cleanups, 0,
+        `${quest.code} sits further than ${MAX_ATTRIBUTION_M} m from every shoreline: `
+        + 'its kilograms would be reported as belonging to nowhere');
+      assert.deepEqual(
+        report.segments.filter((seg) => seg.cleanups > 0).map((seg) => seg.id),
+        [wanted],
+        `${quest.code} is named for shoreline ${wanted} and was credited elsewhere`,
+      );
+      assert.equal(report.segments.find((seg) => seg.id === wanted)?.nearestMetres, 0,
+        `${quest.code} is not on shoreline ${wanted}'s own path any more`);
+    }
   });
 });

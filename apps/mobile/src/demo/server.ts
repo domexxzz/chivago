@@ -620,7 +620,14 @@ const writes: Record<string, (body: Json, m: RegExpMatchArray) => unknown> = {
     return planDay({
     profile: state.routes['/profile'] as never,
     places: inFrame(state.routes['/places'] as { lat: number; lng: number }[]) as never,
-    quests: inFrame((state.routes['/quests'] as { quests: { lat: number; lng: number }[] }).quests) as never,
+    /*
+      The ACTIVE catalogue, not the captured one. `GET /quests` has answered
+      from `demoQuestList()` since the capture could outlive a release, and
+      this read was still going to the snapshot - so the day a quest was added
+      to the seed, the demo listed it and then planned a day without it. The
+      six shoreline quests of December 2026 are what made that visible.
+    */
+    quests: inFrame(demoQuestList().quests) as never,
     energy: (body as { energy?: 'gentle' | 'moderate' | 'full' }).energy,
     // The last mood shapes the day here too, or the demo would show the
     // check-in doing nothing.

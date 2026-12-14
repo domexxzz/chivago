@@ -293,6 +293,8 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
   /** An operator's login: its listings and its questions, nothing else. */
   const marketplaceOnly = (s: HostSession) => s.hostType === 'operator';
 
+  const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
   /**
    * A reporting period, from a query string or a form. Defaults to the
    * current calendar year, which is what an annual report is filed against;
@@ -300,10 +302,40 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
    */
   const readPeriod = (from: unknown, to: unknown): EsgPeriod => {
     const year = new Date().getUTCFullYear();
-    const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
     return {
       from: isDate(from) ? from : `${year}-01-01`,
       to: isDate(to) ? to : `${year}-12-31`,
+    };
+  };
+
+  /** A year of evidence, counted backwards from today. */
+  const COASTAL_WINDOW_DAYS = 365;
+
+  /**
+   * The shoreline page's own default period: a trailing year, not a calendar
+   * one.
+   *
+   * `readPeriod` above is right for a statement, because a statement is filed
+   * against a calendar year. The shoreline page is not a statement. It asks
+   * whether the model pointed at the shorelines that turned out to matter,
+   * and that question is answered by the evidence that exists, not by the
+   * evidence that happens to share a year number with today.
+   *
+   * A calendar default answers it wrongly twice. Every 1 January the page
+   * discards every cleanup ever weighed and shows an empty table until
+   * somebody walks a beach again - and worse for this pilot, the field day is
+   * 18-20 December 2026 while the final is 16 January 2027, so the default
+   * would hide the whole day's work from the one reading that matters, on a
+   * page that would look like it had simply found nothing.
+   *
+   * A trailing window has no such edge. An explicit `from`/`to` still wins,
+   * and the form on the page can still ask for a calendar year.
+   */
+  const readCoastalPeriod = (from: unknown, to: unknown, now: Date = new Date()): EsgPeriod => {
+    const day = (d: Date): string => d.toISOString().slice(0, 10);
+    return {
+      from: isDate(from) ? from : day(new Date(now.getTime() - COASTAL_WINDOW_DAYS * 86_400_000)),
+      to: isDate(to) ? to : day(now),
     };
   };
 
@@ -1150,7 +1182,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
    */
   app.get('/coastal', async (c) => {
     const session = currentSession(c)!;
-    const period = readPeriod(c.req.query('from'), c.req.query('to'));
+    const period = readCoastalPeriod(c.req.query('from'), c.req.query('to'));
     const run = await publishedDriftRun();
     /*
       Kept the moment it is seen, rather than by a cron somebody will not
