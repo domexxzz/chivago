@@ -47,7 +47,7 @@ export const SEED_HOSTS: Record<string, QuestHost> = {
   // campuses are two parties even when the same people staff both.
   rmuttTeam: { id: 'h-rmutt-chivago', name: 'ChivarGo team · RMUTT Thanyaburi', type: 'community' },
   // A separate review queue and statement for the Bangkhen campus.
-  kuBangkhen: { id: 'h-ku-bangkhen-chivago', name: 'ChivarGo Team · KU Bangkhen', type: 'community' },
+  kuBangkhen: { id: 'h-ku-bangkhen-chivago', name: 'ChivarGo team · KU Bangkhen', type: 'community' },
   // The team on Koh Sichang, for the field trial. Not the municipality: the
   // municipality has not agreed to vouch for anything yet, and a host is the
   // party vouching for the work.
