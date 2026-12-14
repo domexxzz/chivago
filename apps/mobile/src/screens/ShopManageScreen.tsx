@@ -60,12 +60,6 @@ const GUIDE_TOUR_STYLES = [
   { en: 'Local food', th: 'อาหารท้องถิ่น', zh: '当地美食' }, { en: 'Island hopping', th: 'เที่ยวเกาะ', zh: '跳岛游' },
 ] as const;
 
-const REVIEW_MOCKUPS: ShopReview[] = [
-  { id: 'mock-review-1', rating: 5, body: 'อาหารทะเลสดมาก บรรยากาศดี มองเห็นวิวทะเล พนักงานแนะนำเมนูได้ดีค่ะ', author: 'พิมพ์ชนก', mine: false, ownerReply: null, createdAt: '2026-12-02T10:30:00.000Z', updatedAt: '2026-12-02T10:30:00.000Z', photoUrl: null },
-  { id: 'mock-review-2', rating: 4, body: 'กาแฟอร่อย ร้านหาง่ายจากแผนที่ มีมุมถ่ายรูปสวย ๆ หลายมุม', author: 'Daniel W.', mine: false, ownerReply: null, createdAt: '2026-11-29T06:15:00.000Z', updatedAt: '2026-11-29T06:15:00.000Z', photoUrl: null },
-  { id: 'mock-review-3', rating: 5, body: 'ร้านสะอาด เมนูมีราคาให้ดูก่อนสั่ง และบริการเป็นกันเองมาก', author: 'Mei Lin', mine: false, ownerReply: 'ขอบคุณที่มาเยี่ยมร้านนะคะ ยินดีต้อนรับเสมอค่ะ', createdAt: '2026-11-25T12:45:00.000Z', updatedAt: '2026-11-25T12:45:00.000Z', photoUrl: null },
-];
-
 function AccommodationPartnerDashboard({ shops, businessName, onEdit, onAdd, onReviews, onOpenShop, onBack }: {
   shops: Shop[];
   businessName: string;
@@ -82,15 +76,10 @@ function AccommodationPartnerDashboard({ shops, businessName, onEdit, onAdd, onR
   const published = shops.filter((shop) => shop.active).length;
   const reviewCount = shops.reduce((sum, shop) => sum + shop.reviewCount, 0);
   const displayName = lead?.name || businessName || t({ en: 'Your accommodation', th: 'ที่พักของคุณ', zh: '您的住宿' });
+  // The fallback is drawn art, not this property. It renders under the property's own name, so
+  // the card has to say which of the two the reader is looking at.
+  const heroIsIllustration = !lead?.coverUrl;
   const heroSource = lead?.coverUrl ? { uri: shopImageUri(lead.coverUrl) } : hotelPartnerHero;
-  const days = React.useMemo(() => Array.from({ length: 14 }, (_, index) => {
-    const date = new Date();
-    date.setDate(date.getDate() + index);
-    return {
-      day: date.toLocaleDateString('th-TH', { day: 'numeric' }),
-      month: date.toLocaleDateString('th-TH', { month: 'short' }),
-    };
-  }), []);
   const roomTemplates = [
     { image: hotelRoomDeluxe, name: t({ en: 'Deluxe sea-view room', th: 'ห้องดีลักซ์วิวทะเล', zh: '豪华海景房' }) },
     { image: hotelRoomPoolVilla, name: t({ en: 'Private pool villa', th: 'พูลวิลลาส่วนตัว', zh: '私人泳池别墅' }) },
@@ -129,7 +118,7 @@ function AccommodationPartnerDashboard({ shops, businessName, onEdit, onAdd, onR
       </View>
 
       <View style={{ flex: 1, minWidth: 0, padding: phone ? 12 : 22 }}>
-        <View style={{ borderRadius: 18, padding: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: '#CDE3EC', flexDirection: phone ? 'column' : 'row', alignItems: phone ? 'stretch' : 'center', justifyContent: 'space-between', gap: 10 }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 11, flex: 1 }}><Image source={heroSource} resizeMode="cover" style={{ width: 56, height: 46, borderRadius: 11 }} /><View style={{ flex: 1 }}><Text style={{ color: '#073B77', fontWeight: '900' }} numberOfLines={1}>{displayName}</Text><Text style={{ color: '#6A8192', fontSize: 11, marginTop: 2 }}>{t({ en: 'One account · ChivarGo app and partner workspace', th: 'บัญชีเดียว · ใช้ทั้งแอปและหลังบ้านพาร์ตเนอร์', zh: '同一账户 · 应用与合作伙伴后台' })}</Text></View></View><View style={{ flexDirection: 'row', gap: 8 }}><Pressable onPress={goToDetails} style={{ borderRadius: 14, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: '#E3F6F8' }}><Text style={{ color: '#087A92', fontWeight: '900', fontSize: 12 }}>{t({ en: 'Manage property', th: 'จัดการที่พัก', zh: '管理住宿' })}</Text></Pressable><Pressable onPress={onBack} style={{ paddingHorizontal: 10, paddingVertical: 9 }}><Text style={{ color: '#60798A', fontWeight: '700', fontSize: 12 }}>{t({ en: 'Back to app', th: 'กลับหน้าแอป', zh: '返回应用' })}</Text></Pressable></View></View>
+        <View style={{ borderRadius: 18, padding: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: '#CDE3EC', flexDirection: phone ? 'column' : 'row', alignItems: phone ? 'stretch' : 'center', justifyContent: 'space-between', gap: 10 }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 11, flex: 1 }}><Image source={heroSource} resizeMode="cover" style={{ width: 56, height: 46, borderRadius: 11 }} /><View style={{ flex: 1 }}><Text style={{ color: '#073B77', fontWeight: '900' }} numberOfLines={1}>{displayName}</Text><Text style={{ color: '#6A8192', fontSize: 11, marginTop: 2 }}>{t({ en: 'One account · ChivarGo app and partner workspace', th: 'บัญชีเดียว · ใช้ทั้งแอปและหลังบ้านพาร์ตเนอร์', zh: '同一账户 · 应用与合作伙伴后台' })}</Text>{heroIsIllustration ? <Text style={{ color: '#8A6D1F', fontSize: 10, marginTop: 2 }}>{t({ en: 'The picture is an illustration, not a photo of this property.', th: 'ภาพที่แสดงเป็นภาพประกอบ ไม่ใช่ภาพถ่ายของที่พักนี้', zh: '所示图片为示意图，并非该住宿实拍。' })}</Text> : null}</View></View><View style={{ flexDirection: 'row', gap: 8 }}><Pressable onPress={goToDetails} style={{ borderRadius: 14, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: '#E3F6F8' }}><Text style={{ color: '#087A92', fontWeight: '900', fontSize: 12 }}>{t({ en: 'Manage property', th: 'จัดการที่พัก', zh: '管理住宿' })}</Text></Pressable><Pressable onPress={onBack} style={{ paddingHorizontal: 10, paddingVertical: 9 }}><Text style={{ color: '#60798A', fontWeight: '700', fontSize: 12 }}>{t({ en: 'Back to app', th: 'กลับหน้าแอป', zh: '返回应用' })}</Text></Pressable></View></View>
 
         <ImageBackground source={hotelPartnerHero} resizeMode="cover" imageStyle={{ borderRadius: 24 }} style={{ minHeight: phone ? 250 : 275, borderRadius: 24, overflow: 'hidden', marginTop: 15, justifyContent: 'flex-end' }}><View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(2,39,75,0.54)' }} /><View style={{ padding: phone ? 22 : 30, maxWidth: 650 }}><Text style={{ color: '#9EEEF1', fontSize: 12, fontWeight: '900', letterSpacing: 0.7 }}>{t({ en: 'CHIVARGO HOTEL EXTRANET', th: 'ระบบหลังบ้านที่พัก CHIVARGO', zh: 'CHIVARGO 酒店管理后台' })}</Text><Text style={{ color: '#fff', fontSize: phone ? 31 : 43, lineHeight: phone ? 38 : 50, fontWeight: '900', marginTop: 10 }}>{t({ en: 'Your property, ready for every journey', th: 'ภาพรวมที่พัก พร้อมต้อนรับทุกการเดินทาง', zh: '让住宿准备好迎接每段旅程' })}</Text><Text style={{ color: '#D6F2F7', fontSize: 14, lineHeight: 22, marginTop: 10 }}>{t({ en: 'Manage property information, availability, reviews and traveller visibility from the same account.', th: 'จัดการข้อมูลที่พัก ห้องว่าง รีวิว และการมองเห็นของนักท่องเที่ยวได้ด้วยบัญชีเดียว', zh: '使用同一账户管理住宿信息、房态、评价与曝光。' })}</Text></View></ImageBackground>
 
@@ -141,8 +130,12 @@ function AccommodationPartnerDashboard({ shops, businessName, onEdit, onAdd, onR
         </View>
 
         <View style={{ flexDirection: compact ? 'column' : 'row', gap: 14, marginTop: 14 }}>
-          <View style={{ flex: 0.88, borderRadius: 21, padding: 18, backgroundColor: '#fff', borderWidth: 1, borderColor: '#D1E6EF' }}><View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><CalendarDays size={20} color="#0876CF" /><Text style={{ color: '#073B77', fontSize: 18, fontWeight: '900' }}>{t({ en: '14-day availability', th: 'ปฏิทินห้องว่าง 14 วัน', zh: '14天房态' })}</Text></View><Pressable onPress={goToDetails}><Text style={{ color: '#0876CF', fontWeight: '800', fontSize: 12 }}>{t({ en: 'Set up', th: 'ตั้งค่า', zh: '设置' })} →</Text></Pressable></View><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 14 }}>{days.map((day, index) => <View key={`${day.day}-${index}`} style={{ flexGrow: 1, flexBasis: 58, minHeight: 66, borderRadius: 12, padding: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: index < 3 ? '#EAF8FD' : '#F4F8FB', borderWidth: 1, borderColor: '#E1EDF3' }}><Text style={{ color: '#073B77', fontWeight: '900' }}>{day.day}</Text><Text style={{ color: '#668093', fontSize: 9 }}>{day.month}</Text><Text style={{ color: '#1A9A67', fontSize: 9, marginTop: 3 }}>{t({ en: 'Set rooms', th: 'ตั้งค่าห้อง', zh: '设置客房' })}</Text></View>)}</View></View>
-          <View style={{ flex: 1.12, borderRadius: 21, padding: 18, backgroundColor: '#fff', borderWidth: 1, borderColor: '#D1E6EF' }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><BedDouble size={20} color="#0876CF" /><Text style={{ color: '#073B77', fontSize: 18, fontWeight: '900' }}>{t({ en: 'Recent reservations', th: 'การจองล่าสุด', zh: '最新预订' })}</Text></View><View style={{ minHeight: 180, marginTop: 14, borderRadius: 16, backgroundColor: '#F5FAFD', borderWidth: 1, borderStyle: 'dashed', borderColor: '#BBD9E7', alignItems: 'center', justifyContent: 'center', padding: 22 }}><View style={{ width: 54, height: 54, borderRadius: 17, backgroundColor: '#DFF2FF', alignItems: 'center', justifyContent: 'center' }}><CalendarDays size={26} color="#0876CF" /></View><Text style={{ color: '#073B77', fontWeight: '900', fontSize: 17, marginTop: 13 }}>{t({ en: 'No reservation data yet', th: 'ยังไม่มีข้อมูลการจอง', zh: '暂无预订数据' })}</Text><Text style={{ color: '#60798A', textAlign: 'center', lineHeight: 20, marginTop: 5 }}>{t({ en: 'Add room types, prices and availability before accepting reservations.', th: 'เพิ่มประเภทห้อง ราคา และจำนวนห้องว่าง ก่อนเริ่มรับการจอง', zh: '添加房型、价格与房态后开始接收预订。' })}</Text></View></View>
+          {/* This card used to draw 14 tiles from `new Date()`, each one reading "Set rooms",
+              with the first three tinted differently for no reason. Nothing fed it, so it looked
+              like a live availability calendar and was not one. The real nightly inventory already exists
+              server-side in `accommodationCalendar`; until this screen reads it, say so. */}
+          <View style={{ flex: 0.88, borderRadius: 21, padding: 18, backgroundColor: '#fff', borderWidth: 1, borderColor: '#D1E6EF' }}><View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><CalendarDays size={20} color="#0876CF" /><Text style={{ color: '#073B77', fontSize: 18, fontWeight: '900' }}>{t({ en: '14-day availability', th: 'ปฏิทินห้องว่าง 14 วัน', zh: '14天房态' })}</Text></View><Pressable onPress={goToDetails}><Text style={{ color: '#0876CF', fontWeight: '800', fontSize: 12 }}>{t({ en: 'Set up', th: 'ตั้งค่า', zh: '设置' })} →</Text></Pressable></View><View style={{ minHeight: 150, marginTop: 14, borderRadius: 16, backgroundColor: '#F5FAFD', borderWidth: 1, borderStyle: 'dashed', borderColor: '#BBD9E7', alignItems: 'center', justifyContent: 'center', padding: 20 }}><Text style={{ color: '#073B77', fontWeight: '900', fontSize: 16, textAlign: 'center' }}>{t({ en: 'The calendar is not set up yet', th: 'ยังไม่ได้ตั้งค่าปฏิทินห้องว่าง', zh: '房态日历尚未设置' })}</Text><Text style={{ color: '#60798A', textAlign: 'center', lineHeight: 20, marginTop: 6 }}>{t({ en: 'Add room types and how many rooms are free each night, and the real 14 days appear here.', th: 'เพิ่มประเภทห้องและจำนวนห้องว่างในแต่ละคืน แล้วปฏิทิน 14 วันจริงจะขึ้นที่นี่', zh: '添加房型与每晚可售房量后，这里会显示真实的 14 天房态。' })}</Text></View></View>
+          <View style={{ flex: 1.12, borderRadius: 21, padding: 18, backgroundColor: '#fff', borderWidth: 1, borderColor: '#D1E6EF' }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><BedDouble size={20} color="#0876CF" /><Text style={{ color: '#073B77', fontSize: 18, fontWeight: '900' }}>{t({ en: 'Recent reservations', th: 'การจองล่าสุด', zh: '最新预订' })}</Text></View><View style={{ minHeight: 180, marginTop: 14, borderRadius: 16, backgroundColor: '#F5FAFD', borderWidth: 1, borderStyle: 'dashed', borderColor: '#BBD9E7', alignItems: 'center', justifyContent: 'center', padding: 22 }}><View style={{ width: 54, height: 54, borderRadius: 17, backgroundColor: '#DFF2FF', alignItems: 'center', justifyContent: 'center' }}><CalendarDays size={26} color="#0876CF" /></View><Text style={{ color: '#073B77', fontWeight: '900', fontSize: 17, marginTop: 13 }}>{t({ en: 'Reservations are not shown here yet', th: 'หน้านี้ยังไม่แสดงรายการจอง', zh: '此页面暂不显示预订' })}</Text><Text style={{ color: '#60798A', textAlign: 'center', lineHeight: 20, marginTop: 5 }}>{t({ en: 'Add room types, prices and availability before accepting reservations.', th: 'เพิ่มประเภทห้อง ราคา และจำนวนห้องว่าง ก่อนเริ่มรับการจอง', zh: '添加房型、价格与房态后开始接收预订。' })}</Text></View></View>
         </View>
 
         <View style={{ flexDirection: compact ? 'column' : 'row', gap: 14, marginTop: 14 }}>
@@ -162,7 +155,6 @@ function AccommodationPartnerDashboard({ shops, businessName, onEdit, onAdd, onR
 function ShopReviewsManager({ shops, businessName, onBack }: { shops: Shop[]; businessName: string; onBack: () => void }) {
   const [selectedShopId, setSelectedShopId] = React.useState(shops[0]?.id ?? null);
   const [reviews, setReviews] = React.useState<ShopReview[]>([]);
-  const [mockReviews, setMockReviews] = React.useState<ShopReview[]>(REVIEW_MOCKUPS);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
@@ -184,35 +176,32 @@ function ShopReviewsManager({ shops, businessName, onBack }: { shops: Shop[]; bu
   }, [selectedShopId]);
   React.useEffect(() => { void loadReviews(); }, [loadReviews]);
 
-  const mockMode = reviews.length === 0;
-  const visibleReviews = mockMode ? mockReviews : reviews;
-  const average = visibleReviews.length ? (visibleReviews.reduce((sum, review) => sum + review.rating, 0) / visibleReviews.length).toFixed(1) : '0.0';
+  // A shop with no reviews has no score. This used to average three invented rows, so
+  // every shop without reviews showed 4.7 in the header - and the notice saying the rows
+  // were samples sat below that number, not on it. `reviews.length === 0` was also true
+  // while the request was in flight and after it failed, so a failed load showed the
+  // error banner and the invented reviews together.
+  const average = reviews.length ? (reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length).toFixed(1) : '—';
+  const noReviewsYet = !loading && !error && reviews.length === 0;
   const replyToReview = async (review: ShopReview) => {
     const value = replyDraft[review.id]?.trim();
-    if (!value) return;
+    // No shop selected means there is nothing to reply to. The old code read that as
+    // sample mode and answered "Sample reply saved", so a reply that never left the
+    // device looked to the operator like a published one.
+    if (!value || !selectedShopId) return;
     setBusyId(review.id); setNotice(null);
-    if (mockMode || !selectedShopId) {
-      setMockReviews((current) => current.map((item) => item.id === review.id ? { ...item, ownerReply: value } : item));
-      setReplying(null); setNotice(t({ en: 'Sample reply saved.', th: 'บันทึกคำตอบตัวอย่างแล้ว', zh: '示例回复已保存。' }));
-    } else {
-      const result = await api.replyShopReview(selectedShopId, review.id, value);
-      if (result.ok) { await loadReviews(); setReplying(null); setNotice(t({ en: 'Reply published.', th: 'เผยแพร่คำตอบแล้ว', zh: '回复已发布。' })); }
-      else setError(result.error);
-    }
+    const result = await api.replyShopReview(selectedShopId, review.id, value);
+    if (result.ok) { await loadReviews(); setReplying(null); setNotice(t({ en: 'Reply published.', th: 'เผยแพร่คำตอบแล้ว', zh: '回复已发布。' })); }
+    else setError(result.error);
     setBusyId(null);
   };
   const reportReview = async (review: ShopReview) => {
     const value = reportDraft[review.id]?.trim();
-    if (!value || value.length < 3) return;
+    if (!value || value.length < 3 || !selectedShopId) return;
     setBusyId(review.id); setNotice(null);
-    if (mockMode || !selectedShopId) {
-      setReported((current) => new Set(current).add(review.id));
-      setReporting(null); setNotice(t({ en: 'Sample report recorded.', th: 'บันทึกรายงานตัวอย่างแล้ว', zh: '示例举报已记录。' }));
-    } else {
-      const result = await api.reportShopReview(selectedShopId, review.id, value);
-      if (result.ok) { setReported((current) => new Set(current).add(review.id)); setReporting(null); setNotice(t({ en: 'Report sent to the review team.', th: 'ส่งรายงานให้ทีมตรวจสอบแล้ว', zh: '举报已提交审核。' })); }
-      else setError(result.error);
-    }
+    const result = await api.reportShopReview(selectedShopId, review.id, value);
+    if (result.ok) { setReported((current) => new Set(current).add(review.id)); setReporting(null); setNotice(t({ en: 'Report sent to the review team.', th: 'ส่งรายงานให้ทีมตรวจสอบแล้ว', zh: '举报已提交审核。' })); }
+    else setError(result.error);
     setBusyId(null);
   };
 
@@ -220,13 +209,13 @@ function ShopReviewsManager({ shops, businessName, onBack }: { shops: Shop[]; bu
     <View style={{ width: '100%', maxWidth: 1180, alignSelf: 'center', padding: 16 }}>
       <View style={{ backgroundColor: '#fff', borderRadius: 22, borderWidth: 1, borderColor: '#B8DCE8', padding: 18, flexDirection: 'row', alignItems: 'center', gap: 14 }}><Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel={t({ en: 'Back to dashboard', th: 'กลับไปหน้าภาพรวม', zh: '返回概览' })} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#E7F5FA', alignItems: 'center', justifyContent: 'center' }}><ArrowLeft size={22} color="#087DB8" /></Pressable><View style={{ flex: 1 }}><Text style={{ color: '#087DB8', fontSize: 11, fontWeight: '800' }}>CHIVARGO · {t({ en: 'PARTNER REVIEWS', th: 'ระบบรีวิวสำหรับพาร์ตเนอร์', zh: '合作伙伴评价' })}</Text><Text style={{ color: '#073B77', fontSize: 21, fontWeight: '900', marginTop: 2 }}>{t({ en: 'Review management', th: 'จัดการรีวิวจากนักเดินทาง', zh: '旅客评价管理' })}</Text></View></View>
 
-      <View style={{ marginTop: 18, backgroundColor: '#073B77', borderRadius: 24, padding: 24, flexDirection: 'row', flexWrap: 'wrap', gap: 20, alignItems: 'center' }}><View style={{ flex: 1, minWidth: 240 }}><Text style={{ color: '#91D9F2', fontWeight: '800' }}>{selectedShop?.name ?? businessName}</Text><Text style={{ color: '#fff', fontSize: 28, fontWeight: '900', marginTop: 7 }}>{t({ en: 'Listen, reply and improve', th: 'รับฟัง ตอบกลับ และพัฒนาบริการ', zh: '倾听、回复并改进' })}</Text><Text style={{ color: '#C9E6F1', lineHeight: 21, marginTop: 8 }}>{t({ en: 'You can reply or report an inappropriate review. Only the review team can remove a review.', th: 'ผู้ประกอบการตอบกลับหรือรายงานรีวิวที่ไม่เหมาะสมได้ การลบรีวิวทำได้โดยทีมตรวจสอบเท่านั้น', zh: '商家可以回复或举报不当评价，只有审核团队可以删除评价。' })}</Text></View><View style={{ flexDirection: 'row', gap: 12 }}><View style={{ backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 18, padding: 16, minWidth: 112 }}><Text style={{ color: '#fff', fontSize: 29, fontWeight: '900' }}>{visibleReviews.length}</Text><Text style={{ color: '#C9E6F1' }}>{t({ en: 'Reviews', th: 'รีวิว', zh: '评价' })}</Text></View><View style={{ backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 18, padding: 16, minWidth: 112 }}><Text style={{ color: '#FFD166', fontSize: 29, fontWeight: '900' }}>{average}</Text><Text style={{ color: '#C9E6F1' }}>{t({ en: 'Average', th: 'คะแนนเฉลี่ย', zh: '平均分' })}</Text></View></View></View>
+      <View style={{ marginTop: 18, backgroundColor: '#073B77', borderRadius: 24, padding: 24, flexDirection: 'row', flexWrap: 'wrap', gap: 20, alignItems: 'center' }}><View style={{ flex: 1, minWidth: 240 }}><Text style={{ color: '#91D9F2', fontWeight: '800' }}>{selectedShop?.name ?? businessName}</Text><Text style={{ color: '#fff', fontSize: 28, fontWeight: '900', marginTop: 7 }}>{t({ en: 'Listen, reply and improve', th: 'รับฟัง ตอบกลับ และพัฒนาบริการ', zh: '倾听、回复并改进' })}</Text><Text style={{ color: '#C9E6F1', lineHeight: 21, marginTop: 8 }}>{t({ en: 'You can reply or report an inappropriate review. Only the review team can remove a review.', th: 'ผู้ประกอบการตอบกลับหรือรายงานรีวิวที่ไม่เหมาะสมได้ การลบรีวิวทำได้โดยทีมตรวจสอบเท่านั้น', zh: '商家可以回复或举报不当评价，只有审核团队可以删除评价。' })}</Text></View><View style={{ flexDirection: 'row', gap: 12 }}><View style={{ backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 18, padding: 16, minWidth: 112 }}><Text style={{ color: '#fff', fontSize: 29, fontWeight: '900' }}>{reviews.length}</Text><Text style={{ color: '#C9E6F1' }}>{t({ en: 'Reviews', th: 'รีวิว', zh: '评价' })}</Text></View><View style={{ backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 18, padding: 16, minWidth: 112 }}><Text style={{ color: '#FFD166', fontSize: 29, fontWeight: '900' }}>{average}</Text><Text style={{ color: '#C9E6F1' }}>{t({ en: 'Average', th: 'คะแนนเฉลี่ย', zh: '平均分' })}</Text></View></View></View>
 
       {shops.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 14 }}>{shops.map((shop) => <Pressable key={shop.id} onPress={() => setSelectedShopId(shop.id)} style={{ backgroundColor: selectedShopId === shop.id ? '#087DB8' : '#fff', borderRadius: 18, paddingHorizontal: 15, paddingVertical: 9, borderWidth: 1, borderColor: '#B8DCE8' }}><Text style={{ color: selectedShopId === shop.id ? '#fff' : '#123B64', fontWeight: '700' }}>{shop.name}</Text></Pressable>)}</ScrollView> : null}
-      {mockMode ? <View style={{ marginTop: 14, backgroundColor: '#FFF7DE', borderWidth: 1, borderColor: '#F2D477', borderRadius: 16, padding: 13 }}><Text style={{ color: '#815B00', fontWeight: '800' }}>{t({ en: 'Mockup preview data', th: 'ข้อมูลตัวอย่างสำหรับดูหน้าจอ (Mockup)', zh: '界面示例数据（Mockup）' })}</Text><Text style={{ color: '#815B00', marginTop: 3, fontSize: 12 }}>{t({ en: 'These are not real customer reviews. They disappear when real reviews are available.', th: 'ไม่ใช่รีวิวจากลูกค้าจริง และจะไม่แสดงเมื่อร้านมีรีวิวจริง', zh: '这些不是真实客户评价，有真实评价后将不再显示。' })}</Text></View> : null}
+      {noReviewsYet ? <View style={{ marginTop: 14, backgroundColor: '#F4FBFD', borderWidth: 1, borderColor: '#B8DCE8', borderRadius: 16, padding: 16 }}><Text style={{ color: '#123B64', fontWeight: '800' }}>{t({ en: 'No reviews yet', th: 'ยังไม่มีรีวิวจากนักเดินทาง', zh: '还没有评价' })}</Text><Text style={{ color: '#5B7488', marginTop: 4, fontSize: 13, lineHeight: 20 }}>{t({ en: 'Reviews from travellers appear here once they visit. Nothing stands in for them in the meantime.', th: 'รีวิวจะขึ้นที่นี่เมื่อมีนักเดินทางมาเยี่ยมร้าน ระหว่างนี้หน้าจอจะไม่แสดงตัวอย่างแทน', zh: '旅客到访后评价会显示在这里，在此之前不会用示例代替。' })}</Text></View> : null}
       {notice ? <Text style={{ color: '#15803D', fontWeight: '700', marginTop: 14 }}>{notice}</Text> : null}
       {error ? <View style={{ marginTop: 14 }}><Text style={{ color: '#B91C1C' }}>{error}</Text><Pressable onPress={() => void loadReviews()} style={{ paddingVertical: 8 }}><Text style={{ color: '#087DB8', fontWeight: '700' }}>{t({ en: 'Try again', th: 'ลองใหม่', zh: '重试' })}</Text></Pressable></View> : null}
-      {loading ? <ActivityIndicator color="#087DB8" style={{ marginTop: 24 }} /> : <View style={{ gap: 14, marginTop: 16 }}>{visibleReviews.map((review) => <View key={review.id} style={{ backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: '#CDE3EA', padding: 18 }}>
+      {loading ? <ActivityIndicator color="#087DB8" style={{ marginTop: 24 }} /> : <View style={{ gap: 14, marginTop: 16 }}>{reviews.map((review) => <View key={review.id} style={{ backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: '#CDE3EA', padding: 18 }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}><View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#DFF3F8', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#087DB8', fontWeight: '900', fontSize: 17 }}>{review.author.trim().slice(0, 1).toUpperCase()}</Text></View><View style={{ flex: 1 }}><Text style={{ color: '#073B77', fontWeight: '900', fontSize: 16 }}>{review.author}</Text><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3 }}><Text style={{ color: '#F4B000', letterSpacing: 1 }}>{'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}</Text><Text style={{ color: '#7B8E9B', fontSize: 12 }}>{new Date(review.createdAt).toLocaleDateString('th-TH')}</Text></View></View></View>
         <Text style={{ color: '#304F64', fontSize: 15, lineHeight: 23, marginTop: 13 }}>{review.body}</Text>
         {review.ownerReply ? <View style={{ marginTop: 14, backgroundColor: '#EAF7FB', borderLeftWidth: 4, borderLeftColor: '#087DB8', borderRadius: 12, padding: 13 }}><Text style={{ color: '#087DB8', fontWeight: '800' }}>{t({ en: 'Reply from the business', th: 'คำตอบจากร้าน', zh: '商家回复' })}</Text><Text style={{ color: '#3E5E72', marginTop: 5, lineHeight: 20 }}>{review.ownerReply}</Text></View> : null}
