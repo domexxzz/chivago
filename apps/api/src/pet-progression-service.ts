@@ -1,5 +1,5 @@
 import {
-  companionsFor, isPetGesture, petProgressionFor, type PetGesture, type PetMemory, type PetProgression,
+  DEFAULT_AREA, companionsFor, isPetGesture, petProgressionFor, type PetGesture, type PetMemory, type PetProgression,
 } from '@chivago/core';
 import { row, type DB } from './db.ts';
 import { petMemoriesFor } from './travel-event-service.ts';
@@ -20,7 +20,7 @@ export interface PetProgressionView {
 }
 
 function ownedKeys(db: DB, userId: string): Set<string> {
-  return new Set(companionsFor(habitatEvidenceFor(db, userId)).map((companion) => companion.species.key));
+  return new Set(companionsFor(habitatEvidenceFor(db, userId), DEFAULT_AREA).map((companion) => companion.species.key));
 }
 
 export function petProgressionForUser(db: DB, userId: string, companionKey: string): PetProgressionView {

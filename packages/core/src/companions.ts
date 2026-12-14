@@ -28,6 +28,7 @@
  * cannot be looked up is a cartoon, not a companion.
  */
 
+import type { AreaKey } from './areas.ts';
 import type { Bilingual, LayerKey } from './types.ts';
 
 export type CompanionStage = 'egg' | 'hatchling' | 'grown';
@@ -51,9 +52,33 @@ export interface Species {
    */
   eggName: Bilingual;
   habitat: Bilingual;
-  /** One true thing. Not flavour text - a fact somebody could check. */
+  /**
+   * One true thing. Not flavour text - a fact somebody could check.
+   *
+   * TRUE OF THE SPECIES, not of one island, because this is what a reader
+   * sees when the area has nothing of its own to say. An island belongs in
+   * `byArea`.
+   */
   fact: Bilingual;
   status: IucnStatus;
+  /**
+   * What this species is in ONE area, where that differs.
+   *
+   * The companions were chosen for Samui (docs/51) and two of the five facts
+   * were written about Samui - the macaques trained to pick its coconuts, the
+   * buffalo raised for its village fights. Neither record carried an area,
+   * because the species are keyed by layer, so both sentences were shown to
+   * every reader in every area. On 14 December 2026 the pitch was settled on
+   * Ko Sichang (docs/103) and "บนเกาะสมุย" became a sentence the app says to
+   * somebody standing somewhere else.
+   *
+   * The Samui wording is kept here rather than deleted: it was checked
+   * against the place, and a verified local fact is the scarce thing. An area
+   * with no entry gets the species-level fact above, which is true wherever
+   * the animal is - the honest answer until somebody on that island has
+   * checked one of its own.
+   */
+  byArea?: Partial<Record<AreaKey, { fact: Bilingual }>>;
 }
 
 /**
@@ -75,11 +100,20 @@ export const SPECIES: Record<LayerKey, Species> = {
     eggName: { en: 'Grove egg', th: 'ไข่จากสวนมะพร้าว', zh: '椰林之卵' },
     habitat: { en: 'Coconut groves and the inland forest behind them', th: 'สวนมะพร้าวและป่าในด้านหลัง', zh: '椰林以及其后的内陆森林' },
     fact: {
-      en: 'On Samui, trained macaques have picked the coconuts from the tall palms for generations.',
-      th: 'บนเกาะสมุย ลิงกังที่ฝึกแล้วเก็บมะพร้าวจากต้นสูงให้คนมาหลายชั่วอายุคน',
-      zh: '在苏梅岛，受过训练的豚尾猴已经为人们从高大的椰树上摘椰子好几代了。',
+      en: 'Named for its short tail, carried in a curve like a pig\'s.',
+      th: 'ได้ชื่อจากหางสั้นที่ยกโค้งขึ้นคล้ายหางหมู',
+      zh: '因其短尾弯曲上翘如猪尾而得名。',
     },
     status: 'VU',
+    byArea: {
+      samui: {
+        fact: {
+          en: 'On Samui, trained macaques have picked the coconuts from the tall palms for generations.',
+          th: 'บนเกาะสมุย ลิงกังที่ฝึกแล้วเก็บมะพร้าวจากต้นสูงให้คนมาหลายชั่วอายุคน',
+          zh: '在苏梅岛，受过训练的豚尾猴已经为人们从高大的椰树上摘椰子好几代了。',
+        },
+      },
+    },
   },
   Wellness: {
     key: 'red-junglefowl',
@@ -131,12 +165,21 @@ export const SPECIES: Record<LayerKey, Species> = {
     eggName: { en: 'Field egg', th: 'ไข่จากทุ่ง', zh: '田野之卵' },
     habitat: { en: 'The wet fields and the village arenas', th: 'ทุ่งนาน้ำขังและสังเวียนประจำหมู่บ้าน', zh: '水田与村里的斗牛场' },
     fact: {
-      en: 'Raised on the island for the village fights, where a bout ends when one of the two turns and walks away.',
-      th: 'เลี้ยงบนเกาะไว้ชนในสังเวียนหมู่บ้าน การชนจบลงเมื่อตัวหนึ่งหันหลังเดินออกไป',
-      zh: '岛上养来参加村里的斗牛，一场比斗在两头之中有一头转身走开时结束。',
+      en: 'Wallows to keep cool: it has few sweat glands and cannot shed heat the way cattle do.',
+      th: 'แช่ปลักเพื่อคลายร้อน เพราะมีต่อมเหงื่อน้อยและระบายความร้อนได้ไม่ดีเท่าวัว',
+      zh: '靠泡在泥水里降温：它汗腺很少，散热不如黄牛。',
     },
     // The domestic buffalo is not assessed; its wild ancestor, Bubalus arnee, is EN.
     status: 'NE',
+    byArea: {
+      samui: {
+        fact: {
+          en: 'Raised on Samui for the village fights, where a bout ends when one of the two turns and walks away.',
+          th: 'เลี้ยงบนเกาะสมุยไว้ชนในสังเวียนหมู่บ้าน การชนจบลงเมื่อตัวหนึ่งหันหลังเดินออกไป',
+          zh: '在苏梅岛养来参加村里的斗牛，一场比斗在两头之中有一头转身走开时结束。',
+        },
+      },
+    },
   },
 };
 
@@ -238,15 +281,33 @@ function nextStepFor(
  * mistake this project avoided once already by reading visits out of the
  * ledger rather than keeping a visits table beside it.
  */
-export function companionsFor(evidence: HabitatEvidence[]): Companion[] {
+export function companionsFor(evidence: HabitatEvidence[], area: AreaKey): Companion[] {
   const byLayer = new Map(evidence.map((e) => [e.layer, e]));
   return LAYERS_WITH_SPECIES.flatMap((layer) => {
     const e = byLayer.get(layer) ?? { layer, visitDays: 0, questsVerified: 0 };
     const stage = stageFor(e);
     if (stage === null) return [];
-    const species = SPECIES[layer];
+    const species = speciesIn(SPECIES[layer], area);
     return [{ species, stage, evidence: e, nextStep: nextStepFor(stage, e, species) }];
   });
+}
+
+/**
+ * The species as it is in one area. Never throws, never partial.
+ *
+ * RESOLVED HERE AND NOT IN THE SCREEN, because the screens that show a
+ * companion - CompanionHome, WalletScreen - read `companion.species` straight
+ * off what the API sent and none of them knows which area the reader is in.
+ * Giving three React components an area prop to fix one sentence would put
+ * the same decision in three places and let them drift.
+ *
+ * `byArea` is dropped from what comes back: the answer for this area has been
+ * chosen, and leaving the other areas' wording attached invites a caller to
+ * pick again, differently.
+ */
+export function speciesIn(species: Species, area: AreaKey): Species {
+  const { byArea, ...rest } = species;
+  return { ...rest, fact: byArea?.[area]?.fact ?? species.fact };
 }
 
 /** How far along the whole collection is. */

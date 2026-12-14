@@ -898,7 +898,7 @@ export function installDemoServer(apiBase: string, options: DemoServerOptions = 
             ? [{ layer, visitDays, questsVerified: prior.verified }]
             : [];
         });
-        const companions = companionsFor(evidence as never);
+        const companions = companionsFor(evidence as never, DEFAULT_AREA);
         return answer({
           companions,
           summary: collectionSummary(companions),

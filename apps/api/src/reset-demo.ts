@@ -38,7 +38,7 @@ import {
 import { getPersonalImpact, getShield, listOffers, listQuests } from './repo.ts';
 import { travellerStandings } from './standing-service.ts';
 import {
-  companionsFor, islandDateKey, isRankable, positionOf, SEED_PLACES, SEED_QUESTS, type MoodKey,
+  DEFAULT_AREA, companionsFor, islandDateKey, isRankable, positionOf, SEED_PLACES, SEED_QUESTS, type MoodKey,
 } from '@chivago/core';
 
 const USER = process.env.CHIVAGO_DEMO_USER ?? 'demo-user';
@@ -775,7 +775,7 @@ const CHECKS: Check[] = [
   {
     screen: 'Companions',
     run: (db) => {
-      const companions = companionsFor(habitatEvidenceFor(db, USER));
+      const companions = companionsFor(habitatEvidenceFor(db, USER), DEFAULT_AREA);
       if (companions.length === 0) throw new Error('no companions at all');
       // The active Koh Sichang quests may advance every visible companion.
       // Requiring an egg here would force us to withhold real progress just

@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { test, describe, beforeEach } from 'node:test';
 
 import { openTestDb, type DB } from './db-node.ts';
-import { companionsFor } from '@chivago/core';
+import { DEFAULT_AREA, companionsFor } from '@chivago/core';
 import {
   balanceFor, habitatEvidenceFor, latestMood, moodHistory, provinceEvidenceFor,
   recordMood, UnknownMood, visitedProvincesFor,
@@ -216,7 +216,7 @@ describe('habitat evidence, counted in island days', () => {
                'walk', 'trip', 'walk:namuang:chaweng:user:u1:2026-09-11')`,
     ).run();
 
-    const companion = companionsFor(habitatEvidenceFor(db, 'u1'))
+    const companion = companionsFor(habitatEvidenceFor(db, 'u1'), DEFAULT_AREA)
       .find((c) => c.species.layer === 'Green');
     assert.equal(companion?.stage, 'hatchling', 'one day plus one walked leg must hatch it');
   });
@@ -226,7 +226,7 @@ describe('habitat evidence, counted in island days', () => {
     // somewhere once still buys exactly what it always did.
     place('namuang', 'Green');
     checkin('namuang', '2026-09-11');
-    const companion = companionsFor(habitatEvidenceFor(db, 'u1'))
+    const companion = companionsFor(habitatEvidenceFor(db, 'u1'), DEFAULT_AREA)
       .find((c) => c.species.layer === 'Green');
     assert.equal(companion?.stage, 'egg');
   });
@@ -237,7 +237,7 @@ describe('habitat evidence, counted in island days', () => {
     place('namuang', 'Green');
     checkin('namuang', '2026-08-29');
     checkin('namuang', '2026-08-30');
-    const companion = companionsFor(habitatEvidenceFor(db, 'u1'))
+    const companion = companionsFor(habitatEvidenceFor(db, 'u1'), DEFAULT_AREA)
       .find((c) => c.species.layer === 'Green');
     assert.equal(companion?.stage, 'hatchling');
   });
