@@ -34,6 +34,8 @@ import type {
 } from '@chivago/core';
 import type { StandingMonster } from '../components/MonsterFeed.tsx';
 
+export type OperatorBusinessType = 'accommodation' | 'restaurant' | 'tour' | 'transport' | 'retail' | 'activity' | 'other';
+
 /**
  * What POST /places/:id/checkin answers with.
  *
@@ -691,7 +693,7 @@ export const api = {
     password: string;
     accountType?: 'traveller' | 'operator';
     businessName?: string;
-    businessType?: 'accommodation' | 'restaurant' | 'tour' | 'transport' | 'retail' | 'activity' | 'other';
+    businessType?: OperatorBusinessType;
     locale?: string;
   }) =>
     post<{
@@ -702,7 +704,7 @@ export const api = {
       phone: string;
       accountType: 'traveller' | 'operator';
       businessName: string | null;
-      businessType: 'accommodation' | 'restaurant' | 'tour' | 'transport' | 'retail' | 'activity' | 'other' | null;
+      businessType: OperatorBusinessType | null;
     }>('/auth/register', body),
 
   /** Real database user login with email/phone and password. */
@@ -720,7 +722,7 @@ export const api = {
       phone: string;
       accountType: 'traveller' | 'operator';
       businessName: string | null;
-      businessType: 'accommodation' | 'restaurant' | 'tour' | 'transport' | 'retail' | 'activity' | 'other' | null;
+      businessType: OperatorBusinessType | null;
     }>('/auth/login', body),
 
   account: () =>
@@ -728,6 +730,7 @@ export const api = {
       userId: string;
       accountType: 'traveller' | 'operator';
       businessName: string | null;
+      businessType: OperatorBusinessType | null;
       fullName: string | null;
       email: string | null;
       phone: string | null;

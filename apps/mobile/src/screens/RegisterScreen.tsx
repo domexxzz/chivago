@@ -74,7 +74,7 @@ import {
 import chivagoColorLogo from '../../assets/chivago-color-logo.png';
 import authTropicalFooter from '../../assets/auth-tropical-footer-v1.png';
 import authIslandHero from '../../assets/auth-island-hero.png';
-import { api } from '../api/client.ts';
+import { api, type OperatorBusinessType } from '../api/client.ts';
 import { finishLineSignIn, lineSignInAvailable, startLineSignIn } from '../api/line-signin.ts';
 import {
   finishGoogleSignIn, googleFailureMessage, googleSignInAvailable, insideAppBrowser,
@@ -93,8 +93,18 @@ import type { AccountType, RegisterForm } from './register/form.ts';
 import { OAuthNoticeModal, PrivacyModal, TermsModal } from './register/legal-modals.tsx';
 import { styles } from './register/styles.ts';
 
+const BUSINESS_TYPES: readonly { value: OperatorBusinessType; label: { en: string; th: string; zh: string } }[] = [
+  { value: 'accommodation', label: { en: 'Accommodation / hotel', th: 'ที่พัก / โรงแรม', zh: '住宿 / 酒店' } },
+  { value: 'restaurant', label: { en: 'Restaurant / cafe', th: 'ร้านอาหาร / คาเฟ่', zh: '餐厅 / 咖啡馆' } },
+  { value: 'tour', label: { en: 'Tour operator', th: 'ทัวร์ / นำเที่ยว', zh: '旅游服务' } },
+  { value: 'transport', label: { en: 'Transport / rental', th: 'ขนส่ง / รถเช่า / เรือ', zh: '交通 / 租赁' } },
+  { value: 'retail', label: { en: 'Shop / local products', th: 'ร้านค้า / สินค้าท้องถิ่น', zh: '商店 / 本地商品' } },
+  { value: 'activity', label: { en: 'Activity / attraction', th: 'กิจกรรม / สถานที่ท่องเที่ยว', zh: '活动 / 景点' } },
+  { value: 'other', label: { en: 'Other services', th: 'บริการอื่น ๆ', zh: '其他服务' } },
+];
+
 export interface RegisterScreenProps {
-  onRegisterSuccess?: (accountType?: AccountType) => void;
+  onRegisterSuccess?: (accountType?: AccountType, businessType?: OperatorBusinessType | null, businessName?: string | null) => void;
   onLogin?: (accountType?: AccountType) => void;
   onBack?: () => void;
   initialAccountType?: AccountType;
@@ -120,6 +130,7 @@ export function RegisterScreen({
   }, [initialAccountType]);
 
   const [businessName, setBusinessName] = React.useState('');
+  const [businessType, setBusinessType] = React.useState<OperatorBusinessType | ''>('');
   const [fullName, setFullName] = React.useState('');
   const [email, setEmail] = React.useState('');
   const [phone, setPhone] = React.useState('');
@@ -139,7 +150,7 @@ export function RegisterScreen({
 
   /** Everything the rules in `register/form.ts` need, and nothing else. */
   const form: RegisterForm = {
-    accountType, businessName, fullName, email, phone, password, confirmPassword, consentAgreed,
+    accountType, businessName, businessType, fullName, email, phone, password, confirmPassword, consentAgreed,
   };
   const { completed, required, percent } = completionOf(form);
 
@@ -204,6 +215,7 @@ export function RegisterScreen({
         password,
         accountType,
         businessName: accountType === 'operator' ? businessName.trim() : undefined,
+        businessType: accountType === 'operator' ? businessType || undefined : undefined,
       });
 
       if (!regRes.ok) {
@@ -226,7 +238,7 @@ export function RegisterScreen({
 
       await setLoggedIn(true);
       setLoading(false);
-      onRegisterSuccess?.(regRes.data.accountType);
+      onRegisterSuccess?.(regRes.data.accountType, regRes.data.businessType, regRes.data.businessName);
     } catch {
       setErrorMessage(t({ en: 'Registration failed. Check your details and try again.', th: 'การลงทะเบียนไม่สำเร็จ กรุณาตรวจสอบข้อมูลและลองใหม่อีกครั้ง', zh: '注册失败。请检查您的信息后重试。' }));
       setLoading(false);
@@ -350,6 +362,29 @@ export function RegisterScreen({
               onChange={(next) => { setAccountType(next); clearError(); }}
               isSmallMobile={isSmallMobile}
             />
+
+            {accountType === 'operator' ? (
+              <View style={{ marginBottom: 16 }}>
+                <Text style={styles.roleSectionLabel}>{t({ en: 'Business type', th: 'ประเภทสถานประกอบการ', zh: '商家类型' })}</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityRole="radiogroup">
+                  {BUSINESS_TYPES.map((item) => {
+                    const active = businessType === item.value;
+                    return (
+                      <Pressable
+                        key={item.value}
+                        onPress={() => { setBusinessType(item.value); clearError(); }}
+                        accessibilityRole="radio"
+                        accessibilityLabel={t(item.label)}
+                        accessibilityState={{ selected: active }}
+                        style={[styles.roleTab, { minWidth: 150, flexGrow: 1 }, active && styles.roleTabActive]}
+                      >
+                        <Text style={active ? styles.loginLinkText : styles.loginNoticeText}>{t(item.label)}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
 
             {accountType === 'operator' ? (
               <FormField

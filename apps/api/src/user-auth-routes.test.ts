@@ -71,6 +71,15 @@ describe('User Authentication Routes (Real Database)', () => {
     assert.equal(loginJson.data.accountType, 'operator');
     assert.equal(loginJson.data.businessName, 'สีชัง โบ๊ท ทัวร์');
     assert.equal(loginJson.data.businessType, 'tour');
+
+    const accountRes = await app.request('/account', {
+      headers: { 'x-chivago-device-key': regJson.data.deviceKey },
+    });
+    const accountJson = await json(accountRes);
+    assert.equal(accountJson.ok, true);
+    assert.equal(accountJson.data.accountType, 'operator');
+    assert.equal(accountJson.data.businessName, 'สีชัง โบ๊ท ทัวร์');
+    assert.equal(accountJson.data.businessType, 'tour');
   });
 
   it('refuses duplicate registration with clear error', async () => {

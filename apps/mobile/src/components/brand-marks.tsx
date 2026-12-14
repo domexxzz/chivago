@@ -44,7 +44,6 @@ export function GoogleIcon({ size = 20 }: { size?: number }) {
   );
 }
 
-
 /** The official green LINE speech bubble. */
 export function LineIcon({ size = 22 }: { size?: number }) {
   return (

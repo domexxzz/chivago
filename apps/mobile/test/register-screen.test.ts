@@ -147,6 +147,7 @@ describe('ChivarGo RegisterScreen', () => {
           phone: '0829998877',
           accountType: 'operator',
           businessName: 'สีชัง ซันเซ็ท วิลล่า',
+          businessType: 'accommodation',
         };
       },
       'PUT /profile': {
@@ -159,10 +160,14 @@ describe('ChivarGo RegisterScreen', () => {
 
     try {
       let registered = false;
+      let registeredBusinessType: string | null | undefined;
+      let registeredBusinessName: string | null | undefined;
       const ui = await mountScreen(
         h(RegisterScreen, {
-          onRegisterSuccess: () => {
+          onRegisterSuccess: (_accountType, businessType, businessName) => {
             registered = true;
+            registeredBusinessType = businessType;
+            registeredBusinessName = businessName;
           },
         }),
       );
@@ -170,6 +175,7 @@ describe('ChivarGo RegisterScreen', () => {
       // Select operator role
       await ui.press(/ผู้ประกอบการ/);
       await ui.type('สีชัง ซันเซ็ท วิลล่า', /ชื่อธุรกิจหรือสถานประกอบการ/);
+      await ui.press(/ที่พัก \/ โรงแรม/);
       await ui.type('สมคิด เจ้าของรีสอร์ท', /ชื่อ-นามสกุล/);
       await ui.type('somkid@resort.com', /อีเมล/);
       await ui.type('0829998877', /เบอร์โทรศัพท์/);
@@ -180,8 +186,11 @@ describe('ChivarGo RegisterScreen', () => {
       await settle();
 
       assert.equal(registered, true);
+      assert.equal(registeredBusinessType, 'accommodation');
+      assert.equal(registeredBusinessName, 'สีชัง ซันเซ็ท วิลล่า');
       assert.equal(capturedBody?.accountType, 'operator');
       assert.equal(capturedBody?.businessName, 'สีชัง ซันเซ็ท วิลล่า');
+      assert.equal(capturedBody?.businessType, 'accommodation');
       ui.unmount();
     } finally {
       s.restore();

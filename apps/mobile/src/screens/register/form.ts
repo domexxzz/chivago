@@ -26,6 +26,7 @@ export interface RegisterForm {
   accountType: AccountType;
   /** Operators only; ignored entirely for travellers. */
   businessName: string;
+  businessType: string;
   fullName: string;
   email: string;
   phone: string;
@@ -65,6 +66,9 @@ export function firstComplaint(form: RegisterForm): Localised | null {
     }
     if (business.length < MIN_NAME) {
       return { en: 'Business name must be at least 2 characters.', th: 'ชื่อธุรกิจหรือสถานประกอบการต้องมีความยาวอย่างน้อย 2 ตัวอักษร', zh: '商家名称至少需要 2 个字符。' };
+    }
+    if (!form.businessType) {
+      return { en: 'Choose your business type.', th: 'กรุณาเลือกประเภทสถานประกอบการ', zh: '请选择商家类型。' };
     }
   }
 
@@ -129,7 +133,7 @@ export interface Completion {
  */
 export function completionOf(form: RegisterForm): Completion {
   const values = [
-    ...(form.accountType === 'operator' ? [form.businessName.trim()] : []),
+    ...(form.accountType === 'operator' ? [form.businessName.trim(), form.businessType] : []),
     form.fullName.trim(),
     form.email.trim(),
     form.phone.trim(),

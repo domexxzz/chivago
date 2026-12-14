@@ -36,6 +36,7 @@ import type { RegisterForm } from '../src/screens/register/form.ts';
 const COMPLETE: RegisterForm = {
   accountType: 'traveller',
   businessName: '',
+  businessType: '',
   fullName: 'Napat Chaiyarat',
   email: 'napat@example.com',
   phone: '0812345678',
@@ -57,7 +58,7 @@ describe('what the registration form accepts', () => {
 
   it('a complete business form has nothing wrong with it either', () => {
     assert.equal(
-      firstComplaint(form({ accountType: 'operator', businessName: 'Baan Suan Sichang' })),
+      firstComplaint(form({ accountType: 'operator', businessName: 'Baan Suan Sichang', businessType: 'accommodation' })),
       null,
     );
   });
@@ -159,6 +160,7 @@ describe('every complaint is written in all three languages', () => {
   const BREAKAGES: Partial<RegisterForm>[] = [
     { accountType: 'operator', businessName: '' },
     { accountType: 'operator', businessName: 'A' },
+    { accountType: 'operator', businessName: 'Baan Suan', businessType: '' },
     { fullName: '' }, { fullName: 'A' },
     { email: '' }, { email: 'nope' },
     { phone: '' }, { phone: 'nope' },
@@ -192,9 +194,9 @@ describe('every complaint is written in all three languages', () => {
 });
 
 describe('the progress pill and bar', () => {
-  it('counts a traveller out of six and an operator out of seven', () => {
+  it('counts a traveller out of six and an operator out of eight', () => {
     assert.equal(completionOf(COMPLETE).required, 6);
-    assert.equal(completionOf(form({ accountType: 'operator' })).required, 7);
+    assert.equal(completionOf(form({ accountType: 'operator' })).required, 8);
   });
 
   it('A COMPLETE FORM READS 100%', () => {
@@ -220,11 +222,11 @@ describe('the progress pill and bar', () => {
   });
 
   it('counts an operator business name only for operators', () => {
-    // 7 fields, 6 filled: the traveller's six plus an empty business name.
+    // 8 fields, 6 filled: the traveller's six plus an empty business name and type.
     assert.equal(completionOf(form({ accountType: 'operator' })).completed, 6);
     assert.equal(
-      completionOf(form({ accountType: 'operator', businessName: 'Baan Suan' })).completed,
-      7,
+      completionOf(form({ accountType: 'operator', businessName: 'Baan Suan', businessType: 'accommodation' })).completed,
+      8,
     );
   });
 });
