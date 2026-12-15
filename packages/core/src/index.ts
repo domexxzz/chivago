@@ -39,6 +39,7 @@ export * from './smart-route.ts';
 export * from './wellness.ts';
 export * from './gentle.ts';
 export * from './seed.ts';
+export * from './shore-pins.ts';
 export * from './strings.ts';
 export * from './wallet.ts';
 export * from './visits.ts';
