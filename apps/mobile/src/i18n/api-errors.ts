@@ -108,6 +108,7 @@ const EXACT: Readonly<Record<string, Localised>> = {
   INVALID_NOTE: message('Check the note and try again.', 'ตรวจสอบบันทึกแล้วลองใหม่', '请检查备注后重试。'),
   INVALID_PHOTO: message('Choose a valid photo.', 'กรุณาเลือกรูปภาพที่ถูกต้อง', '请选择有效照片。'),
   INVALID_COMMUNITY_MEDIA: message('Choose a valid photo or video up to 25 MB.', 'เลือกรูปหรือวิดีโอที่ถูกต้อง ขนาดไม่เกิน 25 MB', '请选择不超过 25 MB 的有效照片或视频。'),
+  COMMUNITY_QUOTA: message('That is 20 photos and clips in a day. You can post more tomorrow.', 'วันนี้ลงรูปและคลิปครบ 20 ชิ้นแล้ว ลงเพิ่มได้พรุ่งนี้', '今天已发布 20 个照片和短片，明天可以继续。'),
   INVALID_COMMUNITY_POST: message('Write something or attach a photo or video.', 'เขียนข้อความหรือแนบรูปหรือวิดีโอก่อนโพสต์', '请输入内容或添加照片或视频。'),
   INVALID_PROFILE: message('Check your profile information.', 'ตรวจสอบข้อมูลโปรไฟล์', '请检查个人资料。'),
   INVALID_PUSH_TOKEN: message('Notifications could not be registered on this device.', 'ไม่สามารถลงทะเบียนการแจ้งเตือนบนอุปกรณ์นี้', '无法在此设备上注册通知。'),

@@ -147,6 +147,8 @@ const EVIDENCE_LAYER: Record<string, string> = {
   'EditProfileScreen.tsx': 'account details and profile credentials are not play',
   'ConnectAppScreen.tsx': 'account connections and credentials are not play',
   'CommunityFeedScreen.tsx': 'a conversation between real people is not play',
+  'ClipsScreen.tsx': 'real people are in these, and reporting one is not a game',
+  'ClipComposerScreen.tsx': 'what is posted here is seen by everybody, so it asks plainly',
   'CreatorScreen.tsx': 'it says which briefs a host reviews and which pay nothing, and that has to read as fact',
   'ShopManageScreen.tsx': 'business management and shop operations are not play',
   'ShopProfileScreen.tsx': 'real shop discovery and customer reviews are not play',
