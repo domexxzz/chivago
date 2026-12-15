@@ -29,7 +29,7 @@ export function PlaceSheet({ onChoose, onClose }: { onChoose: (place: TaggedPlac
   const [words, setWords] = React.useState('');
   const found = placesNamed((places.data ?? []).filter((place) => inArea(area, place)), words);
   return (
-    <Sheet title={t({ en: `Where in ${area.name.en}?`, th: `ที่ไหนใน${area.name.th}`, zh: `${t(area.name)}的哪里？` })} onClose={onClose}>
+    <Sheet title={t({ en: `Where in ${t(area.name)}?`, th: `ที่ไหนใน${t(area.name)}`, zh: `${t(area.name)}的哪里？` })} onClose={onClose}>
       <TextInput
         value={words}
         onChangeText={setWords}

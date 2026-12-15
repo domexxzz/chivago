@@ -192,7 +192,7 @@ function Words({ clip, actions, low }: { clip: CommunityPost; actions: ClipActio
         <Pressable
           onPress={actions.onPlace}
           accessibilityRole="button"
-          accessibilityLabel={t({ en: `Open ${clip.place.name.en}`, th: `เปิดหน้า ${clip.place.name.th}`, zh: `打开 ${t(clip.place.name)}` })}
+          accessibilityLabel={t({ en: `Open ${t(clip.place.name)}`, th: `เปิดหน้า ${t(clip.place.name)}`, zh: `打开 ${t(clip.place.name)}` })}
           style={({ pressed }) => ({
             alignSelf: 'flex-start', maxWidth: '100%', minHeight: 36, paddingHorizontal: 12, borderRadius: 18,
             flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: pressed ? 'rgba(4,20,28,0.8)' : 'rgba(4,20,28,0.55)',

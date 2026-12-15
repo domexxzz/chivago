@@ -65,7 +65,7 @@ export function ClipDetails({
       <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 54, borderRadius: 16, borderWidth: 1, borderColor: '#C9E1EA', backgroundColor: '#FFFFFF', overflow: 'hidden' }}>
         <Pressable
           onPress={() => setChoosing(true)} accessibilityRole="button"
-          accessibilityLabel={place ? t({ en: `Place: ${place.name.en}. Change`, th: `สถานที่: ${place.name.th} เปลี่ยน`, zh: `地点：${t(place.name)}，更改` }) : t({ en: 'Add a place', th: 'เพิ่มสถานที่', zh: '添加地点' })}
+          accessibilityLabel={place ? t({ en: `Place: ${t(place.name)}. Change`, th: `สถานที่: ${t(place.name)} เปลี่ยน`, zh: `地点：${t(place.name)}，更改` }) : t({ en: 'Add a place', th: 'เพิ่มสถานที่', zh: '添加地点' })}
           style={({ pressed }) => ({ flex: 1, minHeight: 54, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 11, backgroundColor: pressed ? '#EDF6F9' : 'transparent' })}
         >
           <MapPin size={20} color="#007E87" />
