@@ -344,6 +344,9 @@ export interface Story {
 }
 
 /** What the phone picked: a path on the phone, or the File itself on the web. */
+/** An address to show a community file at. One picked in this browser already has its own. */
+export const mediaUri = (path: string): string => (/^(https?:\/\/|blob:|data:|file:)/.test(path) ? path : `${API_BASE}${path}`);
+
 export interface PickedMedia {
   uri: string;
   name: string;
@@ -371,12 +374,39 @@ export interface CommunityPost {
   createdAt: string;
   updatedAt: string;
   author: CommunityAuthor;
-  media: { kind: 'image' | 'video'; url: string } | null;
+  /** `cover` is the frame a clip shows before it plays: null for a photo, and for a clip sent without one. */
+  media: { kind: 'image' | 'video'; url: string; cover: string | null } | null;
+  /** The place the author tagged. A label they chose, not proof they were there. */
+  place: { id: string; name: Bilingual } | null;
   likeCount: number;
   commentCount: number;
   shareCount: number;
   likedByMe: boolean;
+  savedByMe: boolean;
+  followingAuthor: boolean;
+  /** Written by this person: they may delete it, and may not report or follow it. */
+  mine: boolean;
   comments: CommunityComment[];
+}
+
+export type ClipTab = 'latest' | 'following' | 'saved' | 'mine';
+export type ReportReason = 'danger' | 'harassment' | 'privacy' | 'nudity' | 'spam' | 'other';
+
+export interface ClipAuthorPage {
+  author: CommunityAuthor;
+  clipCount: number;
+  followerCount: number;
+  followingCount: number;
+  following: boolean;
+  mine: boolean;
+}
+
+/** What a post is made of. Only words or a file is required. */
+export interface NewCommunityPost {
+  body: string;
+  media?: PickedMedia | null;
+  cover?: Blob | null;
+  placeId?: string | null;
 }
 
 export type Result<T> =
@@ -495,7 +525,10 @@ const patch = <T>(path: string, body: unknown) =>
   call<T>(path, { method: 'PATCH', body: JSON.stringify(body) });
 const del = <T>(path: string) => call<T>(path, { method: 'DELETE' });
 /** A multipart POST. A minute, because a clip on one bar of signal is not a JSON envelope. */
-const upload = <T>(path: string, form: FormData) => call<T>(path, { method: 'POST', body: form }, 60_000);
+const upload = <T>(path: string, form: FormData, timeoutMs = 60_000) =>
+  call<T>(path, { method: 'POST', body: form }, timeoutMs);
+/** Fifteen megabytes at half a megabit, which is the far end of the beach. */
+const CLIP_UPLOAD_MS = 5 * 60_000;
 
 let gachaRequestSequence = 0;
 export const newGachaIdempotencyKey = (): string => {
@@ -509,15 +542,30 @@ export const api = {
   health: () => get<{ status: string }>('/health'),
 
   communityFeed: () => get<{ posts: CommunityPost[] }>('/community/feed'),
-  createCommunityPost: (body: string, media?: PickedMedia | null) => {
+  createCommunityPost: ({ body, media, cover, placeId }: NewCommunityPost) => {
     const form = new FormData();
     form.append('body', body);
+    if (placeId) form.append('placeId', placeId);
+    if (cover) form.append('cover', cover, 'cover.jpg');
     if (media) {
       if (media.file) form.append('file', media.file, media.name);
       else form.append('file', { uri: media.uri, name: media.name, type: media.type } as unknown as Blob);
     }
-    return upload<CommunityPost>('/community/posts', form);
+    return upload<CommunityPost>('/community/posts', form, CLIP_UPLOAD_MS);
   },
+  deleteCommunityPost: (id: string) => del<{ deleted: boolean }>(`/community/posts/${encodeURIComponent(id)}`),
+  toggleCommunitySave: (id: string) => post<{ saved: boolean }>(`/community/posts/${encodeURIComponent(id)}/save`),
+  reportCommunityPost: (id: string, reason: ReportReason) =>
+    post<{ reported: boolean }>(`/community/posts/${encodeURIComponent(id)}/report`, { reason }),
+  clips: (q: { tab?: ClipTab; author?: string; before?: string | null; limit?: number } = {}) => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(q)) if (value) params.set(key, String(value));
+    return get<{ clips: CommunityPost[]; next: string | null }>(`/community/clips${params.size ? `?${params}` : ''}`);
+  },
+  clip: (id: string) => get<CommunityPost>(`/community/clips/${encodeURIComponent(id)}`),
+  clipAuthor: (id: string) => get<ClipAuthorPage>(`/community/authors/${encodeURIComponent(id)}`),
+  toggleClipFollow: (id: string) =>
+    post<{ following: boolean; followerCount: number }>(`/community/authors/${encodeURIComponent(id)}/follow`),
   toggleCommunityLike: (id: string) => post<{ liked: boolean; likeCount: number }>(`/community/posts/${encodeURIComponent(id)}/like`),
   addCommunityComment: (id: string, body: string) => post<CommunityComment>(`/community/posts/${encodeURIComponent(id)}/comments`, { body }),
   recordCommunityShare: (id: string) => post<{ shareCount: number }>(`/community/posts/${encodeURIComponent(id)}/share`),

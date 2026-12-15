@@ -5,13 +5,13 @@ import { formatDateTime, formatNumber, type Locale } from './i18n.ts';
 
 type Copy = {
   title: string; subtitle: string; users: string; places: string; posts: string; grants: string;
-  search: string; save: string; disable: string; enable: string; hide: string; restore: string;
+  search: string; save: string; disable: string; enable: string; hide: string; restore: string; look: string;
   addPlace: string; grant: string; audit: string;
 };
 const COPY: Record<Locale, Copy> = {
-  en: { title: 'Administration', subtitle: 'Manage people, places, community posts and inventory.', users: 'Users', places: 'Places', posts: 'Community posts', grants: 'Rewards & inventory', search: 'Search', save: 'Save', disable: 'Disable', enable: 'Enable', hide: 'Hide', restore: 'Restore', addPlace: 'Add or update a place', grant: 'Grant to user', audit: 'Every change is written to the admin audit log.' },
-  th: { title: 'ระบบผู้ดูแล', subtitle: 'จัดการผู้ใช้ สถานที่ โพสต์คอมมูนิตี้ และไอเทม', users: 'ผู้ใช้', places: 'สถานที่', posts: 'โพสต์คอมมูนิตี้', grants: 'รางวัลและไอเทม', search: 'ค้นหา', save: 'บันทึก', disable: 'ระงับ', enable: 'เปิดใช้งาน', hide: 'ซ่อน', restore: 'นำกลับ', addPlace: 'เพิ่มหรือแก้ไขสถานที่', grant: 'เพิ่มของให้ผู้ใช้', audit: 'ทุกการเปลี่ยนแปลงจะถูกบันทึกใน Admin Audit Log' },
-  zh: { title: '管理系统', subtitle: '管理用户、地点、社区帖子与物品。', users: '用户', places: '地点', posts: '社区帖子', grants: '奖励与物品', search: '搜索', save: '保存', disable: '停用', enable: '启用', hide: '隐藏', restore: '恢复', addPlace: '新增或更新地点', grant: '发放给用户', audit: '所有变更都会写入管理员审计日志。' },
+  en: { title: 'Administration', subtitle: 'Manage people, places, community posts and inventory.', users: 'Users', places: 'Places', posts: 'Community posts', grants: 'Rewards & inventory', search: 'Search', save: 'Save', disable: 'Disable', enable: 'Enable', hide: 'Hide', restore: 'Restore', look: 'Open photo or video', addPlace: 'Add or update a place', grant: 'Grant to user', audit: 'Every change is written to the admin audit log.' },
+  th: { title: 'ระบบผู้ดูแล', subtitle: 'จัดการผู้ใช้ สถานที่ โพสต์คอมมูนิตี้ และไอเทม', users: 'ผู้ใช้', places: 'สถานที่', posts: 'โพสต์คอมมูนิตี้', grants: 'รางวัลและไอเทม', search: 'ค้นหา', save: 'บันทึก', disable: 'ระงับ', enable: 'เปิดใช้งาน', hide: 'ซ่อน', restore: 'นำกลับ', look: 'เปิดดูรูปหรือวิดีโอ', addPlace: 'เพิ่มหรือแก้ไขสถานที่', grant: 'เพิ่มของให้ผู้ใช้', audit: 'ทุกการเปลี่ยนแปลงจะถูกบันทึกใน Admin Audit Log' },
+  zh: { title: '管理系统', subtitle: '管理用户、地点、社区帖子与物品。', users: '用户', places: '地点', posts: '社区帖子', grants: '奖励与物品', search: '搜索', save: '保存', disable: '停用', enable: '启用', hide: '隐藏', restore: '恢复', look: '查看照片或视频', addPlace: '新增或更新地点', grant: '发放给用户', audit: '所有变更都会写入管理员审计日志。' },
 };
 
 const loc = (v: Localised, locale: Locale): string => v[locale] || v.en;
@@ -70,7 +70,7 @@ export function adminPage(input: {
     </section>
 
     <section id="posts" style="margin-top:48px"><h2>${c.posts}</h2>
-      ${input.posts.map((p) => html`<div class="row"><div style="flex:1"><strong>${p.author}</strong><p>${p.body.slice(0,240) || '[media]'}</p><div class="muted">${formatDateTime(p.createdAt,input.locale)} · ♥ ${p.likes} · 💬 ${p.comments}</div></div><form method="post" action="/console/admin/posts/${encodeURIComponent(p.id)}/visibility">${hidden(input.csrf)}<input type="hidden" name="hidden" value="${p.hiddenAt ? '0' : '1'}"><button class="btn ${p.hiddenAt ? '' : 'danger'}" type="submit">${p.hiddenAt ? c.restore : c.hide}</button></form></div>`)}
+      ${input.posts.map((p) => html`<div class="row"><div style="flex:1"><strong>${p.author}</strong><p>${p.body.slice(0,240) || '[media]'}</p>${p.mediaUrl ? html`<p><a href="${p.mediaUrl}" target="_blank" rel="noopener">${c.look}</a></p>` : ''}<div class="muted">${formatDateTime(p.createdAt,input.locale)} · ♥ ${p.likes} · 💬 ${p.comments}${p.reports > 0 ? html` · <strong class="danger">⚑ ${p.reports} (${p.reasons.join(', ')})</strong>` : ''}</div></div><form method="post" action="/console/admin/posts/${encodeURIComponent(p.id)}/visibility">${hidden(input.csrf)}<input type="hidden" name="hidden" value="${p.hiddenAt ? '0' : '1'}"><button class="btn ${p.hiddenAt ? '' : 'danger'}" type="submit">${p.hiddenAt ? c.restore : c.hide}</button></form></div>`)}
     </section>
 
     <section id="grants" style="margin-top:48px"><h2>${c.grants}</h2>

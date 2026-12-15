@@ -6,9 +6,10 @@ import {
 import { Camera, ExternalLink, Heart, MessageCircle, Play, Send, X } from 'lucide-react-native';
 
 import {
-  API_BASE, api, type CommunityPost, type PickedMedia,
+  api, mediaUri, type CommunityPost, type PickedMedia,
 } from '../api/client.ts';
 import { useAuthedImage } from '../api/authed-image.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Button } from '../components/Button.tsx';
 import { PushHeader } from '../components/Shell.tsx';
 import { ErrorState, LoadingState } from '../components/States.tsx';
@@ -18,12 +19,13 @@ import { t } from '../i18n/locale.ts';
 import { useAsync } from '../state/store.tsx';
 import { useArea } from '../state/area.ts';
 import { BoardFeed } from '../components/BoardFeed.tsx';
+import { ClipStrip } from '../components/clips/ClipStrip.tsx';
 import { color, gutter, radius, shadow } from '../theme/index.ts';
 
-const mediaUri = (path: string): string => /^(https?:\/\/|blob:|data:|file:)/.test(path) ? path : `${API_BASE}${path}`;
+export const communityMediaUri = mediaUri;
 
 export function CommunityFeedScreen({
-  onBack, onToast, onOpenPlace,
+  onBack, onToast, onOpenPlace, onOpenClips, initialDraft = '',
 }: {
   onBack: () => void;
   onToast: (message: string) => void;
@@ -33,10 +35,14 @@ export function CommunityFeedScreen({
    * doors into their places, so it comes with that door or not at all.
    */
   onOpenPlace?: (placeId: string) => void;
+  /** Opens the full-screen clips, on one of them or on the newest. */
+  onOpenClips?: (clipId: string | null) => void;
+  /** Words to start the composer with, from a creator's brief. */
+  initialDraft?: string;
 }) {
   const { width } = useWindowDimensions();
   const feed = useAsync(() => api.communityFeed(), []);
-  const [draft, setDraft] = React.useState('');
+  const [draft, setDraft] = React.useState(initialDraft);
   const [media, setMedia] = React.useState<PickedMedia | null>(null);
   const [posting, setPosting] = React.useState(false);
   const contentWidth = Math.min(width, 760);
@@ -63,12 +69,13 @@ export function CommunityFeedScreen({
   };
 
   const publish = async () => {
-    if (!draft.trim() && !media) {
+    // A brief's own title is not a post yet: it needs the creator's words or their picture.
+    if ((!draft.trim() || draft.trim() === initialDraft.trim()) && !media) {
       onToast(t({ en: 'Write something or attach a photo or video.', th: 'เขียนข้อความหรือแนบรูปหรือวิดีโอก่อนโพสต์', zh: '请输入内容或添加照片或视频。' }));
       return;
     }
     setPosting(true);
-    const result = await api.createCommunityPost(draft, media);
+    const result = await api.createCommunityPost({ body: draft, media });
     setPosting(false);
     if (!result.ok) { onToast(result.error); return; }
     setDraft('');
@@ -88,7 +95,7 @@ export function CommunityFeedScreen({
       <PushHeader context={t({ en: 'Community Feed', th: 'ฟีดคอมมูนิตี้', zh: '社区动态' })} onBack={onBack} />
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ width: '100%', maxWidth: contentWidth, alignSelf: 'center', padding: gutter, paddingBottom: 48 }}
+        contentContainerStyle={{ width: '100%', maxWidth: contentWidth, alignSelf: 'center', padding: gutter, paddingBottom: CLIPS_DOOR_CLEAR }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
@@ -99,6 +106,7 @@ export function CommunityFeedScreen({
           </Body>
         </View>
 
+        {onOpenClips && feed.data ? <ClipStrip posts={feed.data.posts} onOpen={onOpenClips} /> : null}
         {onOpenPlace ? <AreaBoard onOpenPlace={onOpenPlace} /> : null}
 
         <View style={[shadow.card, { backgroundColor: '#FFFFFF', borderRadius: 22, padding: 16, marginBottom: 18, borderWidth: 1, borderColor: '#D7ECF2' }]}>
@@ -246,9 +254,9 @@ function Avatar({ name, uri, small = false }: { name: string; uri: string | null
 
 function PostMedia({ post }: { post: CommunityPost }) {
   const media = post.media!;
-  const uri = mediaUri(media.url);
+  const uri = communityMediaUri(media.url);
   if (media.kind === 'video' && Platform.OS === 'web') {
-    return React.createElement('video', { src: uri, controls: true, playsInline: true, preload: 'metadata', style: { width: '100%', maxHeight: 520, background: '#061B25' } });
+    return React.createElement('video', { src: uri, poster: media.cover ? mediaUri(media.cover) : undefined, controls: true, playsInline: true, preload: 'metadata', style: { width: '100%', maxHeight: 520, background: '#061B25' } });
   }
   if (media.kind === 'video') {
     return <Pressable accessibilityRole="button" accessibilityLabel={t({ en: 'Play video', th: 'เล่นวิดีโอ', zh: '播放视频' })} onPress={() => { void Linking.openURL(uri); }} style={{ height: 230, backgroundColor: '#092A38', alignItems: 'center', justifyContent: 'center' }}><View style={{ width: 62, height: 62, borderRadius: 31, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center' }}><Play size={28} color="#007E87" fill="#007E87" /></View><Body size={13} colour="#FFFFFF" style={{ marginTop: 10 }}>{t({ en: 'Tap to play video', th: 'แตะเพื่อเล่นวิดีโอ', zh: '点击播放视频' })}</Body></Pressable>;

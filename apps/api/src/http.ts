@@ -29,7 +29,7 @@ import {
   NothingToAppeal, NotYourReview, ReportRateLimited, TakedownRateLimited,
 } from './place-review-service.ts';
 import {
-  CommunityPostNotFound, InvalidCommunityMedia, InvalidCommunityPost,
+  CommunityPostNotFound, CommunityQuotaReached, InvalidCommunityMedia, InvalidCommunityPost,
 } from './community-service.ts';
 
 /**
@@ -201,6 +201,7 @@ export function handleError(c: Context, err: unknown) {
   if (err instanceof BodyTooLarge) return fail(c, 'BODY_TOO_LARGE', err.message, 413);
   if (err instanceof InvalidCommunityMedia) return fail(c, 'INVALID_COMMUNITY_MEDIA', err.message, 415);
   if (err instanceof InvalidCommunityPost) return fail(c, 'INVALID_COMMUNITY_POST', err.message, 400);
+  if (err instanceof CommunityQuotaReached) return fail(c, 'COMMUNITY_QUOTA', err.message, 429);
   if (err instanceof CommunityPostNotFound) return fail(c, 'NOT_FOUND', err.message, 404);
   if (err instanceof UnknownPlace) return fail(c, 'NOT_FOUND', err.message, 404);
   if (err instanceof StoryNotFound) return fail(c, 'NOT_FOUND', err.message, 404);

@@ -22,7 +22,8 @@ test('the HTTP community flow publishes media, likes, comments and shares', asyn
   const form = new FormData();
   form.append('body', 'Ferry sunset');
   form.append('file', new File([
-    Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(20, 1)]),
+    // A whole JPEG, as small as one gets: the route refuses one it cannot read.
+    Buffer.from([0xff, 0xd8, 0xff, 0xda, 0x00, 0x08, 1, 1, 0, 0, 0x3f, 0, 0x12, 0x34, 0xff, 0xd9]),
   ], 'sunset.jpg', { type: 'image/jpeg' }));
   const created = await json(await app.request('/community/posts', { method: 'POST', headers: auth(ana.key), body: form }));
   assert.equal(created.ok, true);
@@ -46,5 +47,46 @@ test('the HTTP community flow publishes media, likes, comments and shares', asyn
   const media = await app.request(`/community/media/${postId}`);
   assert.equal(media.status, 200);
   assert.equal(media.headers.get('content-type'), 'image/jpeg');
-  assert.equal((await media.arrayBuffer()).byteLength, 23);
+  assert.equal((await media.arrayBuffer()).byteLength, 16);
+});
+
+test('a clip is posted with a cover, plays by the piece, and is gone when its author deletes it', async () => {
+  const register = async (name: string) => (await json(await app.request('/devices', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ displayName: name }),
+  }))).data.deviceKey as string;
+  const ana = await register('Ana');
+  const bo = await register('Bo');
+  const call = (key: string, path: string, init: RequestInit = {}) =>
+    app.request(path, { ...init, headers: { 'x-chivago-device-key': key, ...(init.headers ?? {}) } });
+
+  const form = new FormData();
+  form.append('body', 'Boat coming in #sichang');
+  form.append('file', new File([Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 4, 5, 6, 7, 8, 9])], 'clip.webm', { type: 'video/webm' }));
+  form.append('cover', new File([
+    Buffer.from([0xff, 0xd8, 0xff, 0xda, 0x00, 0x08, 1, 1, 0, 0, 0x3f, 0, 0x12, 0x34, 0xff, 0xd9]),
+  ], 'cover.jpg', { type: 'image/jpeg' }));
+  const id = (await json(await call(ana, '/community/posts', { method: 'POST', body: form }))).data.id as string;
+
+  const [clip] = (await json(await call(bo, '/community/clips'))).data.clips;
+  assert.equal(clip.id, id);
+  assert.equal(clip.mine, false);
+  assert.equal((await app.request(clip.media.cover)).headers.get('content-type'), 'image/jpeg');
+
+  // What an iPhone's player sends first. A 200 here is a clip that never starts.
+  const piece = await app.request(clip.media.url, { headers: { range: 'bytes=0-3' } });
+  assert.equal(piece.status, 206);
+  assert.equal(piece.headers.get('content-range'), 'bytes 0-3/10');
+  assert.deepEqual([...new Uint8Array(await piece.arrayBuffer())], [0x1a, 0x45, 0xdf, 0xa3]);
+  const again = await app.request(clip.media.url, { headers: { 'if-none-match': piece.headers.get('etag')! } });
+  assert.equal(again.status, 304);
+
+  assert.equal((await json(await call(bo, `/community/posts/${id}/save`, { method: 'POST' }))).data.saved, true);
+  assert.equal((await json(await call(bo, `/community/authors/${clip.author.id}/follow`, { method: 'POST' }))).data.following, true);
+  assert.equal((await json(await call(bo, '/community/clips?tab=following'))).data.clips.length, 1);
+  assert.equal((await json(await call(bo, `/community/authors/${clip.author.id}`))).data.followerCount, 1);
+
+  assert.equal((await call(bo, `/community/posts/${id}`, { method: 'DELETE' })).status, 404);
+  assert.equal((await call(ana, `/community/posts/${id}`, { method: 'DELETE' })).status, 200);
+  assert.equal((await app.request(clip.media.url, { headers: { 'if-none-match': piece.headers.get('etag')! } })).status, 404);
+  assert.equal((await call(bo, `/community/clips/${id}`)).status, 404);
 });

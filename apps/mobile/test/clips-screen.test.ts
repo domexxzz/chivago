@@ -1,0 +1,299 @@
+import { strict as assert } from 'node:assert';
+import { readdirSync, readFileSync } from 'node:fs';
+import { afterEach, describe, test } from 'node:test';
+import { createElement as h } from 'react';
+
+import { keyAction } from '../src/clips/use-clip-keys.ts';
+import { joined } from '../src/clips/use-clip-feed.ts';
+import { ClipsScreen, pageWidth } from '../src/screens/ClipsScreen.tsx';
+import { mountScreen, offline, refuses, server, settle } from './interact.ts';
+import { clip } from './clip-fixtures.ts';
+
+let restore: (() => void) | null = null;
+afterEach(() => { restore?.(); restore = null; });
+
+const open = async (routes: Record<string, unknown>, props: Partial<Parameters<typeof ClipsScreen>[0]> = {}) => {
+  const net = server(routes);
+  restore = net.restore;
+  const said: string[] = [];
+  const went: string[] = [];
+  const ui = await mountScreen(h(ClipsScreen, {
+    onBack: () => went.push('back'), onCreate: () => went.push('create'),
+    onToast: (m: string) => said.push(m), onOpenPlace: (id: string, from: string) => went.push(`place:${id} from ${from}`), ...props,
+  }));
+  return { net, ui, said, went };
+};
+
+const one = clip({ id: 'one', body: 'Sunrise #kohsichang', place: { id: 'pier', name: { en: 'Pier', th: 'ท่าเรือ', zh: '码头' } } });
+const two = clip({ id: 'two', body: 'Squid lunch', author: { id: 'bo', displayName: 'Bo', accountType: 'traveller', profilePhotoUrl: null } });
+
+describe('watching clips', () => {
+  test('a clip shows who made it, what they said and where, and its place is a door', async () => {
+    const { ui, went, net } = await open({ 'GET /community/clips': { clips: [one, two], next: null } });
+    assert.match(ui.text(), /Ana.*Sunrise.*#kohsichang.*Pier/);
+    await ui.press('Open Pier');
+    assert.deepEqual(went, ['place:pier from one']);
+    assert.deepEqual(net.missing, []);
+    ui.unmount();
+  });
+
+  test('a like shows at once and is taken back when the server refuses', async () => {
+    let answer: (value: unknown) => void = () => {};
+    const { ui, said } = await open({
+      'GET /community/clips': { clips: [one], next: null },
+      'POST /community/posts/one/like': () => new Promise((done) => { answer = done; }),
+    });
+    await ui.press('Like 4');
+    assert.ok(ui.find('Unlike 5'), 'the heart did not wait for the server');
+    answer(refuses('RATE_LIMITED', 'Slow down.'));
+    await settle();
+    assert.ok(ui.find('Like 4'), 'a refused like stayed on screen');
+    assert.equal(said.length, 1);
+    ui.unmount();
+  });
+
+  test('Share opens the ways out, and a copied link is counted as one', async () => {
+    const copied: string[] = [];
+    const had = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (words: string) => { copied.push(words); } } });
+    const { ui, said, net } = await open({
+      'GET /community/clips': { clips: [one], next: null },
+      'POST /community/posts/one/share': { shareCount: 1 },
+    });
+    await ui.press('Share 0');
+    await ui.press('Copy link');
+    if (had) Object.defineProperty(navigator, 'clipboard', had); else delete (navigator as never as Record<string, unknown>).clipboard;
+    assert.match(copied[0]!, /\?clip=one$/);
+    assert.deepEqual(said, ['Link copied.']);
+    assert.ok(net.calls.some((c) => c.path.endsWith('/one/share')));
+    assert.ok(ui.find('Share 1'), 'the count did not move');
+    assert.equal(ui.find('Copy link'), undefined, 'the sheet stayed open');
+    ui.unmount();
+  });
+
+  test('taking back a refused like leaves alone what was saved meanwhile, and a second press waits its turn', async () => {
+    let answer: (value: unknown) => void = () => {};
+    const { ui, net } = await open({
+      'GET /community/clips': { clips: [one], next: null },
+      'POST /community/posts/one/like': () => new Promise((done) => { answer = done; }),
+      'POST /community/posts/one/save': { saved: true },
+    });
+    await ui.press('Like 4');
+    await ui.press('Unlike 5');
+    assert.equal(net.calls.filter((c) => c.path.endsWith('/like')).length, 1, 'two presses asked twice, and the route is a toggle');
+    await ui.press('Save');
+    answer(refuses('RATE_LIMITED', 'Slow down.'));
+    await settle();
+    assert.ok(ui.find('Like 4'));
+    assert.ok(ui.find('Remove from saved'), 'a refused like also took back the save');
+    ui.unmount();
+  });
+
+  test('a page that arrives after the tab was changed is not put in the new list', async () => {
+    let answer: (value: unknown) => void = () => {};
+    const { ui } = await open({
+      'GET /community/clips': { clips: [one], next: 'cursor-1' },
+      'GET /community/clips?tab=latest&before=cursor-1': () => new Promise((done) => { answer = done; }),
+      'GET /community/clips?tab=following': { clips: [clip({ id: 'followed', body: 'Night market' })], next: null },
+    });
+    await settle();
+    await ui.press('Following');
+    await settle();
+    answer({ clips: [two], next: null });
+    await settle();
+    assert.match(ui.text(), /Night market/);
+    assert.doesNotMatch(ui.text(), /Squid/, 'the newest list leaked into the followed one');
+    ui.unmount();
+  });
+
+  test('following somebody marks every clip of theirs', async () => {
+    const { ui } = await open({
+      'GET /community/clips': { clips: [one, clip({ id: 'three' })], next: null },
+      'POST /community/authors/ana/follow': { following: true, followerCount: 1 },
+    });
+    await ui.press('Follow');
+    assert.equal(ui.find('Follow'), undefined, 'one of their clips still offers to follow them');
+    ui.unmount();
+  });
+
+  test('saving, commenting and opening the comments reach the server', async () => {
+    const { ui, net } = await open({
+      'GET /community/clips': { clips: [one], next: null },
+      'POST /community/posts/one/save': { saved: true },
+      'POST /community/posts/one/comments': { id: 'c1', body: 'Where is this?', createdAt: '2026-12-01T00:00:00.000Z', author: two.author },
+    });
+    await ui.press('Save');
+    assert.ok(ui.find('Remove from saved'));
+    await ui.press(/^Comments/);
+    assert.match(ui.text(), /No comments yet/);
+    await ui.type('Where is this?', 'Write a comment');
+    await ui.press('Send comment');
+    assert.match(ui.text(), /Comments \(1\).*Where is this\?/);
+    assert.deepEqual(net.missing, []);
+    ui.unmount();
+  });
+
+  test('my own clip can be deleted, after being asked, and not reported or followed', async () => {
+    const { ui, net } = await open({
+      'GET /community/clips': { clips: [clip({ id: 'mine', mine: true }), two], next: null },
+      'DELETE /community/posts/mine': { deleted: true },
+    });
+    await ui.press('More');
+    assert.equal(ui.find('Report'), undefined);
+    await ui.press('Delete');
+    assert.equal(net.calls.some((c) => c.method === 'DELETE'), false, 'one press deleted it');
+    await ui.pressText(/^Delete$/);
+    assert.ok(net.calls.some((c) => c.method === 'DELETE' && c.path === '/community/posts/mine'));
+    assert.doesNotMatch(ui.text(), /Ana/);
+    ui.unmount();
+  });
+
+  test('somebody else\'s clip can be reported with a reason, and is gone from the screen', async () => {
+    const { ui, net } = await open({
+      'GET /community/clips': { clips: [one, two], next: null },
+      'POST /community/posts/one/report': { reported: true },
+    });
+    await ui.press('More');
+    assert.equal(ui.find('Delete'), undefined);
+    await ui.press('Report');
+    await ui.press(/did not agree/);
+    const sent = net.calls.find((c) => c.path === '/community/posts/one/report');
+    assert.deepEqual(sent?.body, { reason: 'privacy' });
+    assert.doesNotMatch(ui.text(), /Sunrise/);
+    ui.unmount();
+  });
+
+  test('a shared link opens on its clip, with the newest behind it and no clip twice', async () => {
+    const { ui, net } = await open(
+      { 'GET /community/clips/two': two, 'GET /community/clips': { clips: [one, two], next: null } },
+      { startId: 'two' },
+    );
+    const said = ui.text();
+    assert.ok(said.indexOf('Squid') < said.indexOf('Sunrise'));
+    assert.equal(said.split('Squid').length, 2);
+    assert.deepEqual(net.missing, []);
+    ui.unmount();
+  });
+
+  test('a link to a deleted clip says so and shows the newest', async () => {
+    const { ui, said } = await open(
+      { 'GET /community/clips/gone': refuses('NOT_FOUND', 'gone'), 'GET /community/clips': { clips: [one], next: null } },
+      { startId: 'gone' },
+    );
+    assert.deepEqual(said, ['That clip is no longer here.']);
+    assert.match(ui.text(), /Sunrise/);
+    ui.unmount();
+  });
+
+  test('each empty list says why, and offers the composer', async () => {
+    const { ui, went, net } = await open({ 'GET /community/clips': { clips: [], next: null } });
+    assert.match(ui.text(), /No clips yet/);
+    await ui.press('Following');
+    await settle();
+    assert.match(ui.text(), /Nobody here yet/);
+    await ui.press('Saved');
+    await settle();
+    assert.match(ui.text(), /Only you can see this list/);
+    assert.ok(net.calls.some((c) => c.path === '/community/clips?tab=saved'));
+    await ui.pressText(/Post a clip/);
+    assert.deepEqual(went, ['create']);
+    ui.unmount();
+  });
+
+  test('offline says it did not load, and tries again', async () => {
+    let up = false;
+    const { ui } = await open({ 'GET /community/clips': () => (up ? { clips: [one], next: null } : offline()) });
+    assert.match(ui.text(), /did not load/);
+    up = true;
+    await ui.pressText(/Try again/);
+    await settle();
+    assert.match(ui.text(), /Sunrise/);
+    ui.unmount();
+  });
+
+  test('near the end the next page is asked for once, from where this one stopped', async () => {
+    const { ui, net } = await open({
+      'GET /community/clips': { clips: [one], next: 'cursor-1' },
+      'GET /community/clips?tab=latest&before=cursor-1': { clips: [one, two], next: null },
+    });
+    await settle();
+    assert.equal(net.calls.filter((c) => c.path.includes('before=cursor-1')).length, 1);
+    assert.match(ui.text(), /Squid/);
+    ui.unmount();
+  });
+
+  test('a refused follow is taken back on the person\'s page too, and a long wall goes on', async () => {
+    const { ui } = await open({
+      'GET /community/clips': { clips: [one], next: null },
+      'GET /community/authors/ana': { author: one.author, clipCount: 31, followerCount: 12, followingCount: 3, following: false, mine: false },
+      'GET /community/clips?author=ana&limit=30': { clips: [one], next: 'wall-2' },
+      'GET /community/clips?author=ana&limit=30&before=wall-2': { clips: [clip({ id: 'old', body: 'First ever' })], next: null },
+      'POST /community/authors/ana/follow': refuses('RATE_LIMITED', 'Slow down.'),
+    });
+    await ui.press('Clips by Ana');
+    await settle();
+    await ui.pressText(/^Follow$/);
+    await settle();
+    assert.match(ui.text(), /12.*Followers/, 'a refused follow is still counted');
+    await ui.pressText(/Show more/);
+    await settle();
+    assert.ok(ui.find('Open clip First ever'));
+    ui.unmount();
+  });
+
+  test('a person\'s page counts their posts and opens their clips', async () => {
+    const { ui, net } = await open({
+      'GET /community/clips': { clips: [one, two], next: null },
+      'GET /community/authors/ana': { author: one.author, clipCount: 1, followerCount: 12, followingCount: 3, following: false, mine: false },
+      'GET /community/clips?author=ana&limit=30': { clips: [one], next: null },
+      'GET /community/clips?author=ana': { clips: [one], next: null },
+      'GET /community/clips/one': one,
+    });
+    await ui.press('Clips by Ana');
+    await settle();
+    assert.match(ui.text(), /12.*Followers/);
+    await ui.press('Open clip Sunrise #kohsichang');
+    await settle();
+    assert.doesNotMatch(ui.text(), /Squid/, 'somebody else\'s clip is in this person\'s list');
+    assert.deepEqual(net.missing, []);
+    ui.unmount();
+  });
+});
+
+describe('the layers over a clip', () => {
+  test('let a tap through, which on the web only a compiled style does', () => {
+    // An inline `box-none` is not CSS. The layer then takes every tap, and no
+    // test that calls `onPress` itself can notice: a browser had to.
+    const src = new URL('../src/', import.meta.url);
+    const files = [
+      ...readdirSync(new URL('components/clips/', src)).map((name) => `components/clips/${name}`),
+      'screens/ClipsScreen.tsx', 'screens/ClipComposerScreen.tsx',
+    ];
+    const inline = files.filter((name) => /pointerEvents: 'box-none'/.test(readFileSync(new URL(name, src), 'utf8')));
+    assert.deepEqual(inline, ['components/clips/layers.ts']);
+  });
+});
+
+describe('the keys and the list', () => {
+  const key = (name: string, target: object | null = null, extra = {}) =>
+    keyAction({ key: name, ctrlKey: false, metaKey: false, altKey: false, target: target as EventTarget | null, ...extra });
+
+  test('arrows and letters move, and typing a comment is left alone', () => {
+    assert.equal(key('ArrowDown'), 'next');
+    assert.equal(key('K'), 'previous');
+    assert.equal(key('m', { tagName: 'TEXTAREA' }), null);
+    assert.equal(key('l', null, { ctrlKey: true }), null);
+    assert.equal(key(' ', { tagName: 'BUTTON' }), null, 'Space belongs to the focused button');
+    assert.equal(key('q'), null);
+  });
+
+  test('a page that overlaps the last one adds only what is new', () => {
+    assert.deepEqual(joined([one], [one, two]).map((c) => c.id), ['one', 'two']);
+  });
+
+  test('a wide screen gets a column, and a phone on its side the whole width', () => {
+    assert.equal(pageWidth({ width: 1010, height: 720 }), 405);
+    assert.equal(pageWidth({ width: 667, height: 250 }), 667, 'a column here is thinner than its own row of marks');
+    assert.equal(pageWidth({ width: 375, height: 690 }), 375);
+  });
+});

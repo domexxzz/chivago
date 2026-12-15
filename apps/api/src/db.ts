@@ -394,7 +394,8 @@ CREATE TABLE IF NOT EXISTS camera_incident_evidence (
 // 29: the debris tables (25) back beside the accommodation workspace (27-28); the #352 merge had dropped them.
 // 30: a listing's photo and facts (UX review item 4).
 // 36: proofs.whole_items - a count beside the weight, for buyers who price by the piece.
-export const SCHEMA_VERSION = 36;
+// 37: clips - a cover and a place on community posts, and who saved, followed and reported.
+export const SCHEMA_VERSION = 37;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and

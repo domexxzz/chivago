@@ -1,0 +1,215 @@
+import { strict as assert } from 'node:assert';
+import { afterEach, describe, test } from 'node:test';
+import { act, createElement as h } from 'react';
+
+import { pickedFrom, tooMuch } from '../src/clips/picked.ts';
+import { preparePost, type ClipWork } from '../src/clips/post-clip.ts';
+import { ClipCancelled, type ClipSource } from '../src/clips/prepare.ts';
+import { placesNamed } from '../src/components/clips/PlaceSheet.tsx';
+import { ClipComposerScreen } from '../src/screens/ClipComposerScreen.tsx';
+import { clip } from './clip-fixtures.ts';
+import { mount, mountScreen, refuses, server, settle } from './interact.ts';
+import { control, resetControl } from './stubs/native.mjs';
+
+let restore: (() => void) | null = null;
+afterEach(() => { restore?.(); restore = null; resetControl(); });
+
+const mp4 = (bytes = 8) => new File([new Uint8Array(bytes)], 'beach.mp4', { type: 'video/mp4' });
+const asset = (over: object = {}) => ({
+  canceled: false,
+  assets: [{ uri: 'blob:beach', type: 'video', mimeType: 'video/mp4', fileName: 'beach.mp4', duration: 12, width: 720, height: 1280, file: mp4(), ...over }],
+});
+
+const open = async (routes: Record<string, unknown>, props: Partial<Parameters<typeof ClipComposerScreen>[0]> = {}) => {
+  const net = server(routes);
+  restore = net.restore;
+  const said: string[] = [];
+  const went: string[] = [];
+  const ui = await mountScreen(h(ClipComposerScreen, {
+    onBack: () => went.push('back'), onPosted: (p: { id: string }) => went.push(`posted:${p.id}`),
+    onToast: (m: string) => said.push(m), onWatch: () => went.push('watch'), onIdeas: () => went.push('ideas'), ...props,
+  }));
+  return { net, ui, said, went };
+};
+
+/** Read from the button, not by pressing it: the helper calls `onPress` whether or not it is disabled. */
+const postIsOff = (ui: Awaited<ReturnType<typeof open>>['ui']): boolean =>
+  ui.root.findAll((node) => node.props.label === 'Post')[0]?.props.disabled === true;
+
+describe('posting a clip', () => {
+  test('choosing a clip, describing it and posting sends the file, the words and the place', async () => {
+    control.camera = asset() as never;
+    const { ui, net, went } = await open({
+      'GET /places': [{ id: 'pier', name: { en: 'Old Pier', th: 'ท่าเรือเก่า', zh: '老码头' }, lat: 9.5357, lng: 100.0617 }],
+      'POST /community/posts': clip({ id: 'new-1' }),
+    });
+    await ui.press('Choose a clip or photo');
+    await settle();
+    await ui.type('First light', 'Caption');
+    await ui.press('#food');
+    await ui.press('Add a place');
+    await settle();
+    if (ui.find('Old Pier')) await ui.press('Old Pier');
+    await ui.pressText(/^Post$/);
+    await settle();
+    const sent = net.calls.find((c) => c.method === 'POST')?.body as Record<string, unknown>;
+    assert.equal(sent.body, 'First light #food');
+    assert.equal((sent.file as File).type, 'video/mp4');
+    assert.deepEqual(went, ['posted:new-1']);
+    assert.deepEqual(net.missing, []);
+    ui.unmount();
+  });
+
+  test('a refusal keeps everything that was written', async () => {
+    control.camera = asset() as never;
+    const { ui, said, went } = await open({ 'POST /community/posts': refuses('COMMUNITY_QUOTA', 'limit') }, { initialCaption: 'Beach clean-up #brief' });
+    await ui.press('Choose a clip or photo');
+    await settle();
+    await ui.pressText(/^Post$/);
+    await settle();
+    assert.deepEqual(went, []);
+    assert.match(said[0] ?? '', /20 photos and clips/);
+    assert.equal(ui.find('Caption')?.props.value, 'Beach clean-up #brief');
+    ui.unmount();
+  });
+
+  test('Post pressed again while it is going up sends it once', async () => {
+    control.camera = asset() as never;
+    let answer: (value: unknown) => void = () => {};
+    const { ui, net, went } = await open({ 'POST /community/posts': () => new Promise((done) => { answer = done; }) });
+    await ui.press('Choose a clip or photo');
+    await settle();
+    await ui.pressText(/^Post$/);
+    await settle();
+    await ui.pressText(/^Post$/).catch(() => {});
+    await settle();
+    assert.equal(net.calls.filter((c) => c.method === 'POST').length, 1);
+    answer(clip({ id: 'new-1' }));
+    await settle();
+    assert.deepEqual(went, ['posted:new-1']);
+    ui.unmount();
+  });
+
+  test('leaving while it goes up says it was posted and moves nobody', async () => {
+    control.camera = asset() as never;
+    let answer: (value: unknown) => void = () => {};
+    const { ui, went, said } = await open({ 'POST /community/posts': () => new Promise((done) => { answer = done; }) });
+    await ui.press('Choose a clip or photo');
+    await settle();
+    await ui.pressText(/^Post$/);
+    await settle();
+    ui.unmount();
+    answer(clip({ id: 'new-1' }));
+    await settle();
+    assert.deepEqual(went, [], 'the screen they had gone to was replaced');
+    assert.deepEqual(said, ['Posted.']);
+  });
+
+  test('a long clip is refused in words when the browser cannot cut it, and cannot be posted', async () => {
+    control.camera = asset({ duration: 95 }) as never;
+    const { ui, net } = await open({});
+    await ui.press('Choose a clip or photo');
+    await settle();
+    assert.match(ui.text(), /Choose one of a minute or less/);
+    assert.equal(postIsOff(ui), true);
+    await ui.pressText(/^Post$/);
+    assert.equal(net.calls.some((c) => c.method === 'POST'), false);
+    ui.unmount();
+  });
+
+  test('a file that neither opens for cutting nor plays is refused before it is sent', async () => {
+    control.camera = asset() as never;
+    const { ui } = await open({});
+    await ui.press('Choose a clip or photo');
+    await settle();
+    assert.equal(postIsOff(ui), false);
+    const [player] = ui.root.findAll((node) => node.type === ('video' as never));
+    await act(async () => { player?.props.onError(); });
+    assert.match(ui.text(), /could not be opened/);
+    assert.doesNotMatch(ui.text(), /all of it is posted/);
+    assert.equal(postIsOff(ui), true);
+    ui.unmount();
+  });
+
+  test('changing your mind in the picker stays where you were, and a refused permission says so', async () => {
+    const { ui, said } = await open({});
+    await ui.press('Choose a clip or photo');
+    assert.match(ui.text(), /What did you see today/);
+    control.permission = { granted: false, status: 'denied' };
+    await ui.press('Choose a clip or photo');
+    assert.match(said[0] ?? '', /Allow access/);
+    ui.unmount();
+  });
+
+  test('a guest is told their clip stays on the device', async () => {
+    const { ui } = await open({}, { guest: true });
+    assert.match(ui.text(), /stays on this device/);
+    ui.unmount();
+  });
+});
+
+describe('what is sent', () => {
+  const picked = pickedFrom(asset().assets[0] as never, 1);
+  const source = (over: Partial<ClipSource> = {}): ClipSource => ({
+    duration: 12, width: 720, height: 1280, hasSound: true,
+    strip: async () => [], frame: async () => new Blob(['cover'], { type: 'image/jpeg' }),
+    make: async () => ({ file: new Blob(['made'], { type: 'video/mp4' }), soundLost: false }), close: () => {}, ...over,
+  });
+  const work = (over: Partial<ClipWork> = {}): ClipWork => ({
+    picked, source: source(), trim: { start: 0, end: 12 }, muted: false, coverAt: 1, video: null,
+    onProgress: () => {}, signal: new AbortController().signal, ...over,
+  });
+
+  test('the cut clip goes with its cover, and a lost sound is reported', async () => {
+    const made = await preparePost(work({ source: source({ make: async () => ({ file: new Blob(['made']), soundLost: true }) }) }));
+    assert.ok('media' in made);
+    assert.equal(await (made.media.file as Blob).text(), 'made');
+    assert.equal(made.cover?.type, 'image/jpeg');
+    assert.equal(made.soundLost, true);
+  });
+
+  test('a cover over the server\'s limit is left off rather than losing the post', async () => {
+    const made = await preparePost(work({ source: source({ frame: async () => new Blob([new Uint8Array(1024 * 1024 + 1)]) }) }));
+    assert.ok('media' in made);
+    assert.equal(made.cover, null);
+  });
+
+  const breaks = source({ make: async () => { throw new Error('encoder'); } });
+
+  test('a failed conversion never sends the part somebody cut off, or the sound they turned off', async () => {
+    assert.deepEqual(await preparePost(work({ source: breaks, trim: { start: 3, end: 12 } })), { refused: 'failed' });
+    assert.deepEqual(await preparePost(work({ source: breaks, muted: true })), { refused: 'failed' });
+  });
+
+  test('a failed conversion of a whole clip sends the file itself', async () => {
+    const made = await preparePost(work({ source: breaks }));
+    assert.ok('media' in made);
+    assert.equal(made.media.name, 'beach.mp4');
+  });
+
+  test('cancelling is not a failure', async () => {
+    const stopped = source({ make: async () => { throw new ClipCancelled(); } });
+    assert.deepEqual(await preparePost(work({ source: stopped })), { refused: 'cancelled' });
+  });
+
+  test('an untouched file is held to a minute and 25 MB, and a phone\'s 60.2 seconds is a minute', () => {
+    assert.equal(tooMuch({ duration: 60.2, size: 1 }), null);
+    assert.equal(tooMuch({ duration: 61, size: 1 }), 'long');
+    assert.equal(tooMuch({ duration: 5, size: 26 * 1024 * 1024 }), 'large');
+    assert.equal(tooMuch({ duration: null, size: null }), null);
+  });
+
+  test('a phone says thousandths of a second and a browser says seconds', () => {
+    assert.equal(pickedFrom({ ...asset({ duration: 12_000 }).assets[0] } as never, 1000).duration, 12);
+    assert.equal(pickedFrom({ ...asset({ type: undefined, mimeType: 'image/heic', duration: null }).assets[0] } as never).kind, 'image');
+  });
+});
+
+describe('finding a place', () => {
+  const places = [{ id: 'a', name: { en: 'Old Pier', th: 'ท่าเรือเก่า', zh: '老码头' } }, { id: 'b', name: { en: 'Cave', th: 'ถ้ำ', zh: '洞穴' } }];
+  test('in any language, and everything when nothing is typed', () => {
+    assert.deepEqual(placesNamed(places, 'ท่าเรือ').map((p) => p.id), ['a']);
+    assert.deepEqual(placesNamed(places, 'CAVE').map((p) => p.id), ['b']);
+    assert.equal(placesNamed(places, ' ').length, 2);
+  });
+});

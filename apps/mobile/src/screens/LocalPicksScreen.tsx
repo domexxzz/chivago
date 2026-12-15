@@ -10,6 +10,7 @@ import React from 'react';
 import { Image, Linking, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import { ArrowUpRight, BedDouble, Flag, LayoutGrid, List, Map, Search, ShoppingBag, Utensils, type LucideIcon } from 'lucide-react-native';
 import { color, gutter, radius, shadow } from '../theme/index.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { PushHeader, TravelHeroBackdrop } from '../components/Shell.tsx';
 import { SolutionConnect } from '../components/SolutionConnect.tsx';
@@ -121,7 +122,7 @@ export function LocalPicksScreen({
   return (
     <View style={{ flex: 1, backgroundColor: color.bg }}>
       <PushHeader context={t({ en: 'KOH SICHANG / LOCAL PICKS', th: 'เกาะสีชัง / ร้านเด็ดในพื้นที่', zh: '锡昌岛 / 本地精选' })} onBack={onBack} />
-      <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ paddingBottom: CLIPS_DOOR_CLEAR }} showsVerticalScrollIndicator={false}>
         <View style={{ width: '100%', maxWidth: 1220, alignSelf: 'center', paddingHorizontal: compact ? 14 : gutter, paddingTop: compact ? 14 : 20 }}>
           {compact ? (
             <View style={{ minHeight: 126, padding: 22, borderRadius: 24, overflow: 'hidden', justifyContent: 'flex-end' }}>

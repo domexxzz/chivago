@@ -10,7 +10,16 @@ import {
 
 let db: DB;
 const now = new Date('2026-11-13T04:00:00.000Z');
-const jpeg = () => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(24, 1)]);
+/** A whole JPEG, as small as one gets: a scan header, two bytes of picture, the end. */
+const SCAN = [0xff, 0xda, 0x00, 0x08, 1, 1, 0, 0, 0x3f, 0, 0x12, 0x34, 0xff, 0xd9];
+const jpeg = () => Buffer.from([0xff, 0xd8, ...SCAN]);
+/** The same picture as a phone hands it over, with the position written in. */
+const located = () => {
+  const exif = Buffer.from('Exif\0\0GPS-13.16N-100.81E');
+  return Buffer.concat([
+    Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0x00, exif.length + 2]), exif, Buffer.from(SCAN),
+  ]);
+};
 
 /*
   A store in memory. Passed explicitly so a test never writes into the uploads
@@ -83,6 +92,21 @@ describe('community posts', () => {
     assert.equal(stored.bytes, null, 'a post with no media must not look like a moved one');
     assert.equal(objects.size, 0);
     assert.equal(await readCommunityMedia(db, post.id, store()), null);
+  });
+
+  test('where a photograph was taken is gone before it is stored', async () => {
+    const post = await createCommunityPost(db, 'bo', { body: '', media: located() }, now, store());
+    const media = await readCommunityMedia(db, post.id, store());
+    assert.ok(!Buffer.from(media!.bytes).includes('GPS-'), 'the position was published');
+    assert.deepEqual(Buffer.from(media!.bytes), jpeg(), 'and the picture itself is unchanged');
+  });
+
+  test('a photograph that cannot be read is refused, never published unchecked', async () => {
+    const broken = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(24, 1)]);
+    await assert.rejects(
+      () => createCommunityPost(db, 'bo', { body: '', media: broken }, now, store()), InvalidCommunityMedia,
+    );
+    assert.equal(objects.size, 0);
   });
 
   test('a row naming an object the store does not have answers nothing', async () => {

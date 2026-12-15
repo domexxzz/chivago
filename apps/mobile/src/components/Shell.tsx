@@ -11,6 +11,7 @@ import { strings } from '@chivago/core';
 import { color, gutter, headerGutter, layout, motion, onFill, platformShadow, radius, ruleStrong, ruleStrongTop, shadow } from '../theme/index.ts';
 import { Body, Heading, Label, Thai } from './Type.tsx';
 import { IconButton } from './Button.tsx';
+import { ClipsOnRail, type ClipsWay } from './ClipsDoor.tsx';
 import { LAUNCHER_WIDTH, dockedLauncherPoint, restingLauncherPoint, snapLauncherPoint } from './launcher-position.ts';
 import { useKeepClear } from '../state/keep-clear.ts';
 
@@ -335,7 +336,8 @@ export function TravelHeroBackdrop({
 }
 
 /**
- * Five phone destinations on a soft white surface. Ocean blue and a dot mark the active tab.
+ * Five phone destinations on a soft white surface. Ocean blue and a dot mark
+ * the active tab. The round button over the middle of it is `ClipsDoor`.
  *
  * TWO SHAPES, ONE BAR. On a phone it is the full-width bar wedged against the
  * bottom edge, which is where a thumb is. A wide window has no thumb and no
@@ -456,7 +458,7 @@ export function NavigationRail({
   active, onChange, onOpenBackpack, backpackActive = false,
   onOpenConnectApp, connectAppActive = false,
   onOpenCommunity, communityActive = false,
-  onOpenProfile, profileActive = false,
+  onOpenProfile, profileActive = false, clips,
 }: {
   active: TabKey;
   onChange: (tab: TabKey) => void;
@@ -473,6 +475,8 @@ export function NavigationRail({
   /** Public guest profile for visitors; personal actions remain account-gated. */
   onOpenProfile?: () => void;
   profileActive?: boolean;
+  /** The way to the clips, and on them to posting one. Above the destinations, because it is not one. */
+  clips?: ClipsWay;
 }) {
   const { width } = useWindowDimensions();
   const expanded = width >= 1200;
@@ -534,7 +538,6 @@ export function NavigationRail({
   entries.push(...extraEntries);
   return (
     <View
-      accessibilityRole="tablist"
       style={{
         width: expanded ? 220 : 88,
         marginVertical: 18,
@@ -552,7 +555,8 @@ export function NavigationRail({
         <Heading size={expanded ? 20 : 14} colour={color.brandDeep}>ChivarGo</Heading>
         {expanded ? <Label size={9} tracking={0.14} colour={color.neutral600} style={{ marginTop: 3 }}>{t({ en: 'EXPLORE TOGETHER', th: 'ออกเดินทางไปด้วยกัน', zh: '一起探索' })}</Label> : null}
       </View>
-      <View style={{ gap: 8 }}>
+      {clips ? <ClipsOnRail expanded={expanded} {...clips} /> : null}
+      <View accessibilityRole="tablist" style={{ gap: 8 }}>
         {entries.map(({ key, Icon, menuIcon, label, selected, onPress }) => {
           return (
             <Pressable

@@ -61,7 +61,11 @@ import { RegisterScreen } from './src/screens/RegisterScreen.tsx';
 import { ProfileScreen } from './src/screens/ProfileScreen.tsx';
 import { EditProfileScreen } from './src/screens/EditProfileScreen.tsx';
 import { ConnectAppScreen } from './src/screens/ConnectAppScreen.tsx';
+import { CLIPS_DOOR_RISE, ClipsDoor, hasClipsDoor } from './src/components/ClipsDoor.tsx';
+import { ClipComposerScreen } from './src/screens/ClipComposerScreen.tsx';
+import { ClipsScreen } from './src/screens/ClipsScreen.tsx';
 import { CommunityFeedScreen } from './src/screens/CommunityFeedScreen.tsx';
+import { CreatorScreen } from './src/screens/CreatorScreen.tsx';
 import { ShopProfileScreen } from './src/screens/ShopProfileScreen.tsx';
 import { ShopManageScreen } from './src/screens/ShopManageScreen.tsx';
 import { MedalsScreen } from './src/screens/MedalsScreen.tsx';
@@ -81,6 +85,7 @@ import './src/polyfills/location-emitter.ts';
 import { loadLocale, t, useLocale } from './src/i18n/locale.ts';
 import { formatDate } from './src/i18n/format.ts';
 import { loadArea, placeFromUrl } from './src/state/area.ts';
+import { clipFromUrl } from './src/clips/link.ts';
 import { clearGuest, clearLoggedIn, hasLoggedIn, isGuest, setGuest, setLoggedIn } from './src/state/auth.ts';
 import { afterOnboarding, entryAfterGuest } from './src/state/first-run.ts';
 import { GuestBand } from './src/components/GuestGate.tsx';
@@ -259,6 +264,22 @@ export default function App() {
   // state for the same reason `companion` is: it belongs to one pushed screen
   // and nothing else in the app has any use for it.
   const [gameKey, setGameKey] = React.useState<MiniGameKey | null>(null);
+  const openGame = (key: MiniGameKey) => { setGameKey(key); nav.push('miniGame'); };
+  // What the composer opens with: a creator's brief, or nothing from any other door.
+  const [communityDraft, setCommunityDraft] = React.useState('');
+  const openCommunity = (draft = '') => { setCommunityDraft(draft); nav.push('community'); };
+  // What the clip composer starts with, and which clip the viewer lands on.
+  const [clipCaption, setClipCaption] = React.useState('');
+  const openComposer = (caption = '') => { setClipCaption(caption); nav.push('clipNew'); };
+  const [clipStart, setClipStart] = React.useState<string | null>(null);
+  const openClips = (clipId: string | null = null) => { setClipStart(clipId); nav.push('clips'); };
+  /** What the address asked for: a place from a QR code at a pin, or a clip somebody shared. */
+  const openLinked = () => {
+    const place = placeFromUrl();
+    const clip = clipFromUrl();
+    if (place) nav.push('place', { placeId: place });
+    else if (clip) openClips(clip);
+  };
   const toast = useToast();
   // The account first: every other request carries its key in a header.
   const account = useAccount();
@@ -361,8 +382,7 @@ export default function App() {
       nav.selectTab('home');
       // A QR code at a pin carries `?place=`; land on it, over Home, once the
       // app has jumped in - a push before this point was wiped by the jump.
-      const place = placeFromUrl();
-      if (place) nav.push('place', { placeId: place });
+      openLinked();
     }
   }, [profileLoaded, authReady, loggedIn, guest, nav]);
 
@@ -433,8 +453,7 @@ export default function App() {
               // A first-time visitor who scanned a QR at a pin has just
               // answered three questions to get here; the place they scanned
               // is where they land, not Home.
-              const place = placeFromUrl();
-              if (place) nav.push('place', { placeId: place });
+              openLinked();
             }}
           />
         );
@@ -595,10 +614,11 @@ export default function App() {
             onOpen={(id) => nav.push('quest', { questId: id })}
             onOpenMarket={() => nav.push('market')}
             onOpenProfile={() => nav.push('profile')}
-            onOpenGame={(key) => { setGameKey(key); nav.push('miniGame'); }}
+            onOpenGame={openGame}
             onOpenAdventure={() => nav.push('adventure')}
             onOpenParty={() => nav.push('party')}
             onFindParty={() => nav.push('findParty')}
+            onOpenCreator={() => nav.push('creator')}
             initialSection={missionsInitialSection}
             onInitialSectionConsumed={consumeMissionsInitialSection}
           />
@@ -690,7 +710,7 @@ export default function App() {
             onOpenParty={() => { setMissionsInitialSection('party'); nav.selectTab('quests'); }}
             onOpenStays={() => nav.push('stays')}
             onOpenSummon={() => nav.push('summon')}
-            onOpenCommunity={() => nav.push('community')}
+            onOpenCommunity={() => openCommunity()}
             onOpenSafety={() => nav.selectTab('safety')}
             onOpenProfile={() => nav.push('profile')}
             onOpenPlace={(id) => nav.push('place', { placeId: id })}
@@ -719,8 +739,37 @@ export default function App() {
           />
         );
 
+      case 'creator':
+        return (
+          <CreatorScreen
+            onBack={nav.pop}
+            onOpenGame={openGame}
+            onOpenQuest={(id) => nav.push('quest', { questId: id })}
+            onPost={openComposer}
+            onOpenCommunity={() => openCommunity()}
+          />
+        );
       case 'community':
-        return <CommunityFeedScreen onBack={nav.pop} onToast={toast.show} onOpenPlace={(id) => nav.push('place', { placeId: id })} />;
+        return <CommunityFeedScreen initialDraft={communityDraft} onBack={nav.pop} onToast={toast.show} onOpenPlace={(id) => nav.push('place', { placeId: id })} onOpenClips={openClips} />;
+      case 'clips':
+        return <ClipsScreen startId={clipStart} footClear={wideShell || sos.alert ? 0 : CLIPS_DOOR_RISE} onBack={nav.pop} onCreate={() => openComposer()} onToast={toast.show} onOpenPlace={(id, fromClip) => { setClipStart(fromClip); nav.push('place', { placeId: id }); }} />;
+      case 'clipNew':
+        return (
+          <ClipComposerScreen
+            initialCaption={clipCaption}
+            guest={guest}
+            onBack={nav.pop}
+            onToast={toast.show}
+            onWatch={() => openClips()}
+            onIdeas={() => nav.push('creator')}
+            onPosted={(post) => {
+              // Back out of the composer first, so Back from the new clip does not return to an empty one.
+              setClipStart(post.id);
+              nav.pop();
+              if (nav.stack[nav.stack.length - 1] !== 'clips') nav.push('clips');
+            }}
+          />
+        );
 
       case 'profile':
         return (
@@ -997,6 +1046,9 @@ export default function App() {
   */
   const showTabs = nav.screen !== 'onboarding' && nav.screen !== 'login' && nav.screen !== 'register'
     && nav.screen !== 'shopManage' && nav.screen !== 'navigate';
+  const clipsWay = nav.screen === 'clips'
+    ? { posting: true, onPress: () => openComposer() }
+    : { posting: false, onPress: () => openClips() };
 
   return (
     <SafeAreaProvider>
@@ -1021,6 +1073,7 @@ export default function App() {
                 the wallet: on a rail that layer is entered from the backpack,
                 and a tablist with nothing selected strands the reader.
               */
+              clips={nav.screen === 'clipNew' ? undefined : clipsWay}
               onOpenBackpack={() => nav.reset('wallet')}
               backpackActive={nav.screen === 'wallet' || nav.activeTab === 'game'}
               onOpenCommunity={() => nav.reset('community')}
@@ -1051,17 +1104,23 @@ export default function App() {
           moved up to 120. There is nothing to move it above here: the page
           below is a browser and the app cannot see what is under the button.
         */}
-        {showTabs && nav.screen !== 'concierge' && nav.screen !== 'safety' && nav.screen !== 'miniGame' ? (
+        {showTabs && nav.screen !== 'concierge' && nav.screen !== 'safety' && nav.screen !== 'miniGame'
+          && nav.screen !== 'clips' && nav.screen !== 'clipNew' ? (
           <AiGuideButton wide={wideShell} onPress={() => nav.push('concierge')} />
         ) : null}
 
-        {showTabs && !wideShell ? (
-          <TabBar
-            active={nav.activeTab}
-            onChange={nav.selectTab}
-            onOpenLocalPicks={() => nav.reset('localPicks')}
-            localPicksActive={nav.tabOwner === 'localPicks'}
-          />
+        {/* Not under the composer: its own Post button is at the foot of the page. */}
+        {showTabs && !wideShell && nav.screen !== 'clipNew' ? (
+          <>
+            {/* Never over a live SOS: the banner it would cover says where help is being sent. */}
+            {hasClipsDoor(nav.screen) && !sos.alert ? <ClipsDoor {...clipsWay} /> : null}
+            <TabBar
+              active={nav.activeTab}
+              onChange={nav.selectTab}
+              onOpenLocalPicks={() => nav.reset('localPicks')}
+              localPicksActive={nav.tabOwner === 'localPicks'}
+            />
+          </>
         ) : null}
 
         <Toast message={toast.message} />

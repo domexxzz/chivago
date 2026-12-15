@@ -17,6 +17,10 @@ export interface AdminPlace {
 export interface AdminPost {
   id: string; body: string; author: string; createdAt: string; hiddenAt: string | null;
   likes: number; comments: number;
+  /** How many people reported it, and what they said it was. */
+  reports: number; reasons: string[];
+  /** Where its photo or video can be looked at. Null for words alone, and for a hidden post, whose bytes are not served. */
+  mediaUrl: string | null;
 }
 
 const like = (q: string): string => `%${q.trim().replace(/[\\%_]/g, '\\$&')}%`;
@@ -104,15 +108,19 @@ export function setPlaceHidden(db: DB, actor: string, placeId: string, hidden: b
 
 export function adminPosts(db: DB, query = ''): AdminPost[] {
   const q = query.trim();
-  return rows<{ id: string; body: string; author: string; created_at: string; hidden_at: string | null; likes: number; comments: number }>(
-    db.prepare(`SELECT p.id,p.body,u.display_name AS author,p.created_at,p.hidden_at,
+  return rows<{ id: string; body: string; author: string; created_at: string; hidden_at: string | null; likes: number; comments: number; reports: number; reasons: string | null; has_media: number }>(
+    db.prepare(`SELECT p.id,p.body,u.display_name AS author,p.created_at,p.hidden_at,p.media_mime IS NOT NULL AS has_media,
       (SELECT COUNT(*) FROM community_likes l WHERE l.post_id=p.id) AS likes,
-      (SELECT COUNT(*) FROM community_comments c WHERE c.post_id=p.id) AS comments
+      (SELECT COUNT(*) FROM community_comments c WHERE c.post_id=p.id) AS comments,
+      (SELECT COUNT(*) FROM community_reports r WHERE r.post_id=p.id) AS reports,
+      (SELECT GROUP_CONCAT(DISTINCT r.reason) FROM community_reports r WHERE r.post_id=p.id) AS reasons
       FROM community_posts p JOIN users u ON u.id=p.author_id
       WHERE (?='' OR p.body LIKE ? ESCAPE '\\' OR u.display_name LIKE ? ESCAPE '\\')
-      ORDER BY p.created_at DESC LIMIT 150`).all(q, like(q), like(q)),
+      ORDER BY (p.hidden_at IS NULL AND reports>0) DESC,p.created_at DESC LIMIT 150`).all(q, like(q), like(q)),
   ).map((p) => ({ id: p.id, body: p.body, author: p.author, createdAt: p.created_at,
-    hiddenAt: p.hidden_at, likes: Number(p.likes), comments: Number(p.comments) }));
+    hiddenAt: p.hidden_at, likes: Number(p.likes), comments: Number(p.comments),
+    reports: Number(p.reports), reasons: p.reasons ? p.reasons.split(',') : [],
+    mediaUrl: p.has_media && !p.hidden_at ? `/community/media/${p.id}` : null }));
 }
 
 export function setPostHidden(db: DB, actor: string, postId: string, hidden: boolean, now = new Date()): void {

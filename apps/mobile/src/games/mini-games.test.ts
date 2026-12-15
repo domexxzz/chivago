@@ -38,7 +38,8 @@ describe('every mini-game page is self-contained', () => {
     test(`${game.key} carries its artwork in the document`, () => {
       // A `data:` URI is neither fetched nor blocked as mixed content, which
       // is why the pictures are inline rather than in `assets/`.
-      const inline = game.html.match(/data:image\/[a-z]+;base64,/g) ?? [];
+      // Drawn `<svg>` is the same thing by another route: it is the document.
+      const inline = game.html.match(/data:image\/[a-z]+;base64,|<svg /g) ?? [];
       assert.ok(inline.length > 0, `${game.key} has no inline artwork`);
       assert.ok(!/<img[^>]+src="(?!data:)/.test(game.html), `${game.key} loads an image from outside itself`);
     });

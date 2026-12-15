@@ -25,7 +25,8 @@
 
 import { DurableObject } from 'cloudflare:workers';
 
-import { openDurableDatabase, SCHEMA_VERSION } from './db.ts';
+import { clipInAddress, clipPreview, withClipPreview, type ClipPreview } from './clip-preview.ts';
+import { openDurableDatabase, SCHEMA_VERSION, type DB } from './db.ts';
 import type { DurableStorage } from './do-storage.ts';
 import { r2BlobStore, setBlobStore } from './blob-store.ts';
 import { nextDueAt, runDueSweeps, type LastRunAt, type Sweep } from './sweeps.ts';
@@ -58,6 +59,8 @@ export interface Env {
   ENCODER?: DurableObjectNamespace<ChivagoEncoderClass>;
   /** The encoder's shared secret, passed into the container when it starts. */
   CHIVAGO_TRANSCODE_TOKEN?: string;
+  /** The site's one public address, for links that leave it. */
+  CHIVAGO_PUBLIC_URL?: string;
 }
 
 /** The pool. Three, matching `max_instances` in wrangler.jsonc. */
@@ -78,6 +81,7 @@ export class ChivagoPilot extends DurableObject<Env> {
   */
   #app: { fetch: (request: Request) => Response | Promise<Response> } | null = null;
   #sweeps: Sweep[] = [];
+  #db: DB | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -152,9 +156,8 @@ export class ChivagoPilot extends DurableObject<Env> {
       */
       const installed = await ctx.storage.get<number>(SCHEMA_KEY);
       const migrate = installed !== SCHEMA_VERSION;
-      useDatabase(
-        openDurableDatabase(ctx.storage as unknown as DurableStorage, { migrate }),
-      );
+      this.#db = openDurableDatabase(ctx.storage as unknown as DurableStorage, { migrate });
+      useDatabase(this.#db);
       /*
         Written AFTER the migration, never before: a boot that dies halfway
         through `migrate()` must come back and finish, and a version recorded
@@ -184,6 +187,11 @@ export class ChivagoPilot extends DurableObject<Env> {
     const response = await this.#app.fetch(request);
     await this.#pullAlarmForward();
     return response;
+  }
+
+  /** What a clip's link shows in a chat. Called by the Worker below; no route answers with it. */
+  async clipPreview(id: string): Promise<ClipPreview | null> {
+    return this.#db ? clipPreview(this.#db, id) : null;
   }
 
   /**
@@ -238,6 +246,40 @@ export class ChivagoPilot extends DurableObject<Env> {
   }
 }
 
+/** How long a clip's link waits for its preview before opening without one. */
+const PREVIEW_WAIT_MS = 1_500;
+
+/**
+ * The app's page with a clip in its share tags, or null to serve it as it is.
+ *
+ * EVERYBODY GETS THIS PAGE, not only the crawlers: a list of crawlers is a
+ * list that is out of date. So the person tapping the link waits for it too,
+ * and whatever goes wrong here costs the picture and never the app.
+ */
+async function clipPage(id: string, origin: string, env: Env): Promise<Response | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const clip = await Promise.race([
+      env.CHIVAGO.getByName('pilot').clipPreview(id),
+      new Promise<null>((done) => { timer = setTimeout(done, PREVIEW_WAIT_MS, null); }),
+    ]);
+    if (!clip) return null;
+    const page = await env.ASSETS.fetch(`${origin}/`);
+    if (page.status !== 200) return null;
+    const headers = new Headers(page.headers);
+    // These describe the file, and this is no longer the file.
+    for (const name of ['etag', 'last-modified', 'content-length']) headers.delete(name);
+    // One address for a clip, however it was reached: plain http and www both answer.
+    const site = env.CHIVAGO_PUBLIC_URL || origin;
+    return new Response(withClipPreview(await page.text(), clip, site), { headers });
+  } catch (err) {
+    console.error('[chivago] clip preview failed; the page opens without it', id, err);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Static files first, then the one object.
  *
@@ -254,6 +296,12 @@ export class ChivagoPilot extends DurableObject<Env> {
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
+
+    const clip = request.method === 'GET' ? clipInAddress(url) : null;
+    if (clip) {
+      const page = await clipPage(clip, url.origin, env);
+      if (page) return page;
+    }
 
     /*
       THE DRIFT RUN BEFORE THE FILE OF THE SAME NAME. The hourly run lives in

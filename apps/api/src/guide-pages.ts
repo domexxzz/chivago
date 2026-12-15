@@ -189,7 +189,7 @@ const absoluteUrl = (origin: string, url: string | null): string | null => {
   return url.startsWith('/') && !url.startsWith('//') ? origin + url : url;
 };
 
-const esc = (s: string): string =>
+export const esc = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
