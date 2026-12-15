@@ -23,6 +23,7 @@
  */
 
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { UNNAMED } from '@chivago/core';
 import { isPrimary } from './primary.ts';
 import { row, type DB } from './db.ts';
 
@@ -117,7 +118,7 @@ export function registerDevice(
   const deviceKey = generateDeviceKey();
 
   db.prepare('INSERT INTO users (id, display_name, locale, created_at) VALUES (?,?,?,?)')
-    .run(userId, opts.displayName ?? 'Traveller', opts.locale ?? 'en', now);
+    .run(userId, opts.displayName ?? UNNAMED, opts.locale ?? 'en', now);
   db.prepare(
     'INSERT INTO device_keys (key_hash, user_id, label, created_at, last_seen_at) VALUES (?,?,?,?,?)',
   ).run(hashToken(deviceKey), userId, opts.label ?? null, now, now);
