@@ -22,7 +22,9 @@ import { LIFT, THROUGH, useInert } from './layers.ts';
 const DOUBLE_TAP_MS = 300;
 const CAPTION_FOLDED_LINES = 2;
 /** Shorter than this, a phone on its side, the column of marks is taller than the page. It lies down. */
-const LOW_PAGE = 430;
+export const LOW_PAGE = 430;
+/** Lying down, five of them have to end before the round button in the middle of the narrowest phone on its side. */
+const MARK_WIDTH = { standing: 52, lying: 44 };
 
 export interface ClipActions {
   onLike: () => void;
@@ -37,7 +39,7 @@ export interface ClipActions {
 }
 
 export function ClipPage({
-  clip, height, width, near, playback, actions,
+  clip, height, width, near, playback, actions, footClear,
 }: {
   clip: CommunityPost;
   height: number;
@@ -46,6 +48,8 @@ export function ClipPage({
   near: boolean;
   playback: ClipPlayback;
   actions: ClipActions;
+  /** How far up from the foot something lies over the middle of the page. The words keep above it. */
+  footClear: number;
 }) {
   const [burst, setBurst] = React.useState(0);
   const firstTap = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -87,7 +91,7 @@ export function ClipPage({
       <Shade from="top" height={HEAD_SHADE} strength={0.6} />
       <Shade from="foot" height={low ? '100%' : '46%'} strength={0.82} />
       <View style={[StyleSheet.absoluteFill, THROUGH, { flexDirection: low ? 'column' : 'row', alignItems: low ? 'stretch' : 'flex-end', justifyContent: 'flex-end', paddingLeft: 16, paddingRight: 8, paddingBottom: low ? 8 : 20, gap: low ? 4 : 12 }]}>
-        <Words clip={clip} actions={actions} low={low} />
+        <Words clip={clip} actions={actions} low={low} raised={low ? 0 : footClear} />
         <Marks clip={clip} actions={actions} low={low} />
       </View>
     </View>
@@ -141,10 +145,10 @@ function HeartBurst() {
   );
 }
 
-function Words({ clip, actions, low }: { clip: CommunityPost; actions: ClipActions; low: boolean }) {
+function Words({ clip, actions, low, raised }: { clip: CommunityPost; actions: ClipActions; low: boolean; raised: number }) {
   const [open, setOpen] = React.useState(false);
   return (
-    <View style={[THROUGH, { flex: low ? undefined : 1, minWidth: 0, gap: low ? 4 : 9 }]}>
+    <View style={[THROUGH, { flex: low ? undefined : 1, minWidth: 0, gap: low ? 4 : 9, marginBottom: raised }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <Pressable
           onPress={actions.onAuthor}
@@ -208,31 +212,31 @@ function Words({ clip, actions, low }: { clip: CommunityPost; actions: ClipActio
 
 function Marks({ clip, actions, low }: { clip: CommunityPost; actions: ClipActions; low: boolean }) {
   return (
-    <View style={[THROUGH, { flexDirection: low ? 'row' : 'column', alignItems: 'center', gap: 6 }]}>
+    <View style={[THROUGH, { flexDirection: low ? 'row' : 'column', alignItems: 'center', gap: low ? 0 : 6 }]}>
       <Mark
-        Icon={Heart} on={clip.likedByMe} tone="#FF4D67" count={clip.likeCount} onPress={actions.onLike}
+        low={low} Icon={Heart} on={clip.likedByMe} tone="#FF4D67" count={clip.likeCount} onPress={actions.onLike}
         label={clip.likedByMe ? t({ en: 'Unlike', th: 'เลิกถูกใจ', zh: '取消点赞' }) : t({ en: 'Like', th: 'ถูกใจ', zh: '点赞' })}
       />
-      <Mark Icon={MessageCircle} count={clip.commentCount} onPress={actions.onComments} label={t({ en: 'Comments', th: 'ความคิดเห็น', zh: '评论' })} />
-      <Mark Icon={Send} count={clip.shareCount} onPress={actions.onShare} label={t({ en: 'Share', th: 'แชร์', zh: '分享' })} />
+      <Mark low={low} Icon={MessageCircle} count={clip.commentCount} onPress={actions.onComments} label={t({ en: 'Comments', th: 'ความคิดเห็น', zh: '评论' })} />
+      <Mark low={low} Icon={Send} count={clip.shareCount} onPress={actions.onShare} label={t({ en: 'Share', th: 'แชร์', zh: '分享' })} />
       <Mark
-        Icon={Bookmark} on={clip.savedByMe} tone="#FFD166" onPress={actions.onSave}
+        low={low} Icon={Bookmark} on={clip.savedByMe} tone="#FFD166" onPress={actions.onSave}
         label={clip.savedByMe ? t({ en: 'Remove from saved', th: 'เอาออกจากที่บันทึก', zh: '取消收藏' }) : t({ en: 'Save', th: 'บันทึก', zh: '收藏' })}
       />
-      <Mark Icon={Ellipsis} onPress={actions.onMore} label={t({ en: 'More', th: 'ตัวเลือกเพิ่มเติม', zh: '更多' })} />
+      <Mark low={low} Icon={Ellipsis} onPress={actions.onMore} label={t({ en: 'More', th: 'ตัวเลือกเพิ่มเติม', zh: '更多' })} />
     </View>
   );
 }
 
 function Mark({
-  Icon, label, onPress, count, on, tone = '#FFFFFF',
-}: { Icon: typeof Heart; label: string; onPress: () => void; count?: number; on?: boolean; tone?: string }) {
+  low, Icon, label, onPress, count, on, tone = '#FFFFFF',
+}: { low: boolean; Icon: typeof Heart; label: string; onPress: () => void; count?: number; on?: boolean; tone?: string }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={count === undefined ? label : `${label} ${formatInteger(count)}`}
-      style={({ pressed }) => ({ width: 52, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 3, transform: [{ scale: pressed ? 0.9 : 1 }] })}
+      style={({ pressed }) => ({ width: low ? MARK_WIDTH.lying : MARK_WIDTH.standing, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 3, transform: [{ scale: pressed ? 0.9 : 1 }] })}
     >
       <Icon size={28} color={on ? tone : '#FFFFFF'} fill={on ? tone : 'transparent'} strokeWidth={2} />
       {count !== undefined ? <Label size={11} tracking={0} colour="#FFFFFF">{formatInteger(count)}</Label> : null}

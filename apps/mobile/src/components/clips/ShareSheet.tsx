@@ -1,0 +1,134 @@
+/** Sending a clip somewhere else: into a story as a file, or anywhere as a link. */
+
+import React from 'react';
+import { Image, Linking, Platform, View } from 'react-native';
+import { Download, Facebook, Instagram, Link2, Share2 } from 'lucide-react-native';
+
+import type { CommunityPost } from '../../api/client.ts';
+import { copyClipLink, facebookLink, hasAddress, shareClip } from '../../clips/share.ts';
+import { canMakeStory, saveStory, shareStory, storyWay, type Story } from '../../clips/story.ts';
+import { useStory } from '../../clips/use-story.ts';
+import { t } from '../../i18n/locale.ts';
+import { color, gutter } from '../../theme/index.ts';
+import { Button } from '../Button.tsx';
+import { Body, Heading } from '../Type.tsx';
+import { CoverPicture } from './CoverPicture.tsx';
+import { Sheet } from './Sheet.tsx';
+import { SheetRow } from './SheetRow.tsx';
+
+interface Sharing {
+  clip: CommunityPost;
+  /** It left the app, so it is counted. */
+  onShared: () => void;
+  onToast: (message: string) => void;
+  onClose: () => void;
+}
+
+export function ShareSheet({ clip, onShared, onToast, onClose }: Sharing) {
+  const finish = () => { onShared(); onClose(); };
+  // Closed before anything is said: a toast is drawn on the page, under this panel.
+  const sayAndClose = (message: string) => { onClose(); onToast(message); };
+  const sayCopied = () => { onShared(); sayAndClose(t({ en: 'Link copied.', th: 'คัดลอกลิงก์แล้ว', zh: '链接已复制。' })); };
+  const copy = async () => {
+    if (await copyClipLink(clip) === 'copied') sayCopied();
+    else sayAndClose(t({ en: 'The link could not be copied.', th: 'คัดลอกลิงก์ไม่สำเร็จ', zh: '链接复制失败。' }));
+  };
+  const send = async () => {
+    const how = await shareClip(clip);
+    if (how === 'sent') finish();
+    if (how === 'copied') sayCopied();
+  };
+  const sayWhereNext = () => sayAndClose(t({ en: 'The file is downloading. Add it to your story in Instagram or Facebook.', th: 'กำลังดาวน์โหลดไฟล์ เสร็จแล้วเปิด Instagram หรือ Facebook เพื่อลงสตอรี่', zh: '文件正在下载，完成后在 Instagram 或 Facebook 中添加到快拍。' }));
+  const toFacebook = () => {
+    Linking.openURL(facebookLink(clip.id)).then(finish, () => sayAndClose(t({ en: 'Facebook did not open.', th: 'เปิด Facebook ไม่ได้', zh: '无法打开 Facebook。' })));
+  };
+  return (
+    <Sheet title={t({ en: 'Share', th: 'แชร์', zh: '分享' })} onClose={onClose}>
+      <View style={{ paddingBottom: 22 }}>
+        {canMakeStory() ? <ToStory clip={clip} onSent={finish} onSaved={sayWhereNext} /> : null}
+        {hasAddress(clip) ? (
+          <View style={{ borderTopWidth: canMakeStory() ? 1 : 0, borderTopColor: color.neutral200, paddingTop: 6 }}>
+            <SheetRow Icon={Facebook} label={t({ en: 'Post the link on Facebook', th: 'โพสต์ลิงก์ลง Facebook', zh: '将链接发布到 Facebook' })} onPress={toFacebook} />
+            <SheetRow
+              Icon={Link2} label={t({ en: 'Copy link', th: 'คัดลอกลิงก์', zh: '复制链接' })} onPress={() => { void copy(); }}
+              note={t({ en: 'Paste it into your story as a link sticker.', th: 'เอาไปแปะในสตอรี่เป็นสติกเกอร์ลิงก์ได้', zh: '可在快拍中粘贴为链接贴纸。' })}
+            />
+            {hasSheet() ? <SheetRow Icon={Share2} label={t({ en: 'Send the link in another app', th: 'ส่งลิงก์ไปแอปอื่น', zh: '用其他应用发送链接' })} onPress={() => { void send(); }} /> : null}
+          </View>
+        ) : null}
+      </View>
+    </Sheet>
+  );
+}
+
+const hasSheet = () => Platform.OS !== 'web' || typeof navigator.share === 'function';
+
+/** What is in the file, said before it is sent: it is not always the clip itself. */
+const WHAT = {
+  clip: { en: 'Your whole clip, with its sound.', th: 'ส่งคลิปของคุณทั้งคลิป พร้อมเสียง', zh: '发送你的完整短片，包含声音。' },
+  photo: { en: 'Your photo.', th: 'ส่งรูปของคุณ', zh: '发送你的照片。' },
+  card: { en: 'A picture card with their name and where to watch.', th: 'ส่งเป็นการ์ดรูป มีชื่อเจ้าของคลิปและที่ดูคลิปเต็ม', zh: '以图片卡片发送，附作者名字与观看地址。' },
+} as const;
+
+function ToStory({ clip, onSent, onSaved }: { clip: CommunityPost; onSent: () => void; onSaved: () => void }) {
+  const { story, picture, failed, retry } = useStory(clip);
+  const [refused, setRefused] = React.useState(false);
+  const way = story && !refused ? storyWay(story.file) : 'save';
+
+  // Asking for a second sheet while the first is opening is an error, and would read as a refusal.
+  const asking = React.useRef(false);
+
+  // Nothing is awaited before the sheet is asked for. See clips/story.ts.
+  const share = ({ file }: Story) => {
+    if (asking.current) return;
+    asking.current = true;
+    void shareStory(file).then((how) => {
+      asking.current = false;
+      if (how === 'sent') onSent();
+      if (how === 'failed') setRefused(true);
+    });
+  };
+  const expected = clip.mine ? (clip.media?.kind === 'image' ? 'photo' : 'clip') : 'card';
+  return (
+    <View style={{ paddingHorizontal: gutter, paddingTop: 4, paddingBottom: 18, gap: 14 }}>
+      <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
+        <View style={{ width: 84, height: 149, borderRadius: 14, overflow: 'hidden', backgroundColor: '#0B4152' }}>
+          {picture
+            ? <Image accessible={false} source={{ uri: picture }} resizeMode="cover" style={{ width: '100%', height: '100%' }} />
+            : clip.media ? <CoverPicture clip={clip} /> : null}
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Instagram size={22} color="#C13584" />
+            <Facebook size={22} color="#1877F2" />
+          </View>
+          <Heading size={17}>{t({ en: 'Your Instagram or Facebook story', th: 'สตอรี่ Instagram หรือ Facebook', zh: 'Instagram 或 Facebook 快拍' })}</Heading>
+          <Body size={13} colour={color.neutral700}>{t(WHAT[story?.what ?? expected])}</Body>
+        </View>
+      </View>
+      {failed ? (
+        <>
+          <Body size={13} colour="#B3261E">{t({ en: 'The file did not load. Check your connection.', th: 'โหลดไฟล์ไม่สำเร็จ ลองเช็กอินเทอร์เน็ต', zh: '文件加载失败，请检查网络。' })}</Body>
+          <Button label="Try again" thai="ลองอีกครั้ง" chinese="重试" icon={null} onPress={retry} />
+        </>
+      ) : way === 'sheet' || !story ? (
+        <>
+          <Button
+            label="Share to your story" thai="แชร์ลงสตอรี่" chinese="分享到快拍" accessibilityLabel={t({ en: 'Share to your story', th: 'แชร์ลงสตอรี่', zh: '分享到快拍' })}
+            busy={!story} busyLabel={t({ en: 'Getting the file ready…', th: 'กำลังเตรียมไฟล์…', zh: '正在准备文件…' })}
+            icon={null} onPress={() => { if (story) share(story); }}
+          />
+          <Body size={13} colour={color.neutral700}>{t({ en: 'Choose Instagram or Facebook next, then Story.', th: 'เลือก Instagram หรือ Facebook แล้วเลือกสตอรี่', zh: '接下来选择 Instagram 或 Facebook，再选快拍。' })}</Body>
+        </>
+      ) : (
+        <>
+          <Button
+            label="Save the file" thai="บันทึกไฟล์" chinese="保存文件" accessibilityLabel={t({ en: 'Save the file', th: 'บันทึกไฟล์', zh: '保存文件' })}
+            icon={<Download size={18} color="#FFFFFF" />} onPress={() => { saveStory(story.file); onSaved(); }}
+          />
+          <Body size={13} colour={color.neutral700}>{t({ en: 'This browser cannot hand it to an app. Save it, then add it to your story in Instagram or Facebook.', th: 'เบราว์เซอร์นี้ส่งเข้าแอปให้ไม่ได้ บันทึกไฟล์ไว้ก่อน แล้วเลือกลงสตอรี่ในแอป Instagram หรือ Facebook', zh: '此浏览器无法直接发送到应用。请先保存，再在 Instagram 或 Facebook 中添加到快拍。' })}</Body>
+        </>
+      )}
+    </View>
+  );
+}

@@ -27,6 +27,7 @@ import { tint, type TintKey } from '@chivago/tokens';
 
 import creatorHero from '../../assets/quest-sichang-green-journey.png';
 import { api, type CommunityPost } from '../api/client.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Button } from '../components/Button.tsx';
 import { GAME_ICON } from '../components/game-icons.ts';
 import { PushHeader } from '../components/Shell.tsx';
@@ -72,7 +73,7 @@ export function CreatorScreen({
       <PushHeader context={t({ en: 'CREATOR SPACE', th: 'พื้นที่ครีเอเตอร์', zh: '创作者空间' })} onBack={onBack} />
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ width: '100%', maxWidth: 760, alignSelf: 'center', paddingHorizontal: gutter, paddingBottom: 48 }}
+        contentContainerStyle={{ width: '100%', maxWidth: 760, alignSelf: 'center', paddingHorizontal: gutter, paddingBottom: CLIPS_DOOR_CLEAR }}
         showsVerticalScrollIndicator={false}
       >
         <Viewfinder />

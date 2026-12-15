@@ -5,7 +5,6 @@ import { act, createElement as h } from 'react';
 import { pickedFrom, tooMuch } from '../src/clips/picked.ts';
 import { preparePost, type ClipWork } from '../src/clips/post-clip.ts';
 import { ClipCancelled, type ClipSource } from '../src/clips/prepare.ts';
-import { NavigationRail, TabBar } from '../src/components/Shell.tsx';
 import { placesNamed } from '../src/components/clips/PlaceSheet.tsx';
 import { ClipComposerScreen } from '../src/screens/ClipComposerScreen.tsx';
 import { clip } from './clip-fixtures.ts';
@@ -212,38 +211,5 @@ describe('finding a place', () => {
     assert.deepEqual(placesNamed(places, 'ท่าเรือ').map((p) => p.id), ['a']);
     assert.deepEqual(placesNamed(places, 'CAVE').map((p) => p.id), ['b']);
     assert.equal(placesNamed(places, ' ').length, 2);
-  });
-});
-
-describe('the way in', () => {
-  test('the plus sits beside Game, is a button and not a tab, and opens the composer', async () => {
-    let opened = 0;
-    const ui = mount(h(TabBar, { active: 'home', onChange: () => {}, onOpenLocalPicks: () => {}, onCreate: () => { opened += 1; } }));
-    assert.deepEqual([...new Set(ui.labels())], ['Home', 'Map', 'Game', 'Post a clip', 'Collect', 'Local Picks']);
-    assert.equal(ui.find('Post a clip')?.props.accessibilityRole, 'button');
-    await ui.press('Post a clip');
-    assert.equal(opened, 1);
-    ui.unmount();
-  });
-
-  test('six cells on a phone leave no room for two words, so the last one shows one', () => {
-    const bar = (onCreate?: () => void) => mount(h(TabBar, { active: 'home', onChange: () => {}, onOpenLocalPicks: () => {}, onCreate }));
-    const six = bar(() => {});
-    assert.match(six.text(), /Picks/);
-    assert.doesNotMatch(six.text(), /Local Picks/);
-    // Said in full to a screen reader, with the word on screen inside it.
-    assert.ok(six.find('Local Picks'));
-    six.unmount();
-    const five = bar();
-    assert.match(five.text(), /Local Picks/);
-    five.unmount();
-  });
-
-  test('the wide rail has it too', async () => {
-    let opened = 0;
-    const ui = mount(h(NavigationRail, { active: 'home', onChange: () => {}, onCreate: () => { opened += 1; } }));
-    await ui.press('Post a clip');
-    assert.equal(opened, 1);
-    ui.unmount();
   });
 });

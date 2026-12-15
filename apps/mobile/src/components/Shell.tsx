@@ -11,7 +11,7 @@ import { strings } from '@chivago/core';
 import { color, gutter, headerGutter, layout, motion, onFill, platformShadow, radius, ruleStrong, ruleStrongTop, shadow } from '../theme/index.ts';
 import { Body, Heading, Label, Thai } from './Type.tsx';
 import { IconButton } from './Button.tsx';
-import { CreateCell, CreateOnRail } from './CreateButton.tsx';
+import { ClipsOnRail, type ClipsWay } from './ClipsDoor.tsx';
 import { LAUNCHER_WIDTH, dockedLauncherPoint, restingLauncherPoint, snapLauncherPoint } from './launcher-position.ts';
 import { useKeepClear } from '../state/keep-clear.ts';
 
@@ -336,8 +336,8 @@ export function TravelHeroBackdrop({
 }
 
 /**
- * Five phone destinations on a soft white surface, and one thing to do: the
- * plus that posts a clip. Ocean blue and a dot mark the active tab.
+ * Five phone destinations on a soft white surface. Ocean blue and a dot mark
+ * the active tab. The round button over the middle of it is `ClipsDoor`.
  *
  * TWO SHAPES, ONE BAR. On a phone it is the full-width bar wedged against the
  * bottom edge, which is where a thumb is. A wide window has no thumb and no
@@ -347,14 +347,12 @@ export function TravelHeroBackdrop({
 export const WIDE_TABS_AT = 940;
 
 export function TabBar({
-  active, onChange, onOpenLocalPicks, localPicksActive = false, onCreate,
+  active, onChange, onOpenLocalPicks, localPicksActive = false,
 }: {
   active: TabKey;
   onChange: (tab: TabKey) => void;
   onOpenLocalPicks: () => void;
   localPicksActive?: boolean;
-  /** Opens the clip composer, from a plus beside the Game cell. Omitted, the bar is its five tabs. */
-  onCreate?: () => void;
 }) {
   const { width } = useWindowDimensions();
   const floating = width >= WIDE_TABS_AT;
@@ -365,9 +363,6 @@ export function TabBar({
     { key: 'collect', label: t(strings.tabs.game), menuIcon: 'my-backpack' as MenuIconKey, selected: active === 'game' && !localPicksActive, onPress: () => onChange('game') },
     { key: 'local-picks', label: t({ en: 'Local Picks', th: 'ร้านเด็ด', zh: '本地精选' }), menuIcon: 'local-picks' as MenuIconKey, selected: localPicksActive, onPress: onOpenLocalPicks },
   ];
-  // With the plus in it the bar has six cells, 49px of words each on a 320px
-  // phone, and "Local Picks" needs 66. The full name stays the accessible one.
-  const shortPicks = onCreate && !floating ? t({ en: 'Picks', th: 'ร้านเด็ด', zh: '本地精选' }) : null;
   return (
     <View
       style={floating ? {
@@ -387,9 +382,8 @@ export function TabBar({
       {entries.map(({ key, label, menuIcon, selected: isActive, onPress }) => {
         const fg = isActive ? '#005BBB' : '#52749D';
         return (
-          <React.Fragment key={key}>
-          {key === 'collect' && onCreate ? <CreateCell onPress={onCreate} /> : null}
           <Pressable
+            key={key}
             onPress={onPress}
             accessibilityRole="tab"
             // `aria-selected`, not `accessibilityState`: react-native-web no
@@ -422,11 +416,10 @@ export function TabBar({
               numberOfLines={1}
               style={{ width: '100%', textAlign: 'center', fontWeight: isActive ? '700' : '500' }}
             >
-              {key === 'local-picks' && shortPicks ? shortPicks : label}
+              {label}
             </Label>
             <View style={{ width: 30, height: 3.5, borderRadius: 2, backgroundColor: isActive ? '#005EB9' : 'transparent', marginTop: 1 }} />
           </Pressable>
-          </React.Fragment>
         );
       })}
     </View>
@@ -465,7 +458,7 @@ export function NavigationRail({
   active, onChange, onOpenBackpack, backpackActive = false,
   onOpenConnectApp, connectAppActive = false,
   onOpenCommunity, communityActive = false,
-  onOpenProfile, profileActive = false, onCreate,
+  onOpenProfile, profileActive = false, clips,
 }: {
   active: TabKey;
   onChange: (tab: TabKey) => void;
@@ -482,8 +475,8 @@ export function NavigationRail({
   /** Public guest profile for visitors; personal actions remain account-gated. */
   onOpenProfile?: () => void;
   profileActive?: boolean;
-  /** Opens the clip composer. Above the destinations, because it is not one. */
-  onCreate?: () => void;
+  /** The way to the clips, and on them to posting one. Above the destinations, because it is not one. */
+  clips?: ClipsWay;
 }) {
   const { width } = useWindowDimensions();
   const expanded = width >= 1200;
@@ -562,7 +555,7 @@ export function NavigationRail({
         <Heading size={expanded ? 20 : 14} colour={color.brandDeep}>ChivarGo</Heading>
         {expanded ? <Label size={9} tracking={0.14} colour={color.neutral600} style={{ marginTop: 3 }}>{t({ en: 'EXPLORE TOGETHER', th: 'ออกเดินทางไปด้วยกัน', zh: '一起探索' })}</Label> : null}
       </View>
-      {onCreate ? <CreateOnRail expanded={expanded} onPress={onCreate} /> : null}
+      {clips ? <ClipsOnRail expanded={expanded} {...clips} /> : null}
       <View accessibilityRole="tablist" style={{ gap: 8 }}>
         {entries.map(({ key, Icon, menuIcon, label, selected, onPress }) => {
           return (

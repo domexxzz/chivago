@@ -61,6 +61,7 @@ import { RegisterScreen } from './src/screens/RegisterScreen.tsx';
 import { ProfileScreen } from './src/screens/ProfileScreen.tsx';
 import { EditProfileScreen } from './src/screens/EditProfileScreen.tsx';
 import { ConnectAppScreen } from './src/screens/ConnectAppScreen.tsx';
+import { CLIPS_DOOR_RISE, ClipsDoor, hasClipsDoor } from './src/components/ClipsDoor.tsx';
 import { ClipComposerScreen } from './src/screens/ClipComposerScreen.tsx';
 import { ClipsScreen } from './src/screens/ClipsScreen.tsx';
 import { CommunityFeedScreen } from './src/screens/CommunityFeedScreen.tsx';
@@ -751,7 +752,7 @@ export default function App() {
       case 'community':
         return <CommunityFeedScreen initialDraft={communityDraft} onBack={nav.pop} onToast={toast.show} onOpenPlace={(id) => nav.push('place', { placeId: id })} onOpenClips={openClips} />;
       case 'clips':
-        return <ClipsScreen startId={clipStart} onBack={nav.pop} onCreate={() => openComposer()} onToast={toast.show} onOpenPlace={(id, fromClip) => { setClipStart(fromClip); nav.push('place', { placeId: id }); }} />;
+        return <ClipsScreen startId={clipStart} footClear={wideShell || sos.alert ? 0 : CLIPS_DOOR_RISE} onBack={nav.pop} onCreate={() => openComposer()} onToast={toast.show} onOpenPlace={(id, fromClip) => { setClipStart(fromClip); nav.push('place', { placeId: id }); }} />;
       case 'clipNew':
         return (
           <ClipComposerScreen
@@ -1045,6 +1046,9 @@ export default function App() {
   */
   const showTabs = nav.screen !== 'onboarding' && nav.screen !== 'login' && nav.screen !== 'register'
     && nav.screen !== 'shopManage' && nav.screen !== 'navigate';
+  const clipsWay = nav.screen === 'clips'
+    ? { posting: true, onPress: () => openComposer() }
+    : { posting: false, onPress: () => openClips() };
 
   return (
     <SafeAreaProvider>
@@ -1069,7 +1073,7 @@ export default function App() {
                 the wallet: on a rail that layer is entered from the backpack,
                 and a tablist with nothing selected strands the reader.
               */
-              onCreate={nav.screen === 'clipNew' ? undefined : () => openComposer()}
+              clips={nav.screen === 'clipNew' ? undefined : clipsWay}
               onOpenBackpack={() => nav.reset('wallet')}
               backpackActive={nav.screen === 'wallet' || nav.activeTab === 'game'}
               onOpenCommunity={() => nav.reset('community')}
@@ -1107,13 +1111,16 @@ export default function App() {
 
         {/* Not under the composer: its own Post button is at the foot of the page. */}
         {showTabs && !wideShell && nav.screen !== 'clipNew' ? (
-          <TabBar
-            onCreate={() => openComposer()}
-            active={nav.activeTab}
-            onChange={nav.selectTab}
-            onOpenLocalPicks={() => nav.reset('localPicks')}
-            localPicksActive={nav.tabOwner === 'localPicks'}
-          />
+          <>
+            {/* Never over a live SOS: the banner it would cover says where help is being sent. */}
+            {hasClipsDoor(nav.screen) && !sos.alert ? <ClipsDoor {...clipsWay} /> : null}
+            <TabBar
+              active={nav.activeTab}
+              onChange={nav.selectTab}
+              onOpenLocalPicks={() => nav.reset('localPicks')}
+              localPicksActive={nav.tabOwner === 'localPicks'}
+            />
+          </>
         ) : null}
 
         <Toast message={toast.message} />

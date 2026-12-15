@@ -5,7 +5,7 @@ import { createElement as h } from 'react';
 
 import { keyAction } from '../src/clips/use-clip-keys.ts';
 import { joined } from '../src/clips/use-clip-feed.ts';
-import { ClipsScreen } from '../src/screens/ClipsScreen.tsx';
+import { ClipsScreen, pageWidth } from '../src/screens/ClipsScreen.tsx';
 import { mountScreen, offline, refuses, server, settle } from './interact.ts';
 import { clip } from './clip-fixtures.ts';
 
@@ -49,6 +49,25 @@ describe('watching clips', () => {
     await settle();
     assert.ok(ui.find('Like 4'), 'a refused like stayed on screen');
     assert.equal(said.length, 1);
+    ui.unmount();
+  });
+
+  test('Share opens the ways out, and a copied link is counted as one', async () => {
+    const copied: string[] = [];
+    const had = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (words: string) => { copied.push(words); } } });
+    const { ui, said, net } = await open({
+      'GET /community/clips': { clips: [one], next: null },
+      'POST /community/posts/one/share': { shareCount: 1 },
+    });
+    await ui.press('Share 0');
+    await ui.press('Copy link');
+    if (had) Object.defineProperty(navigator, 'clipboard', had); else delete (navigator as never as Record<string, unknown>).clipboard;
+    assert.match(copied[0]!, /\?clip=one$/);
+    assert.deepEqual(said, ['Link copied.']);
+    assert.ok(net.calls.some((c) => c.path.endsWith('/one/share')));
+    assert.ok(ui.find('Share 1'), 'the count did not move');
+    assert.equal(ui.find('Copy link'), undefined, 'the sheet stayed open');
     ui.unmount();
   });
 
@@ -270,5 +289,11 @@ describe('the keys and the list', () => {
 
   test('a page that overlaps the last one adds only what is new', () => {
     assert.deepEqual(joined([one], [one, two]).map((c) => c.id), ['one', 'two']);
+  });
+
+  test('a wide screen gets a column, and a phone on its side the whole width', () => {
+    assert.equal(pageWidth({ width: 1010, height: 720 }), 405);
+    assert.equal(pageWidth({ width: 667, height: 250 }), 667, 'a column here is thinner than its own row of marks');
+    assert.equal(pageWidth({ width: 375, height: 690 }), 375);
   });
 });
