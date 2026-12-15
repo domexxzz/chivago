@@ -1345,19 +1345,37 @@ export const SEED_QUESTS: Quest[] = [
     2026 returns an empty table however well it is walked.
 
     Walking order, north to south: segments 36, 37, 32, 31, 30, 29, all on
-    Tham Phang, 3,109 m end to end.
+    Tham Phang, 3,090 m end to end.
 
     THE COORDINATES CAME OFF THE PUBLISHED COASTLINE, NOT OFF THE ISLAND.
     Each is a point on its own segment's OpenStreetMap path - the same points
     `metresToSegment` measures to - so each sits 0 m from the shoreline it is
-    meant to credit and nearer to none other. The closest two pins are 243 m
-    apart, which clears two touching 120 m fences by 3 m; moving that pair
-    together would put one person inside two quests at once. What none of
-    this establishes is that a human being can stand there: the line is a
-    coastline, not a path, and a point on it may be a cliff, water or
-    somebody's land. Whoever walks the island moves every pin to ground a
-    person can reach and runs the distance check again before the day counts
-    - docs/99-the-field-day-th.md, section 2.
+    meant to credit and nearer to none other.
+
+    TWO MARGINS DECIDE WHERE A PIN MAY GO, and the quiet one is the one that
+    matters. The loud margin is the fences: the closest pair is SG-10 and
+    SG-11 at 394 m, which clears two touching 120 m fences by 154 m, and
+    closing that gap would only put one person inside two quests at once -
+    wrong, and visible the moment it happens.
+
+    The quiet margin is attribution. `weighedProofs` reads `q.lat/q.lng`, the
+    PIN, not where the walker stood, so the segment a pin is nearest to is the
+    segment every kilogram under it is credited to. Push a pin past the
+    halfway line to its neighbour and two quests credit one segment: six
+    distinct shorelines become five, `rankAgreement` returns null below
+    `MIN_SEGMENTS_FOR_AGREEMENT`, and the page goes blank with no error
+    anywhere - proofs still submit, weigh and approve exactly as before. The
+    thinnest margin in this set is SG-06 at 125.5 m. SG-09 used to hold that
+    record at 72.9 m, and was moved 207 m south along its own segment on 15
+    December 2026 to the point on segment 31 furthest from both neighbours;
+    it now has 147.8 m, and the walk is better balanced for it.
+
+    What none of this establishes is that a human being can stand there: the
+    line is a coastline, not a path, and a point on it may be a cliff, water
+    or somebody's land. Whoever walks the island moves every pin to ground a
+    person can reach - and `node scripts/island-pins.mjs` answers both margins
+    for a moved pin on the spot, because the quiet one cannot be eyeballed
+    from a beach. docs/99-the-field-day-th.md, section 2.
 
     EXP only and `rewardPoints: 0`, like the five above, because this pilot
     has never promised a payment and six more quests are not where that
@@ -1420,7 +1438,7 @@ export const SEED_QUESTS: Quest[] = [
     duration: { en: 'Pilot schedule', th: 'ตามรอบทดลอง', zh: '试运行时段' },
     rewardPoints: 0, rewardExp: 200, rewardCurrency: 'trip',
     host: SEED_HOSTS.sichangTeam!, kind: 'today',
-    lat: 13.134918, lng: 100.807114, geofenceRadiusM: 120,
+    lat: 13.133267, lng: 100.807669, geofenceRadiusM: 120,
   },
   {
     id: 'q-sg-shore-30',

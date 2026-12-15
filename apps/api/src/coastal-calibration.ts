@@ -28,6 +28,8 @@
  * `attributionNote` exists so the page cannot forget to say so.
  */
 
+import { metresToShoreSegment } from '@chivago/core';
+
 import { rows, type DB } from './db.ts';
 
 /** A published shoreline segment, as the drift sidecar carries it. */
@@ -296,30 +298,17 @@ export function runInForceAt(db: DB, when: string): DriftRun | null {
 }
 
 /** Metres between two coordinates, which at this scale needs no ellipsoid. */
-function metresBetween(aLat: number, aLng: number, bLat: number, bLng: number): number {
-  const earth = 6_371_000;
-  const dLat = ((bLat - aLat) * Math.PI) / 180;
-  const dLng = ((bLng - aLng) * Math.PI) / 180;
-  const midLat = ((aLat + bLat) / 2) * (Math.PI / 180);
-  const x = dLng * Math.cos(midLat);
-  return Math.sqrt(dLat * dLat + x * x) * earth;
-}
+/*
+  The measurement moved to `@chivago/core`'s `shore-pins`, unchanged.
 
-/**
- * Distance to the nearest point of the segment's own path, not to a centroid.
- *
- * A segment is a run of coastline, and some of these bend round a headland.
- * The centroid of such a path can sit in the water, or inland, further from
- * the beach than either end of it.
- */
-function metresToSegment(segment: DriftSegment, lat: number, lng: number): number {
-  let best = Infinity;
-  for (const [pointLng, pointLat] of segment.path) {
-    const metres = metresBetween(lat, lng, pointLat, pointLng);
-    if (metres < best) best = metres;
-  }
-  return best;
-}
+  It did not move to be tidy. A pin's SAFETY - how far it may be carried to
+  reachable ground before it starts crediting its neighbour's shoreline - is
+  the same measurement as the attribution this file performs, and while the
+  two lived apart nothing stopped them drifting. They are now one function,
+  so `scripts/island-pins.mjs` on a beach and `coastalCalibration` in the
+  Worker cannot reach different answers about the same pin.
+*/
+const metresToSegment = metresToShoreSegment;
 
 interface WeighedProof {
   weight_kg: number;
