@@ -27,6 +27,7 @@ import type { Offer, Place, Quest, QuestHost, AirStation } from './types.ts';
 import type { TransitRoute } from './transit.ts';
 import { metresBetween } from './presence.ts';
 import { dropOffQuests } from './drop-off.ts';
+import { creatorQuests } from './creator-quests.ts';
 
 // ---------------------------------------------------------------------------
 // Hosts
@@ -1485,6 +1486,8 @@ export function isActiveQuestCode(code: string): boolean {
 export const ACTIVE_QUESTS: Quest[] = [
   ...SEED_QUESTS.filter((quest) => isActiveQuestCode(quest.code)),
   ...dropOffQuests(),
+  // Creator briefs, on the same terms: none until a host agrees to review.
+  ...creatorQuests(SEED_HOSTS.sichangTeam!),
 ];
 
 /**

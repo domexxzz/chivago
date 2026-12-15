@@ -3,7 +3,8 @@ import { test, describe, afterEach } from 'node:test';
 import { createElement as h } from 'react';
 
 import { RANKED_BY } from '@chivago/core';
-import { GAME_ICON, MissionsScreen } from '../src/screens/MissionsScreen.tsx';
+import { GAME_ICON } from '../src/components/game-icons.ts';
+import { MissionsScreen } from '../src/screens/MissionsScreen.tsx';
 import { mountScreen, server, offline } from './interact.ts';
 import { MINI_GAMES } from '../src/games/index.ts';
 import * as fx from './fixtures.ts';

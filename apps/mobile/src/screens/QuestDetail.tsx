@@ -364,12 +364,18 @@ function PilotBriefPanel({
     <View style={[shadow.card, { marginHorizontal: gutter, marginTop: 14, padding: 18, borderRadius: 24, backgroundColor: '#F4FCFE', borderWidth: 1.5, borderColor: '#71D6E2' }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <View style={{ flex: 1 }}>
-          <Label size={10} tracking={0.14} colour={color.brand}>{t({ en: 'KOH SICHANG PILOT', th: 'เควสทดลองเกาะสีชัง', zh: '锡昌岛试点任务' })}</Label>
-          <Heading size={19} colour={color.brandDeep} style={{ marginTop: 4 }}>{t({ en: 'Completion criteria', th: 'เงื่อนไขการสำเร็จ', zh: '完成条件' })}</Heading>
+          <Label size={10} tracking={0.14} colour={color.brand}>{brief.creator
+            ? t({ en: 'CREATOR BRIEF', th: 'โจทย์ครีเอเตอร์', zh: '创作者题目' })
+            : t({ en: 'KOH SICHANG PILOT', th: 'เควสทดลองเกาะสีชัง', zh: '锡昌岛试点任务' })}</Label>
+          <Heading size={19} colour={color.brandDeep} style={{ marginTop: 4 }}>{brief.creator
+            ? t({ en: 'What to film', th: 'สิ่งที่ต้องถ่าย', zh: '拍摄内容' })
+            : t({ en: 'Completion criteria', th: 'เงื่อนไขการสำเร็จ', zh: '完成条件' })}</Heading>
         </View>
-        <View style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: '#FFF0C2' }}>
-          <Label size={9} tracking={0.1} colour="#705000">PILOT</Label>
-        </View>
+        {brief.creator ? null : (
+          <View style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: '#FFF0C2' }}>
+            <Label size={9} tracking={0.1} colour="#705000">PILOT</Label>
+          </View>
+        )}
       </View>
       <Body size={14} colour={color.neutral700} style={{ marginTop: 10 }}>{t(brief.summary)}</Body>
       <View style={{ marginTop: 14, gap: 10 }}>

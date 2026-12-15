@@ -43,6 +43,8 @@ export type ScreenKey =
   | 'companion' | 'passport' | 'account' | 'party' | 'findParty' | 'game' | 'adventure' | 'journal' | 'season'
   | 'mascots' | 'mascot' | 'fashion' | 'profile' | 'medals' | 'stays' | 'fair' | 'campus' | 'buildings'
   | 'summon' | 'editProfile' | 'connectApp' | 'community' | 'shop' | 'shopManage' | 'localPicks' | 'miniGame'
+  /** Briefs, practice and posts for content creators (docs/85). Reached from Game&Quest. */
+  | 'creator'
   /** Photograph washed-up rubbish for the municipality. Reached from Home, only where somebody reads it. */
   | 'debrisReport'
   /** Boats and piers (CHV-30). Reached from Home, only where a pier has been surveyed. */
@@ -138,7 +140,7 @@ const OWNING_TAB: Record<ScreenKey, TabKey> = {
   // Quests is what owns them. Left as `game` this lit the Game tab while the
   // reader was in a game they opened from Quests, and back popped them to a
   // tab they had not been on.
-  miniGame: 'quests',
+  miniGame: 'quests', creator: 'quests',
   // The wallet kept its screen and lost its tab, so Home stays lit behind it -
   // the same place its door is.
   wallet: 'home', market: 'home', account: 'home', connectApp: 'home', community: 'home',
