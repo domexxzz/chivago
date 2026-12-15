@@ -46,6 +46,7 @@ import { gameRadius, gameShadow } from '@chivago/tokens';
 import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, gutter, radius, shadow } from '../theme/index.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { GameScene, Medal, Tray, TrayLine } from '../components/Game.tsx';
 import { Creature } from '../components/Creature.tsx';
@@ -109,7 +110,7 @@ export function GameScreen({
         </>
       ) : null}
 
-      <View style={{ height: 32 }} />
+      <View style={{ height: CLIPS_DOOR_CLEAR }} />
     </ScrollView>
   );
 }

@@ -12,12 +12,13 @@ import { ChevronDown, ChevronLeft, ChevronUp, Clapperboard, Volume2, VolumeX } f
 import type { Bilingual } from '@chivago/core';
 
 import { api, type ClipTab, type CommunityPost } from '../api/client.ts';
-import { copyClipLink, shareClip, type Shared } from '../clips/share.ts';
+import { copyClipLink } from '../clips/share.ts';
 import { useClipFeed, type ClipFeed, type ClipList } from '../clips/use-clip-feed.ts';
 import { useClipKeys } from '../clips/use-clip-keys.ts';
 import { Button } from '../components/Button.tsx';
-import { ClipPage, type ClipActions } from '../components/clips/ClipPage.tsx';
+import { ClipPage, LOW_PAGE, type ClipActions } from '../components/clips/ClipPage.tsx';
 import { AuthorSheet, CommentsSheet, MenuSheet } from '../components/clips/ClipSheets.tsx';
+import { ShareSheet } from '../components/clips/ShareSheet.tsx';
 import { LIFT, THROUGH } from '../components/clips/layers.ts';
 import { LoadingState } from '../components/States.tsx';
 import { Body, Heading } from '../components/Type.tsx';
@@ -49,7 +50,7 @@ const EMPTY: Record<ClipTab, { title: Bilingual; body: Bilingual }> = {
   },
 };
 
-type Open = { sheet: 'comments' | 'menu'; clipId: string } | { sheet: 'author'; authorId: string } | null;
+type Open = { sheet: 'comments' | 'menu' | 'share'; clipId: string } | { sheet: 'author'; authorId: string } | null;
 
 /** Sound stays the way it was left for as long as the app is open. Silent to begin with, as a phone on a ferry should be. */
 let soundWanted = false;
@@ -59,11 +60,21 @@ const DRAWN_EACH_SIDE = 2;
 const NEARLY_OUT = 3;
 const WIDE_FROM = 640;
 
+/**
+ * A phone-shaped column in the middle of a wide screen, or the whole of a
+ * narrow one. A phone on its side is wide too, but a column cut from its
+ * height is thinner than the row of marks on it, so that takes the whole width.
+ */
+export const pageWidth = ({ width, height }: { width: number; height: number }): number =>
+  (width >= WIDE_FROM && height >= LOW_PAGE ? Math.min(width, Math.round((height * 9) / 16)) : width);
+
 export function ClipsScreen({
-  startId = null, onBack, onCreate, onToast, onOpenPlace,
+  startId = null, footClear = 0, onBack, onCreate, onToast, onOpenPlace,
 }: {
   /** The clip to open on: one just posted, or one in a shared link. */
   startId?: string | null;
+  /** How far up the page the round button over the bar reaches. */
+  footClear?: number;
   onBack: () => void;
   onCreate: () => void;
   onToast: (message: string) => void;
@@ -83,8 +94,8 @@ export function ClipsScreen({
       {feed.clips.length > 0 ? (
         <Reel
           key={`${'tab' in list ? list.tab : list.author}:${first ?? ''}`}
-          feed={feed} sound={sound} setSound={setSound} covered={open !== null}
-          onOpen={setOpen} onToast={onToast} onOpenPlace={onOpenPlace}
+          feed={feed} footClear={footClear} sound={sound} setSound={setSound} covered={open !== null}
+          onOpen={setOpen} onOpenPlace={onOpenPlace}
         />
       ) : (
         <Nothing list={list} loading={feed.loading} error={feed.error} onRetry={feed.reload} onCreate={onCreate} />
@@ -100,6 +111,9 @@ export function ClipsScreen({
       {open?.sheet === 'menu' && opened ? (
         <MenuSheet clip={opened} onClose={() => setOpen(null)} {...menuActions(opened, feed, onToast, () => setOpen(null))} />
       ) : null}
+      {open?.sheet === 'share' && opened ? (
+        <ShareSheet clip={opened} onShared={() => feed.shared(opened)} onToast={onToast} onClose={() => setOpen(null)} />
+      ) : null}
       {open?.sheet === 'author' ? (
         <AuthorSheet
           authorId={open.authorId}
@@ -112,14 +126,13 @@ export function ClipsScreen({
   );
 }
 
-const sayShared = (how: Shared, onToast: (message: string) => void) => {
-  if (how === 'copied') onToast(t({ en: 'Link copied.', th: 'คัดลอกลิงก์แล้ว', zh: '链接已复制。' }));
-  if (how === 'not-possible') onToast(t({ en: 'There is no link to share for this one.', th: 'คลิปนี้ยังไม่มีลิงก์ให้แชร์ เพราะอยู่ในเครื่องนี้เท่านั้น', zh: '该短片仅保存在本机，没有可分享的链接。' }));
-};
+const sayCopied = (copied: boolean, onToast: (message: string) => void) => onToast(copied
+  ? t({ en: 'Link copied.', th: 'คัดลอกลิงก์แล้ว', zh: '链接已复制。' })
+  : t({ en: 'There is no link to share for this one.', th: 'คลิปนี้ยังไม่มีลิงก์ให้แชร์ เพราะอยู่ในเครื่องนี้เท่านั้น', zh: '该短片仅保存在本机，没有可分享的链接。' }));
 
 function menuActions(clip: CommunityPost, feed: ClipFeed, onToast: (message: string) => void, close: () => void) {
   return {
-    onCopyLink: () => { void copyClipLink(clip).then((how) => { close(); sayShared(how, onToast); }); },
+    onCopyLink: () => { void copyClipLink(clip).then((how) => { close(); sayCopied(how === 'copied', onToast); }); },
     onDelete: async () => {
       const result = await api.deleteCommunityPost(clip.id);
       if (!result.ok) { onToast(result.error); return; }
@@ -138,15 +151,15 @@ function menuActions(clip: CommunityPost, feed: ClipFeed, onToast: (message: str
 }
 
 function Reel({
-  feed, sound, setSound, covered, onOpen, onToast, onOpenPlace,
+  feed, footClear, sound, setSound, covered, onOpen, onOpenPlace,
 }: {
   feed: ClipFeed;
+  footClear: number;
   sound: boolean;
   setSound: (on: boolean) => void;
   /** A sheet is over it, so the keys belong to the sheet. */
   covered: boolean;
   onOpen: (open: Open) => void;
-  onToast: (message: string) => void;
   onOpenPlace: (placeId: string, fromClip: string) => void;
 }) {
   const window = useWindowDimensions();
@@ -157,7 +170,7 @@ function Reel({
   const { clips, next, loadMore } = feed;
   const active = Math.min(at, clips.length - 1);
   const wide = box.width >= WIDE_FROM;
-  const width = wide ? Math.min(box.width, Math.round((box.height * 9) / 16)) : box.width;
+  const width = pageWidth(box);
 
   React.useEffect(() => { if (next && active >= clips.length - NEARLY_OUT) loadMore(); }, [active, clips.length, next]);
   React.useEffect(() => { setPaused(false); }, [active]);
@@ -189,9 +202,9 @@ function Reel({
           <View key={clip.id} style={{ height: box.height, width }} />
         ) : (
           <ClipPage
-            key={clip.id} clip={clip} height={box.height} width={width} near={Math.abs(i - active) <= 1}
+            key={clip.id} clip={clip} height={box.height} width={width} near={Math.abs(i - active) <= 1} footClear={footClear}
             playback={{ active: i === active, paused, sound, onSoundRefused }}
-            actions={pageActions(clip, { feed, onOpen, onToast, onOpenPlace, onTogglePause: () => setPaused((v) => !v) })}
+            actions={pageActions(clip, { feed, onOpen, onOpenPlace, onTogglePause: () => setPaused((v) => !v) })}
           />
         )))}
       </ScrollView>
@@ -205,8 +218,8 @@ function Reel({
   );
 }
 
-function pageActions(clip: CommunityPost, { feed, onOpen, onToast, onOpenPlace, onTogglePause }: {
-  feed: ClipFeed; onOpen: (open: Open) => void; onToast: (message: string) => void;
+function pageActions(clip: CommunityPost, { feed, onOpen, onOpenPlace, onTogglePause }: {
+  feed: ClipFeed; onOpen: (open: Open) => void;
   onOpenPlace: (placeId: string, fromClip: string) => void; onTogglePause: () => void;
 }): ClipActions {
   return {
@@ -218,12 +231,7 @@ function pageActions(clip: CommunityPost, { feed, onOpen, onToast, onOpenPlace, 
     onMore: () => onOpen({ sheet: 'menu', clipId: clip.id }),
     onAuthor: () => onOpen({ sheet: 'author', authorId: clip.author.id }),
     onPlace: () => { if (clip.place) onOpenPlace(clip.place.id, clip.id); },
-    onShare: () => {
-      void shareClip(clip).then((how) => {
-        if (how === 'sent' || how === 'copied') feed.shared(clip);
-        sayShared(how, onToast);
-      });
-    },
+    onShare: () => onOpen({ sheet: 'share', clipId: clip.id }),
   };
 }
 

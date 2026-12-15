@@ -9,6 +9,7 @@ import {
   api, mediaUri, type CommunityPost, type PickedMedia,
 } from '../api/client.ts';
 import { useAuthedImage } from '../api/authed-image.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Button } from '../components/Button.tsx';
 import { PushHeader } from '../components/Shell.tsx';
 import { ErrorState, LoadingState } from '../components/States.tsx';
@@ -94,7 +95,7 @@ export function CommunityFeedScreen({
       <PushHeader context={t({ en: 'Community Feed', th: 'ฟีดคอมมูนิตี้', zh: '社区动态' })} onBack={onBack} />
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ width: '100%', maxWidth: contentWidth, alignSelf: 'center', padding: gutter, paddingBottom: 48 }}
+        contentContainerStyle={{ width: '100%', maxWidth: contentWidth, alignSelf: 'center', padding: gutter, paddingBottom: CLIPS_DOOR_CLEAR }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >

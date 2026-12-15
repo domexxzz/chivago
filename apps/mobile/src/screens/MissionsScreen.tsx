@@ -36,6 +36,7 @@ import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, currencyTone, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
 import { tintFor } from '@chivago/tokens';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { OceanBackdrop, TravelHeroBackdrop } from '../components/Shell.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/States.tsx';
@@ -244,7 +245,7 @@ export function MissionsScreen({
           <PartnerRewards onOpenMarket={onOpenMarket} />
         </>
       ) : null}
-      <View style={{ height: 28 }} />
+      <View style={{ height: CLIPS_DOOR_CLEAR }} />
     </ScrollView>
   );
 }

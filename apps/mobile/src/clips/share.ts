@@ -25,6 +25,10 @@ export async function copyClipLink(clip: CommunityPost): Promise<Shared> {
   }
 }
 
+/** Facebook's own page for posting a link, which opens its app on a phone that has it. */
+export const facebookLink = (id: string): string =>
+  `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(clipLink(id))}`;
+
 /** The phone's own share sheet where there is one, and the clipboard where there is not. */
 export async function shareClip(clip: CommunityPost): Promise<Shared> {
   if (!hasAddress(clip)) return 'not-possible';

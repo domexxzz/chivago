@@ -17,6 +17,7 @@ import { Body, Heading, Label } from '../Type.tsx';
 import { ClipAvatar } from './ClipPage.tsx';
 import { CoverPicture } from './CoverPicture.tsx';
 import { Sheet } from './Sheet.tsx';
+import { SheetRow } from './SheetRow.tsx';
 
 const COMMENT_MAX = 500;
 
@@ -113,7 +114,7 @@ export function MenuSheet({
       <Sheet title={t({ en: 'What is wrong with it?', th: 'โพสต์นี้มีปัญหาอะไร', zh: '这条内容有什么问题？' })} onClose={onClose}>
         <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingBottom: 26 }}>
           {REASONS.map((reason) => (
-            <Row key={reason.key} label={t(reason.label)} disabled={busy} onPress={() => once(() => onReport(reason.key))} />
+            <SheetRow key={reason.key} label={t(reason.label)} disabled={busy} onPress={() => once(() => onReport(reason.key))} />
           ))}
         </ScrollView>
       </Sheet>
@@ -122,30 +123,12 @@ export function MenuSheet({
   return (
     <Sheet title={t({ en: 'More', th: 'ตัวเลือกเพิ่มเติม', zh: '更多' })} onClose={onClose}>
       <View style={{ paddingBottom: 26 }}>
-        <Row Icon={Link2} label={t({ en: 'Copy link', th: 'คัดลอกลิงก์', zh: '复制链接' })} onPress={onCopyLink} />
+        <SheetRow Icon={Link2} label={t({ en: 'Copy link', th: 'คัดลอกลิงก์', zh: '复制链接' })} onPress={onCopyLink} />
         {clip.mine
-          ? <Row Icon={Trash2} danger label={t({ en: 'Delete', th: 'ลบโพสต์', zh: '删除' })} onPress={() => setStep('delete')} />
-          : <Row Icon={Flag} danger label={t({ en: 'Report', th: 'รายงานโพสต์', zh: '举报' })} onPress={() => setStep('report')} />}
+          ? <SheetRow Icon={Trash2} danger label={t({ en: 'Delete', th: 'ลบโพสต์', zh: '删除' })} onPress={() => setStep('delete')} />
+          : <SheetRow Icon={Flag} danger label={t({ en: 'Report', th: 'รายงานโพสต์', zh: '举报' })} onPress={() => setStep('report')} />}
       </View>
     </Sheet>
-  );
-}
-
-function Row({
-  Icon, label, onPress, danger = false, disabled = false,
-}: { Icon?: typeof Flag; label: string; onPress: () => void; danger?: boolean; disabled?: boolean }) {
-  const ink = danger ? '#B3261E' : color.text;
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => ({ minHeight: 54, paddingHorizontal: gutter, flexDirection: 'row', alignItems: 'center', gap: 13, backgroundColor: pressed ? '#EDF6F9' : 'transparent', opacity: disabled ? 0.5 : 1 })}
-    >
-      {Icon ? <Icon size={21} color={ink} /> : null}
-      <Body size={14} colour={ink} style={{ flex: 1 }}>{label}</Body>
-    </Pressable>
   );
 }
 

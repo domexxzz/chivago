@@ -45,9 +45,9 @@ export type ScreenKey =
   | 'summon' | 'editProfile' | 'connectApp' | 'community' | 'shop' | 'shopManage' | 'localPicks' | 'miniGame'
   /** Briefs, practice and posts for content creators (docs/85). Reached from Game&Quest. */
   | 'creator'
-  /** Everybody's clips, one to a screen. Reached from the composer, the Community feed and a shared link. */
+  /** Everybody's clips, one to a screen. Reached from the button over the bar, the composer, the Community feed and a shared link. */
   | 'clips'
-  /** Choosing, cutting and posting a clip. Reached from the plus on the bar. */
+  /** Choosing, cutting and posting a clip. Reached from that same button, while the clips are open. */
   | 'clipNew'
   /** Photograph washed-up rubbish for the municipality. Reached from Home, only where somebody reads it. */
   | 'debrisReport'
