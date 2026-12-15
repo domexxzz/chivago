@@ -4057,6 +4057,65 @@ export function migrate(db: DB): string[] {
   `);
   applied.push('scrap_buyer_applications');
 
+  /*
+    -- Clips --------------------------------------------------------------
+
+    A CLIP IS A COMMUNITY POST, not a table of its own. Both are somebody's
+    words and file with likes and comments under them, and two tables would be
+    two places to hide a post from, two delete paths and two places to forget
+    the second one. So the post gains what a clip needs: a cover, and a place.
+
+    `cover_storage_key` has the same two triggers as `media_storage_key`
+    above, so a deleted account takes its covers out of the object store too.
+
+    `place_id` HAS NO FOREIGN KEY on purpose. It is a label an author chose;
+    a place leaving the map must not be blocked by a clip, nor take it along.
+    Every read joins and drops the label when the place is gone or hidden.
+
+    A REPORT IS ONE PERSON'S, ONCE: the key says so, so pressing it ten times
+    does not make ten people. It hides nothing from anybody else. An admin does
+    that, and the console puts reported posts first.
+  */
+  if (addColumn(db, 'community_posts', 'cover_storage_key', 'TEXT')) applied.push('community_posts.cover_storage_key');
+  if (addColumn(db, 'community_posts', 'place_id', 'TEXT')) applied.push('community_posts.place_id');
+  if (!hasTable(db, 'community_saves')) applied.push('community_saves', 'community_follows', 'community_reports');
+  db.exec(`
+    CREATE TRIGGER IF NOT EXISTS community_posts_queues_deleted_cover
+      AFTER DELETE ON community_posts WHEN old.cover_storage_key IS NOT NULL
+      BEGIN INSERT OR IGNORE INTO media_deletions(key, queued_at) VALUES (old.cover_storage_key, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
+    CREATE TRIGGER IF NOT EXISTS community_posts_queues_replaced_cover
+      AFTER UPDATE OF cover_storage_key ON community_posts
+      WHEN old.cover_storage_key IS NOT NULL AND old.cover_storage_key IS NOT new.cover_storage_key
+      BEGIN INSERT OR IGNORE INTO media_deletions(key, queued_at) VALUES (old.cover_storage_key, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
+    CREATE INDEX IF NOT EXISTS idx_community_posts_author ON community_posts(author_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS community_saves (
+      post_id    TEXT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+      user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (post_id, user_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_community_saves_user ON community_saves(user_id);
+
+    CREATE TABLE IF NOT EXISTS community_follows (
+      author_id   TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      follower_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at  TEXT NOT NULL,
+      PRIMARY KEY (author_id, follower_id),
+      CHECK (author_id <> follower_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_community_follows_follower ON community_follows(follower_id);
+
+    CREATE TABLE IF NOT EXISTS community_reports (
+      post_id    TEXT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+      user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      reason     TEXT NOT NULL CHECK (reason IN ('danger','harassment','privacy','nudity','spam','other')),
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (post_id, user_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_community_reports_user ON community_reports(user_id);
+  `);
+
   return applied;
 }
 

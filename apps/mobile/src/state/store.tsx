@@ -45,6 +45,10 @@ export type ScreenKey =
   | 'summon' | 'editProfile' | 'connectApp' | 'community' | 'shop' | 'shopManage' | 'localPicks' | 'miniGame'
   /** Briefs, practice and posts for content creators (docs/85). Reached from Game&Quest. */
   | 'creator'
+  /** Everybody's clips, one to a screen. Reached from the composer, the Community feed and a shared link. */
+  | 'clips'
+  /** Choosing, cutting and posting a clip. Reached from the plus on the bar. */
+  | 'clipNew'
   /** Photograph washed-up rubbish for the municipality. Reached from Home, only where somebody reads it. */
   | 'debrisReport'
   /** Boats and piers (CHV-30). Reached from Home, only where a pier has been surveyed. */
@@ -144,6 +148,7 @@ const OWNING_TAB: Record<ScreenKey, TabKey> = {
   // The wallet kept its screen and lost its tab, so Home stays lit behind it -
   // the same place its door is.
   wallet: 'home', market: 'home', account: 'home', connectApp: 'home', community: 'home',
+  clips: 'home', clipNew: 'home',
   // The game layer, all of it, under one cell. This is the change: every one
   // of these used to hang off Home or the wallet, two or three taps down.
   game: 'game', adventure: 'game', journal: 'game', season: 'game', companion: 'game', mascots: 'game', mascot: 'game', fashion: 'game', summon: 'game',

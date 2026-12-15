@@ -24,6 +24,7 @@ import {
 } from '@chivago/core';
 import snapshot from './fixtures.json';
 import { createInquiryDesk, type DeskAnswer } from './inquiries.ts';
+import { DEMO_AUTHOR, demoAuthor, demoClips, demoFollow, demoNewPost } from './clips.ts';
 import { demoCourts } from './courts.ts';
 import { demoStalls } from './stalls.ts';
 import { createSummoning } from './summoning.ts';
@@ -256,22 +257,30 @@ const writes: Record<string, (body: Json, m: RegExpMatchArray) => unknown> = {
   // sandbox: the feed is copied into memory, then likes, comments, shares
   // and new posts change only that copy until the page is reloaded.
   'POST /community/posts': (body) => {
-    const file = body.file;
-    const mime = file instanceof Blob ? file.type : '';
-    const localUri = (() => {
-      if (file instanceof Blob && typeof URL.createObjectURL === 'function') return URL.createObjectURL(file);
-      if (file && typeof file === 'object' && 'uri' in file) return String((file as { uri: unknown }).uri);
-      return null;
-    })();
-    const post = {
-      id: id('demo-post'), body: String(body.body ?? ''), createdAt: now(), updatedAt: now(),
-      author: { id: 'demo-user', displayName: 'Demo Traveller', accountType: 'traveller', profilePhotoUrl: null },
-      media: localUri ? { kind: mime.startsWith('video/') ? 'video' : 'image', url: localUri } : null,
-      likeCount: 0, commentCount: 0, shareCount: 0, likedByMe: false, comments: [],
-    };
+    const place = (state.routes['/places'] as { id: string; name: Json }[] | undefined)?.find((p) => p.id === body.placeId);
+    const post = demoNewPost(body, now(), id('demo-post'), place ? { id: place.id, name: place.name } : null);
     (state.communityPosts ??= []).unshift(post);
     return post;
   },
+  'DELETE /community/posts/:id': (_body, m) => {
+    const held = state.communityPosts ?? [];
+    if (!held.some((item) => item.id === m[1] && item.mine)) return refuse('NOT_FOUND', 'Post not found');
+    state.communityPosts = held.filter((item) => item.id !== m[1]);
+    return { deleted: true };
+  },
+  'POST /community/posts/:id/save': (_body, m) => {
+    const post = state.communityPosts?.find((item) => item.id === m[1]);
+    if (!post) return refuse('NOT_FOUND', 'Post not found');
+    post.savedByMe = !post.savedByMe;
+    return { saved: post.savedByMe };
+  },
+  // Out of this visitor's copy, as it would be out of a member's feed. Nobody is told.
+  'POST /community/posts/:id/report': (_body, m) => {
+    state.communityPosts = (state.communityPosts ?? []).filter((item) => item.id !== m[1]);
+    return { reported: true };
+  },
+  'POST /community/authors/:id/follow': (_body, m) =>
+    demoFollow(state.communityPosts ?? [], m[1]!) ?? refuse('NOT_FOUND', 'Person not found'),
   'POST /community/posts/:id/like': (_body, m) => {
     const post = state.communityPosts?.find((item) => item.id === m[1]);
     if (!post) return refuse('NOT_FOUND', 'Post not found');
@@ -284,7 +293,7 @@ const writes: Record<string, (body: Json, m: RegExpMatchArray) => unknown> = {
     if (!post) return refuse('NOT_FOUND', 'Post not found');
     const comment = {
       id: id('demo-comment'), body: String(body.body ?? ''), createdAt: now(),
-      author: { id: 'demo-user', displayName: 'Demo Traveller', accountType: 'traveller', profilePhotoUrl: null },
+      author: DEMO_AUTHOR,
     };
     const comments = (post.comments as Json[] | undefined) ?? [];
     comments.push(comment);
@@ -773,6 +782,27 @@ export function installDemoServer(apiBase: string, options: DemoServerOptions = 
         }
         state.communityPosts = [];
         return answer({ posts: state.communityPosts });
+      }
+      const clipRoute = /^\/community\/(clips|authors)(?:\/([^/]+))?$/.exec(path);
+      if (clipRoute) {
+        // The copy is made from the feed, once, by the branch above.
+        if (state.communityPosts === null) await globalThis.fetch(`${apiBase}/community/feed`);
+        const held = state.communityPosts ?? [];
+        const [, kind, clipId] = clipRoute;
+        if (kind === 'clips' && !clipId) return answer(demoClips(held, new URLSearchParams(query)));
+        const found = kind === 'clips' ? held.find((item) => item.id === clipId && item.media) : demoAuthor(held, clipId ?? '');
+        if (found) return answer(found);
+        if (kind === 'clips' && options.fallThroughUnknownReads) {
+          // A shared link to a clip older than the copy: fetch that one and keep it.
+          const response = await real(input as RequestInfo, init);
+          const envelope = await response.clone().json().catch(() => null) as { ok?: boolean; data?: Json } | null;
+          if (envelope?.ok && envelope.data) state.communityPosts = [...held, clone(envelope.data)];
+          return response;
+        }
+        return new Response(
+          JSON.stringify({ ok: false, code: 'NOT_FOUND', error: 'This clip is no longer available.' }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
       }
       // The stalls that take orders ahead: answered, never replayed (demo/stalls.ts).
       const stallsAt = /^\/places\/([^/]+)\/stalls$/.exec(path);

@@ -1,0 +1,252 @@
+/**
+ * One clip, full screen: the picture, what was said about it, and the column
+ * of things to do with it.
+ */
+
+import React from 'react';
+import { Animated, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { Bookmark, Ellipsis, Heart, MapPin, MessageCircle, Play, Send } from 'lucide-react-native';
+
+import { useAuthedImage } from '../../api/authed-image.ts';
+import type { CommunityAuthor, CommunityPost } from '../../api/client.ts';
+import { captionParts } from '../../clips/caption.ts';
+import { formatInteger } from '../../i18n/format.ts';
+import { t } from '../../i18n/locale.ts';
+import { useReduceMotion } from '../reduce-motion.ts';
+import { Body, Heading, Label } from '../Type.tsx';
+import { ClipCover, ClipMedia, type ClipPlayback } from './ClipMedia.tsx';
+import { LIFT, THROUGH, useInert } from './layers.ts';
+
+/** How long a first tap waits to see whether it is half of a double one. */
+const DOUBLE_TAP_MS = 300;
+const CAPTION_FOLDED_LINES = 2;
+/** Shorter than this, a phone on its side, the column of marks is taller than the page. It lies down. */
+const LOW_PAGE = 430;
+
+export interface ClipActions {
+  onLike: () => void;
+  onComments: () => void;
+  onShare: () => void;
+  onSave: () => void;
+  onMore: () => void;
+  onFollow: () => void;
+  onAuthor: () => void;
+  onPlace: () => void;
+  onTogglePause: () => void;
+}
+
+export function ClipPage({
+  clip, height, width, near, playback, actions,
+}: {
+  clip: CommunityPost;
+  height: number;
+  width: number;
+  /** On screen or next to it: worth a player. Anything further is its cover. */
+  near: boolean;
+  playback: ClipPlayback;
+  actions: ClipActions;
+}) {
+  const [burst, setBurst] = React.useState(0);
+  const firstTap = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const page = useInert(!playback.active);
+  React.useEffect(() => () => { if (firstTap.current) clearTimeout(firstTap.current); }, []);
+
+  const low = height < LOW_PAGE;
+  const tap = () => {
+    if (!firstTap.current) {
+      firstTap.current = setTimeout(() => { firstTap.current = null; actions.onTogglePause(); }, DOUBLE_TAP_MS);
+      return;
+    }
+    clearTimeout(firstTap.current);
+    firstTap.current = null;
+    setBurst((n) => n + 1);
+    // A double tap only ever likes. Taking a like back is the heart's job.
+    if (!clip.likedByMe) actions.onLike();
+  };
+
+  return (
+    <View ref={page} style={[{ height, width, overflow: 'hidden', backgroundColor: '#04141C' }, SNAPS]}>
+      {near ? <ClipMedia clip={clip} {...playback} /> : <ClipCover clip={clip} />}
+      <Pressable
+        onPress={tap}
+        accessibilityRole="button"
+        accessibilityLabel={playback.paused
+          ? t({ en: 'Play clip', th: 'เล่นคลิป', zh: '播放短片' })
+          : t({ en: 'Pause clip', th: 'หยุดคลิป', zh: '暂停短片' })}
+        style={StyleSheet.absoluteFill}
+      />
+      {playback.paused && playback.active && clip.media?.kind === 'video' ? (
+        <View style={[StyleSheet.absoluteFill, STILL, { alignItems: 'center', justifyContent: 'center' }]}>
+          <View style={{ width: 76, height: 76, borderRadius: 38, backgroundColor: 'rgba(4,20,28,0.5)', alignItems: 'center', justifyContent: 'center' }}>
+            <Play size={34} color="#FFFFFF" fill="#FFFFFF" />
+          </View>
+        </View>
+      ) : null}
+      {burst > 0 ? <HeartBurst key={burst} /> : null}
+      <Shade from="top" height={HEAD_SHADE} strength={0.6} />
+      <Shade from="foot" height={low ? '100%' : '46%'} strength={0.82} />
+      <View style={[StyleSheet.absoluteFill, THROUGH, { flexDirection: low ? 'column' : 'row', alignItems: low ? 'stretch' : 'flex-end', justifyContent: 'flex-end', paddingLeft: 16, paddingRight: 8, paddingBottom: low ? 8 : 20, gap: low ? 4 : 12 }]}>
+        <Words clip={clip} actions={actions} low={low} />
+        <Marks clip={clip} actions={actions} low={low} />
+      </View>
+    </View>
+  );
+}
+
+// Nothing on the page is selectable: a double tap on a web page marks the nearest word blue.
+const SNAPS = (Platform.OS === 'web' ? { scrollSnapAlign: 'start', scrollSnapStop: 'always', userSelect: 'none' } : {}) as object;
+const STILL = { pointerEvents: 'none' } as const;
+
+/** Behind the tabs and the sound button, which lie over the head of every clip. */
+const HEAD_SHADE = 96;
+
+/** Dark enough at the edge for white words over a white beach or a noon sky, and clear by the middle. */
+function Shade({ from, height, strength }: { from: 'top' | 'foot'; height: number | `${number}%`; strength: number }) {
+  const id = `clipShade-${from}`;
+  const [start, end] = from === 'top' ? [strength, 0] : [0, strength];
+  return (
+    <View style={[{ position: 'absolute', left: 0, right: 0, height, ...(from === 'top' ? { top: 0 } : { bottom: 0 }) }, STILL]}>
+      <Svg width="100%" height="100%" viewBox="0 0 10 10" preserveAspectRatio="none">
+        <Defs>
+          <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#04141C" stopOpacity={start} />
+            <Stop offset="1" stopColor="#04141C" stopOpacity={end} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="10" height="10" fill={`url(#${id})`} />
+      </Svg>
+    </View>
+  );
+}
+
+function HeartBurst() {
+  const still = useReduceMotion();
+  const [life] = React.useState(() => new Animated.Value(0));
+  const [gone, setGone] = React.useState(false);
+  React.useEffect(() => {
+    const beat = Animated.timing(life, { toValue: 1, duration: 720, useNativeDriver: Platform.OS !== 'web' });
+    beat.start(({ finished }) => { if (finished) setGone(true); });
+    return () => beat.stop();
+  }, [life]);
+  if (gone) return null;
+  const opacity = life.interpolate({ inputRange: [0, 0.15, 0.7, 1], outputRange: [0, 1, 1, 0] });
+  const scale = life.interpolate({ inputRange: [0, 0.22, 0.4, 1], outputRange: [0.4, 1.18, 1, 1.06] });
+  return (
+    <View style={[StyleSheet.absoluteFill, STILL, { alignItems: 'center', justifyContent: 'center' }]}>
+      <Animated.View style={{ opacity, transform: still ? [] : [{ scale }] }}>
+        <Heart size={108} color="#FFFFFF" fill="#FF4D67" strokeWidth={1.2} />
+      </Animated.View>
+    </View>
+  );
+}
+
+function Words({ clip, actions, low }: { clip: CommunityPost; actions: ClipActions; low: boolean }) {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <View style={[THROUGH, { flex: low ? undefined : 1, minWidth: 0, gap: low ? 4 : 9 }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <Pressable
+          onPress={actions.onAuthor}
+          accessibilityRole="button"
+          accessibilityLabel={t({ en: `Clips by ${clip.author.displayName}`, th: `คลิปของ ${clip.author.displayName}`, zh: `${clip.author.displayName} 的短片` })}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 44, flexShrink: 1 }}
+        >
+          <ClipAvatar author={clip.author} size={38} />
+          <Heading size={15} colour="#FFFFFF" style={LIFT}>{clip.author.displayName}</Heading>
+        </Pressable>
+        {clip.mine ? null : (
+          <Pressable
+            onPress={actions.onFollow}
+            accessibilityRole="button"
+            accessibilityLabel={clip.followingAuthor
+              ? t({ en: 'Stop following', th: 'เลิกติดตาม', zh: '取消关注' })
+              : t({ en: 'Follow', th: 'ติดตาม', zh: '关注' })}
+            style={({ pressed }) => ({
+              minHeight: 32, paddingHorizontal: 13, borderRadius: 10, justifyContent: 'center',
+              borderWidth: 1.5, borderColor: '#FFFFFF', opacity: pressed ? 0.7 : 1,
+              backgroundColor: clip.followingAuthor ? 'transparent' : '#FFFFFF',
+            })}
+          >
+            <Label size={11} tracking={0.02} colour={clip.followingAuthor ? '#FFFFFF' : '#04313F'} style={{ textTransform: 'none' }}>
+              {clip.followingAuthor ? t({ en: 'Following', th: 'ติดตามแล้ว', zh: '已关注' }) : t({ en: 'Follow', th: 'ติดตาม', zh: '关注' })}
+            </Label>
+          </Pressable>
+        )}
+      </View>
+      {clip.body ? (
+        <Pressable
+          onPress={() => setOpen((v) => !v)}
+          accessibilityRole="button"
+          aria-expanded={open}
+          accessibilityLabel={clip.body}
+        >
+          <Body size={14} colour="#FFFFFF" numberOfLines={open ? (low ? 4 : 14) : low ? 1 : CAPTION_FOLDED_LINES} style={{ ...LIFT, lineHeight: 22 }}>
+            {captionParts(clip.body).map((part, i) => (part.tag
+              ? <Body key={i} size={14} colour="#9BE7FF" style={{ fontWeight: '700' }}>{part.text}</Body>
+              : part.text))}
+          </Body>
+        </Pressable>
+      ) : null}
+      {clip.place ? (
+        <Pressable
+          onPress={actions.onPlace}
+          accessibilityRole="button"
+          accessibilityLabel={t({ en: `Open ${t(clip.place.name)}`, th: `เปิดหน้า ${t(clip.place.name)}`, zh: `打开 ${t(clip.place.name)}` })}
+          style={({ pressed }) => ({
+            alignSelf: 'flex-start', maxWidth: '100%', minHeight: 36, paddingHorizontal: 12, borderRadius: 18,
+            flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: pressed ? 'rgba(4,20,28,0.8)' : 'rgba(4,20,28,0.55)',
+          })}
+        >
+          <MapPin size={15} color="#FFFFFF" />
+          <Label size={11} tracking={0.02} colour="#FFFFFF" numberOfLines={1} style={{ flexShrink: 1, textTransform: 'none' }}>{t(clip.place.name)}</Label>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function Marks({ clip, actions, low }: { clip: CommunityPost; actions: ClipActions; low: boolean }) {
+  return (
+    <View style={[THROUGH, { flexDirection: low ? 'row' : 'column', alignItems: 'center', gap: 6 }]}>
+      <Mark
+        Icon={Heart} on={clip.likedByMe} tone="#FF4D67" count={clip.likeCount} onPress={actions.onLike}
+        label={clip.likedByMe ? t({ en: 'Unlike', th: 'เลิกถูกใจ', zh: '取消点赞' }) : t({ en: 'Like', th: 'ถูกใจ', zh: '点赞' })}
+      />
+      <Mark Icon={MessageCircle} count={clip.commentCount} onPress={actions.onComments} label={t({ en: 'Comments', th: 'ความคิดเห็น', zh: '评论' })} />
+      <Mark Icon={Send} count={clip.shareCount} onPress={actions.onShare} label={t({ en: 'Share', th: 'แชร์', zh: '分享' })} />
+      <Mark
+        Icon={Bookmark} on={clip.savedByMe} tone="#FFD166" onPress={actions.onSave}
+        label={clip.savedByMe ? t({ en: 'Remove from saved', th: 'เอาออกจากที่บันทึก', zh: '取消收藏' }) : t({ en: 'Save', th: 'บันทึก', zh: '收藏' })}
+      />
+      <Mark Icon={Ellipsis} onPress={actions.onMore} label={t({ en: 'More', th: 'ตัวเลือกเพิ่มเติม', zh: '更多' })} />
+    </View>
+  );
+}
+
+function Mark({
+  Icon, label, onPress, count, on, tone = '#FFFFFF',
+}: { Icon: typeof Heart; label: string; onPress: () => void; count?: number; on?: boolean; tone?: string }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={count === undefined ? label : `${label} ${formatInteger(count)}`}
+      style={({ pressed }) => ({ width: 52, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 3, transform: [{ scale: pressed ? 0.9 : 1 }] })}
+    >
+      <Icon size={28} color={on ? tone : '#FFFFFF'} fill={on ? tone : 'transparent'} strokeWidth={2} />
+      {count !== undefined ? <Label size={11} tracking={0} colour="#FFFFFF">{formatInteger(count)}</Label> : null}
+    </Pressable>
+  );
+}
+
+export function ClipAvatar({ author, size }: { author: CommunityAuthor; size: number }) {
+  const source = useAuthedImage(author.profilePhotoUrl);
+  const round = { width: size, height: size, borderRadius: size / 2, borderWidth: 1.5, borderColor: '#FFFFFF' };
+  if (source) return <Image accessible={false} source={source} style={[round, { backgroundColor: '#0B4152' }]} />;
+  return (
+    <View style={[round, { backgroundColor: '#00798A', alignItems: 'center', justifyContent: 'center' }]}>
+      <Heading size={size * 0.4} colour="#FFFFFF">{author.displayName.trim().charAt(0).toUpperCase() || 'C'}</Heading>
+    </View>
+  );
+}

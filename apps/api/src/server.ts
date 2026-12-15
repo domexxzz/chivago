@@ -54,7 +54,8 @@ import {
   listShopRewards, previewShopVoucher, redeemShopVoucher, saveShopReward,
 } from './shop-reward-service.ts';
 import { mediaBytes, storeMedia, type MediaTable } from './media-store.ts';
-import { blobStore, openBlob, parseRange, sliceBytes } from './blob-store.ts';
+import { blobStore } from './blob-store.ts';
+import { sendMedia } from './send-media.ts';
 import { logger } from 'hono/logger';
 
 import { row, rows, transact, type DB } from './db.ts';
@@ -205,9 +206,12 @@ import {
   storePhoto, UnsupportedUpload,
 } from './uploads.ts';
 import {
-  COMMUNITY_MEDIA_MAX_BYTES, addCommunityComment, createCommunityPost, listCommunityFeed,
-  readCommunityMedia, recordCommunityShare, toggleCommunityLike,
+  COMMUNITY_COVER_MAX_BYTES, COMMUNITY_MEDIA_MAX_BYTES, addCommunityComment, createCommunityPost,
+  listCommunityFeed, locateCommunityMedia, recordCommunityShare, toggleCommunityLike,
 } from './community-service.ts';
+import {
+  clipAuthor, clipById, deleteOwnPost, isClipTab, listClips, reportPost, toggleFollow, toggleSave,
+} from './community-clips.ts';
 import { FFMPEG, transcoderAvailable } from './transcode.ts';
 import {
   collectionFor, fashionFor, forge, historyFor, pull, summonState, verifySummon,
@@ -932,46 +936,16 @@ for (const which of ['media', 'poster'] as const) {
     // both read it, and there is nothing in an approved clip to protect.
     c.header('access-control-allow-origin', '*');
     /*
-      Revalidated on every play, never served from a cache on its own.
-      The first version gave these five minutes of public cache, which meant
-      a clip a host had just hidden could go on playing on the board and in
-      any browser that held it for up to five minutes - on stage, the one
-      place Hide has to be immediate. The bytes are immutable while a story
-      is live, so the tag below answers a revalidation with a 304 and no
-      bytes, and with a 404 the moment the story is hidden or expired.
+      Revalidated on every play: see send-media.ts. The first version gave
+      these five minutes of public cache, which meant a clip a host had just
+      hidden could go on playing on the board for up to five minutes - on
+      stage, the one place Hide has to be immediate. The tag is null the
+      moment a story is hidden or expired.
     */
     const tag = storyEtag(db, id, which);
-    if (!tag) return fail(c, 'NOT_FOUND', 'No such story.', 404);
-    const headers = {
-      'access-control-allow-origin': '*',
-      'cache-control': 'no-cache',
-      etag: tag,
-      'content-security-policy': "default-src 'none'",
-      'x-content-type-options': 'nosniff',
-    };
-    if (c.req.header('if-none-match') === tag) return c.body(null, 304, headers);
-    const source = locateStoryMedia(db, id, which);
-    if (!source) return fail(c, 'NOT_FOUND', 'No such story.', 404);
-    /*
-      BY RANGE. A phone's player asks for a clip in pieces (`Range: bytes=`)
-      and iOS will not play one from a server that answers the whole file to
-      every piece. From the object store the piece is streamed, never held:
-      a clip is up to 25 MB and this Worker has 128.
-    */
-    const wanted = parseRange(c.req.header('range'));
-    const read = source.bytes
-      ? sliceBytes(source.bytes, wanted)
-      : await openBlob(blobStore(), source.key!, wanted);
-    if (!read) return fail(c, 'NOT_FOUND', 'No such story.', 404);
-    if (read === 'unsatisfiable') return c.body(null, 416, { ...headers, 'content-range': 'bytes */*' });
-    const body = read.body instanceof Uint8Array ? new Uint8Array(read.body) : read.body;
-    return c.body(body, wanted ? 206 : 200, {
-      ...headers,
-      'content-type': source.mime,
-      'accept-ranges': 'bytes',
-      'content-length': String(read.length),
-      ...(wanted ? { 'content-range': `bytes ${read.offset}-${read.offset + read.length - 1}/${read.size}` } : {}),
-    });
+    const source = tag ? locateStoryMedia(db, id, which) : null;
+    const sent = tag && source ? await sendMedia(c, source, tag) : null;
+    return sent ?? fail(c, 'NOT_FOUND', 'No such story.', 404);
   });
 }
 
@@ -1316,14 +1290,49 @@ app.post('/community/posts', async (c) => {
   if (!(c.req.header('content-type') ?? '').includes('multipart/form-data')) {
     return fail(c, 'MULTIPART_REQUIRED', 'Send the post as multipart/form-data.');
   }
-  const form = await boundedForm(c, COMMUNITY_MEDIA_MAX_BYTES + 128 * 1024);
+  const form = await boundedForm(c, COMMUNITY_MEDIA_MAX_BYTES + COMMUNITY_COVER_MAX_BYTES + 128 * 1024);
   const body = form.get('body');
-  const file = form.get('file');
+  const placeId = form.get('placeId');
+  const bytesOf = async (part: unknown) => (part instanceof File ? Buffer.from(await part.arrayBuffer()) : null);
   return ok(c, await createCommunityPost(db, userId(c), {
     body: typeof body === 'string' ? body : '',
-    media: file instanceof File ? Buffer.from(await file.arrayBuffer()) : null,
+    media: await bytesOf(form.get('file')),
+    cover: await bytesOf(form.get('cover')),
+    placeId: typeof placeId === 'string' ? placeId : null,
   }));
 });
+
+app.delete('/community/posts/:id', (c) => {
+  deleteOwnPost(db, c.req.param('id'), userId(c));
+  return ok(c, { deleted: true });
+});
+
+app.post('/community/posts/:id/save', (c) =>
+  ok(c, toggleSave(db, c.req.param('id'), userId(c))));
+
+app.post('/community/posts/:id/report', async (c) => {
+  const body: { reason?: unknown } = await c.req.json<{ reason?: unknown }>().catch(() => ({}));
+  reportPost(db, c.req.param('id'), userId(c), typeof body.reason === 'string' ? body.reason : '');
+  return ok(c, { reported: true });
+});
+
+/** The clips, newest first: everybody's, the ones you follow, the ones you saved, or one person's. */
+app.get('/community/clips', (c) => {
+  const tab = c.req.query('tab');
+  return ok(c, listClips(db, userId(c), {
+    tab: isClipTab(tab) ? tab : 'latest',
+    author: c.req.query('author') ?? null,
+    before: c.req.query('before') ?? null,
+    limit: num(c.req.query('limit'), 8),
+  }));
+});
+
+app.get('/community/clips/:id', (c) => ok(c, clipById(db, userId(c), c.req.param('id'))));
+
+app.get('/community/authors/:id', (c) => ok(c, clipAuthor(db, userId(c), c.req.param('id'))));
+
+app.post('/community/authors/:id/follow', (c) =>
+  ok(c, toggleFollow(db, c.req.param('id'), userId(c))));
 
 app.post('/community/posts/:id/like', (c) =>
   ok(c, toggleCommunityLike(db, c.req.param('id'), userId(c))));
@@ -1338,14 +1347,15 @@ app.post('/community/posts/:id/comments', async (c) => {
 app.post('/community/posts/:id/share', (c) =>
   ok(c, { shareCount: recordCommunityShare(db, c.req.param('id')) }));
 
-app.get('/community/media/:id', async (c) => {
-  const media = await readCommunityMedia(db, c.req.param('id'));
-  if (!media) return fail(c, 'NOT_FOUND', 'This media is no longer available.', 404);
-  c.header('content-type', media.mime);
-  c.header('cache-control', 'public, max-age=3600');
-  c.header('x-content-type-options', 'nosniff');
-  return c.body(Buffer.from(media.bytes));
-});
+for (const [path, which] of [['/community/media/:id', 'media'], ['/community/media/:id/cover', 'cover']] as const) {
+  app.get(path, async (c) => {
+    const id = c.req.param('id') ?? '';
+    const source = locateCommunityMedia(db, id, which);
+    const sent = source ? await sendMedia(c, source, `"${id}-${which}"`) : null;
+    if (source && !sent) console.error('[chivago] community: object missing from the store', source.key);
+    return sent ?? fail(c, 'NOT_FOUND', 'This media is no longer available.', 404);
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Accounts

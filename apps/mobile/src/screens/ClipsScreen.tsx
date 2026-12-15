@@ -1,0 +1,303 @@
+/**
+ * Clips, one to a screen: swipe for the next.
+ *
+ * Newest first, and nothing cleverer. There is no "for you" here because there
+ * is no model of anybody: a person sees what was posted, whom they chose to
+ * follow, what they saved, and what they posted themselves.
+ */
+
+import React from 'react';
+import { Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { ChevronDown, ChevronLeft, ChevronUp, Clapperboard, Volume2, VolumeX } from 'lucide-react-native';
+import type { Bilingual } from '@chivago/core';
+
+import { api, type ClipTab, type CommunityPost } from '../api/client.ts';
+import { copyClipLink, shareClip, type Shared } from '../clips/share.ts';
+import { useClipFeed, type ClipFeed, type ClipList } from '../clips/use-clip-feed.ts';
+import { useClipKeys } from '../clips/use-clip-keys.ts';
+import { Button } from '../components/Button.tsx';
+import { ClipPage, type ClipActions } from '../components/clips/ClipPage.tsx';
+import { AuthorSheet, CommentsSheet, MenuSheet } from '../components/clips/ClipSheets.tsx';
+import { LIFT, THROUGH } from '../components/clips/layers.ts';
+import { LoadingState } from '../components/States.tsx';
+import { Body, Heading } from '../components/Type.tsx';
+import { t } from '../i18n/locale.ts';
+
+const TABS: { key: ClipTab; label: Bilingual }[] = [
+  { key: 'latest', label: { en: 'Latest', th: 'ล่าสุด', zh: '最新' } },
+  { key: 'following', label: { en: 'Following', th: 'ติดตาม', zh: '关注' } },
+  { key: 'saved', label: { en: 'Saved', th: 'บันทึก', zh: '收藏' } },
+  { key: 'mine', label: { en: 'Mine', th: 'ของฉัน', zh: '我的' } },
+];
+
+const EMPTY: Record<ClipTab, { title: Bilingual; body: Bilingual }> = {
+  latest: {
+    title: { en: 'No clips yet', th: 'ยังไม่มีคลิป', zh: '还没有短片' },
+    body: { en: 'Film something worth showing and be the first.', th: 'ถ่ายสิ่งที่อยากให้คนอื่นเห็น แล้วเป็นคนแรกที่ลง', zh: '拍下值得分享的瞬间，成为第一个发布的人。' },
+  },
+  following: {
+    title: { en: 'Nobody here yet', th: 'ยังไม่ได้ติดตามใคร', zh: '还没有关注任何人' },
+    body: { en: 'Press Follow under a clip you like and their new ones appear here.', th: 'กดติดตามใต้คลิปที่ชอบ แล้วคลิปใหม่ของเขาจะมาอยู่ตรงนี้', zh: '在喜欢的短片下点击关注，新作品会显示在这里。' },
+  },
+  saved: {
+    title: { en: 'Nothing saved', th: 'ยังไม่ได้บันทึกอะไรไว้', zh: '还没有收藏' },
+    body: { en: 'Save a clip to find it again here. Only you can see this list.', th: 'กดบันทึกคลิปเพื่อกลับมาดูทีหลัง มีแค่คุณที่เห็นรายการนี้', zh: '收藏短片后可在此再次查看，仅自己可见。' },
+  },
+  mine: {
+    title: { en: 'You have not posted yet', th: 'คุณยังไม่ได้ลงคลิป', zh: '你还没有发布内容' },
+    body: { en: 'Your clips and photos will be kept here.', th: 'คลิปและรูปที่คุณลงจะอยู่ตรงนี้', zh: '你发布的短片和照片会显示在这里。' },
+  },
+};
+
+type Open = { sheet: 'comments' | 'menu'; clipId: string } | { sheet: 'author'; authorId: string } | null;
+
+/** Sound stays the way it was left for as long as the app is open. Silent to begin with, as a phone on a ferry should be. */
+let soundWanted = false;
+
+/** Past this many either side, a page is an empty box of the right height. */
+const DRAWN_EACH_SIDE = 2;
+const NEARLY_OUT = 3;
+const WIDE_FROM = 640;
+
+export function ClipsScreen({
+  startId = null, onBack, onCreate, onToast, onOpenPlace,
+}: {
+  /** The clip to open on: one just posted, or one in a shared link. */
+  startId?: string | null;
+  onBack: () => void;
+  onCreate: () => void;
+  onToast: (message: string) => void;
+  onOpenPlace: (placeId: string, fromClip: string) => void;
+}) {
+  const [list, setList] = React.useState<ClipList>({ tab: 'latest' });
+  const [first, setFirst] = React.useState(startId);
+  const [open, setOpen] = React.useState<Open>(null);
+  const [sound, setSoundState] = React.useState(soundWanted);
+  const setSound = React.useCallback((on: boolean) => { soundWanted = on; setSoundState(on); }, []);
+  const feed = useClipFeed(list, first, onToast, () => onToast(t({ en: 'That clip is no longer here.', th: 'คลิปนั้นถูกลบไปแล้ว', zh: '该短片已不存在。' })));
+  const show = (next: ClipList, clipId: string | null = null) => { setOpen(null); setFirst(clipId); setList(next); };
+  const opened = open && open.sheet !== 'author' ? feed.clips.find((clip) => clip.id === open.clipId) : undefined;
+
+  return (
+    <View style={{ flex: 1, backgroundColor: '#04141C' }}>
+      {feed.clips.length > 0 ? (
+        <Reel
+          key={`${'tab' in list ? list.tab : list.author}:${first ?? ''}`}
+          feed={feed} sound={sound} setSound={setSound} covered={open !== null}
+          onOpen={setOpen} onToast={onToast} onOpenPlace={onOpenPlace}
+        />
+      ) : (
+        <Nothing list={list} loading={feed.loading} error={feed.error} onRetry={feed.reload} onCreate={onCreate} />
+      )}
+      <TopLine
+        list={list} sound={sound} hasClips={feed.clips.length > 0}
+        onBack={'tab' in list ? onBack : () => show({ tab: 'latest' })}
+        onTab={(tab) => show({ tab })} onSound={() => setSound(!sound)}
+      />
+      {open?.sheet === 'comments' && opened ? (
+        <CommentsSheet clip={opened} onSend={(body) => feed.comment(opened, body)} onClose={() => setOpen(null)} />
+      ) : null}
+      {open?.sheet === 'menu' && opened ? (
+        <MenuSheet clip={opened} onClose={() => setOpen(null)} {...menuActions(opened, feed, onToast, () => setOpen(null))} />
+      ) : null}
+      {open?.sheet === 'author' ? (
+        <AuthorSheet
+          authorId={open.authorId}
+          onFollow={() => feed.follow(open.authorId)}
+          onOpenClip={(clip, author) => show({ author: author.id, name: author.displayName }, clip.id)}
+          onClose={() => setOpen(null)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+const sayShared = (how: Shared, onToast: (message: string) => void) => {
+  if (how === 'copied') onToast(t({ en: 'Link copied.', th: 'คัดลอกลิงก์แล้ว', zh: '链接已复制。' }));
+  if (how === 'not-possible') onToast(t({ en: 'There is no link to share for this one.', th: 'คลิปนี้ยังไม่มีลิงก์ให้แชร์ เพราะอยู่ในเครื่องนี้เท่านั้น', zh: '该短片仅保存在本机，没有可分享的链接。' }));
+};
+
+function menuActions(clip: CommunityPost, feed: ClipFeed, onToast: (message: string) => void, close: () => void) {
+  return {
+    onCopyLink: () => { void copyClipLink(clip).then((how) => { close(); sayShared(how, onToast); }); },
+    onDelete: async () => {
+      const result = await api.deleteCommunityPost(clip.id);
+      if (!result.ok) { onToast(result.error); return; }
+      close();
+      feed.remove(clip.id);
+      onToast(t({ en: 'Deleted.', th: 'ลบแล้ว', zh: '已删除。' }));
+    },
+    onReport: async (reason: Parameters<typeof api.reportCommunityPost>[1]) => {
+      const result = await api.reportCommunityPost(clip.id, reason);
+      if (!result.ok) { onToast(result.error); return; }
+      close();
+      feed.remove(clip.id);
+      onToast(t({ en: 'Reported. You will not see it again, and the team will look.', th: 'ส่งรายงานแล้ว คุณจะไม่เห็นโพสต์นี้อีก และทีมงานจะตรวจสอบ', zh: '已举报。你不会再看到它，团队会进行审核。' }));
+    },
+  };
+}
+
+function Reel({
+  feed, sound, setSound, covered, onOpen, onToast, onOpenPlace,
+}: {
+  feed: ClipFeed;
+  sound: boolean;
+  setSound: (on: boolean) => void;
+  /** A sheet is over it, so the keys belong to the sheet. */
+  covered: boolean;
+  onOpen: (open: Open) => void;
+  onToast: (message: string) => void;
+  onOpenPlace: (placeId: string, fromClip: string) => void;
+}) {
+  const window = useWindowDimensions();
+  const [box, setBox] = React.useState({ width: window.width, height: window.height });
+  const [at, setAt] = React.useState(0);
+  const [paused, setPaused] = React.useState(false);
+  const scroller = React.useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const { clips, next, loadMore } = feed;
+  const active = Math.min(at, clips.length - 1);
+  const wide = box.width >= WIDE_FROM;
+  const width = wide ? Math.min(box.width, Math.round((box.height * 9) / 16)) : box.width;
+
+  React.useEffect(() => { if (next && active >= clips.length - NEARLY_OUT) loadMore(); }, [active, clips.length, next]);
+  React.useEffect(() => { setPaused(false); }, [active]);
+
+  const goTo = (index: number) => {
+    if (index < 0 || index >= clips.length) return;
+    scroller.current?.scrollTo?.({ y: index * box.height, animated: true });
+  };
+  useClipKeys(!covered, {
+    next: () => goTo(active + 1), previous: () => goTo(active - 1),
+    pause: () => setPaused((v) => !v), sound: () => setSound(!sound), like: () => feed.like(clips[active]!),
+  });
+  const onSoundRefused = React.useCallback(() => setSound(false), [setSound]);
+
+  return (
+    <View
+      style={{ flex: 1, alignItems: 'center' }}
+      onLayout={({ nativeEvent: { layout } }) => { if (layout.height > 0) setBox({ width: layout.width, height: layout.height }); }}
+    >
+      <ScrollView
+        ref={scroller}
+        pagingEnabled
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={50}
+        onScroll={({ nativeEvent }) => setAt(Math.max(0, Math.round(nativeEvent.contentOffset.y / box.height)))}
+        style={{ width, flexGrow: 0, height: box.height }}
+      >
+        {clips.map((clip, i) => (Math.abs(i - active) > DRAWN_EACH_SIDE ? (
+          <View key={clip.id} style={{ height: box.height, width }} />
+        ) : (
+          <ClipPage
+            key={clip.id} clip={clip} height={box.height} width={width} near={Math.abs(i - active) <= 1}
+            playback={{ active: i === active, paused, sound, onSoundRefused }}
+            actions={pageActions(clip, { feed, onOpen, onToast, onOpenPlace, onTogglePause: () => setPaused((v) => !v) })}
+          />
+        )))}
+      </ScrollView>
+      {wide && clips.length > 1 ? (
+        <View style={[THROUGH, { position: 'absolute', right: 20, top: 0, bottom: 0, justifyContent: 'center', gap: 12 }]}>
+          <Round label={t({ en: 'Previous clip', th: 'คลิปก่อนหน้า', zh: '上一个短片' })} off={active === 0} onPress={() => goTo(active - 1)}><ChevronUp size={24} color="#FFFFFF" /></Round>
+          <Round label={t({ en: 'Next clip', th: 'คลิปถัดไป', zh: '下一个短片' })} off={active >= clips.length - 1} onPress={() => goTo(active + 1)}><ChevronDown size={24} color="#FFFFFF" /></Round>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function pageActions(clip: CommunityPost, { feed, onOpen, onToast, onOpenPlace, onTogglePause }: {
+  feed: ClipFeed; onOpen: (open: Open) => void; onToast: (message: string) => void;
+  onOpenPlace: (placeId: string, fromClip: string) => void; onTogglePause: () => void;
+}): ClipActions {
+  return {
+    onTogglePause,
+    onLike: () => feed.like(clip),
+    onSave: () => feed.save(clip),
+    onFollow: () => { void feed.follow(clip.author.id); },
+    onComments: () => onOpen({ sheet: 'comments', clipId: clip.id }),
+    onMore: () => onOpen({ sheet: 'menu', clipId: clip.id }),
+    onAuthor: () => onOpen({ sheet: 'author', authorId: clip.author.id }),
+    onPlace: () => { if (clip.place) onOpenPlace(clip.place.id, clip.id); },
+    onShare: () => {
+      void shareClip(clip).then((how) => {
+        if (how === 'sent' || how === 'copied') feed.shared(clip);
+        sayShared(how, onToast);
+      });
+    },
+  };
+}
+
+function Round({ label, off, onPress, children }: { label: string; off: boolean; onPress: () => void; children: React.ReactNode }) {
+  return (
+    <Pressable
+      onPress={onPress} disabled={off} accessibilityRole="button" accessibilityLabel={label}
+      style={({ pressed }) => ({ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? 'rgba(255,255,255,0.3)' : 'rgba(255,255,255,0.16)', opacity: off ? 0.35 : 1 })}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
+const CORNER = { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' } as const;
+
+function TopLine({
+  list, sound, hasClips, onBack, onTab, onSound,
+}: {
+  list: ClipList; sound: boolean; hasClips: boolean;
+  onBack: () => void; onTab: (tab: ClipTab) => void; onSound: () => void;
+}) {
+  return (
+    <View style={[THROUGH, { position: 'absolute', top: 0, left: 0, right: 0, paddingTop: 6, paddingHorizontal: 4, flexDirection: 'row', alignItems: 'center' }]}>
+      <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel={t({ en: 'Back', th: 'กลับ', zh: '返回' })} style={CORNER}>
+        <ChevronLeft size={28} color="#FFFFFF" />
+      </Pressable>
+      <View style={[THROUGH, { flex: 1, alignItems: 'center' }]}>
+        {'tab' in list ? (
+          <View accessibilityRole="tablist" style={{ flexDirection: 'row' }}>
+            {TABS.map(({ key, label }) => {
+              const on = list.tab === key;
+              return (
+                <Pressable
+                  key={key} onPress={() => onTab(key)} accessibilityRole="tab" aria-selected={on} accessibilityLabel={t(label)}
+                  style={{ minHeight: 44, paddingHorizontal: 9, justifyContent: 'center', alignItems: 'center' }}
+                >
+                  <Body size={14} colour="#FFFFFF" style={{ ...LIFT, fontWeight: on ? '700' : '400', opacity: on ? 1 : 0.78 }}>{t(label)}</Body>
+                  <View style={{ height: 2.5, width: 20, borderRadius: 2, backgroundColor: on ? '#FFFFFF' : 'transparent' }} />
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : <Heading size={16} colour="#FFFFFF" style={LIFT}>{list.name}</Heading>}
+      </View>
+      {hasClips ? (
+        <Pressable
+          onPress={onSound} accessibilityRole="button" style={CORNER}
+          accessibilityLabel={sound ? t({ en: 'Turn sound off', th: 'ปิดเสียง', zh: '关闭声音' }) : t({ en: 'Turn sound on', th: 'เปิดเสียง', zh: '打开声音' })}
+        >
+          {sound ? <Volume2 size={23} color="#FFFFFF" /> : <VolumeX size={23} color="#FFFFFF" />}
+        </Pressable>
+      ) : <View style={CORNER} />}
+    </View>
+  );
+}
+
+function Nothing({
+  list, loading, error, onRetry, onCreate,
+}: { list: ClipList; loading: boolean; error: string | null; onRetry: () => void; onCreate: () => void }) {
+  const words = EMPTY['tab' in list ? list.tab : 'latest'];
+  if (loading) return <View style={{ flex: 1, justifyContent: 'center' }}><LoadingState /></View>;
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 8 }}>
+      <Clapperboard size={40} color="#9BE7FF" strokeWidth={1.6} />
+      <Heading size={20} colour="#FFFFFF" style={{ textAlign: 'center', marginTop: 6 }}>
+        {error ? t({ en: 'The clips did not load', th: 'โหลดคลิปไม่สำเร็จ', zh: '短片加载失败' }) : t(words.title)}
+      </Heading>
+      <Body size={14} colour="#CFE6EE" style={{ textAlign: 'center', maxWidth: 320 }}>{error ?? t(words.body)}</Body>
+      <View style={{ marginTop: 14, minWidth: 190 }}>
+        {error
+          ? <Button label="Try again" thai="ลองอีกครั้ง" chinese="重试" icon={null} onPress={onRetry} />
+          : <Button label="Post a clip" thai="ลงคลิป" chinese="发布短片" icon={null} onPress={onCreate} />}
+      </View>
+    </View>
+  );
+}
