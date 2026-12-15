@@ -76,6 +76,7 @@ export * from './boat.ts';
 export * from './trash-trap.ts';
 export * from './trip-bundle.ts';
 export * from './host-quest.ts';
+export * from './creator-quests.ts';
 export * from './campus-services.ts';
 export * from './room-reminder.ts';
 export * from './student.ts';

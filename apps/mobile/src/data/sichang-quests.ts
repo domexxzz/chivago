@@ -1,7 +1,9 @@
-import type { Bilingual } from '@chivago/core';
+import { creatorBrief, type Bilingual } from '@chivago/core';
 
 export interface SichangPilotBrief {
-  code: `SG-0${1 | 2 | 3 | 4 | 5}`;
+  code: string;
+  /** A filming brief, not one of the island pilot's: the panel must not call it one. */
+  creator?: boolean;
   summary: Bilingual;
   requirements: Bilingual[];
   note?: Bilingual;
@@ -90,5 +92,12 @@ export const SICHANG_PILOT_BRIEFS: Record<string, SichangPilotBrief> = {
 };
 
 export function sichangPilotBrief(code: string): SichangPilotBrief | null {
+  const creator = creatorBrief(code);
+  // A creator brief is its own checklist: the shots are what the host reviews.
+  if (creator) {
+    return {
+      code: creator.code, creator: true, summary: creator.caption, requirements: [...creator.shots], note: creator.care,
+    };
+  }
   return SICHANG_PILOT_BRIEFS[code.toUpperCase()] ?? null;
 }

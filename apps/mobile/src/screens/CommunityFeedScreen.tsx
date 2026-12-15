@@ -20,10 +20,10 @@ import { useArea } from '../state/area.ts';
 import { BoardFeed } from '../components/BoardFeed.tsx';
 import { color, gutter, radius, shadow } from '../theme/index.ts';
 
-const mediaUri = (path: string): string => /^(https?:\/\/|blob:|data:|file:)/.test(path) ? path : `${API_BASE}${path}`;
+export const communityMediaUri = (path: string): string => /^(https?:\/\/|blob:|data:|file:)/.test(path) ? path : `${API_BASE}${path}`;
 
 export function CommunityFeedScreen({
-  onBack, onToast, onOpenPlace,
+  onBack, onToast, onOpenPlace, initialDraft = '',
 }: {
   onBack: () => void;
   onToast: (message: string) => void;
@@ -33,10 +33,12 @@ export function CommunityFeedScreen({
    * doors into their places, so it comes with that door or not at all.
    */
   onOpenPlace?: (placeId: string) => void;
+  /** Words to start the composer with, from a creator's brief. */
+  initialDraft?: string;
 }) {
   const { width } = useWindowDimensions();
   const feed = useAsync(() => api.communityFeed(), []);
-  const [draft, setDraft] = React.useState('');
+  const [draft, setDraft] = React.useState(initialDraft);
   const [media, setMedia] = React.useState<PickedMedia | null>(null);
   const [posting, setPosting] = React.useState(false);
   const contentWidth = Math.min(width, 760);
@@ -63,7 +65,8 @@ export function CommunityFeedScreen({
   };
 
   const publish = async () => {
-    if (!draft.trim() && !media) {
+    // A brief's own title is not a post yet: it needs the creator's words or their picture.
+    if ((!draft.trim() || draft.trim() === initialDraft.trim()) && !media) {
       onToast(t({ en: 'Write something or attach a photo or video.', th: 'เขียนข้อความหรือแนบรูปหรือวิดีโอก่อนโพสต์', zh: '请输入内容或添加照片或视频。' }));
       return;
     }
@@ -246,7 +249,7 @@ function Avatar({ name, uri, small = false }: { name: string; uri: string | null
 
 function PostMedia({ post }: { post: CommunityPost }) {
   const media = post.media!;
-  const uri = mediaUri(media.url);
+  const uri = communityMediaUri(media.url);
   if (media.kind === 'video' && Platform.OS === 'web') {
     return React.createElement('video', { src: uri, controls: true, playsInline: true, preload: 'metadata', style: { width: '100%', maxHeight: 520, background: '#061B25' } });
   }

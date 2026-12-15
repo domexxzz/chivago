@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 
 import { row, type DB } from './db.ts';
 import { blobStore, type BlobStore } from './blob-store.ts';
+import { cleanJpeg } from './jpeg-clean.ts';
 import { mediaBytes, mediaKey } from './media-store.ts';
+import { cleanMp4 } from './mp4-clean.ts';
+import { cleanPng } from './png-clean.ts';
 
 export const COMMUNITY_POST_MAX = 2_000;
 export const COMMUNITY_COMMENT_MAX = 500;
@@ -72,6 +75,29 @@ export function communityMediaMime(bytes: Buffer): string {
   throw new InvalidCommunityMedia('Use a JPG, PNG, WebP, MP4, MOV or WebM file.');
 }
 
+/**
+ * The same picture or clip, without where and when it was taken.
+ *
+ * `/community/media/:id` answers anybody who has the link, and a phone writes
+ * its position into every photograph. Stories have always removed it; posts
+ * did not, so a picture taken at home said where home is. A file that cannot
+ * be read is refused, because the alternative is publishing it unchecked.
+ *
+ * WebP and WebM still pass through as they arrived: there is no cleaner for
+ * either, and no phone camera writes them.
+ */
+export function withoutMetadata(bytes: Buffer, mime: string): Buffer {
+  try {
+    if (mime === 'image/jpeg') return Buffer.from(cleanJpeg(bytes));
+    if (mime === 'image/png') return Buffer.from(cleanPng(bytes));
+    if (mime === 'video/mp4') cleanMp4(bytes); // cleans in place
+    return bytes;
+  } catch (err) {
+    console.error('[chivago] community: media refused, it could not be cleaned', mime, err);
+    throw new InvalidCommunityMedia('This photo or video could not be read. Please try another file.');
+  }
+}
+
 const clean = (value: string, max: number): string => value.trim().slice(0, max);
 
 /**
@@ -101,9 +127,10 @@ export async function createCommunityPost(
   store: BlobStore = blobStore(),
 ): Promise<CommunityPost> {
   const body = clean(input.body, COMMUNITY_POST_MAX);
-  const media = input.media && input.media.length > 0 ? input.media : null;
-  if (!body && !media) throw new InvalidCommunityPost('Write something or attach a photo or video.');
-  const mime = media ? communityMediaMime(media) : null;
+  const picked = input.media && input.media.length > 0 ? input.media : null;
+  if (!body && !picked) throw new InvalidCommunityPost('Write something or attach a photo or video.');
+  const mime = picked ? communityMediaMime(picked) : null;
+  const media = picked && mime ? withoutMetadata(picked, mime) : null;
   const id = randomUUID();
   const at = now.toISOString();
 

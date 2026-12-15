@@ -62,6 +62,7 @@ import { ProfileScreen } from './src/screens/ProfileScreen.tsx';
 import { EditProfileScreen } from './src/screens/EditProfileScreen.tsx';
 import { ConnectAppScreen } from './src/screens/ConnectAppScreen.tsx';
 import { CommunityFeedScreen } from './src/screens/CommunityFeedScreen.tsx';
+import { CreatorScreen } from './src/screens/CreatorScreen.tsx';
 import { ShopProfileScreen } from './src/screens/ShopProfileScreen.tsx';
 import { ShopManageScreen } from './src/screens/ShopManageScreen.tsx';
 import { MedalsScreen } from './src/screens/MedalsScreen.tsx';
@@ -259,6 +260,10 @@ export default function App() {
   // state for the same reason `companion` is: it belongs to one pushed screen
   // and nothing else in the app has any use for it.
   const [gameKey, setGameKey] = React.useState<MiniGameKey | null>(null);
+  const openGame = (key: MiniGameKey) => { setGameKey(key); nav.push('miniGame'); };
+  // What the composer opens with: a creator's brief, or nothing from any other door.
+  const [communityDraft, setCommunityDraft] = React.useState('');
+  const openCommunity = (draft = '') => { setCommunityDraft(draft); nav.push('community'); };
   const toast = useToast();
   // The account first: every other request carries its key in a header.
   const account = useAccount();
@@ -595,10 +600,11 @@ export default function App() {
             onOpen={(id) => nav.push('quest', { questId: id })}
             onOpenMarket={() => nav.push('market')}
             onOpenProfile={() => nav.push('profile')}
-            onOpenGame={(key) => { setGameKey(key); nav.push('miniGame'); }}
+            onOpenGame={openGame}
             onOpenAdventure={() => nav.push('adventure')}
             onOpenParty={() => nav.push('party')}
             onFindParty={() => nav.push('findParty')}
+            onOpenCreator={() => nav.push('creator')}
             initialSection={missionsInitialSection}
             onInitialSectionConsumed={consumeMissionsInitialSection}
           />
@@ -690,7 +696,7 @@ export default function App() {
             onOpenParty={() => { setMissionsInitialSection('party'); nav.selectTab('quests'); }}
             onOpenStays={() => nav.push('stays')}
             onOpenSummon={() => nav.push('summon')}
-            onOpenCommunity={() => nav.push('community')}
+            onOpenCommunity={() => openCommunity()}
             onOpenSafety={() => nav.selectTab('safety')}
             onOpenProfile={() => nav.push('profile')}
             onOpenPlace={(id) => nav.push('place', { placeId: id })}
@@ -719,8 +725,18 @@ export default function App() {
           />
         );
 
+      case 'creator':
+        return (
+          <CreatorScreen
+            onBack={nav.pop}
+            onOpenGame={openGame}
+            onOpenQuest={(id) => nav.push('quest', { questId: id })}
+            onPost={openCommunity}
+            onOpenCommunity={() => openCommunity()}
+          />
+        );
       case 'community':
-        return <CommunityFeedScreen onBack={nav.pop} onToast={toast.show} onOpenPlace={(id) => nav.push('place', { placeId: id })} />;
+        return <CommunityFeedScreen initialDraft={communityDraft} onBack={nav.pop} onToast={toast.show} onOpenPlace={(id) => nav.push('place', { placeId: id })} />;
 
       case 'profile':
         return (

@@ -26,30 +26,12 @@ import { ChevronRight, Clock, Compass, MapPin } from 'lucide-react-native';
 import chivagoLogo from '../../assets/chivago-logo.png';
 import adventureGameHero from '../../assets/adventure-koh-sichang-game-v1.png';
 import sichangBanner from '../../assets/quest-sichang-explorer.png';
-import trashHeroLogo from '../../assets/trash-hero-logo.png';
-import secretRecipeLogo from '../../assets/game-secret-recipe-logo.png';
+import creatorDoorImage from '../../assets/quest-sichang-green-journey.png';
 import gamesTabIcon from '../../assets/party/05-game-controller.png';
 import questsTabIcon from '../../assets/party/03-quest-scroll.png';
 import partyTabIcon from '../../assets/party/04-party-group.png';
 
-/**
- * The picture on each mini-game's card.
- *
- * Every card used to show `trashHeroLogo`, which is the waste game's own
- * badge, so เชฟชังชังเปิดร้าน sat on the Games list wearing another game's
- * logo. It was not a placeholder anybody had meant to leave - the second game
- * simply arrived after the card was written, and one hardcoded `source` has no
- * way of noticing.
- *
- * Keyed by `MiniGameKey`, so a third game is a missing key the compiler points
- * at rather than a card quietly wearing the wrong face. The fallback is the
- * same picture as before, because a card with no image at all is worse.
- */
-export const GAME_ICON: Partial<Record<MiniGameKey, ImageSourcePropType>> = {
-  'waste-sort': trashHeroLogo,
-  'chef-shop': secretRecipeLogo,
-};
-import { areaByKey, greetingFor, inArea, isRetiredQuestCode, isRankable, strings, type HostStanding, type Offer, type Quest, type QuestProgress } from '@chivago/core';
+import { areaByKey, greetingFor, inArea, isCreatorCode, isRetiredQuestCode, isRankable, strings, type HostStanding, type Offer, type Quest, type QuestProgress } from '@chivago/core';
 import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, currencyTone, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
@@ -64,6 +46,7 @@ import { formatInteger } from '../i18n/format.ts';
 import { TopBar, useTopBarPanel } from '../components/TopBar.tsx';
 import { questArtworkSource } from '../components/QuestArtwork.tsx';
 import { QuestEventLine } from '../components/QuestEvent.tsx';
+import { GAME_ICON } from '../components/game-icons.ts';
 import { MINI_GAMES, type MiniGameKey } from '../games/index.ts';
 import { ChivarIcon, questStateIcon } from '../components/ChivarIcon.tsx';
 import { PartyHub } from '../components/party/PartyHub.tsx';
@@ -74,7 +57,7 @@ type StandardFilter = Exclude<Filter, 'sichang'>;
 type Section = 'games' | 'quests' | 'party';
 
 export function MissionsScreen({
-  onOpen, onOpenMarket, onOpenProfile, onOpenGame, onOpenAdventure, onOpenParty, onFindParty,
+  onOpen, onOpenMarket, onOpenProfile, onOpenGame, onOpenAdventure, onOpenParty, onFindParty, onOpenCreator,
   initialSection = 'quests', onInitialSectionConsumed,
 }: {
   onOpen: (id: string) => void;
@@ -84,6 +67,7 @@ export function MissionsScreen({
   onOpenAdventure?: () => void;
   onOpenParty?: () => void;
   onFindParty?: () => void;
+  onOpenCreator?: () => void;
   initialSection?: Section;
   onInitialSectionConsumed?: () => void;
 }) {
@@ -144,9 +128,11 @@ export function MissionsScreen({
     does not: the card promises "5 quests · up to 800 XP" to a judge, and a
     quest published for Samui would have been counted into that promise.
 
-    A quest carries its coordinates, so ask the question directly.
+    A quest carries its coordinates, so ask the question directly. A creator
+    brief a host has opened is on the island too, and is not one of the pilot's
+    five: it stays in the list below and out of the number on the card.
   */
-  const sichangQuests = all.filter((q) => inArea(areaByKey('koh-sichang'), q));
+  const sichangQuests = all.filter((q) => inArea(areaByKey('koh-sichang'), q) && !isCreatorCode(q.code));
   // A campus in another province has no pilot to feature: it opens on its own.
   const pilot = !campus || sichangQuests.length > 0;
   const filter: Filter = !pilot && chosen === 'sichang' ? 'all' : chosen;
@@ -199,6 +185,9 @@ export function MissionsScreen({
       </View>
 
       <SectionTabs value={section} onChange={setSection} expanded={section === 'party'} />
+
+      {/* Its briefs are on Koh Sichang, so a campus has no door to it. */}
+      {section !== 'party' && onOpenCreator && !campus ? <CreatorDoor onOpen={onOpenCreator} /> : null}
 
       {section === 'games' ? <GamesPanel onOpenGame={onOpenGame} onOpenAdventure={onOpenAdventure} /> : null}
 
@@ -257,6 +246,35 @@ export function MissionsScreen({
       ) : null}
       <View style={{ height: 28 }} />
     </ScrollView>
+  );
+}
+
+/** The way into the creator space, over both the games and the quests. */
+function CreatorDoor({ onOpen }: { onOpen: () => void }) {
+  return (
+    <Pressable
+      onPress={onOpen}
+      accessibilityRole="button"
+      accessibilityLabel={t({ en: 'Creator space', th: 'พื้นที่ครีเอเตอร์', zh: '创作者空间' })}
+      accessibilityHint={t({ en: 'Filming briefs, practice and creators’ work', th: 'โจทย์ถ่าย ที่ซ้อม และงานของครีเอเตอร์', zh: '拍摄题目、练习与创作者作品' })}
+      style={({ pressed }) => [shadow.card, {
+        width: '92%', maxWidth: 760, alignSelf: 'center', marginTop: 12, minHeight: 76, borderRadius: 18, overflow: 'hidden',
+        flexDirection: 'row', alignItems: 'center', backgroundColor: color.surface, borderWidth: 1, borderColor: '#CBE7F0',
+        opacity: pressed ? 0.86 : 1,
+      }]}
+    >
+      {/* A wide picture behind a narrow window, slid along to the one holding the camera. */}
+      <View style={{ width: 96, alignSelf: 'stretch', overflow: 'hidden', backgroundColor: color.brandSoft }}>
+        <Image source={creatorDoorImage} resizeMode="cover" accessibilityIgnoresInvertColors style={{ position: 'absolute', top: 0, left: -198, width: 400, height: '100%' }} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0, paddingHorizontal: 14, paddingVertical: 12 }}>
+        <Heading size={16} colour={color.text}>{t({ en: 'Creator space', th: 'พื้นที่ครีเอเตอร์', zh: '创作者空间' })}</Heading>
+        <Body size={13} colour={color.neutral700} style={{ marginTop: 2 }}>
+          {t({ en: 'Pick a brief, film it, post it.', th: 'เลือกโจทย์ ถ่าย แล้วโพสต์', zh: '选题、拍摄、发布' })}
+        </Body>
+      </View>
+      <ChevronRight size={20} color={color.brand} strokeWidth={2.2} style={{ marginRight: 14 }} />
+    </Pressable>
   );
 }
 
@@ -442,7 +460,7 @@ function GamesPanel({
           >
             <View style={{ width: 72, height: 72, borderRadius: 18, backgroundColor: '#E9FBF8', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
               <Image
-                source={GAME_ICON[game.key] ?? trashHeroLogo}
+                source={GAME_ICON[game.key]}
                 resizeMode="contain"
                 accessibilityLabel={t(game.name)}
                 style={{ width: 70, height: 70 }}

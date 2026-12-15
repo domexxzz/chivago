@@ -34,9 +34,10 @@
 import type { Localised } from '@chivago/core';
 import type { Locale } from '../i18n/locale.ts';
 import { CHEF_SHOP_HTML } from './chef-shop.ts';
+import { TRUE_FRAME_HTML } from './true-frame.ts';
 import { WASTE_SORT_HTML } from './waste-sort.ts';
 
-export type MiniGameKey = 'waste-sort' | 'chef-shop';
+export type MiniGameKey = 'waste-sort' | 'chef-shop' | 'true-frame';
 
 export type MiniGame = {
   key: MiniGameKey;
@@ -84,6 +85,19 @@ export const MINI_GAMES: readonly MiniGame[] = [
     // around the pot.
     swatches: ['#008EAA', '#00A998', '#FFFAF0', '#70C7C7'],
     html: CHEF_SHOP_HTML,
+  },
+  {
+    key: 'true-frame',
+    name: { en: 'Frame it true', th: 'จัดเฟรมให้ตรงเรื่อง', zh: '真实取景' },
+    blurb: {
+      en: 'Five shots. Frame each one, then choose the caption that matches it.',
+      th: 'ห้าภาพ จัดเฟรมเอง แล้วเลือกคำบรรยายที่ตรงกับภาพ',
+      zh: '五个镜头。先取景，再选出与照片相符的说明。',
+    },
+    language: 'th',
+    // The page's own: paper, ink, the shutter, the sea.
+    swatches: ['#F6F1E6', '#17323B', '#D9441C', '#3BA3B3'],
+    html: TRUE_FRAME_HTML,
   },
 ];
 
