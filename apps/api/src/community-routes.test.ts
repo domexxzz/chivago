@@ -22,7 +22,8 @@ test('the HTTP community flow publishes media, likes, comments and shares', asyn
   const form = new FormData();
   form.append('body', 'Ferry sunset');
   form.append('file', new File([
-    Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(20, 1)]),
+    // A whole JPEG, as small as one gets: the route refuses one it cannot read.
+    Buffer.from([0xff, 0xd8, 0xff, 0xda, 0x00, 0x08, 1, 1, 0, 0, 0x3f, 0, 0x12, 0x34, 0xff, 0xd9]),
   ], 'sunset.jpg', { type: 'image/jpeg' }));
   const created = await json(await app.request('/community/posts', { method: 'POST', headers: auth(ana.key), body: form }));
   assert.equal(created.ok, true);
@@ -46,5 +47,5 @@ test('the HTTP community flow publishes media, likes, comments and shares', asyn
   const media = await app.request(`/community/media/${postId}`);
   assert.equal(media.status, 200);
   assert.equal(media.headers.get('content-type'), 'image/jpeg');
-  assert.equal((await media.arrayBuffer()).byteLength, 23);
+  assert.equal((await media.arrayBuffer()).byteLength, 16);
 });
