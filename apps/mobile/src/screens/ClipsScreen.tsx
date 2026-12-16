@@ -12,6 +12,7 @@ import { ChevronDown, ChevronLeft, ChevronUp, Clapperboard, Volume2, VolumeX } f
 import type { Bilingual } from '@chivago/core';
 
 import { api, type ClipTab, type CommunityPost } from '../api/client.ts';
+import { POST_A_SPARK } from '../clips/names.ts';
 import { copyClipLink } from '../clips/share.ts';
 import { useClipFeed, type ClipFeed, type ClipList } from '../clips/use-clip-feed.ts';
 import { useClipKeys } from '../clips/use-clip-keys.ts';
@@ -33,20 +34,20 @@ const TABS: { key: ClipTab; label: Bilingual }[] = [
 
 const EMPTY: Record<ClipTab, { title: Bilingual; body: Bilingual }> = {
   latest: {
-    title: { en: 'No clips yet', th: 'ยังไม่มีคลิป', zh: '还没有短片' },
+    title: { en: 'No Sparks yet', th: 'ยังไม่มี Spark', zh: '还没有 Spark' },
     body: { en: 'Film something worth showing and be the first.', th: 'ถ่ายสิ่งที่อยากให้คนอื่นเห็น แล้วเป็นคนแรกที่ลง', zh: '拍下值得分享的瞬间，成为第一个发布的人。' },
   },
   following: {
     title: { en: 'Nobody here yet', th: 'ยังไม่ได้ติดตามใคร', zh: '还没有关注任何人' },
-    body: { en: 'Press Follow under a clip you like and their new ones appear here.', th: 'กดติดตามใต้คลิปที่ชอบ แล้วคลิปใหม่ของเขาจะมาอยู่ตรงนี้', zh: '在喜欢的短片下点击关注，新作品会显示在这里。' },
+    body: { en: 'Press Follow under a Spark you like and their new ones appear here.', th: 'กดติดตามใต้ Spark ที่ชอบ แล้ว Spark ใหม่ของเขาจะมาอยู่ตรงนี้', zh: '在喜欢的 Spark 下点击关注，新作品会显示在这里。' },
   },
   saved: {
     title: { en: 'Nothing saved', th: 'ยังไม่ได้บันทึกอะไรไว้', zh: '还没有收藏' },
-    body: { en: 'Save a clip to find it again here. Only you can see this list.', th: 'กดบันทึกคลิปเพื่อกลับมาดูทีหลัง มีแค่คุณที่เห็นรายการนี้', zh: '收藏短片后可在此再次查看，仅自己可见。' },
+    body: { en: 'Save a Spark to find it again here. Only you can see this list.', th: 'กดบันทึก Spark เพื่อกลับมาดูทีหลัง มีแค่คุณที่เห็นรายการนี้', zh: '收藏 Spark 后可在此再次查看，仅自己可见。' },
   },
   mine: {
-    title: { en: 'You have not posted yet', th: 'คุณยังไม่ได้ลงคลิป', zh: '你还没有发布内容' },
-    body: { en: 'Your clips and photos will be kept here.', th: 'คลิปและรูปที่คุณลงจะอยู่ตรงนี้', zh: '你发布的短片和照片会显示在这里。' },
+    title: { en: 'You have not posted yet', th: 'คุณยังไม่ได้ลง Spark', zh: '你还没有发布内容' },
+    body: { en: 'Your Sparks will be kept here.', th: 'Spark ที่คุณลงจะอยู่ตรงนี้', zh: '你发布的 Spark 会显示在这里。' },
   },
 };
 
@@ -87,7 +88,7 @@ export function ClipsScreen({
   const [open, setOpen] = React.useState<Open>(null);
   const [sound, setSoundState] = React.useState(soundWanted);
   const setSound = React.useCallback((on: boolean) => { soundWanted = on; setSoundState(on); }, []);
-  const feed = useClipFeed(list, first, onToast, () => onToast(t({ en: 'That clip is no longer here.', th: 'คลิปนั้นถูกลบไปแล้ว', zh: '该短片已不存在。' })));
+  const feed = useClipFeed(list, first, onToast, () => onToast(t({ en: 'That Spark is no longer here.', th: 'Spark นั้นถูกลบไปแล้ว', zh: '该 Spark 已不存在。' })));
   const show = (next: ClipList, clipId: string | null = null) => { setOpen(null); setFirst(clipId); setList(next); };
   const opened = open && open.sheet !== 'author' ? feed.clips.find((clip) => clip.id === open.clipId) : undefined;
 
@@ -130,7 +131,7 @@ export function ClipsScreen({
 
 const sayCopied = (copied: boolean, onToast: (message: string) => void) => onToast(copied
   ? t({ en: 'Link copied.', th: 'คัดลอกลิงก์แล้ว', zh: '链接已复制。' })
-  : t({ en: 'There is no link to share for this one.', th: 'คลิปนี้ยังไม่มีลิงก์ให้แชร์ เพราะอยู่ในเครื่องนี้เท่านั้น', zh: '该短片仅保存在本机，没有可分享的链接。' }));
+  : t({ en: 'There is no link to share for this one.', th: 'Spark นี้ยังไม่มีลิงก์ให้แชร์ เพราะอยู่ในเครื่องนี้เท่านั้น', zh: '该 Spark 仅保存在本机，没有可分享的链接。' }));
 
 function menuActions(clip: CommunityPost, feed: ClipFeed, onToast: (message: string) => void, close: () => void) {
   return {
@@ -212,8 +213,8 @@ function Reel({
       </ScrollView>
       {wide && clips.length > 1 ? (
         <View style={[THROUGH, { position: 'absolute', right: 20, top: 0, bottom: 0, justifyContent: 'center', gap: 12 }]}>
-          <Round label={t({ en: 'Previous clip', th: 'คลิปก่อนหน้า', zh: '上一个短片' })} off={active === 0} onPress={() => goTo(active - 1)}><ChevronUp size={24} color="#FFFFFF" /></Round>
-          <Round label={t({ en: 'Next clip', th: 'คลิปถัดไป', zh: '下一个短片' })} off={active >= clips.length - 1} onPress={() => goTo(active + 1)}><ChevronDown size={24} color="#FFFFFF" /></Round>
+          <Round label={t({ en: 'Previous Spark', th: 'Spark ก่อนหน้า', zh: '上一个 Spark' })} off={active === 0} onPress={() => goTo(active - 1)}><ChevronUp size={24} color="#FFFFFF" /></Round>
+          <Round label={t({ en: 'Next Spark', th: 'Spark ถัดไป', zh: '下一个 Spark' })} off={active >= clips.length - 1} onPress={() => goTo(active + 1)}><ChevronDown size={24} color="#FFFFFF" /></Round>
         </View>
       ) : null}
     </View>
@@ -300,13 +301,13 @@ function Nothing({
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 8 }}>
       <Clapperboard size={40} color="#9BE7FF" strokeWidth={1.6} />
       <Heading size={20} colour="#FFFFFF" style={{ textAlign: 'center', marginTop: 6 }}>
-        {error ? t({ en: 'The clips did not load', th: 'โหลดคลิปไม่สำเร็จ', zh: '短片加载失败' }) : t(words.title)}
+        {error ? t({ en: 'Sparks did not load', th: 'โหลด Sparks ไม่สำเร็จ', zh: 'Sparks 加载失败' }) : t(words.title)}
       </Heading>
       <Body size={14} colour="#CFE6EE" style={{ textAlign: 'center', maxWidth: 320 }}>{error ?? t(words.body)}</Body>
       <View style={{ marginTop: 14, minWidth: 190 }}>
         {error
           ? <Button label="Try again" thai="ลองอีกครั้ง" chinese="重试" icon={null} onPress={onRetry} />
-          : <Button label="Post a clip" thai="ลงคลิป" chinese="发布短片" icon={null} onPress={onCreate} />}
+          : <Button label={POST_A_SPARK.en} thai={POST_A_SPARK.th} chinese={POST_A_SPARK.zh} icon={null} onPress={onCreate} />}
       </View>
     </View>
   );

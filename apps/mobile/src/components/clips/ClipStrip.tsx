@@ -17,17 +17,17 @@ export function ClipStrip({ posts, onOpen }: { posts: readonly CommunityPost[]; 
   return (
     <View style={{ marginBottom: 20 }}>
       <Pressable
-        onPress={() => onOpen(null)} accessibilityRole="button" accessibilityLabel={t({ en: 'Watch clips full screen', th: 'ดูคลิปแบบเต็มจอ', zh: '全屏观看短片' })}
+        onPress={() => onOpen(null)} accessibilityRole="button" accessibilityLabel={t({ en: 'Watch Sparks full screen', th: 'ดู Sparks แบบเต็มจอ', zh: '全屏观看 Sparks' })}
         style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
       >
-        <Heading size={18}>{t({ en: 'Latest clips', th: 'คลิปล่าสุด', zh: '最新短片' })}</Heading>
+        <Heading size={18}>{t({ en: 'Latest Sparks', th: 'Sparks ล่าสุด', zh: '最新 Sparks' })}</Heading>
         <ChevronRight size={20} color="#007E87" />
       </Pressable>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {clips.map((clip) => (
           <Pressable
             key={clip.id} onPress={() => onOpen(clip.id)} accessibilityRole="button"
-            accessibilityLabel={t({ en: `Clip by ${clip.author.displayName}`, th: `คลิปของ ${clip.author.displayName}`, zh: `${clip.author.displayName} 的短片` })}
+            accessibilityLabel={t({ en: `Spark by ${clip.author.displayName}`, th: `Spark ของ ${clip.author.displayName}`, zh: `${clip.author.displayName} 的 Spark` })}
             style={({ pressed }) => ({ width: 104, height: 156, borderRadius: 16, overflow: 'hidden', backgroundColor: '#0B4152', opacity: pressed ? 0.8 : 1 })}
           >
             <CoverPicture clip={clip} />

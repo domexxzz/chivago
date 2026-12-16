@@ -30,7 +30,7 @@ export function CreatePanel({
           <Way Icon={ScrollText} tint="#B9E8A8" label={t({ en: 'Read from a script', th: 'พูดตามบท', zh: '照稿朗读' })} note={t({ en: 'The words go up the screen while you film', th: 'ตัวหนังสือเลื่อนขึ้นหน้ากล้องตอนถ่าย', zh: '拍摄时文字在屏幕上滚动' })} onPress={onScript} />
         </>
       ) : null}
-      <Way Icon={SquarePlay} tint="#E2D4FF" label={t({ en: 'Watch what others posted', th: 'ดูคลิปที่คนอื่นลง', zh: '看看其他人的作品' })} onPress={onWatch} />
+      <Way Icon={SquarePlay} tint="#E2D4FF" label={t({ en: 'Watch what others posted', th: 'ดู Sparks ที่คนอื่นลง', zh: '看看其他人的作品' })} onPress={onWatch} />
     </ScrollView>
   );
 }

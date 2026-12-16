@@ -172,7 +172,7 @@ export function AuthorSheet({
   };
   const followers = who ? who.followerCount + (follows === who.following ? 0 : follows ? 1 : -1) : 0;
   return (
-    <Sheet title={who?.author.displayName ?? t({ en: 'Clips', th: 'คลิป', zh: '短片' })} onClose={onClose}>
+    <Sheet title={who?.author.displayName ?? 'Sparks'} onClose={onClose}>
       {page.error ? <ErrorState message={page.error} onRetry={page.reload} /> : null}
       {who ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: gutter, paddingBottom: 14 }}>
@@ -201,7 +201,7 @@ export function AuthorSheet({
             key={clip.id}
             onPress={() => onOpenClip(clip, who?.author ?? clip.author)}
             accessibilityRole="button"
-            accessibilityLabel={`${t({ en: 'Open clip', th: 'เปิดคลิป', zh: '打开短片' })} ${clip.body}`.trim()}
+            accessibilityLabel={`${t({ en: 'Open Spark', th: 'เปิด Spark', zh: '打开 Spark' })} ${clip.body}`.trim()}
             style={{ width: '32.8%', aspectRatio: 3 / 4, backgroundColor: '#0B4152' }}
           >
             <CoverPicture clip={clip} />

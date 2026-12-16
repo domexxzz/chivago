@@ -211,7 +211,7 @@ function Editing({
   return (
     <View style={{ flex: 1, backgroundColor: '#EDF6F9' }}>
       <View ref={under} style={{ flex: 1 }}>
-        <PushHeader context={picked.kind === 'image' ? t({ en: 'New photo', th: 'ลงรูป', zh: '发布照片' }) : t({ en: 'New clip', th: 'ลงคลิป', zh: '发布短片' })} onBack={onBack} />
+        <PushHeader context={t({ en: 'New Spark', th: 'ลง Spark', zh: '发布 Spark' })} onBack={onBack} />
         <ScrollView
           style={{ flex: 1 }} keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ width: '100%', maxWidth: wide ? 880 : 520, alignSelf: 'center', padding: gutter, paddingBottom: 28, gap: wide ? 36 : 22, flexDirection: wide ? 'row' : 'column' }}
