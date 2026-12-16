@@ -19,8 +19,9 @@
       "bundleIdentifier": "com.chivago.app",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "ChivarGo uses your location to check you in, show nearby places, and share your position with a travel party only when you turn sharing on.",
-        "NSCameraUsageDescription": "ChivarGo uses the camera to scan signed activity QR codes and capture evidence photos when you choose to verify an activity.",
-        "NSPhotoLibraryUsageDescription": "ChivarGo lets you choose a photo as activity or quest evidence.",
+        "NSCameraUsageDescription": "ChivarGo uses the camera to scan signed activity QR codes and capture evidence photos when you choose to verify an activity, and to film clips you choose to post.",
+        "NSMicrophoneUsageDescription": "ChivarGo records sound only while you film a clip.",
+        "NSPhotoLibraryUsageDescription": "ChivarGo lets you choose a photo as activity or quest evidence, or a photo or clip to post.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "When you explicitly enable Party background sharing or trigger SOS, ChivarGo can keep sharing your location while your phone is locked until you turn it off or the event ends.",
         "UIBackgroundModes": [
           "location"
