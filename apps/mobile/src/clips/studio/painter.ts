@@ -20,8 +20,8 @@ export const PLAIN_VIEW: View = { look: PLAIN, softness: 0, zoom: 1 };
 export interface Size { w: number; h: number }
 
 export interface Painter {
-  /** Draw what the camera sees now. Nothing happens until it has seen something. */
-  paint(view: View): void;
+  /** Draw what the camera sees now. False, and nothing drawn, until it has seen something. */
+  paint(view: View): boolean;
   /** How big the canvas is. */
   resize(size: Size): void;
   /** The same moment once for each look, as separate pictures. Not while filming: it changes the canvas's size. */
@@ -157,8 +157,8 @@ export function createPainter(canvas: HTMLCanvasElement, video: HTMLVideoElement
   canvas.addEventListener('webglcontextlost', taken);
   canvas.addEventListener('webglcontextrestored', returned);
 
-  const paint = ({ look, softness, zoom }: View): void => {
-    if (video.readyState < 2 || video.videoWidth === 0 || gl.isContextLost()) return;
+  const paint = ({ look, softness, zoom }: View): boolean => {
+    if (video.readyState < 2 || video.videoWidth === 0 || gl.isContextLost()) return false;
     const part = coverCrop({ w: video.videoWidth, h: video.videoHeight }, { w: canvas.width, h: canvas.height }, zoom);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
@@ -168,6 +168,7 @@ export function createPainter(canvas: HTMLCanvasElement, video: HTMLVideoElement
     gl.uniform3f(places.more, look.grain, softness, (performance.now() / 1000) % 1000);
     gl.uniform1i(places.warp, WARP_NUMBER[look.warp]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return true;
   };
   const resize = ({ w, h }: Size): void => {
     if (canvas.width !== w) canvas.width = w;

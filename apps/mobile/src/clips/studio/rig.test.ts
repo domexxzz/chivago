@@ -22,13 +22,25 @@ class Stream {
 }
 class Canvas extends EventTarget {
   width = 300; height = 150; gone = false;
+  /** How many times a picture has been drawn on it. */
+  times = 0;
   captureStream() { return new Stream([handed(new Track('video'), drawn)]); }
   getContext() {
     const told: Record<string, unknown> = {
       isContextLost: () => this.gone, getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null, getAttribLocation: () => 0,
+      drawArrays: () => { this.times += 1; },
     };
     return new Proxy(told, { get: (own, name) => own[name as string] ?? (() => ({})) });
   }
+}
+
+/** Keeps its last picture when the camera behind it stops, and has none of a new one until that begins. */
+class Video {
+  muted = false; readyState = 0; videoWidth = 1280; videoHeight = 720; slow = false;
+  #from: unknown = null;
+  get srcObject() { return this.#from; }
+  set srcObject(from: unknown) { this.#from = from; this.readyState = 0; }
+  async play() { if (!this.slow) this.readyState = 4; }
 }
 
 let cameras: Track[] = [];
@@ -39,6 +51,8 @@ let questions: (() => void)[] | null = null;
 const handed = (track: Track, pile: Track[]): Track => { pile.push(track); return track; };
 const on = (pile: Track[]) => pile.filter((t) => t.readyState === 'live').length;
 const settle = async () => { for (let i = 0; i < 8; i += 1) await Promise.resolve(); };
+/** The screen is shown a few times over. */
+const frames = async () => { for (let i = 0; i < 4; i += 1) await new Promise((done) => { setImmediate(done); }); };
 
 const put = (name: string, value: unknown) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 const NAMES = ['navigator', 'document', 'MediaRecorder', 'MediaStream', 'HTMLCanvasElement', 'requestAnimationFrame', 'cancelAnimationFrame'];
@@ -59,8 +73,8 @@ beforeEach(() => {
   put('MediaStream', Stream);
   put('HTMLCanvasElement', Canvas);
   put('MediaRecorder', class { static isTypeSupported() { return true; } constructor() { throw new Error('this phone will not'); } });
-  put('requestAnimationFrame', () => 1);
-  put('cancelAnimationFrame', () => {});
+  put('requestAnimationFrame', (draw: () => void) => setImmediate(draw));
+  put('cancelAnimationFrame', (due: NodeJS.Immediate) => clearImmediate(due));
 });
 afterEach(() => {
   for (const [name, was] of before) { if (was) Object.defineProperty(globalThis, name, was); else Reflect.deleteProperty(globalThis, name); }
@@ -70,10 +84,10 @@ afterEach(() => {
 function stand() {
   const canvas = new Canvas();
   const lost: Refusal[] = [];
-  const video = { srcObject: null, muted: false, readyState: 0, videoWidth: 0, play: async () => {} };
+  const video = new Video();
   const rig = makeRig({ canvas: canvas as unknown as HTMLCanvasElement, video: video as unknown as HTMLVideoElement, onLost: (why) => lost.push(why) });
   assert.ok(rig, 'it would not film at all');
-  return { rig: rig as Rig, canvas, lost };
+  return { rig: rig as Rig, canvas, video, lost };
 }
 
 describe('the microphone', () => {
@@ -123,6 +137,38 @@ describe('the camera', () => {
     assert.equal(on(cameras), 1);
     assert.equal(on(mics), 1, 'the microphone is kept through a turn');
     rig.close();
+  });
+
+  test('leaves its last picture standing until the other one has sent its first', async () => {
+    const { rig, canvas, video } = stand();
+    await rig.open('environment', false);
+    questions = [];
+    video.slow = true;
+    const opening = rig.open('user', false);
+    let ready = false;
+    void opening.then(() => { ready = true; });
+    const before = canvas.times;
+    await frames();
+    assert.equal(canvas.times, before, 'a camera that had been turned off was drawn again');
+    questions.forEach((answer) => answer());
+    await frames();
+    assert.equal(ready, false, 'it was said to be on with nothing to show');
+    video.readyState = 4;
+    assert.equal((await opening).is, 'on');
+    assert.ok(canvas.times > before);
+    rig.close();
+  });
+
+  test('that never sends a picture is not waited for for ever', async () => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    const { rig, video } = stand();
+    video.slow = true;
+    const opening = rig.open('environment', false);
+    await settle();
+    mock.timers.tick(1500);
+    assert.equal((await opening).is, 'on');
+    rig.close();
+    mock.timers.reset();
   });
 
   test('taken by another app, says so, and only once it was not us', async () => {

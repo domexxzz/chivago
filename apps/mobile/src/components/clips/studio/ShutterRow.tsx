@@ -7,7 +7,7 @@ import { Check, RotateCcw } from 'lucide-react-native';
 import { EFFECTS, effectAt } from '../../../clips/studio/effects.ts';
 import { LAYOUTS, ROWS } from '../../../clips/studio/frame.ts';
 import type { Settings } from '../../../clips/studio/settings.ts';
-import type { Studio } from '../../../clips/studio/use-studio.ts';
+import { isSeeing, type Studio } from '../../../clips/studio/use-studio.ts';
 import { t } from '../../../i18n/locale.ts';
 import { THROUGH } from '../layers.ts';
 import { EffectWheel, Shutter, type ShutterFace } from './EffectWheel.tsx';
@@ -44,11 +44,11 @@ export function ShutterRow({
       face={face} label={shutterWords(studio, settings)} onPress={onShoot}
       part={limit === null ? 0 : ms / 1000 / limit}
       effect={effect === EFFECTS[0] ? undefined : thumbs[EFFECTS.indexOf(effect)]}
-      busy={card ? drawing || settings.words.trim() === '' : take.is === 'saving' || (camera.is !== 'on' && !(camera.is === 'refused' && !started))}
+      busy={card ? drawing || settings.words.trim() === '' : take.is === 'saving' || (!isSeeing(camera) && !(camera.is === 'refused' && !started))}
     />
   );
   if (card) return <PaperRow paper={settings.paper} onPaper={onPaper}>{button}</PaperRow>;
-  if (camera.is === 'on' && take.is === 'idle' && !started) return <View style={{ width: wide }}><EffectWheel wide={wide} at={settings.effect} thumbs={thumbs} onTurn={onTurn}>{button}</EffectWheel></View>;
+  if (isSeeing(camera) && take.is === 'idle' && !started) return <View style={{ width: wide }}><EffectWheel wide={wide} at={settings.effect} thumbs={thumbs} onTurn={onTurn}>{button}</EffectWheel></View>;
   const resting = started && (take.is === 'paused' || take.is === 'idle');
   return (
     <View style={[{ height: ROWS.wheel, width: wide, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 34 }, THROUGH]}>
