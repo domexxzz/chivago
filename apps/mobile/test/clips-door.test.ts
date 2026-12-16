@@ -15,23 +15,23 @@ describe('the button in the middle of the bar', () => {
   test('anywhere in the app it opens the clips, and says so', async () => {
     let pressed = 0;
     const ui = bar({ posting: false, onPress: () => { pressed += 1; } });
-    assert.equal(ui.find('Watch clips')?.props.accessibilityRole, 'button');
-    assert.match(ui.text(), /Clips/);
-    await ui.press('Watch clips');
+    assert.equal(ui.find('Watch Sparks')?.props.accessibilityRole, 'button');
+    assert.match(ui.text(), /Sparks/);
+    await ui.press('Watch Sparks');
     assert.equal(pressed, 1);
     ui.unmount();
   });
 
   test('inside the clips the same button, in the same place, posts one', () => {
     const ui = bar({ posting: true, onPress: noop });
-    assert.ok(ui.find('Post a clip'));
-    assert.equal(ui.find('Watch clips'), undefined);
+    assert.ok(ui.find('Post a Spark'));
+    assert.equal(ui.find('Watch Sparks'), undefined);
     ui.unmount();
   });
 
   test('two tabs stand on each side of it, with their full names', () => {
     const ui = bar({ posting: false, onPress: noop });
-    assert.deepEqual([...new Set(ui.labels())], ['Home', 'Map', 'Watch clips', 'Game', 'Local Picks']);
+    assert.deepEqual([...new Set(ui.labels())], ['Home', 'Map', 'Watch Sparks', 'Game', 'Local Picks']);
     assert.match(ui.text(), /Local Picks/);
     ui.unmount();
   });
@@ -48,9 +48,9 @@ describe('the button in the middle of the bar', () => {
   test('sitting down it is still there, and no tab has moved', async () => {
     let pressed = 0;
     const ui = bar({ posting: false, onPress: () => { pressed += 1; } }, false);
-    await ui.press('Watch clips');
+    await ui.press('Watch Sparks');
     assert.equal(pressed, 1);
-    assert.deepEqual([...new Set(ui.labels())], ['Home', 'Map', 'Watch clips', 'Game', 'Local Picks'], 'a tab moved');
+    assert.deepEqual([...new Set(ui.labels())], ['Home', 'Map', 'Watch Sparks', 'Game', 'Local Picks'], 'a tab moved');
     ui.unmount();
   });
 
@@ -62,10 +62,10 @@ describe('the button in the middle of the bar', () => {
     let pressed = 0;
     const rail = (posting: boolean) => mount(h(NavigationRail, { active: 'home', onChange: noop, clips: { posting, onPress: () => { pressed += 1; } } }));
     const outside = rail(false);
-    await outside.press('Watch clips');
+    await outside.press('Watch Sparks');
     outside.unmount();
     const inside = rail(true);
-    await inside.press('Post a clip');
+    await inside.press('Post a Spark');
     inside.unmount();
     assert.equal(pressed, 2);
   });

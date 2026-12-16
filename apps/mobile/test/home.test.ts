@@ -664,33 +664,38 @@ describe('the door row fits the width it is given', () => {
  * and no test could see it. The same copy-paste reaches a row of seven
  * near-identical imports more easily than it reached that one.
  */
-describe('the doors carry their drawings', () => {
+describe('the doors carry their own colour', () => {
+  /*
+    THIS USED TO PIN THE DRAWINGS. The row carried a PNG per door from
+    b0ec1ba until the owner asked for the line icons on tinted discs back,
+    which is what it draws now. The guarantee is unchanged and so is the
+    reason for it: eight doors, each one visibly its own, and nothing left
+    behind when a door is not offered.
+
+    IT CHECKS THE DISC, NOT THE GLYPH. `test/stubs/icons.mjs` resolves every
+    lucide name to a component that renders nothing, so one icon is
+    indistinguishable from another in this tree - a test that counted glyphs
+    would pass on a row that drew the same one eight times. The disc's fill
+    is a real, distinct value per door, so that is what is counted.
+  */
   const doorRow = (ui: Awaited<ReturnType<typeof mountScreen>>) => ui.root.findAll(
     (n) => typeof n.props.onLayout === 'function' && n.props.style?.paddingTop === 22,
     { deep: true },
   )[0]!;
 
-  /*
-    BY LABEL, NOT BY NODE. A Pressable appears three times in a
-    react-test-renderer tree - the component and the host views it renders -
-    so counting matching nodes counts each door three times and counting
-    images would have passed on a row that drew one icon seven times. The
-    door is the distinct LABEL, and the drawing is the distinct file name
-    under it.
-  */
   const doorLabels = (ui: Awaited<ReturnType<typeof mountScreen>>): string[] => [...new Set(
     doorRow(ui)
       .findAll((n) => typeof n.props.accessibilityLabel === 'string', { deep: true })
       .map((n) => String(n.props.accessibilityLabel)),
   )];
 
-  const drawingsUnder = (node: ReactTestInstance): string[] => [...new Set(
+  const discsUnder = (node: ReactTestInstance): string[] => [...new Set(
     node
-      .findAll((n) => typeof n.props.source === 'string', { deep: true })
-      .map((n) => String(n.props.source)),
+      .findAll((n) => n.props.style?.borderRadius === 26 && typeof n.props.style?.backgroundColor === 'string', { deep: true })
+      .map((n) => String(n.props.style.backgroundColor)),
   )];
 
-  test('each door carries exactly one menu drawing, and no two carry the same one', async () => {
+  test('each door carries exactly one disc, and no two carry the same colour', async () => {
     const s = server(routes()); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, {
       ...props, onOpenSummon: noop, onOpenCommunity: noop, onOpenStays: noop,
@@ -699,31 +704,28 @@ describe('the doors carry their drawings', () => {
     const labels = doorLabels(ui);
     assert.equal(labels.length, 8, `the row should hold eight doors, not ${labels.join(', ')}`);
 
-    const art = new Map<string, string>();
+    const fills = new Map<string, string>();
     for (const label of labels) {
-      // The harness gives an image import its file name, so this asks WHICH
-      // drawing rather than merely whether something was passed.
-      const drawings = drawingsUnder(ui.find(label)!);
-      assert.equal(drawings.length, 1, `${label} should carry exactly one drawing, not ${drawings.length}`);
-      const file = String(drawings[0]);
-      assert.match(file, /^menu-[a-z0-9-]+\.png$/, `${label} is drawn by ${file}, which is not a menu drawing`);
-      art.set(label, file);
+      const discs = discsUnder(ui.find(label)!);
+      assert.equal(discs.length, 1, `${label} should carry exactly one disc, not ${discs.length}`);
+      assert.match(discs[0]!, /^#[0-9A-Fa-f]{6}$/, `${label} has no colour of its own: ${discs[0]}`);
+      fills.set(label, discs[0]!);
     }
 
     assert.equal(
-      new Set(art.values()).size,
+      new Set(fills.values()).size,
       labels.length,
-      `two doors share a drawing: ${[...art].map(([l, f]) => `${l}=${f}`).join(', ')}`,
+      `two doors share a colour: ${[...fills].map(([l, f]) => `${l}=${f}`).join(', ')}`,
     );
     ui.unmount();
   });
 
-  test('a door that is not offered takes its drawing with it', async () => {
+  test('a door that is not offered takes its disc with it', async () => {
     /*
       The summoning and Community are conditional - `onOpenSummon` and
       `onOpenCommunity` are optional props, and `home.test.ts` already pins
       that a door is not drawn with nothing behind it. This is the other half:
-      no orphan drawing left in the row where the door used to be.
+      no orphan disc left in the row where the door used to be.
     */
     const s = server(routes()); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, { ...props, onOpenStays: noop }));
@@ -731,9 +733,9 @@ describe('the doors carry their drawings', () => {
     const labels = doorLabels(ui);
     assert.equal(labels.length, 6, `without the summoning and Community there are six doors, not ${labels.join(', ')}`);
     assert.deepEqual(
-      drawingsUnder(doorRow(ui)).sort(),
-      labels.map((label) => drawingsUnder(ui.find(label)!)[0]!).sort(),
-      'a drawing is left in the row without a door around it',
+      discsUnder(doorRow(ui)).sort(),
+      labels.map((label) => discsUnder(ui.find(label)!)[0]!).sort(),
+      'a disc is left in the row without a door around it',
     );
     ui.unmount();
   });

@@ -63,9 +63,14 @@ describe('the tab icons are drawn at the size their token says', () => {
   test('the rail: layout.railIconSize, which is 32', async () => {
     await atWidth(1024, async () => {
       const ui = await mountScreen(h(NavigationRail, { active: 'map', onChange: noop }));
-      const sizes = drawn(ui.root);
-      assert.ok(sizes.length >= 4, 'the rail drew fewer icons than it has tabs');
-      assert.deepEqual(new Set(sizes), new Set([32]));
+      // The rail draws outlines now, not the 3D pack - same as the phone bar
+      // above, and measured the same way: in this harness every lucide name
+      // resolves to one stand-in, so `House` finds them all.
+      assert.deepEqual(drawn(ui.root), [], 'a 3D icon is back among the outlines');
+      const tabs = ui.root.findAll((n) => n.props.accessibilityRole === 'tab' && typeof n.props.onPress === 'function');
+      const outlines = new Set(tabs.flatMap((tab) => tab.findAll((n) => n.type === House)));
+      assert.ok(outlines.size >= 4, 'the rail drew fewer icons than it has tabs');
+      assert.deepEqual(new Set([...outlines].map((n) => n.props.size)), new Set([32]));
       assert.equal(layout.railIconSize, 32);
       ui.unmount();
     });
@@ -74,7 +79,10 @@ describe('the tab icons are drawn at the size their token says', () => {
   test('the rail with its labels beside the icons: layout.railIconSizeWide, which is 34', async () => {
     await atWidth(1280, async () => {
       const ui = await mountScreen(h(NavigationRail, { active: 'map', onChange: noop }));
-      assert.deepEqual(new Set(drawn(ui.root)), new Set([34]));
+      assert.deepEqual(drawn(ui.root), [], 'a 3D icon is back among the outlines');
+      const tabs = ui.root.findAll((n) => n.props.accessibilityRole === 'tab' && typeof n.props.onPress === 'function');
+      const outlines = new Set(tabs.flatMap((tab) => tab.findAll((n) => n.type === House)));
+      assert.deepEqual(new Set([...outlines].map((n) => n.props.size)), new Set([34]));
       assert.equal(layout.railIconSizeWide, 34);
       ui.unmount();
     });

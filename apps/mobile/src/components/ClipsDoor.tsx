@@ -46,12 +46,21 @@ export interface ClipsWay {
   onPress: () => void;
 }
 
+/*
+  THE FEATURE IS CALLED SPARKS, and the name is Latin in all three languages.
+
+  That follows Gashapon, the other door whose name is the product's own word
+  rather than a description of it: translating it would make two names for one
+  thing and the Thai or Chinese reader would not recognise what anybody else
+  calls it. The verb around it stays in the reader's language - "ดู Sparks",
+  "观看 Sparks" - because that part IS a description.
+*/
 const name = (posting: boolean) => (posting
-  ? t({ en: 'Post a clip', th: 'ลงคลิป', zh: '发布短片' })
-  : t({ en: 'Watch clips', th: 'ดูคลิป', zh: '观看短片' }));
+  ? t({ en: 'Post a Spark', th: 'ลง Spark', zh: '发布 Spark' })
+  : t({ en: 'Watch Sparks', th: 'ดู Sparks', zh: '观看 Sparks' }));
 const word = (posting: boolean) => (posting
-  ? t({ en: 'Post', th: 'ลงคลิป', zh: '发布' })
-  : t({ en: 'Clips', th: 'ดูคลิป', zh: '短片' }));
+  ? t({ en: 'Post', th: 'ลง Spark', zh: '发布' })
+  : t({ en: 'Sparks', th: 'Sparks', zh: 'Sparks' }));
 
 const mark = (posting: boolean, size: number, ink: string) => (posting
   ? <Plus size={size} color={ink} strokeWidth={3} />
@@ -97,7 +106,17 @@ export function ClipsOnRail({ expanded, posting, onPress }: ClipsWay & { expande
     >
       {mark(posting, 20, BLUE)}
       <Label size={expanded ? 11 : 10} tracking={0.02} colour={BLUE} style={{ fontWeight: '700' }}>
-        {expanded ? name(posting) : word(posting)}
+        {/*
+          THE SHORT WORD WHETHER THE RAIL IS OPEN OR SHUT.
+
+          Expanded, this printed the whole phrase - "ดู Sparks", "Watch
+          Sparks" - so the rail and the floating button called the same door
+          two different things, and the Thai read as a sentence where every
+          other rail entry is a name. The verb is still on
+          `accessibilityLabel` above, which is where a screen reader wants it
+          and where the width does not matter.
+        */}
+        {word(posting)}
       </Label>
     </Pressable>
   );
