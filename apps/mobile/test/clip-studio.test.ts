@@ -60,7 +60,7 @@ async function studio({ rig = fakeRig(), settings = {}, cameras = 2, guest = fal
   const drawn: string[] = [];
   const tools: StudioTools = { able, makeRig: rig.makeRig, cameras: async () => cameras, drawCard: async (words, paper) => { drawn.push(`${words} on ${paper.key}`); return new Blob(['card'], { type: 'image/jpeg' }); } };
   const page = () => h(ClipStudio, {
-    settings: set.now, guest, tools, onSet: (change) => { set.now = { ...set.now, ...change }; again(); },
+    settings: set.now, songs: { coming: null, lost: false, giveUp: () => {}, fetchSong: async () => null }, guest, tools, onSet: (change) => { set.now = { ...set.now, ...change }; again(); },
     onClose: () => went.push('close'), onMade: (film) => made.push(film), onPick: (from, want) => went.push(`pick ${want} from ${from}`),
     onIdeas: () => went.push('ideas'), onWatch: () => went.push('watch'),
   });

@@ -15,11 +15,13 @@ export interface Sound {
 export const SOUND_MAX_BYTES = 30 * 1024 * 1024;
 
 let shared: AudioContext | null = null;
-/** One for the whole app: a phone allows only a few. It must be woken from inside a press. */
+/** One for the whole app: a phone allows only a few. */
+const theSpeaker = (): AudioContext => (shared ??= new AudioContext());
+/** The same one, awake. It must be woken from inside a press. */
 export function speaker(): AudioContext {
-  shared ??= new AudioContext();
-  if (shared.state !== 'running') void shared.resume();
-  return shared;
+  const it = theSpeaker();
+  if (it.state !== 'running') void it.resume();
+  return it;
 }
 
 /** Nothing is being played or listened to any more. A speaker left awake keeps the phone's sound to itself. */
@@ -37,12 +39,15 @@ export function tuneSound(key: TuneKey): Sound {
   return sound;
 }
 
-/** Fetched when somebody presses it and not before: each is most of a megabyte. Throws when it does not come, or is given up on. */
+/**
+ * Fetched when somebody presses it and not before: each is most of a megabyte.
+ * Throws when it does not come, or is given up on. Reading it plays nothing
+ * and wakes nothing, so whoever means to play it wakes the speaker in the press.
+ */
 export async function songSound({ key, title }: Song, signal: AbortSignal): Promise<Sound> {
-  const listening = speaker(); // Before anything is awaited, so that it is still inside the press.
   const answer = await fetch(`/media/songs/${key}.mp3`, { signal });
   if (!answer.ok) throw new Error(`the song ${key} answered ${answer.status}`);
-  const heard = await listening.decodeAudioData(await answer.arrayBuffer());
+  const heard = await theSpeaker().decodeAudioData(await answer.arrayBuffer());
   return { key, name: { en: title, th: title, zh: title }, heard, from: 0 };
 }
 

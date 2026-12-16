@@ -9,7 +9,7 @@
 import React from 'react';
 import { Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { ChevronDown, ChevronLeft, ChevronUp, Clapperboard, Volume2, VolumeX } from 'lucide-react-native';
-import { songOf, type Bilingual } from '@chivago/core';
+import { songOf, type Bilingual, type Song } from '@chivago/core';
 
 import { api, type ClipTab, type CommunityPost } from '../api/client.ts';
 import { POST_A_SPARK } from '../clips/names.ts';
@@ -71,7 +71,7 @@ export const pageWidth = ({ width, height }: { width: number; height: number }):
   (width >= WIDE_FROM && height >= LOW_PAGE ? Math.min(width, Math.round((height * 9) / 16)) : width);
 
 export function ClipsScreen({
-  startId = null, footUnder = 0, footClear = 0, onBack, onCreate, onToast, onOpenPlace,
+  startId = null, footUnder = 0, footClear = 0, onBack, onCreate, onToast, onOpenPlace, onUseSong,
 }: {
   /** The clip to open on: one just posted, or one in a shared link. */
   startId?: string | null;
@@ -83,6 +83,8 @@ export function ClipsScreen({
   onCreate: () => void;
   onToast: (message: string) => void;
   onOpenPlace: (placeId: string, fromClip: string) => void;
+  /** Film to the song of the clip on the page. Left out where the app cannot. */
+  onUseSong?: (song: Song, fromClip: string) => void;
 }) {
   const [list, setList] = React.useState<ClipList>({ tab: 'latest' });
   const [first, setFirst] = React.useState(startId);
@@ -100,7 +102,7 @@ export function ClipsScreen({
         <Reel
           key={`${'tab' in list ? list.tab : list.author}:${first ?? ''}`}
           feed={feed} footClear={footClear} sound={sound} setSound={setSound} covered={open !== null}
-          onOpen={setOpen} onOpenPlace={onOpenPlace}
+          onOpen={setOpen} onOpenPlace={onOpenPlace} onUseSong={onUseSong}
         />
       ) : (
         <Nothing list={list} loading={feed.loading} error={feed.error} onRetry={feed.reload} onCreate={onCreate} />
@@ -119,7 +121,7 @@ export function ClipsScreen({
       {open?.sheet === 'share' && opened ? (
         <ShareSheet clip={opened} onShared={() => feed.shared(opened)} onToast={onToast} onClose={() => setOpen(null)} />
       ) : null}
-      {song ? <SongSheet song={song} onToast={onToast} onClose={() => setOpen(null)} /> : null}
+      {song && opened ? <SongSheet song={song} onUse={onUseSong && (() => onUseSong(song, opened.id))} onToast={onToast} onClose={() => setOpen(null)} /> : null}
       {open?.sheet === 'author' ? (
         <AuthorSheet
           authorId={open.authorId}
@@ -157,7 +159,7 @@ function menuActions(clip: CommunityPost, feed: ClipFeed, onToast: (message: str
 }
 
 function Reel({
-  feed, footClear, sound, setSound, covered, onOpen, onOpenPlace,
+  feed, footClear, sound, setSound, covered, onOpen, onOpenPlace, onUseSong,
 }: {
   feed: ClipFeed;
   footClear: number;
@@ -167,6 +169,7 @@ function Reel({
   covered: boolean;
   onOpen: (open: Open) => void;
   onOpenPlace: (placeId: string, fromClip: string) => void;
+  onUseSong?: (song: Song, fromClip: string) => void;
 }) {
   const window = useWindowDimensions();
   const [box, setBox] = React.useState({ width: window.width, height: window.height });
@@ -210,7 +213,7 @@ function Reel({
           <ClipPage
             key={clip.id} clip={clip} height={box.height} width={width} near={Math.abs(i - active) <= 1} footClear={footClear}
             playback={{ active: i === active, paused, sound, onSoundRefused }}
-            actions={pageActions(clip, { feed, onOpen, onOpenPlace, onTogglePause: () => setPaused((v) => !v) })}
+            actions={pageActions(clip, { feed, onOpen, onOpenPlace, onUseSong, onTogglePause: () => setPaused((v) => !v) })}
           />
         )))}
       </ScrollView>
@@ -224,10 +227,12 @@ function Reel({
   );
 }
 
-function pageActions(clip: CommunityPost, { feed, onOpen, onOpenPlace, onTogglePause }: {
+function pageActions(clip: CommunityPost, { feed, onOpen, onOpenPlace, onUseSong, onTogglePause }: {
   feed: ClipFeed; onOpen: (open: Open) => void;
   onOpenPlace: (placeId: string, fromClip: string) => void; onTogglePause: () => void;
+  onUseSong?: (song: Song, fromClip: string) => void;
 }): ClipActions {
+  const song = songOf(clip.sound);
   return {
     onTogglePause,
     onLike: () => feed.like(clip),
@@ -238,6 +243,7 @@ function pageActions(clip: CommunityPost, { feed, onOpen, onOpenPlace, onToggleP
     onAuthor: () => onOpen({ sheet: 'author', authorId: clip.author.id }),
     onPlace: () => { if (clip.place) onOpenPlace(clip.place.id, clip.id); },
     onSong: () => onOpen({ sheet: 'song', clipId: clip.id }),
+    onUseSong: song && onUseSong ? () => onUseSong(song, clip.id) : undefined,
     onShare: () => onOpen({ sheet: 'share', clipId: clip.id }),
   };
 }

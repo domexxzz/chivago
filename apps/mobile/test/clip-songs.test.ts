@@ -3,12 +3,13 @@
 import { strict as assert } from 'node:assert';
 import { readFileSync, readdirSync } from 'node:fs';
 import { afterEach, beforeEach, describe, test } from 'node:test';
-import { act, createElement as h } from 'react';
+import { act, createElement as h, useReducer } from 'react';
 import { ScrollView } from 'react-native';
 import { SONGS, songCredit, songOf } from '@chivago/core';
 
 import type { MakeRig, Rig } from '../src/clips/studio/rig.ts';
 import { FIRST_SETTINGS, type Settings } from '../src/clips/studio/settings.ts';
+import { useSongs } from '../src/clips/studio/use-songs.ts';
 import { ShareSheet } from '../src/components/clips/ShareSheet.tsx';
 import { SoundSheet } from '../src/components/clips/studio/SoundSheet.tsx';
 import type { StudioTools } from '../src/components/clips/studio/ClipStudio.tsx';
@@ -71,9 +72,13 @@ afterEach(() => { while (undo.length) undo.pop()!(); });
 
 async function sheet(settings: Partial<Settings> = {}) {
   const set = { now: { ...FIRST_SETTINGS, ...settings } as Settings };
-  const page = () => h(SoundSheet, { settings: set.now, onSet: (change) => { set.now = { ...set.now, ...change }; ui.renderer.update(page()); }, onClose: () => {} });
-  const ui = mount(page());
-  return { ui, set };
+  // The page behind it, which keeps the settings and gets the songs.
+  const Page = () => {
+    const [, again] = useReducer((n: number) => n + 1, 0);
+    const onSet = (change: Partial<Settings>) => { set.now = { ...set.now, ...change }; again(); };
+    return h(SoundSheet, { settings: set.now, songs: useSongs((sound) => onSet({ sound })), onSet, onClose: () => {} });
+  };
+  return { ui: mount(h(Page)), set };
 }
 
 describe('choosing a song', () => {
@@ -123,7 +128,7 @@ describe('choosing a song', () => {
     ui.unmount();
   });
 
-  test('one on its way when the panel closes, or when another sound is chosen, is not heard', async () => {
+  test('one on its way when the page is left, or when another sound is chosen, is not heard', async () => {
     let arrive = () => {};
     songFiles((key) => new Promise((done) => { arrive = () => done(file(key)); }));
     const { ui, set } = await sheet();
@@ -254,7 +259,7 @@ describe('a clip filmed to a song', () => {
 
   test('names the song and who made it, and a press says under which licence and where to find both', async () => {
     const ui = await watch({ sound: SONG.key });
-    assert.match(ui.text(), /Monkeys Spinning Monkeys · Kevin MacLeod/);
+    assert.match(ui.text(), /Monkeys Spinning Monkeys Kevin MacLeod/);
     await ui.press('Song: Monkeys Spinning Monkeys by Kevin MacLeod');
     assert.match(ui.text(), /CC BY 4\.0/);
     assert.ok(ui.find('Read the licence') && ui.find('The whole song on incompetech.com'));

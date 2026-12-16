@@ -7,8 +7,9 @@ import { SONGS, SONG_LICENCE, type Song } from '@chivago/core';
 
 import { modeOf } from '../../../clips/studio/modes.ts';
 import type { Settings } from '../../../clips/studio/settings.ts';
-import { SOUND_MAX_BYTES, beginAt, chooseSoundFile, fileSound, playInto, songSound, speaker, tuneSound, type Sound } from '../../../clips/studio/sounds.ts';
+import { SOUND_MAX_BYTES, beginAt, chooseSoundFile, fileSound, playInto, speaker, tuneSound, type Sound } from '../../../clips/studio/sounds.ts';
 import { TUNES } from '../../../clips/studio/tunes.ts';
+import type { Songs } from '../../../clips/studio/use-songs.ts';
 import { clock } from '../../../clips/trim.ts';
 import { t } from '../../../i18n/locale.ts';
 import { color, gutter } from '../../../theme/index.ts';
@@ -19,50 +20,37 @@ import type { Icon } from './parts.tsx';
 
 const STEP_S = 5;
 
-/** What is playing, until something else is or the sheet closes. */
+/** What is playing, until something else is or the sheet closes. After that there is nobody to play to. */
 function usePlaying(): (sound: Sound | null) => void {
   const stop = React.useRef<(() => void) | null>(null);
-  React.useEffect(() => () => { stop.current?.(); }, []);
+  const here = React.useRef(true);
+  React.useEffect(() => { here.current = true; return () => { here.current = false; stop.current?.(); }; }, []);
   return React.useCallback((sound) => {
     stop.current?.();
-    stop.current = sound ? playInto(sound, [speaker().destination]) : null;
+    stop.current = sound && here.current ? playInto(sound, [speaker().destination]) : null;
   }, []);
 }
 
-/** A song on its way. One at a time: another choice, or closing the panel, gives up on the one before. */
-function useSongs({ onHeard, onFailed }: { onHeard: (sound: Sound) => void; onFailed: () => void }) {
-  const [coming, setComing] = React.useState<string | null>(null);
-  const load = React.useRef<AbortController | null>(null);
-  React.useEffect(() => () => load.current?.abort(), []);
-  const giveUp = () => { load.current?.abort(); setComing(null); };
-  const fetchSong = async (song: Song) => {
-    giveUp();
-    load.current = new AbortController();
-    const { signal } = load.current;
-    setComing(song.key);
-    try {
-      const sound = await songSound(song, signal);
-      if (!signal.aborted) { setComing(null); onHeard(sound); }
-    } catch (err) {
-      if (signal.aborted) return;
-      console.warn('[chivago] studio: the song did not load', err);
-      setComing(null);
-      onFailed();
-    }
-  };
-  return { coming, giveUp, fetchSong };
-}
-
-export function SoundSheet({ settings, onSet, onClose }: { settings: Settings; onSet: (change: Partial<Settings>) => void; onClose: () => void }) {
+export function SoundSheet({ settings, songs, onSet, onClose }: {
+  settings: Settings;
+  /** The page's own, so that one still on its way comes though the panel has closed. */
+  songs: Songs;
+  onSet: (change: Partial<Settings>) => void; onClose: () => void;
+}) {
   const { sound, withMic, mode } = settings;
   const [trouble, setTrouble] = React.useState<string | null>(null);
   const play = usePlaying();
-  const songs = useSongs({
-    onHeard: (next) => { play(next); onSet({ sound: next }); },
-    onFailed: () => setTrouble(t({ en: 'The song did not load. Check your connection and press it again.', th: 'โหลดเพลงไม่สำเร็จ เช็กอินเทอร์เน็ตแล้วกดใหม่อีกครั้ง', zh: '歌曲加载失败，请检查网络后再试。' })),
-  });
   const use = (next: Sound | null) => { songs.giveUp(); setTrouble(null); play(next); onSet({ sound: next }); };
-  const useSong = (song: Song) => { setTrouble(null); play(null); void songs.fetchSong(song); };
+  const useSong = async (song: Song) => {
+    speaker(); // Before anything is awaited, so that it is still inside the press.
+    setTrouble(null);
+    play(null);
+    const heard = await songs.fetchSong(song);
+    if (heard) play(heard);
+  };
+  const wrong = trouble ?? (songs.lost
+    ? t({ en: 'The song did not load. Check your connection and press it again.', th: 'โหลดเพลงไม่สำเร็จ เช็กอินเทอร์เน็ตแล้วกดใหม่อีกครั้ง', zh: '歌曲加载失败，请检查网络后再试。' })
+    : null);
   const fromFile = async () => {
     const file = await chooseSoundFile();
     if (!file) return;
@@ -86,7 +74,7 @@ export function SoundSheet({ settings, onSet, onClose }: { settings: Settings; o
         <Group>{t({ en: 'Viral around the world', th: 'เพลงไวรัลจากทั่วโลก', zh: '全球热门歌曲' })}</Group>
         {SONGS.map((song) => (
           <Choice
-            key={song.key} Icon={TrendingUp} label={song.title} on={sound?.key === song.key} onPress={() => useSong(song)}
+            key={song.key} Icon={TrendingUp} label={song.title} on={sound?.key === song.key} onPress={() => { void useSong(song); }}
             note={songs.coming === song.key ? t(GETTING) : t(song.idea)}
           />
         ))}
@@ -114,15 +102,15 @@ export function SoundSheet({ settings, onSet, onClose }: { settings: Settings; o
       {/* Under the list and not in it: what went wrong is in sight from any row, and both are read out. */}
       <View aria-live="polite">
         {songs.coming ? <Body size={13} style={UNSEEN}>{t(GETTING)}</Body> : null}
-        {trouble ? <Body size={14} colour="#B3261E" style={{ paddingHorizontal: gutter, paddingTop: 12, paddingBottom: 18, borderTopWidth: 1, borderTopColor: color.neutral200 }}>{trouble}</Body> : null}
+        {wrong ? <Body size={14} colour="#B3261E" style={{ paddingHorizontal: gutter, paddingTop: 12, paddingBottom: 18, borderTopWidth: 1, borderTopColor: color.neutral200 }}>{wrong}</Body> : null}
       </View>
     </Sheet>
   );
 }
 
-const GETTING = { en: 'Getting the song…', th: 'กำลังโหลดเพลง…', zh: '正在加载歌曲…' };
-/** The row itself says it to the eye. */
-const UNSEEN = { position: 'absolute' as const, left: -9999, width: 1, height: 1, opacity: 0 };
+export const GETTING = { en: 'Getting the song…', th: 'กำลังโหลดเพลง…', zh: '正在加载歌曲…' };
+/** For words that are read out, where something else says them to the eye. */
+export const UNSEEN = { position: 'absolute' as const, left: -9999, width: 1, height: 1, opacity: 0 };
 const MAKERS = [...new Set(SONGS.map(({ artist, site }) => `${artist} (${site})`))].join(', ');
 
 const Group = ({ children }: { children: string }) => (

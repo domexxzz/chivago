@@ -60,12 +60,14 @@ export interface StudioOptions {
   settings: Settings;
   /** The page is showing the camera, and not something in front of it. */
   wanted: boolean;
+  /** A song is on its way. Until it has come nobody knows if the microphone is needed: it is not asked for, and one already lent is kept. */
+  songComing: boolean;
   makeRig: MakeRig;
   onMade: (made: Picked) => void;
   onTrouble: (trouble: Trouble) => void;
 }
 
-export function useStudio({ settings, wanted, makeRig, onMade, onTrouble }: StudioOptions) {
+export function useStudio({ settings, wanted, songComing, makeRig, onMade, onTrouble }: StudioOptions) {
   const canvas = React.useRef<HTMLCanvasElement | null>(null);
   const video = React.useRef<HTMLVideoElement | null>(null);
   const rig = React.useRef<Rig | null>(null);
@@ -92,7 +94,7 @@ export function useStudio({ settings, wanted, makeRig, onMade, onTrouble }: Stud
   const open = wanted && shown;
   const mic = needsMic(settings);
   const micWanted = React.useRef(mic);
-  micWanted.current = mic;
+  micWanted.current = mic && !songComing;
 
   const hold = React.useCallback(() => {
     rig.current?.hold();
@@ -129,11 +131,11 @@ export function useStudio({ settings, wanted, makeRig, onMade, onTrouble }: Stud
   const seeing = isSeeing(camera);
   React.useEffect(() => {
     if (!seeing) setSilent(false);
-    if (!on) return undefined;
+    if (!on || songComing) return undefined;
     let latestWord = true;
     void rig.current?.listen(mic).then((heard) => { if (latestWord) setSilent(mic && !heard); });
     return () => { latestWord = false; };
-  }, [on, seeing, mic]);
+  }, [on, seeing, mic, songComing]);
 
   React.useEffect(() => { rig.current?.look(viewOf(settings)); }, [settings, build]);
 
