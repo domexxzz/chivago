@@ -27,10 +27,10 @@
 
 import {
   ACTIVE_QUESTS, AREAS, RETIRED_CODE_PREFIX, SAFETY_PHRASES, SEED_PLACES,
-  areaByKey, inArea, isAreaKey,
+  areaByKey, inArea, isAreaKey, metresBetween,
   type AreaKey,
 } from '@chivago/core';
-import { rows, transact, type DB } from './db.ts';
+import { row, rows, transact, type DB } from './db.ts';
 import { generateApiKey, hashApiKey } from './host-auth.ts';
 import { invalidatePlaceList } from './place-list-cache.ts';
 
@@ -340,6 +340,99 @@ export function refreshText(db: DB, key: AreaKey): string[] {
   });
 }
 
+/** Where a quest is, and how far from it a person may stand. */
+export interface QuestPin {
+  lat: number;
+  lng: number;
+  radiusM: number;
+}
+
+export interface PinChange {
+  id: string;
+  code: string;
+  from: QuestPin;
+  to: QuestPin;
+  metres: number;
+  /** Proofs already sent for this quest. They are read against the new pin. */
+  proofs: number;
+  /** The place this quest stands on, when that is why it cannot be moved. */
+  heldBy: string | null;
+}
+
+/**
+ * The quests whose live pin is not the seed's. Reads, and changes nothing.
+ *
+ * REPORTED ON EVERY RUN, asked for or not, because the failure this exists for
+ * was silent: SG-09 moved 193 m in the seed on 15 December 2026, the guide
+ * said to open the area again, and opening it again answered 200 without a
+ * word about the pin it had left where it was.
+ *
+ * `heldBy` IS THE ONE CASE THAT MUST NOT MOVE. A quest and the place it stands
+ * on are joined by having EQUAL coordinates (`monster-service`,
+ * `wellness-service`, `travel-event-service`), and a place's position belongs
+ * to the console, which this file never overrules. Moving the quest alone
+ * would part the two in silence. So a quest standing on a place moves only to
+ * another place, and otherwise the place is named for somebody to decide.
+ */
+export function pinsBehindSeed(db: DB, key: AreaKey): PinChange[] {
+  if (!isAreaKey(key)) throw new Error(`area must be one of ${AREAS.map((a) => a.key).join(', ')}`);
+  const area = areaByKey(key);
+  const placeAt = (pin: QuestPin): string | null =>
+    row<{ id: string }>(
+      db.prepare('SELECT id FROM places WHERE lat = ? AND lng = ? LIMIT 1').get(pin.lat, pin.lng),
+    )?.id ?? null;
+
+  const behind: PinChange[] = [];
+  for (const q of ACTIVE_QUESTS.filter((x) => inArea(area, x))) {
+    const live = row<{ lat: number; lng: number; geofence_radius_m: number }>(
+      db.prepare('SELECT lat, lng, geofence_radius_m FROM quests WHERE id = ?').get(q.id),
+    );
+    if (!live) continue;
+    const from = { lat: live.lat, lng: live.lng, radiusM: live.geofence_radius_m };
+    const to = { lat: q.lat, lng: q.lng, radiusM: q.geofenceRadiusM };
+    if (from.lat === to.lat && from.lng === to.lng && from.radiusM === to.radiusM) continue;
+
+    const sent = row<{ n: number }>(
+      db.prepare('SELECT COUNT(*) AS n FROM proofs WHERE quest_id = ?').get(q.id),
+    );
+    behind.push({
+      id: q.id,
+      code: q.code,
+      from,
+      to,
+      metres: Math.round(metresBetween(from, to)),
+      proofs: Number(sent?.n ?? 0),
+      heldBy: placeAt(to) === null ? placeAt(from) : null,
+    });
+  }
+  return behind;
+}
+
+/**
+ * Bring an area's quest PINS in line with the seed (`{ "pins": true }`).
+ *
+ * The third sibling of `refreshPhotos` and `refreshText`, and the seed may own
+ * this for the same reason: nothing in the application lets anybody move a
+ * published quest. Only `ACTIVE_QUESTS` are in reach, so a quest a campus host
+ * wrote is never touched.
+ *
+ * WHY IT IS ASKED FOR AND NOT ORDINARY. A weight is credited to the shoreline
+ * nearest the pin, not to where anybody stood, so moving one moves every
+ * kilogram already recorded under it; and somebody who has arrived at the old
+ * pin may find themselves outside the new fence. Both are what a correction
+ * means, and neither should happen because a routine command was run. The
+ * result carries `from`, so a move can be read back and undone.
+ */
+export function refreshPins(db: DB, key: AreaKey): PinChange[] {
+  return transact(db, () => {
+    const moving = pinsBehindSeed(db, key).filter((change) => change.heldBy === null);
+    for (const { id, to } of moving) {
+      db.prepare('UPDATE quests SET lat = ?, lng = ?, geofence_radius_m = ? WHERE id = ?')
+        .run(to.lat, to.lng, to.radiusM, id);
+    }
+    return moving;
+  });
+}
 
 /**
  * Retire what the seed replaced, then add what the seed has. One transaction.
