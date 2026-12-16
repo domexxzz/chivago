@@ -5,12 +5,14 @@ import { createElement as h } from 'react';
 
 import { keyAction } from '../src/clips/use-clip-keys.ts';
 import { joined } from '../src/clips/use-clip-feed.ts';
+import { TabBar } from '../src/components/TabBar.tsx';
+import { __setLocaleForTests } from '../src/i18n/locale.ts';
 import { ClipsScreen, pageWidth } from '../src/screens/ClipsScreen.tsx';
-import { mountScreen, offline, refuses, server, settle } from './interact.ts';
+import { mount, mountScreen, offline, refuses, server, settle } from './interact.ts';
 import { clip } from './clip-fixtures.ts';
 
 let restore: (() => void) | null = null;
-afterEach(() => { restore?.(); restore = null; });
+afterEach(() => { restore?.(); restore = null; __setLocaleForTests('en'); });
 
 const open = async (routes: Record<string, unknown>, props: Partial<Parameters<typeof ClipsScreen>[0]> = {}) => {
   const net = server(routes);
@@ -180,14 +182,14 @@ describe('watching clips', () => {
       { 'GET /community/clips/gone': refuses('NOT_FOUND', 'gone'), 'GET /community/clips': { clips: [one], next: null } },
       { startId: 'gone' },
     );
-    assert.deepEqual(said, ['That clip is no longer here.']);
+    assert.deepEqual(said, ['That Spark is no longer here.']);
     assert.match(ui.text(), /Sunrise/);
     ui.unmount();
   });
 
   test('each empty list says why, and offers the composer', async () => {
     const { ui, went, net } = await open({ 'GET /community/clips': { clips: [], next: null } });
-    assert.match(ui.text(), /No clips yet/);
+    assert.match(ui.text(), /No Sparks yet/);
     await ui.press('Following');
     await settle();
     assert.match(ui.text(), /Nobody here yet/);
@@ -195,10 +197,28 @@ describe('watching clips', () => {
     await settle();
     assert.match(ui.text(), /Only you can see this list/);
     assert.ok(net.calls.some((c) => c.path === '/community/clips?tab=saved'));
-    await ui.pressText(/Post a clip/);
+    await ui.pressText(/Post a Spark/);
     assert.deepEqual(went, ['create']);
     ui.unmount();
   });
+
+  for (const [locale, following] of [['en', 'Following'], ['th', 'ติดตาม'], ['zh', '关注']] as const) {
+    test(`what is posted has one name, on the page and on the bar under it (${locale})`, async () => {
+      __setLocaleForTests(locale);
+      const bar = mount(h(TabBar, { active: 'home', onChange: () => {}, onOpenLocalPicks: () => {}, clips: { posting: true, onPress: () => {} }, raised: true }));
+      const { ui, went } = await open({ 'GET /community/clips': { clips: [], next: null } });
+      const post = bar.labels().find((label) => /Spark/.test(label));
+      assert.ok(post, 'the bar does not say Spark');
+      await ui.press(post);
+      assert.deepEqual(went, ['create'], 'the button on the page is called something else');
+      assert.doesNotMatch(ui.text(), /\bclips?\b|คลิป|短片/i);
+      await ui.press(following);
+      await settle();
+      assert.doesNotMatch(ui.text(), /\bclips?\b|คลิป|短片/i);
+      bar.unmount();
+      ui.unmount();
+    });
+  }
 
   test('offline says it did not load, and tries again', async () => {
     let up = false;
@@ -230,14 +250,14 @@ describe('watching clips', () => {
       'GET /community/clips?author=ana&limit=30&before=wall-2': { clips: [clip({ id: 'old', body: 'First ever' })], next: null },
       'POST /community/authors/ana/follow': refuses('RATE_LIMITED', 'Slow down.'),
     });
-    await ui.press('Clips by Ana');
+    await ui.press('Sparks by Ana');
     await settle();
     await ui.pressText(/^Follow$/);
     await settle();
     assert.match(ui.text(), /12.*Followers/, 'a refused follow is still counted');
     await ui.pressText(/Show more/);
     await settle();
-    assert.ok(ui.find('Open clip First ever'));
+    assert.ok(ui.find('Open Spark First ever'));
     ui.unmount();
   });
 
@@ -249,10 +269,10 @@ describe('watching clips', () => {
       'GET /community/clips?author=ana': { clips: [one], next: null },
       'GET /community/clips/one': one,
     });
-    await ui.press('Clips by Ana');
+    await ui.press('Sparks by Ana');
     await settle();
     assert.match(ui.text(), /12.*Followers/);
-    await ui.press('Open clip Sunrise #kohsichang');
+    await ui.press('Open Spark Sunrise #kohsichang');
     await settle();
     assert.doesNotMatch(ui.text(), /Squid/, 'somebody else\'s clip is in this person\'s list');
     assert.deepEqual(net.missing, []);

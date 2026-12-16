@@ -32,7 +32,7 @@ export function NameSheet({ onNamed, onSkip, onClose }: { onNamed: () => void; o
     <Sheet title={t({ en: 'What should people call you?', th: 'อยากให้คนเห็นชื่ออะไร', zh: '想让大家怎么称呼你？' })} onClose={() => { if (!saving) onClose(); }}>
       <View style={{ paddingHorizontal: gutter, paddingBottom: 26, gap: 12 }}>
         <Body size={14}>
-          {t({ en: 'It shows on your clips, posts and reviews, and on links to your clips. A nickname is fine.', th: 'ชื่อนี้จะขึ้นในคลิป โพสต์ รีวิว และลิงก์คลิปของคุณ ใช้ชื่อเล่นได้', zh: '它会显示在你的短片、帖子、评价以及短片链接上，可以用昵称。' })}
+          {t({ en: 'It shows on your Sparks, posts and reviews, and on links to your Sparks. A nickname is fine.', th: 'ชื่อนี้จะขึ้นใน Spark โพสต์ รีวิว และลิงก์ Spark ของคุณ ใช้ชื่อเล่นได้', zh: '它会显示在你的 Spark、帖子、评价以及 Spark 链接上，可以用昵称。' })}
         </Body>
         <View>
           <Label size={11} tracking={0.04} colour={color.neutral700} style={{ marginBottom: 8 }}>{label}</Label>

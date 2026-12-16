@@ -153,7 +153,7 @@ function Words({ clip, actions, low, raised }: { clip: CommunityPost; actions: C
         <Pressable
           onPress={actions.onAuthor}
           accessibilityRole="button"
-          accessibilityLabel={t({ en: `Clips by ${clip.author.displayName}`, th: `คลิปของ ${clip.author.displayName}`, zh: `${clip.author.displayName} 的短片` })}
+          accessibilityLabel={t({ en: `Sparks by ${clip.author.displayName}`, th: `Sparks ของ ${clip.author.displayName}`, zh: `${clip.author.displayName} 的 Sparks` })}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 44, flexShrink: 1 }}
         >
           <ClipAvatar author={clip.author} size={38} />

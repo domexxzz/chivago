@@ -17,6 +17,7 @@ import { Play, Plus } from 'lucide-react-native';
 
 import { t } from '../i18n/locale.ts';
 import type { ScreenKey } from '../state/store.tsx';
+import { POST_A_SPARK, WATCH_SPARKS } from '../clips/names.ts';
 import { color, platformShadow } from '../theme/index.ts';
 import { Label } from './Type.tsx';
 import { DIP, DISC, RISE } from './tab-bar-shape.ts';
@@ -46,18 +47,8 @@ export interface ClipsWay {
   onPress: () => void;
 }
 
-/*
-  THE FEATURE IS CALLED SPARKS, and the name is Latin in all three languages.
-
-  That follows Gashapon, the other door whose name is the product's own word
-  rather than a description of it: translating it would make two names for one
-  thing and the Thai or Chinese reader would not recognise what anybody else
-  calls it. The verb around it stays in the reader's language - "ดู Sparks",
-  "观看 Sparks" - because that part IS a description.
-*/
-const name = (posting: boolean) => (posting
-  ? t({ en: 'Post a Spark', th: 'ลง Spark', zh: '发布 Spark' })
-  : t({ en: 'Watch Sparks', th: 'ดู Sparks', zh: '观看 Sparks' }));
+/** Why it is Sparks, and what is still a clip, is in `clips/names.ts`. */
+const name = (posting: boolean) => t(posting ? POST_A_SPARK : WATCH_SPARKS);
 const word = (posting: boolean) => (posting
   ? t({ en: 'Post', th: 'ลง Spark', zh: '发布' })
   : t({ en: 'Sparks', th: 'Sparks', zh: 'Sparks' }));

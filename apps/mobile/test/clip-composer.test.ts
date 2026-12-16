@@ -45,6 +45,7 @@ describe('posting a clip', () => {
     });
     await ui.press('Choose a clip or photo');
     await settle();
+    assert.match(ui.text(), /New Spark/);
     await ui.type('First light', 'Caption');
     await ui.press('#food');
     await ui.press('Add a place');
