@@ -13,7 +13,11 @@ import { plainKind } from './recorder.ts';
 import type { MakeRig, Rig } from './rig.ts';
 import { needsMic, type Settings } from './settings.ts';
 
-export type CameraState = { is: 'off' } | { is: 'opening' } | { is: 'on'; facing: Facing; torch: boolean } | { is: 'refused'; why: Refusal };
+/** `turning`: one camera is giving way to the other, and the last picture is still up. It says what the old one was. */
+type Seeing = { is: 'on' | 'turning'; facing: Facing; torch: boolean };
+export type CameraState = { is: 'off' } | { is: 'opening' } | Seeing | { is: 'refused'; why: Refusal };
+/** There is a picture to look at, if only the last one. What stands around it stays where it is. */
+export const isSeeing = (camera: CameraState): camera is Seeing => camera.is === 'on' || camera.is === 'turning';
 export type Take = { is: 'idle' } | { is: 'counting'; left: number } | { is: 'filming' } | { is: 'paused' } | { is: 'saving' };
 /** What went wrong, for the page to put into words. */
 export type Trouble = 'short' | 'lost' | 'start';
@@ -23,6 +27,8 @@ const TICK_MS = 100;
 const SETTLE_MS = 700;
 /** A white screen needs this long to light a face, and the camera to see it. */
 const BRIGHT_MS = 420;
+/** How long the picture takes to go round. A camera quicker than that waits for it. */
+export const TURN_MS = 320;
 const THUMB = { w: 96, h: 96 };
 
 const wait = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms); });
@@ -103,20 +109,29 @@ export function useStudio({ settings, wanted, makeRig, onMade, onTrouble }: Stud
 
   React.useEffect(() => {
     const { current: held } = rig;
-    if (!held) return;
-    if (!open) { hold(); held.shut(); setCamera({ is: 'off' }); return; }
-    setCamera({ is: 'opening' });
-    void held.open(settings.facing, micWanted.current).then((opened) => { if (here.current && opened.is !== 'stale') setCamera(opened); });
+    if (!held) return undefined;
+    if (!open) { hold(); held.shut(); setCamera({ is: 'off' }); return undefined; }
+    let wantedStill = true;
+    const turning = isSeeing(camera);
+    setCamera(turning ? { ...camera, is: 'turning' } : { is: 'opening' });
+    const turned = turning ? wait(TURN_MS) : null;
+    void held.open(settings.facing, micWanted.current).then(async (opened) => {
+      await turned;
+      // It may have been lost again while the picture was still going round.
+      if (wantedStill && opened.is !== 'stale') setCamera((now) => (now.is === 'opening' || now.is === 'turning' ? opened : now));
+    });
+    return () => { wantedStill = false; };
   }, [open, settings.facing, build, tries, hold]);
 
   const on = camera.is === 'on';
+  const seeing = isSeeing(camera);
   React.useEffect(() => {
-    setSilent(false);
+    if (!seeing) setSilent(false);
     if (!on) return undefined;
     let latestWord = true;
     void rig.current?.listen(mic).then((heard) => { if (latestWord) setSilent(mic && !heard); });
     return () => { latestWord = false; };
-  }, [on, mic]);
+  }, [on, seeing, mic]);
 
   React.useEffect(() => { rig.current?.look(viewOf(settings)); }, [settings, build]);
 

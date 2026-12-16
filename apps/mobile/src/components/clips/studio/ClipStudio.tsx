@@ -22,7 +22,7 @@ import { modeOf } from '../../../clips/studio/modes.ts';
 import { makeRig, type MakeRig } from '../../../clips/studio/rig.ts';
 import type { Settings } from '../../../clips/studio/settings.ts';
 import { drawTextCard, paperAt, type Paper } from '../../../clips/studio/text-card.ts';
-import { photoOf, useStudio, type Trouble } from '../../../clips/studio/use-studio.ts';
+import { isSeeing, photoOf, useStudio, type Trouble } from '../../../clips/studio/use-studio.ts';
 import { t } from '../../../i18n/locale.ts';
 import { THROUGH } from '../layers.ts';
 import { FootRow, type StudioTab } from './FootRow.tsx';
@@ -87,6 +87,8 @@ export function ClipStudio({ settings: set, onSet, guest, tools = BROWSER_TOOLS,
   const [panel, setPanel] = React.useState<Panel>(null);
   const [drawing, setDrawing] = React.useState(false);
   const [hint, say] = useHint();
+  /** This device has been found to have two cameras, and need not be asked again at every turn. */
+  const both = React.useRef(false);
   const film = modeOf(set.mode).seconds !== null;
   const card = set.mode === 'text';
   // A collage is a photo. The choice is remembered, and does nothing to a clip.
@@ -104,7 +106,9 @@ export function ClipStudio({ settings: set, onSet, guest, tools = BROWSER_TOOLS,
   const phoneCamera = () => onPick('camera', film ? 'video' : 'image');
   const library = () => onPick('library', 'either');
   const flip = async () => {
-    if (await tools.cameras() < 2) { say(t({ en: 'This device has only one camera', th: 'เครื่องนี้มีกล้องเดียว', zh: '此设备只有一个摄像头' })); return; }
+    if (camera.is !== 'on') return;
+    both.current ||= await tools.cameras() >= 2;
+    if (!both.current) { say(t({ en: 'This device has only one camera', th: 'เครื่องนี้มีกล้องเดียว', zh: '此设备只有一个摄像头' })); return; }
     onSet({ facing: set.facing === 'user' ? 'environment' : 'user' });
   };
   const turn = (by: number) => { onSet({ effect: set.effect + by }); say(t(effectAt(set.effect + by).label)); };
@@ -132,7 +136,7 @@ export function ClipStudio({ settings: set, onSet, guest, tools = BROWSER_TOOLS,
         <TopRow
           sound={set.sound} onClose={() => (started ? setPanel('leave') : onClose())}
           onSound={tools.able && tab === 'camera' && idle && !started ? () => setPanel('sound') : undefined}
-          onFlip={tab === 'camera' && !card && camera.is === 'on' && still ? () => { void flip(); } : undefined}
+          onFlip={tab === 'camera' && !card && isSeeing(camera) && still ? () => { void flip(); } : undefined}
         />
       </View>
       <View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, display: tab === 'camera' ? 'flex' : 'none' }, THROUGH]}>
@@ -140,7 +144,7 @@ export function ClipStudio({ settings: set, onSet, guest, tools = BROWSER_TOOLS,
           {card ? <TextCard words={set.words} paper={set.paper} room={{ above: over ? ROWS.top : 16, below: over ? ROWS.wheel + 40 : 48 }} onWords={(words) => onSet({ words })} /> : null}
           <Overlays studio={studio} settings={settings} over={over} hint={hint} guest={guest && idle && !started && stage.h >= ROOM_FOR_A_NOTE} top={railTop - stage.y} />
         </Stage>
-        {!card && camera.is === 'on' && still ? (
+        {!card && isSeeing(camera) && still ? (
           <View style={[{ position: 'absolute', top: railTop, right: beside > 64 ? beside - 60 : beside + 4 }, THROUGH]}>
             <ToolRail
               settings={settings} lamp={camera.torch} halfway={started} tallest={page.h - modeBottom - 44 - railTop}

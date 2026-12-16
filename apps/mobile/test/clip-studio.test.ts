@@ -16,10 +16,10 @@ const ON: Opened = { is: 'on', facing: 'environment', torch: false };
 /** A camera made of nothing, which writes down what it is told. */
 function fakeRig(opens: Opened = ON) {
   const did: string[] = [];
-  const answers = { hears: true, opened: opens, blob: new Blob(['film'], { type: 'video/mp4' }), breaks: false };
+  const answers = { hears: true, opens: async () => {}, opened: opens, blob: new Blob(['film'], { type: 'video/mp4' }), breaks: false };
   let lost: (why: Refusal) => void = () => {};
   const rig: Rig = {
-    open: async (facing, mic) => { did.push(`open ${facing}${mic ? ' with mic' : ''}`); return answers.opened; },
+    open: async (facing, mic) => { did.push(`open ${facing}${mic ? ' with mic' : ''}`); await answers.opens(); return answers.opened; },
     shut: () => { did.push('shut'); },
     listen: async (on) => { did.push(`mic ${on}`); return on && answers.hears; },
     look: () => {}, resize: ({ w, h: tall }) => { did.push(`size ${w}x${tall}`); },
@@ -332,6 +332,80 @@ describe('the rest of the tools', () => {
     await pass(0);
     assert.match(one.ui.text(), /only one camera/);
     one.ui.unmount();
+  });
+
+  describe('while one camera gives way to the other', () => {
+    /** A camera being turned round, and the way to say the other one has come. */
+    const turning = async (settings: Partial<Settings> = {}) => {
+      const page = await studio({ settings });
+      let come = () => {};
+      page.rig.answers.opens = () => new Promise<void>((done) => { come = done; });
+      await page.ui.press('Switch camera');
+      await pass(0);
+      return { ...page, come: async (opened: Opened = { ...ON, facing: 'user' } as Opened) => { page.rig.answers.opened = opened; come(); await pass(400); } };
+    };
+    const canvas = ({ root }: Mounted) => root.findAll((n) => (n.type as unknown) === 'canvas')[0]!.props.style as { transform: string; filter: string };
+
+    test('the last picture stays, soft, and goes round to face the way the next one will', async () => {
+      const { ui, come } = await turning();
+      assert.match(canvas(ui).filter, /blur/);
+      assert.match(canvas(ui).transform, /rotateY\(180deg\)/);
+      await come();
+      assert.equal(canvas(ui).filter, 'none');
+      assert.match(canvas(ui).transform, /rotateY\(180deg\) scale\(1\)/);
+      ui.unmount();
+    });
+
+    test('nothing goes away and nothing is said to be loading', async () => {
+      const { ui, come } = await turning();
+      for (const label of ['Switch camera', 'Timer: off', 'Effect: Bright day', 'Start filming', 'Choose a clip or photo']) assert.ok(ui.find(label), `"${label}" went away`);
+      assert.doesNotMatch(ui.text(), /Opening the camera/);
+      await come();
+      ui.unmount();
+    });
+
+    test('one that is slow in coming is explained: the device may be asking', async () => {
+      const { ui, come } = await turning();
+      await pass(1600);
+      assert.match(ui.text(), /press Allow/);
+      await come();
+      assert.doesNotMatch(ui.text(), /press Allow/);
+      ui.unmount();
+    });
+
+    test('a second press does not ask for a third camera', async () => {
+      const { ui, rig, come } = await turning();
+      await ui.press('Switch camera');
+      await pass(0);
+      assert.equal(rig.did.filter((d) => d.startsWith('open')).length, 2);
+      await come();
+      await ui.press('Switch camera');
+      await pass(0);
+      assert.equal(rig.did.filter((d) => d.startsWith('open')).length, 3);
+      ui.unmount();
+    });
+
+    test('one that is refused, or lost on the way, says so', async () => {
+      const refused = await turning();
+      await refused.come({ is: 'refused', why: 'busy' });
+      assert.match(refused.ui.text(), /The camera stopped/);
+      refused.ui.unmount();
+      const lost = await turning();
+      await act(async () => { lost.rig.lose('blank'); });
+      await lost.come();
+      assert.match(lost.ui.text(), /The picture went away/);
+      lost.ui.unmount();
+    });
+
+    test('leaving for another page turns it off, and its answer comes too late', async () => {
+      const { ui, come } = await turning();
+      await ui.press('LIVE');
+      await come();
+      await ui.press('Camera');
+      await pass(0);
+      assert.match(ui.text(), /Opening the camera/);
+      ui.unmount();
+    });
   });
 
   test('the microphone is open only when it will be heard', () => {

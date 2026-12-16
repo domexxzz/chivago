@@ -8,14 +8,31 @@ import { canFilmHere } from '../../../clips/picked.ts';
 import type { Refusal } from '../../../clips/studio/camera.ts';
 import { LAYOUTS, type PagePlan } from '../../../clips/studio/frame.ts';
 import type { Settings } from '../../../clips/studio/settings.ts';
-import type { Studio } from '../../../clips/studio/use-studio.ts';
+import { TURN_MS, isSeeing, type Studio } from '../../../clips/studio/use-studio.ts';
 import { t } from '../../../i18n/locale.ts';
 import { Body, Heading } from '../../Type.tsx';
+import { useReduceMotion } from '../../reduce-motion.ts';
 import { LIFT } from '../layers.ts';
 import { Pill } from './parts.tsx';
 
 const part = (n: number) => `${n * 100}%` as `${number}%`;
 const FILL = { position: 'absolute', inset: 0, width: '100%', height: '100%' } as const;
+/** A camera that has not come by now may be waiting for an answer from the person, so it is said. */
+const SLOW_MS = 1500;
+
+/**
+ * How the canvas hangs in its window. The front camera's is turned round, as a
+ * mirror is, on the screen only: in the clip a sign still reads the right way.
+ * On the way from one camera to the other the last picture goes round out of
+ * focus, a little large so that its soft edge is outside the window.
+ */
+function hung(mirrored: boolean, turning: boolean, still: boolean) {
+  return {
+    transform: `perspective(1200px) rotateY(${mirrored ? 180 : 0}deg) scale(${turning ? 1.16 : 1})`,
+    filter: turning ? 'blur(12px)' : 'none',
+    transition: still ? 'none' : turning ? `transform ${TURN_MS}ms ease-in-out, filter 140ms linear` : 'filter 220ms ease-out',
+  };
+}
 
 export function Stage({
   studio, settings, plan, dark, onPhoneCamera, onLibrary, children,
@@ -27,19 +44,20 @@ export function Stage({
 }) {
   const { camera, cell, shots, take, bright } = studio;
   const { stage, picture } = plan;
-  const mirrored = camera.is === 'on' && camera.facing === 'user';
+  const still = useReduceMotion();
+  const turning = camera.is === 'turning';
+  const mirrored = (camera.is === 'on' ? camera.facing : settings.facing) === 'user';
   const cells = LAYOUTS[settings.mode === 'photo' ? settings.layout : 'one'];
   const lighting = settings.flash && !(camera.is === 'on' && camera.torch) && settings.mode !== 'photo' && take.is === 'filming';
   return (
     <View style={{ position: 'absolute', left: stage.x, top: stage.y, width: stage.w, height: stage.h, borderRadius: 30, overflow: 'hidden', backgroundColor: '#0E1416' }}>
       <View style={{ position: 'absolute', left: picture.x, top: picture.y, width: picture.w, height: picture.h }}>
         {shots.map((uri, i) => <Image key={i} accessible={false} source={{ uri }} resizeMode="cover" style={{ position: 'absolute', left: part(cells[i]!.x), top: part(cells[i]!.y), width: part(cells[i]!.w), height: part(cells[i]!.h) }} />)}
-        <View style={{ position: 'absolute', left: part(cell.x), top: part(cell.y), width: part(cell.w), height: part(cell.h), overflow: 'hidden', opacity: camera.is === 'on' && !dark ? 1 : 0 }}>
+        <View style={{ position: 'absolute', left: part(cell.x), top: part(cell.y), width: part(cell.w), height: part(cell.h), overflow: 'hidden', opacity: isSeeing(camera) && !dark ? 1 : 0 }}>
           {Platform.OS === 'web' ? (
             <>
               {React.createElement('video', { key: 'video', ref: studio.video, muted: true, playsInline: true, 'aria-hidden': true, tabIndex: -1, style: { ...FILL, opacity: 0, pointerEvents: 'none' } })}
-              {/* Turned round on the screen only, as a mirror is. In the clip a sign still reads the right way. */}
-              {React.createElement('canvas', { key: `canvas-${studio.build}`, ref: studio.canvas, 'aria-hidden': true, style: { ...FILL, objectFit: 'cover', transform: mirrored ? 'scaleX(-1)' : undefined } })}
+              {React.createElement('canvas', { key: `canvas-${studio.build}`, ref: studio.canvas, 'aria-hidden': true, style: { ...FILL, objectFit: 'cover', ...hung(mirrored, turning, still) } })}
             </>
           ) : null}
         </View>
@@ -49,6 +67,7 @@ export function Stage({
       {lighting ? <View style={[StyleSheet.absoluteFill, { borderWidth: 30, borderRadius: 30, borderColor: '#FFFFFF', pointerEvents: 'none' }]} /> : null}
       {bright ? <View style={[StyleSheet.absoluteFill, { backgroundColor: '#FFFFFF' }]} /> : null}
       {!dark && camera.is === 'opening' ? <Opening /> : null}
+      {!dark && turning ? <Slow /> : null}
       {!dark && camera.is === 'refused' ? <Refused why={camera.why} kept={studio.started} onRetry={studio.retry} onPhoneCamera={onPhoneCamera} onLibrary={onLibrary} /> : null}
       <Count left={take.is === 'counting' ? take.left : null} />
       {children}
@@ -72,9 +91,20 @@ function Thirds() {
 
 const MIDDLE = { alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14 } as const;
 
-function Opening() {
+/** Nothing, unless the other camera keeps them waiting. */
+function Slow() {
+  const [late, setLate] = React.useState(false);
+  React.useEffect(() => {
+    const timer = setTimeout(() => setLate(true), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return late ? <Opening over /> : null;
+}
+
+/** `over`: there is a picture behind the words. */
+function Opening({ over = false }: { over?: boolean }) {
   return (
-    <View role="status" style={[StyleSheet.absoluteFill, MIDDLE]}>
+    <View role="status" style={[StyleSheet.absoluteFill, MIDDLE, over ? { backgroundColor: 'rgba(4,20,28,0.55)' } : null]}>
       <ActivityIndicator color="#FFFFFF" />
       <Body size={14} colour="#FFFFFF" style={{ textAlign: 'center', maxWidth: 260 }}>
         {t({ en: 'Opening the camera. If your device asks, press Allow. Nothing is sent until you post.', th: 'กำลังเปิดกล้อง ถ้าเครื่องถามให้กดอนุญาต ยังไม่มีอะไรถูกส่งจนกว่าจะกดลง', zh: '正在打开相机。如设备询问，请点击允许。发布之前不会上传任何内容。' })}

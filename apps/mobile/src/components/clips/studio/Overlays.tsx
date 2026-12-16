@@ -6,7 +6,7 @@ import { MicOff } from 'lucide-react-native';
 
 import { ROWS } from '../../../clips/studio/frame.ts';
 import type { Settings } from '../../../clips/studio/settings.ts';
-import type { Studio } from '../../../clips/studio/use-studio.ts';
+import { isSeeing, type Studio } from '../../../clips/studio/use-studio.ts';
 import { clock } from '../../../clips/trim.ts';
 import { t } from '../../../i18n/locale.ts';
 import { Body, Heading } from '../../Type.tsx';
@@ -23,7 +23,7 @@ export function Overlays({
 }: { studio: Studio; settings: Settings; over: boolean; hint: string | null; guest: boolean; top: number }) {
   const { camera, take, ms, limit, silent } = studio;
   const rolling = limit !== null && (take.is === 'filming' || take.is === 'paused');
-  const seeing = camera.is === 'on';
+  const seeing = isSeeing(camera);
   return (
     <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, pointerEvents: 'none' }}>
       {seeing ? <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: over ? ROWS.wheel + 70 : 90 }}><Wash from="#000000" to="#000000" thick={[0, over ? 0.7 : 0.4]} /></View> : null}

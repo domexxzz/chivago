@@ -51,6 +51,9 @@ export const canFilm = (): boolean => typeof navigator !== 'undefined' && typeof
   && typeof MediaRecorder !== 'undefined' && typeof document !== 'undefined'
   && typeof HTMLCanvasElement.prototype.captureStream === 'function';
 
+/** A camera that is on and has sent nothing by now is shown anyway: it may only be slow. */
+const FIRST_PICTURE_MS = 1500;
+
 /** The microphone and the chosen sound, in one track for the recorder. */
 interface Mix { track: MediaStreamTrack; out: MediaStreamAudioDestinationNode; mic: MediaStreamAudioSourceNode | null }
 
@@ -67,6 +70,8 @@ class StudioRig implements Rig {
   private turn = 0;
   private asked = 0;
   private frame = 0;
+  /** Told when a picture from the camera in use has been drawn. */
+  private seen: (() => void) | null = null;
 
   private readonly parts: RigParts;
   private readonly painter: Painter;
@@ -81,7 +86,8 @@ class StudioRig implements Rig {
 
   private blank = (): void => this.parts.onLost('blank');
   private draw = (): void => {
-    if (this.cameras) this.painter.paint(this.view);
+    // The last picture is left standing while one camera gives way to the other.
+    if (this.cameras?.picture.readyState === 'live' && this.painter.paint(this.view)) this.seen?.();
     this.frame = requestAnimationFrame(this.draw);
   };
 
@@ -98,6 +104,7 @@ class StudioRig implements Rig {
       this.plugMic();
       await this.show(cameras.picture);
       if (!await this.painter.ready()) throw new DOMException('there is nothing to draw with', BLANK);
+      await this.firstPicture();
       return turn === this.turn ? { is: 'on', facing: cameras.facing, torch: hasTorch(cameras.picture) } : { is: 'stale' };
     } catch (err) {
       if (turn !== this.turn) return { is: 'stale' };
@@ -113,6 +120,13 @@ class StudioRig implements Rig {
     video.muted = true;
     // It is stopped by the next camera being put on, which is not a failure.
     await video.play().catch((err: Error) => { if (err.name !== 'AbortError') throw err; });
+  }
+
+  private firstPicture(): Promise<void> {
+    return new Promise((done) => {
+      const timer = setTimeout(done, FIRST_PICTURE_MS);
+      this.seen = () => { clearTimeout(timer); this.seen = null; done(); };
+    });
   }
 
   shut(): void {
