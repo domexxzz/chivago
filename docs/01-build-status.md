@@ -319,8 +319,9 @@ Thirteen more exist now. Seven arrived first: Home, Missions, Passport,
 Companion, Party, Account and Place reviews (`25-remaining-screens.md`,
 `27-companions.md`). Six followed: the mascot field guide and a mascot's room,
 medals, the profile, finding a party (`57-the-token-question.md` for the rule
-it obeys), and Collect, which took the wallet's cell on the tab bar and is
-where the whole game layer now lives.
+it obeys), and Collect, which is where the whole game layer now lives. It took
+the wallet's cell on the tab bar, and since 16 December 2026 it is the fourth
+part of the Game tab.
 
 | Route | Screen | Status |
 | --- | --- | --- |

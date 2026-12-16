@@ -261,6 +261,13 @@ describe('watching clips', () => {
 });
 
 describe('the layers over a clip', () => {
+  test('the clips end where the bar begins: the page keeps its foot clear by as much as runs under it', async () => {
+    const { ui } = await open({ 'GET /community/clips': { clips: [one], next: null } }, { footUnder: 38, footClear: 24 });
+    const pages = ui.root.findAll((n) => typeof n.type === 'string' && n.props.style?.backgroundColor !== undefined);
+    assert.equal(Number.parseFloat(String(pages[0]!.props.style.paddingBottom)), 38);
+    ui.unmount();
+  });
+
   test('let a tap through, which on the web only a compiled style does', () => {
     // An inline `box-none` is not CSS. The layer then takes every tap, and no
     // test that calls `onPress` itself can notice: a browser had to.

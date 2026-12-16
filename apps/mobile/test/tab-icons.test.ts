@@ -1,15 +1,14 @@
 /**
- * The tab icons, and the token that says how big they are (UX review item 10).
+ * The tab icons, and the tokens that say how big they are (UX review item 10).
  *
- * `layout.tabIconSize` said 18 - a monoline icon's size - while the phone's
- * bar drew ChivarGo's 3D icons at 28px and the wide rail drew them at 32. The
- * bar got there by arithmetic on the token (`tabIconSize + 10`), so the token
- * was read and still said nothing true. Whoever builds the next bar from it
- * builds the wrong one.
+ * `layout.tabIconSize` once said 18 while the phone's bar drew 28 by adding 10
+ * to it, so the token was read and still said nothing true. Whoever builds the
+ * next bar from it builds the wrong one - which is why the drawn sizes are
+ * pinned below as well as the tokens.
  *
- * The 3D set is ChivarGo's own and it stays. So the number moves to meet the
- * icons, never the icons to meet the number - which is why the drawn sizes
- * are pinned below as well as the tokens.
+ * Two sets since 16 December 2026, when the owner asked for a bar of outline
+ * icons: the phone's bar draws outlines, and the wide rail keeps ChivarGo's 3D
+ * set.
  *
  * `IMAGE_FILTER` was the same kind of thing: "grayscale(1) contrast(1.08).
  * NEVER tint imagery." with no call site anywhere, while every photograph in
@@ -25,11 +24,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createElement as h } from 'react';
 import { Dimensions } from 'react-native';
+import { House } from 'lucide-react-native';
 import type { ReactTestInstance } from 'react-test-renderer';
 import * as tokens from '@chivago/tokens';
 import { layout } from '../src/theme/index.ts';
 import { MenuIcon } from '../src/components/MenuIcon.tsx';
-import { NavigationRail, TabBar } from '../src/components/Shell.tsx';
+import { NavigationRail } from '../src/components/Shell.tsx';
+import { TabBar } from '../src/components/TabBar.tsx';
 import { mountScreen } from './interact.ts';
 
 const noop = () => {};
@@ -46,23 +47,15 @@ async function atWidth(width: number, body: () => Promise<void>) {
 }
 
 describe('the tab icons are drawn at the size their token says', () => {
-  test('the phone bar: all five at layout.tabIconSize, which is 28', async () => {
+  test('the phone bar: four outlines at layout.tabIconSize, which is 24', async () => {
     await atWidth(390, async () => {
-      const ui = await mountScreen(h(TabBar, { active: 'home', onChange: noop, onOpenLocalPicks: noop }));
-      assert.deepEqual(drawn(ui.root), [28, 28, 28, 28, 28], 'the 3D icons changed size: move the token, not the icons');
-      assert.equal(layout.tabIconSize, 28, 'the token names a size the bar does not draw');
-
-      // The rest of the cell stays where it was too: the row the icon sits in
-      // (25, which the icon overhangs) and the gap down to its label (2).
-      // A host node carries the style as react-native-web wrote it: '25px'.
-      const px = (value: unknown) => Number.parseFloat(String(value));
-      const rows = ui.root.findAll((n) => n.type === MenuIcon).map((n) => px(n.parent?.props.style?.height));
-      assert.deepEqual(rows, [25, 25, 25, 25, 25], 'the icon row moved, and every label with it');
-      const gaps = new Set(ui.root
-        .findAll((n) => n.props.accessibilityRole === 'tab' && typeof n.props.onPress === 'function')
-        .map((n) => px(n.props.style?.gap)));
-      assert.deepEqual(gaps, new Set([2]));
-      assert.equal(layout.tabLabelGap, 2);
+      const ui = await mountScreen(h(TabBar, { active: 'home', onChange: noop, onOpenLocalPicks: noop, clips: { posting: false, onPress: () => {} }, raised: true }));
+      assert.deepEqual(drawn(ui.root), [], 'a 3D icon is back among the outlines');
+      // Inside the tabs only: in this harness every outline is the same stand-in, the clips button's too.
+      const tabs = ui.root.findAll((n) => n.props.accessibilityRole === 'tab' && typeof n.props.onPress === 'function');
+      const outlines = new Set(tabs.flatMap((tab) => tab.findAll((n) => n.type === House)));
+      assert.deepEqual([...outlines].map((n) => n.props.size), [24, 24, 24, 24]);
+      assert.equal(layout.tabIconSize, 24, 'the token names a size the bar does not draw');
       ui.unmount();
     });
   });

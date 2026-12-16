@@ -2,7 +2,8 @@ import { strict as assert } from 'node:assert';
 import { describe, test } from 'node:test';
 import { createElement as h } from 'react';
 
-import { NavigationRail, TabBar } from '../src/components/Shell.tsx';
+import { NavigationRail } from '../src/components/Shell.tsx';
+import { TabBar } from '../src/components/TabBar.tsx';
 import { mount } from './interact.ts';
 
 describe('desktop rail application menus', () => {
@@ -67,20 +68,19 @@ describe('desktop rail application menus', () => {
 });
 
 describe('mobile application menu', () => {
-  test('shows Home, Map, Game, Collect and Local Picks in that order', async () => {
+  test('shows Home, Map, the clips, Game and Local Picks in that order', async () => {
     let selected = '';
     let openedPicks = 0;
     const ui = mount(h(TabBar, {
       active: 'home',
       onChange: (key: string) => { selected = key; },
       onOpenLocalPicks: () => { openedPicks += 1; },
+      clips: { posting: false, onPress: () => {} }, raised: true,
     }));
 
-    assert.deepEqual([...new Set(ui.labels())], ['Home', 'Map', 'Game', 'Collect', 'Local Picks']);
+    assert.deepEqual([...new Set(ui.labels())], ['Home', 'Map', 'Watch clips', 'Game', 'Local Picks']);
     await ui.press('Game');
     assert.equal(selected, 'quests');
-    await ui.press('Collect');
-    assert.equal(selected, 'game');
     await ui.press('Local Picks');
     assert.equal(openedPicks, 1);
     ui.unmount();

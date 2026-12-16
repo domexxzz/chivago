@@ -1,5 +1,5 @@
 /**
- * The game layer, one tap from anywhere.
+ * The game layer: Collect.
  *
  * Before this screen existed, everything on it was buried. A companion was
  * three taps down behind the wallet; the seventy-seven and the medals hung off
@@ -11,6 +11,10 @@
  * door on Home showing both balances, so its tab was a second route to a
  * screen one tap away; the game layer had no door at all. `store.tsx` carries
  * the argument in full.
+ *
+ * On 16 December 2026 the bar went to two tabs on each side of the clips
+ * button, and this page became the fourth part of the Game tab: one press
+ * further on a phone, in a row both pages wear (`GameSections.tsx`).
  *
  * THE LOOK is a game lobby: a level chip, a row of round doors, one large
  * card for what to do next, and a grid of bright tiles with the character
@@ -49,6 +53,7 @@ import { color, gutter, radius, shadow } from '../theme/index.ts';
 import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { GameScene, Medal, Tray, TrayLine } from '../components/Game.tsx';
+import { GameSections, type GameSection } from '../components/GameSections.tsx';
 import { Creature } from '../components/Creature.tsx';
 import { ErrorState, LoadingState } from '../components/States.tsx';
 import { t } from '../i18n/locale.ts';
@@ -67,9 +72,12 @@ export function nextUp(companions: Companion[]): Companion | null {
   return waiting.find((c) => c.stage === 'hatchling') ?? waiting[0] ?? null;
 }
 
+/** Collect is in its own row as the part that is open, and pressing that does nothing. */
+const stayHere = () => {};
+
 export function GameScreen({
   onOpenCompanion, onOpenMascots, onOpenParty,
-  onOpenProfile, onOpenWallet, onOpenFashion,
+  onOpenProfile, onOpenWallet, onOpenFashion, onSection,
 }: {
   onOpenCompanion: (companion: Companion) => void;
   onOpenMascots: () => void;
@@ -77,6 +85,8 @@ export function GameScreen({
   onOpenProfile?: () => void;
   onOpenWallet: () => void;
   onOpenFashion: () => void;
+  /** To another part of the Game tab. Left out, the row that leads to them is not drawn. */
+  onSection?: (section: GameSection) => void;
 }) {
   const held = useAsync(() => api.companions(), []);
   // Only the progression is read from the wallet. Its balances are the ledger
@@ -97,6 +107,7 @@ export function GameScreen({
         onOpenMascots={onOpenMascots}
         onOpenFashion={onOpenFashion}
       />
+      {onSection ? <GameSections value="collect" onSection={onSection} onOpenCollect={stayHere} /> : null}
       <PartyDoor onOpen={onOpenParty} />
 
       {held.error ? <ErrorState message={held.error} onRetry={held.reload} /> : null}

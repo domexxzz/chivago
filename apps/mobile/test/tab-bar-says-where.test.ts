@@ -18,7 +18,8 @@ import { act } from 'react-test-renderer';
 import { useNav, type Nav } from '../src/state/store.tsx';
 import type { ScreenKey } from '../src/state/store.tsx';
 import { mountScreen } from './interact.ts';
-import { NavigationRail, TabBar } from '../src/components/Shell.tsx';
+import { NavigationRail } from '../src/components/Shell.tsx';
+import { TabBar } from '../src/components/TabBar.tsx';
 
 /** A navigator that starts on `start` and has had `then` pushed onto it, in order. */
 async function navAfter(start: ScreenKey, ...then: ScreenKey[]) {
@@ -123,13 +124,21 @@ describe('the lit tab is announced as selected', () => {
     .map((n) => [n.props.accessibilityLabel, n.props['aria-selected']]);
 
   test('the phone tab bar marks exactly the lit tab', async () => {
-    const ui = await mountScreen(h(TabBar, { active: 'home', onChange: () => {}, onOpenLocalPicks: () => {} }));
-    assert.deepEqual(selectedOf(ui), [['Home', true], ['Map', false], ['Game', false], ['Collect', false], ['Local Picks', false]]);
+    const ui = await mountScreen(h(TabBar, { active: 'home', onChange: () => {}, onOpenLocalPicks: () => {}, clips: { posting: false, onPress: () => {} }, raised: true }));
+    assert.deepEqual(selectedOf(ui), [['Home', true], ['Map', false], ['Game', false], ['Local Picks', false]]);
     ui.unmount();
   });
 
+  test('Game is lit for the quests and for everything collected', async () => {
+    for (const active of ['quests', 'game'] as const) {
+      const ui = await mountScreen(h(TabBar, { active, onChange: () => {}, onOpenLocalPicks: () => {}, clips: { posting: false, onPress: () => {} }, raised: true }));
+      assert.deepEqual(selectedOf(ui).filter(([, on]) => on), [['Game', true]], active);
+      ui.unmount();
+    }
+  });
+
   test('Local Picks is marked when it owns the tab bar', async () => {
-    const ui = await mountScreen(h(TabBar, { active: 'home', onChange: () => {}, onOpenLocalPicks: () => {}, localPicksActive: true }));
+    const ui = await mountScreen(h(TabBar, { active: 'home', onChange: () => {}, onOpenLocalPicks: () => {}, localPicksActive: true, clips: { posting: false, onPress: () => {} }, raised: true }));
     assert.deepEqual(selectedOf(ui).filter(([, on]) => on), [['Local Picks', true]]);
     ui.unmount();
   });

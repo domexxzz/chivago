@@ -69,11 +69,13 @@ export const pageWidth = ({ width, height }: { width: number; height: number }):
   (width >= WIDE_FROM && height >= LOW_PAGE ? Math.min(width, Math.round((height * 9) / 16)) : width);
 
 export function ClipsScreen({
-  startId = null, footClear = 0, onBack, onCreate, onToast, onOpenPlace,
+  startId = null, footUnder = 0, footClear = 0, onBack, onCreate, onToast, onOpenPlace,
 }: {
   /** The clip to open on: one just posted, or one in a shared link. */
   startId?: string | null;
-  /** How far up the page the round button over the bar reaches. */
+  /** How much of the page's foot runs on under the bar. The clips end above it, and the dark shows in the bar's dip. */
+  footUnder?: number;
+  /** How far over the bar's edge the round button stands. */
   footClear?: number;
   onBack: () => void;
   onCreate: () => void;
@@ -90,7 +92,7 @@ export function ClipsScreen({
   const opened = open && open.sheet !== 'author' ? feed.clips.find((clip) => clip.id === open.clipId) : undefined;
 
   return (
-    <View style={{ flex: 1, backgroundColor: '#04141C' }}>
+    <View style={{ flex: 1, backgroundColor: '#04141C', paddingBottom: footUnder }}>
       {feed.clips.length > 0 ? (
         <Reel
           key={`${'tab' in list ? list.tab : list.author}:${first ?? ''}`}

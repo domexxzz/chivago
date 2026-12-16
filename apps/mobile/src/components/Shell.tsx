@@ -1,5 +1,5 @@
 /**
- * App shell: tab bar, push-screen header, toast, and the global SOS banner.
+ * App shell: navigation rail, push-screen header, toast, and the global SOS banner.
  */
 
 import React from 'react';
@@ -51,8 +51,7 @@ const RAIL_MENU_ICONS: Record<PrimaryTabKey, MenuIconKey> = {
 };
 
 /**
- * Global door to Chivar Bot. It floats above, never inside, the
- * five-tab contract.
+ * Global door to Chivar Bot. It floats above the tab bar, never inside it.
  *
  * FLOATING ABOVE THE TAB BAR IS NOT THE SAME AS FLOATING ABOVE NOTHING.
  *
@@ -336,108 +335,25 @@ export function TravelHeroBackdrop({
 }
 
 /**
- * Five phone destinations on a soft white surface. Ocean blue and a dot mark
- * the active tab. The round button over the middle of it is `ClipsDoor`.
- *
- * TWO SHAPES, ONE BAR. On a phone it is the full-width bar wedged against the
- * bottom edge, which is where a thumb is. A wide window has no thumb and no
- * bottom edge worth filling. The wide shell replaces this with the application
- * rail, where My Backpack and the additional desktop destinations still live.
+ * From here up the app draws `NavigationRail` beside the content instead of
+ * `TabBar` under it: a wide window has no thumb and no bottom edge worth
+ * filling.
  */
 export const WIDE_TABS_AT = 940;
 
-export function TabBar({
-  active, onChange, onOpenLocalPicks, localPicksActive = false,
-}: {
-  active: TabKey;
-  onChange: (tab: TabKey) => void;
-  onOpenLocalPicks: () => void;
-  localPicksActive?: boolean;
-}) {
-  const { width } = useWindowDimensions();
-  const floating = width >= WIDE_TABS_AT;
-  const entries = [
-    { key: 'home', label: t(strings.tabs.home), menuIcon: 'home' as MenuIconKey, selected: active === 'home' && !localPicksActive, onPress: () => onChange('home') },
-    { key: 'map', label: t(strings.tabs.map), menuIcon: 'map' as MenuIconKey, selected: active === 'map' && !localPicksActive, onPress: () => onChange('map') },
-    { key: 'game', label: t({ en: 'Game', th: 'เกม', zh: '游戏' }), menuIcon: 'game-and-quest' as MenuIconKey, selected: active === 'quests' && !localPicksActive, onPress: () => onChange('quests') },
-    { key: 'collect', label: t(strings.tabs.game), menuIcon: 'my-backpack' as MenuIconKey, selected: active === 'game' && !localPicksActive, onPress: () => onChange('game') },
-    { key: 'local-picks', label: t({ en: 'Local Picks', th: 'ร้านเด็ด', zh: '本地精选' }), menuIcon: 'local-picks' as MenuIconKey, selected: localPicksActive, onPress: onOpenLocalPicks },
-  ];
-  return (
-    <View
-      style={floating ? {
-        flexDirection: 'row', height: layout.tabBarHeight + 6,
-        backgroundColor: '#FFFFFF',
-        alignSelf: 'center', width: 540, maxWidth: '94%',
-        marginBottom: 18, borderRadius: 28,
-        borderWidth: layout.ruleHair, borderColor: '#D4E0EC',
-        ...platformShadow('0 6px 20px rgba(0, 91, 187, 0.12)', { shadowColor: '#005BBB', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.12, shadowRadius: 20, elevation: 8 }),
-      } : {
-        flexDirection: 'row', height: layout.tabBarHeight + 8, backgroundColor: '#FFFFFF',
-        borderTopWidth: layout.ruleHair, borderTopColor: '#D4E0EC',
-        borderTopLeftRadius: 27, borderTopRightRadius: 27,
-        ...platformShadow('0 -3px 12px rgba(0, 91, 187, 0.08)', { shadowColor: '#005BBB', shadowOffset: { width: 0, height: -3 }, shadowOpacity: 0.08, shadowRadius: 12, elevation: 6 }),
-      }}
-    >
-      {entries.map(({ key, label, menuIcon, selected: isActive, onPress }) => {
-        const fg = isActive ? '#005BBB' : '#52749D';
-        return (
-          <Pressable
-            key={key}
-            onPress={onPress}
-            accessibilityRole="tab"
-            // `aria-selected`, not `accessibilityState`: react-native-web no
-            // longer turns the latter into anything, so the lit tab was only
-            // a colour to a screen reader.
-            aria-selected={isActive}
-            accessibilityLabel={label}
-            style={{
-              flex: 1,
-              minWidth: 0,
-              alignItems: 'center',
-              justifyContent: 'center',
-              paddingHorizontal: 2,
-              paddingTop: 5,
-              gap: layout.tabLabelGap,
-            }}
-          >
-            {/*
-              The row is 3px shorter than the icon in it, as it always was: the
-              icon overhangs it a little, and a row the icon's full height would
-              push every label 3px down the bar.
-            */}
-            <View style={{ height: layout.tabIconSize - 3, alignItems: 'center', justifyContent: 'center' }}>
-              <MenuIcon name={menuIcon} size={layout.tabIconSize} />
-            </View>
-            <Label
-              size={key === 'local-picks' || key === 'collect' ? 9 : 10}
-              tracking={key === 'local-picks' || key === 'collect' ? 0.02 : 0.05}
-              colour={fg}
-              numberOfLines={1}
-              style={{ width: '100%', textAlign: 'center', fontWeight: isActive ? '700' : '500' }}
-            >
-              {label}
-            </Label>
-            <View style={{ width: 30, height: 3.5, borderRadius: 2, backgroundColor: isActive ? '#005EB9' : 'transparent', marginTop: 1 }} />
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
 /**
- * The same five destinations become a rail once a screen is wide enough to
- * keep them visible beside the content. This is not a second navigation
- * model: order, labels, state and callbacks all come from the mobile bar.
+ * The phone's destinations (`TabBar.tsx`) become a rail once a screen is wide
+ * enough to keep them visible beside the content, with the ones a phone's bar
+ * has no room for. This is not a second navigation model: the keys, the state
+ * and the callbacks are the bar's.
  *
  * THE FOURTH CELL IS NOT COLLECT, on a wide screen. It is My Backpack, in
  * Collect's place and at Collect's position, and that is a deliberate split
  * between the two shapes of the app rather than an accident of width.
  *
- * On a phone the bar still reads Collect, because five cells is all a 375px
- * bar holds and the wallet has a door on Home (`store.tsx` carries the whole
- * argument). On a rail the collection itself has MOVED into the backpack -
+ * On a phone Collect is a part of the Game tab (`GameSections.tsx`), and the
+ * wallet has a door on Home (`store.tsx` carries the whole argument). On a
+ * rail the collection itself has MOVED into the backpack -
  * the habitat rail, the seventy-seven, the Summoning - so the backpack is
  * now where that layer is entered, and a cell for the lobby in front of it
  * would be a door standing beside the room it opens onto.
@@ -464,7 +380,7 @@ export function NavigationRail({
   onChange: (tab: TabKey) => void;
   /**
    * Opens the wallet — My Backpack. Given, it takes Collect's cell on the
-   * rail. Omitted, the rail is the mobile bar's five destinations exactly.
+   * rail. Omitted, that cell is Collect.
    */
   onOpenBackpack?: () => void;
   backpackActive?: boolean;
