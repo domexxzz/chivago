@@ -1,7 +1,7 @@
 /** The window the camera is seen through, and what is laid over it but never filmed. */
 
 import React from 'react';
-import { ActivityIndicator, Image, Platform, StyleSheet, View } from 'react-native';
+import { Image, Platform, StyleSheet, View } from 'react-native';
 import { CameraOff, Images, RotateCcw, SwitchCamera } from 'lucide-react-native';
 
 import { canFilmHere } from '../../../clips/picked.ts';
@@ -94,30 +94,24 @@ function Thirds() {
 
 const MIDDLE = { alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14 } as const;
 
-/** Nothing, unless the other camera does not answer. Then words, and never a wheel: the last picture is still up. */
+/** Nothing, unless the other camera does not answer: the last picture is still up. */
 function Unanswered() {
   const [late, setLate] = React.useState(false);
   React.useEffect(() => {
     const timer = setTimeout(() => setLate(true), SILENT_MS);
     return () => clearTimeout(timer);
   }, []);
-  return late ? <View role="status" style={[StyleSheet.absoluteFill, MIDDLE, { backgroundColor: 'rgba(4,20,28,0.55)' }]}><Asking /></View> : null;
+  return late ? <Opening over /> : null;
 }
 
-function Opening() {
+/** Words and never a wheel: it is the person who may be waited for. `over`: there is a picture behind them. */
+function Opening({ over = false }: { over?: boolean }) {
   return (
-    <View role="status" style={[StyleSheet.absoluteFill, MIDDLE]}>
-      <ActivityIndicator color="#FFFFFF" />
-      <Asking />
+    <View role="status" style={[StyleSheet.absoluteFill, MIDDLE, over ? { backgroundColor: 'rgba(4,20,28,0.55)' } : null]}>
+      <Body size={14} colour="#FFFFFF" style={{ textAlign: 'center', maxWidth: 260 }}>
+        {t({ en: 'Opening the camera. If your device asks, press Allow. Nothing is sent until you post.', th: 'กำลังเปิดกล้อง ถ้าเครื่องถามให้กดอนุญาต ยังไม่มีอะไรถูกส่งจนกว่าจะกดลง', zh: '正在打开相机。如设备询问，请点击允许。发布之前不会上传任何内容。' })}
+      </Body>
     </View>
-  );
-}
-
-function Asking() {
-  return (
-    <Body size={14} colour="#FFFFFF" style={{ textAlign: 'center', maxWidth: 260 }}>
-      {t({ en: 'Opening the camera. If your device asks, press Allow. Nothing is sent until you post.', th: 'กำลังเปิดกล้อง ถ้าเครื่องถามให้กดอนุญาต ยังไม่มีอะไรถูกส่งจนกว่าจะกดลง', zh: '正在打开相机。如设备询问，请点击允许。发布之前不会上传任何内容。' })}
-    </Body>
   );
 }
 
