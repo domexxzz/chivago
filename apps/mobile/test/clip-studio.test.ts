@@ -48,6 +48,9 @@ const pass = async (ms: number) => {
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
 };
 
+/** How many loading wheels are on the page. */
+const wheels = ({ root }: Mounted) => root.findAll((n) => (n.type as unknown) === 'ActivityIndicator' || n.props.role === 'progressbar').length;
+
 async function studio({ rig = fakeRig(), settings = {}, cameras = 2, guest = false, able = true }: {
   rig?: ReturnType<typeof fakeRig>; settings?: Partial<Settings>; cameras?: number; guest?: boolean; able?: boolean;
 } = {}) {
@@ -86,6 +89,33 @@ describe('every part of the camera page', () => {
     await ui.press('More tools and their names');
     assert.match(ui.text(), /Soften skin/);
     assert.ok(ui.find('Grid: off') && ui.find('Zoom: 1×'));
+    ui.unmount();
+  });
+
+  test('a camera that is still opening is said in words, and never with a wheel', async () => {
+    const rig = fakeRig();
+    const opening = (ui: Mounted, when: string) => {
+      assert.match(ui.text(), /press Allow/, when);
+      assert.equal(wheels(ui), 0, `a wheel ${when}`);
+    };
+    let come = () => {};
+    const slowly = () => { rig.answers.opens = () => new Promise<void>((done) => { come = done; }); };
+    const arrives = async (opened: Opened) => { rig.answers.opened = opened; come(); await pass(100); };
+    slowly();
+    const { ui } = await studio({ rig });
+    opening(ui, 'on the way in');
+    await arrives(ON);
+    assert.doesNotMatch(ui.text(), /press Allow/);
+    await ui.press('LIVE');
+    await ui.press('Camera');
+    await pass(0);
+    opening(ui, 'on the way back from another page');
+    await arrives({ is: 'refused', why: 'busy' });
+    await ui.pressText(/^Try again$/);
+    await pass(0);
+    opening(ui, 'on another try');
+    await arrives(ON);
+    assert.doesNotMatch(ui.text(), /press Allow/);
     ui.unmount();
   });
 
@@ -363,8 +393,6 @@ describe('the rest of the tools', () => {
       await come();
       ui.unmount();
     });
-
-    const wheels = ({ root }: Mounted) => root.findAll((n) => (n.type as unknown) === 'ActivityIndicator' || n.props.role === 'progressbar').length;
 
     test('however slow it is there is never a wheel over the picture', async () => {
       const { ui, come } = await turning();
