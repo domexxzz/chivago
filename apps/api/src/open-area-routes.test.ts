@@ -187,6 +187,38 @@ describe('POST /internal/open-area', () => {
     assert.equal(row.layer, 'Safe', 'the seed overwrote an operator’s layer');
   });
 
+  /**
+   * A pin that moved after the quest went live.
+   *
+   * `docs/102` told the team to run this route again after a deploy so that
+   * the pins they walked would reach the phones. It inserted, so it did not,
+   * and it answered 200 with nothing in it to say so.
+   */
+  test('says when a pin is behind the seed, and moves it only when asked', async () => {
+    await post('/internal/open-area', { area: 'koh-sichang' }, SECRET);
+    const old = { lat: 13.134918, lng: 100.807114 };
+    const pin = () => db.prepare("SELECT lat, lng FROM quests WHERE id = 'q-sg-shore-31'").get() as
+      unknown as { lat: number; lng: number };
+    db.prepare("UPDATE quests SET lat = ?, lng = ? WHERE id = 'q-sg-shore-31'").run(old.lat, old.lng);
+
+    for (const body of [{ area: 'koh-sichang' }, { area: 'koh-sichang', pins: 'yes' }]) {
+      const ordinary = (await (await post('/internal/open-area', body, SECRET)).json()).data;
+      assert.deepEqual(ordinary.pinsMoved, []);
+      assert.deepEqual(ordinary.pinsBehind.map((p: { code: string }) => p.code), ['SG-09']);
+      assert.deepEqual({ ...pin() }, old, 'an ordinary run moved a live pin');
+    }
+
+    const refused = await post('/internal/open-area', { area: 'koh-sichang', pins: true });
+    assert.equal(refused.status, 403);
+    assert.deepEqual({ ...pin() }, old, 'a pin moved for somebody with no secret');
+
+    const asked = (await (await post('/internal/open-area', { area: 'koh-sichang', pins: true }, SECRET)).json()).data;
+    const seed = seededSichang.find((q) => q.id === 'q-sg-shore-31')!;
+    assert.deepEqual(asked.pinsMoved.map((p: { code: string }) => p.code), ['SG-09']);
+    assert.deepEqual(asked.pinsBehind, [], 'nothing is left behind once it has moved');
+    assert.deepEqual({ ...pin() }, { lat: seed.lat, lng: seed.lng });
+  });
+
   test('reaches the route without a device key, once a phone has registered', async () => {
     const registered = await post('/devices', { displayName: 'A traveller' });
     assert.equal(registered.status, 200, 'a device must register for this test to mean anything');

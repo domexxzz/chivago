@@ -133,7 +133,7 @@ import {
   storyEtag, submitStory,
 } from './story-service.ts';
 import { AREAS, DEFAULT_AREA, areaByKey, inArea, isAreaKey, isHostQuestArea, piersIn, type AreaKey, type TravelLocation } from '@chivago/core';
-import { openArea, refreshPhotos, refreshText } from './area-opening.ts';
+import { openArea, pinsBehindSeed, refreshPhotos, refreshPins, refreshText } from './area-opening.ts';
 import { TEN_PULL_SIZE } from '@chivago/core';
 import { isLang } from '@chivago/core';
 import { DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, UNNAMED, cleanDisplayName } from '@chivago/core';
@@ -3326,7 +3326,9 @@ app.post('/internal/open-area', async (c) => {
   if (!constantTimeEqual(new TextEncoder().encode(c.req.header('x-host-secret') ?? ''), new TextEncoder().encode(secret))) {
     return fail(c, 'FORBIDDEN', 'Host credentials required', 403);
   }
-  const body = (await boundedJson(c, 16 * 1024)) as { area?: unknown; photos?: unknown; text?: unknown };
+  const body = (await boundedJson(c, 16 * 1024)) as {
+    area?: unknown; photos?: unknown; text?: unknown; pins?: unknown;
+  };
   if (!isAreaKey(body.area)) {
     return fail(c, 'BAD_AREA', `area must be one of ${AREAS.map((a) => a.key).join(', ')}`);
   }
@@ -3354,10 +3356,18 @@ app.post('/internal/open-area', async (c) => {
     position belongs to whoever moved it in the console and is never touched.
   */
   const textRefreshed = body.text === true ? refreshText(db, body.area) : [];
+  /*
+    `{ "pins": true }` moves the quests whose pin the seed has corrected.
+    Whatever is still behind is reported on EVERY run, because an operator who
+    did not ask has no other way to learn that the map is out of date.
+  */
+  const pinsMoved = body.pins === true ? refreshPins(db, body.area) : [];
+  const pinsBehind = pinsBehindSeed(db, body.area);
   console.log(
     `[chivago] area ${result.area}: +${result.questsAdded}/${result.questsTotal} quests, `
     + `+${result.placesAdded}/${result.placesTotal} places, `
-    + `retired ${result.retired.deleted.length} deleted / ${result.retired.kept.length} kept`,
+    + `retired ${result.retired.deleted.length} deleted / ${result.retired.kept.length} kept, `
+    + `pins ${pinsMoved.length} moved / ${pinsBehind.length} behind the seed`,
   );
   /*
     The console keys a new host is issued are shown ONCE, by the CLI, to a
@@ -3367,6 +3377,7 @@ app.post('/internal/open-area', async (c) => {
   */
   return ok(c, {
     ...result, keys: undefined, keysIssued: result.keys.length, photosRefreshed, textRefreshed,
+    pinsMoved, pinsBehind,
   });
 });
 

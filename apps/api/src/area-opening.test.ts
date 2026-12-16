@@ -13,7 +13,8 @@ import { test, describe, beforeEach } from 'node:test';
 
 import { ACTIVE_QUESTS, areaByKey, inArea } from '@chivago/core';
 import { openTestDb, type DB } from './db-node.ts';
-import { openArea, retireSupersededQuests, seedArea } from './area-opening.ts';
+import { openArea, pinsBehindSeed, refreshPins, retireSupersededQuests, seedArea } from './area-opening.ts';
+import { weighedProofs } from './coastal-calibration.ts';
 
 let db: DB;
 
@@ -188,5 +189,155 @@ describe('opening the area', () => {
 
   test('an area nobody has heard of throws rather than doing half the job', () => {
     assert.throws(() => openArea(db, 'atlantis' as never), /area must be one of/);
+  });
+});
+
+/**
+ * A quest pin that was corrected after the quest went live.
+ *
+ * SG-09 moved 193 m in the seed on 15 December 2026 and production kept the
+ * old one: opening an area inserts and never updates, and the field guide told
+ * the team that opening it again was how a moved pin reached the island.
+ */
+describe('moving the pins the seed has moved', () => {
+  const SHORE = 'q-sg-shore-31';
+  const PIER_QUEST = 'q-sg-green-journey';
+  /** Where SG-09 stood until 15 December 2026. */
+  const OLD = { lat: 13.134918, lng: 100.807114 };
+  const seeded = (id: string) => seededSichang.find((q) => q.id === id)!;
+
+  const putPin = (id: string, pin: { lat: number; lng: number }): void => {
+    db.prepare('UPDATE quests SET lat = ?, lng = ? WHERE id = ?').run(pin.lat, pin.lng, id);
+  };
+  const pinOf = (id: string) => ({
+    ...(db.prepare('SELECT lat, lng, geofence_radius_m AS radiusM FROM quests WHERE id = ?').get(id) as
+      unknown as { lat: number; lng: number; radiusM: number }),
+  });
+  const seedPinOf = (id: string) => {
+    const q = seeded(id);
+    return { lat: q.lat, lng: q.lng, radiusM: q.geofenceRadiusM };
+  };
+  const sendProof = (questId: string, approved: boolean): void => {
+    startQuest(questId);
+    const at = '2026-12-18T03:00:00.000Z';
+    db.prepare(
+      `INSERT INTO proofs (id, user_id, quest_id, weight_kg, submitted_at, reviewed_at, approved)
+       VALUES (?, 'u1', ?, 4.2, ?, ?, ?)`,
+    ).run(`p-${questId}`, questId, at, approved ? at : null, approved ? 1 : null);
+  };
+
+  beforeEach(() => { openArea(db, 'koh-sichang'); });
+
+  test('a freshly opened area has nothing behind', () => {
+    assert.deepEqual(pinsBehindSeed(db, 'koh-sichang'), []);
+    assert.deepEqual(refreshPins(db, 'koh-sichang'), []);
+  });
+
+  test('opening the area again leaves an old pin where it is, and it can be seen', () => {
+    putPin(SHORE, OLD);
+
+    openArea(db, 'koh-sichang');
+    const behind = pinsBehindSeed(db, 'koh-sichang');
+
+    assert.deepEqual(pinOf(SHORE), { ...OLD, radiusM: 120 }, 'an ordinary run moved a live pin');
+    assert.equal(behind.length, 1);
+    assert.equal(behind[0]!.code, 'SG-09');
+    assert.equal(behind[0]!.heldBy, null);
+  });
+
+  test('moves the pin, and says from where to where so it can be put back', () => {
+    putPin(SHORE, OLD);
+
+    const moved = refreshPins(db, 'koh-sichang');
+
+    assert.deepEqual(pinOf(SHORE), seedPinOf(SHORE));
+    assert.equal(moved.length, 1);
+    assert.equal(moved[0]!.id, SHORE);
+    assert.deepEqual(moved[0]!.from, { ...OLD, radiusM: 120 });
+    assert.deepEqual(moved[0]!.to, seedPinOf(SHORE));
+    assert.ok(
+      moved[0]!.metres >= 190 && moved[0]!.metres <= 210,
+      `the move should read about 200 m, got ${moved[0]!.metres}`,
+    );
+    assert.deepEqual(refreshPins(db, 'koh-sichang'), [], 'a second run must move and report nothing');
+  });
+
+  test('a fence that changed width on the same spot is brought in line too', () => {
+    db.prepare('UPDATE quests SET geofence_radius_m = 60 WHERE id = ?').run(SHORE);
+
+    const moved = refreshPins(db, 'koh-sichang');
+
+    assert.equal(moved[0]!.metres, 0);
+    assert.equal(moved[0]!.from.radiusM, 60);
+    assert.equal(pinOf(SHORE).radiusM, 120);
+  });
+
+  /*
+    `coastalCalibration` credits a weight to the shoreline nearest the PIN, so
+    a kilogram already weighed follows the pin. That is the correction the
+    move is for, and it is also a figure changing under somebody: the operator
+    has to be told how much work is behind the pin being moved.
+  */
+  test('work already sent stays, is credited at the new pin, and is counted', () => {
+    putPin(SHORE, OLD);
+    sendProof(SHORE, true);
+
+    const [moved] = refreshPins(db, 'koh-sichang');
+
+    assert.equal(moved!.proofs, 1);
+    const [weighed] = weighedProofs(db, '2026-12-18', '2026-12-18');
+    assert.equal(weighed!.weight_kg, 4.2);
+    assert.deepEqual(
+      { lat: weighed!.lat, lng: weighed!.lng },
+      { lat: seeded(SHORE).lat, lng: seeded(SHORE).lng },
+    );
+  });
+
+  /*
+    A quest and the place it stands on are joined by having EQUAL coordinates
+    (`monster-service`, `wellness-service`, `travel-event-service`), and the
+    place's position is the console's to edit. Moving the quest alone parts
+    them in silence: the pier would lose its quest and nobody would be told.
+  */
+  test('a quest standing on a place is held, not walked away from it', () => {
+    const moved = { lat: seeded(PIER_QUEST).lat + 0.001, lng: seeded(PIER_QUEST).lng };
+    const pier = db.prepare('SELECT id FROM places WHERE lat = ? AND lng = ?')
+      .get(seeded(PIER_QUEST).lat, seeded(PIER_QUEST).lng) as { id: string };
+    db.prepare('UPDATE places SET lat = ?, lng = ? WHERE id = ?').run(moved.lat, moved.lng, pier.id);
+    putPin(PIER_QUEST, moved);
+
+    assert.deepEqual(refreshPins(db, 'koh-sichang'), []);
+
+    const { lat, lng } = pinOf(PIER_QUEST);
+    assert.deepEqual({ lat, lng }, moved, 'the quest left the place it stands on');
+    const behind = pinsBehindSeed(db, 'koh-sichang');
+    assert.equal(behind.length, 1);
+    assert.equal(behind[0]!.heldBy, pier.id, 'and the operator is told which place is holding it');
+  });
+
+  test('a quest that had drifted off its place is put back on it', () => {
+    putPin(PIER_QUEST, { lat: seeded(PIER_QUEST).lat + 0.001, lng: seeded(PIER_QUEST).lng });
+
+    const moved = refreshPins(db, 'koh-sichang');
+
+    assert.deepEqual(moved.map((m) => m.id), [PIER_QUEST]);
+    assert.deepEqual(pinOf(PIER_QUEST), seedPinOf(PIER_QUEST));
+  });
+
+  test('a quest the seed does not publish is never moved', () => {
+    insertOldQuest('q-sc-dropoff', 'X-SC-01', SICHANG.center.lat, SICHANG.center.lng);
+
+    refreshPins(db, 'koh-sichang');
+
+    const { lat, lng } = pinOf('q-sc-dropoff');
+    assert.deepEqual({ lat, lng }, { lat: SICHANG.center.lat, lng: SICHANG.center.lng });
+  });
+
+  test('another area cannot move this one', () => {
+    putPin(SHORE, OLD);
+
+    assert.deepEqual(refreshPins(db, 'rmutt'), []);
+    assert.equal(pinOf(SHORE).lat, OLD.lat);
+    assert.throws(() => refreshPins(db, 'atlantis' as never), /area must be one of/);
   });
 });
