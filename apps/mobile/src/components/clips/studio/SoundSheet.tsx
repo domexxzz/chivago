@@ -10,6 +10,7 @@ import type { Settings } from '../../../clips/studio/settings.ts';
 import { SOUND_MAX_BYTES, beginAt, chooseSoundFile, fileSound, playInto, speaker, tuneSound, type Sound } from '../../../clips/studio/sounds.ts';
 import { TUNES } from '../../../clips/studio/tunes.ts';
 import type { Songs } from '../../../clips/studio/use-songs.ts';
+import { useShown } from '../../../clips/studio/use-studio.ts';
 import { clock } from '../../../clips/trim.ts';
 import { t } from '../../../i18n/locale.ts';
 import { color, gutter } from '../../../theme/index.ts';
@@ -20,11 +21,13 @@ import type { Icon } from './parts.tsx';
 
 const STEP_S = 5;
 
-/** What is playing, until something else is or the sheet closes. After that there is nobody to play to. */
+/** What is playing, until something else is, the sheet closes, or they go to another app. After that there is nobody to play to. */
 function usePlaying(): (sound: Sound | null) => void {
   const stop = React.useRef<(() => void) | null>(null);
   const here = React.useRef(true);
+  const shown = useShown();
   React.useEffect(() => { here.current = true; return () => { here.current = false; stop.current?.(); }; }, []);
+  React.useEffect(() => { if (!shown) stop.current?.(); }, [shown]);
   return React.useCallback((sound) => {
     stop.current?.();
     stop.current = sound && here.current ? playInto(sound, [speaker().destination]) : null;

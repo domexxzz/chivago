@@ -44,7 +44,7 @@ export const filmOf = (blob: Blob, seconds: number, sound: string | undefined): 
 const viewOf = ({ effect, softness, zoom }: Settings): View => ({ look: effectAt(effect).look, softness, zoom });
 
 /** False while the page is behind another app or another tab. */
-function useShown(): boolean {
+export function useShown(): boolean {
   const [shown, setShown] = React.useState(true);
   React.useEffect(() => {
     if (typeof document === 'undefined') return undefined;

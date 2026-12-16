@@ -130,6 +130,21 @@ describe('choosing a song', () => {
     ui.unmount();
   });
 
+  test('one being heard stops when they go to another app, and is still the one chosen', async () => {
+    songFiles();
+    const page = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+    lend(globalThis, 'document', page);
+    const { ui, set } = await sheet();
+    await ui.press(SONG.title);
+    await settle();
+    assert.deepEqual(playing, [SONG.key]);
+    page.visibilityState = 'hidden';
+    act(() => { page.dispatchEvent(new Event('visibilitychange')); });
+    assert.deepEqual(playing, []);
+    assert.equal(set.now.sound?.key, SONG.key);
+    ui.unmount();
+  });
+
   test('one on its way when the page is left, or when another sound is chosen, is not heard', async () => {
     let arrive = () => {};
     songFiles((key) => new Promise((done) => { arrive = () => done(file(key)); }));
