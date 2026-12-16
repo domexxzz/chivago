@@ -1,5 +1,5 @@
 /**
- * The round button in the middle, over the bar: the way to everybody's clips,
+ * The round button in the middle of the bar: the way to everybody's clips,
  * and once there, the way to post one.
  *
  * ONE BUTTON, TWO STATES, ONE PLACE. Pressed anywhere in the app it opens the
@@ -7,8 +7,8 @@
  * plus, so somebody who came to post presses the same spot twice and somebody
  * who came to watch is never asked what they want to upload.
  *
- * IT IS NOT A TAB and is not in the bar: it stands over the Game cell with its
- * foot on the bar's edge, and the bar is the five destinations it always was.
+ * IT IS NOT A TAB: it opens a page over the one the reader is on, and no tab
+ * is lit for it. `TabBar` draws the dip it stands in.
  */
 
 import React from 'react';
@@ -19,26 +19,26 @@ import { t } from '../i18n/locale.ts';
 import type { ScreenKey } from '../state/store.tsx';
 import { color, platformShadow } from '../theme/index.ts';
 import { Label } from './Type.tsx';
+import { DIP, DISC, RISE } from './tab-bar-shape.ts';
 
 const BLUE = '#005BBB';
 const PRESSED = '#004A99';
-const SIZE = 60;
-/** How much of it rests on the bar. The icon below starts 13 down, so this leaves it alone. */
-const ON_THE_BAR = 8;
+/** Across the button where it sits inside a straight bar, over its word. */
+const SEATED = 38;
 
-/** How far up the page it reaches. */
-export const CLIPS_DOOR_RISE = SIZE - ON_THE_BAR;
+/** From the foot of the page, which runs on under the dip, to the top of the button standing in it. */
+export const CLIPS_DOOR_RISE = RISE + DIP;
 /** What a page under it leaves empty at its foot, so the last line can be scrolled clear. */
 export const CLIPS_DOOR_CLEAR = CLIPS_DOOR_RISE + 16;
 
 /**
- * The screens it stands over. A list of where it goes, not of where it does
+ * The screens it stands up over. A list of where it does, not of where it does
  * not: a new screen with a Pay button at its foot must not find this on top.
  * The map is left out on purpose, because its sheet, and the card of the pin
  * that was tapped, are at exactly this height.
  */
 const OVER: ReadonlySet<ScreenKey> = new Set<ScreenKey>(['home', 'quests', 'game', 'localPicks', 'community', 'creator', 'clips']);
-export const hasClipsDoor = (screen: ScreenKey): boolean => OVER.has(screen);
+export const raisesClipsDoor = (screen: ScreenKey): boolean => OVER.has(screen);
 
 export interface ClipsWay {
   /** The clips are on screen, so the button is for posting one. */
@@ -57,34 +57,29 @@ const mark = (posting: boolean, size: number, ink: string) => (posting
   ? <Plus size={size} color={ink} strokeWidth={3} />
   : <Play size={size - 2} color={ink} fill={ink} strokeWidth={2} />);
 
-export function ClipsDoor({ posting, onPress }: ClipsWay) {
+/** Drawn by `TabBar`, in a column that starts `over` above the bar's straight edge. */
+export function ClipsDoor({ posting, onPress, raised, over }: ClipsWay & { raised: boolean; over: number }) {
+  const size = raised ? DISC : SEATED;
   return (
-    <View style={styles.strip}>
-      <Pressable
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={name(posting)}
-        style={({ pressed }) => [styles.disc, { backgroundColor: pressed ? PRESSED : BLUE, transform: [{ scale: pressed ? 0.95 : 1 }] }]}
-      >
-        {mark(posting, 22, '#FFFFFF')}
-        <Label size={10} tracking={0} colour="#FFFFFF" numberOfLines={1} style={{ fontWeight: '700', textTransform: 'none' }}>{word(posting)}</Label>
-      </Pressable>
-    </View>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={name(posting)} style={[styles.door, { paddingTop: raised ? 0 : over + 5 }]}>
+      {({ pressed }) => (
+        <>
+          <View style={[styles.disc, raised ? styles.standing : null, { width: size, height: size, borderRadius: size / 2, backgroundColor: pressed ? PRESSED : BLUE, transform: [{ scale: pressed ? 0.95 : 1 }] }]}>
+            {mark(posting, raised ? 26 : 20, '#FFFFFF')}
+          </View>
+          <Label size={10} tracking={0.02} colour={BLUE} numberOfLines={1} style={styles.word}>{word(posting)}</Label>
+        </>
+      )}
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  /*
-    As tall as the button and taking up no room: the margins give back all of
-    it. Not `position: absolute` inside the bar, because Android hears no press
-    outside the bounds of the parent.
-  */
-  strip: { height: SIZE, marginTop: -CLIPS_DOOR_RISE, marginBottom: -ON_THE_BAR, alignItems: 'center', zIndex: 2, pointerEvents: 'box-none' },
-  disc: {
-    width: SIZE, height: SIZE, borderRadius: SIZE / 2, borderWidth: 3, borderColor: '#FFFFFF',
-    alignItems: 'center', justifyContent: 'center', gap: 1,
-    ...platformShadow('0 4px 14px rgba(0, 48, 99, 0.3)', { shadowColor: '#003063', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 14, elevation: 9 }),
-  },
+  door: { width: DISC + 8, height: '100%', alignItems: 'center' },
+  disc: { alignItems: 'center', justifyContent: 'center' },
+  standing: platformShadow('0 4px 12px rgba(0, 48, 99, 0.28)', { shadowColor: '#003063', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.28, shadowRadius: 12, elevation: 8 }),
+  /** On the same line as the words under the tabs. */
+  word: { position: 'absolute', bottom: 13, width: '100%', textAlign: 'center', fontWeight: '700', textTransform: 'none' },
 });
 
 /** The same thing on a wide screen, at the head of the rail. */

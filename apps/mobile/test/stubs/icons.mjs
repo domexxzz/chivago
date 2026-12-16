@@ -64,6 +64,7 @@ export const Film = Icon;
 export const Flag = Icon;
 export const Flashlight = Icon;
 export const Footprints = Icon;
+export const Gamepad2 = Icon;
 export const Gift = Icon;
 export const Globe = Icon;
 export const GraduationCap = Icon;

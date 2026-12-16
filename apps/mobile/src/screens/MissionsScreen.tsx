@@ -21,15 +21,12 @@
  */
 
 import React from 'react';
-import { Image, Pressable, ScrollView, Text, View, type ImageSourcePropType } from 'react-native';
+import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { ChevronRight, Clock, Compass, MapPin } from 'lucide-react-native';
 import chivagoLogo from '../../assets/chivago-logo.png';
 import adventureGameHero from '../../assets/adventure-koh-sichang-game-v1.png';
 import sichangBanner from '../../assets/quest-sichang-explorer.png';
 import creatorDoorImage from '../../assets/quest-sichang-green-journey.png';
-import gamesTabIcon from '../../assets/party/05-game-controller.png';
-import questsTabIcon from '../../assets/party/03-quest-scroll.png';
-import partyTabIcon from '../../assets/party/04-party-group.png';
 
 import { areaByKey, greetingFor, inArea, isCreatorCode, isRetiredQuestCode, isRankable, strings, type HostStanding, type Offer, type Quest, type QuestProgress } from '@chivago/core';
 import { api } from '../api/client.ts';
@@ -48,6 +45,7 @@ import { TopBar, useTopBarPanel } from '../components/TopBar.tsx';
 import { questArtworkSource } from '../components/QuestArtwork.tsx';
 import { QuestEventLine } from '../components/QuestEvent.tsx';
 import { GAME_ICON } from '../components/game-icons.ts';
+import { GameSections, type GameSection } from '../components/GameSections.tsx';
 import { MINI_GAMES, type MiniGameKey } from '../games/index.ts';
 import { ChivarIcon, questStateIcon } from '../components/ChivarIcon.tsx';
 import { PartyHub } from '../components/party/PartyHub.tsx';
@@ -55,10 +53,9 @@ import { questsWithFallback } from '../offline/adventure-cache.ts';
 
 type Filter = 'today' | 'weekend' | 'all' | 'sichang';
 type StandardFilter = Exclude<Filter, 'sichang'>;
-type Section = 'games' | 'quests' | 'party';
 
 export function MissionsScreen({
-  onOpen, onOpenMarket, onOpenProfile, onOpenGame, onOpenAdventure, onOpenParty, onFindParty, onOpenCreator,
+  onOpen, onOpenMarket, onOpenProfile, onOpenGame, onOpenAdventure, onOpenParty, onFindParty, onOpenCreator, onOpenCollect,
   initialSection = 'quests', onInitialSectionConsumed,
 }: {
   onOpen: (id: string) => void;
@@ -69,10 +66,12 @@ export function MissionsScreen({
   onOpenParty?: () => void;
   onFindParty?: () => void;
   onOpenCreator?: () => void;
-  initialSection?: Section;
+  /** Everything collected: the fourth part of this tab, and a page of its own. */
+  onOpenCollect?: () => void;
+  initialSection?: GameSection;
   onInitialSectionConsumed?: () => void;
 }) {
-  const [section, setSection] = React.useState<Section>(initialSection);
+  const [section, setSection] = React.useState<GameSection>(initialSection);
   const bar = useTopBarPanel();
   const area = useArea();
   const words = areaWords(area);
@@ -185,7 +184,7 @@ export function MissionsScreen({
         </View>
       </View>
 
-      <SectionTabs value={section} onChange={setSection} expanded={section === 'party'} />
+      <GameSections value={section} onSection={setSection} onOpenCollect={onOpenCollect} expanded={section === 'party'} />
 
       {/* Its briefs are on Koh Sichang, so a campus has no door to it. */}
       {section !== 'party' && onOpenCreator && !campus ? <CreatorDoor onOpen={onOpenCreator} /> : null}
@@ -325,83 +324,6 @@ function SichangFeatureButton({
         </View>
       </View>
     </Pressable>
-  );
-}
-
-function SectionTabs({
-  value, onChange, expanded = false,
-}: { value: Section; onChange: (section: Section) => void; expanded?: boolean }) {
-  const area = useArea();
-  const options: {
-    key: Section; label: string; hint: string; icon: ImageSourcePropType;
-  }[] = [
-    {
-      key: 'games',
-      label: 'Games',
-      hint: t({ en: 'Mini-games you can play anytime', th: 'มินิเกมที่เล่นได้ทุกเวลา', zh: '随时可玩的小游戏' }),
-      icon: gamesTabIcon,
-    },
-    {
-      key: 'quests',
-      label: 'Quests',
-      hint: t(areaWords(area).questsHint),
-      icon: questsTabIcon,
-    },
-    {
-      key: 'party',
-      label: 'Party',
-      hint: t({ en: 'Travel and complete quests with friends', th: 'เดินทางและทำเควสกับเพื่อน', zh: '与朋友同行并完成任务' }),
-      icon: partyTabIcon,
-    },
-  ];
-
-  return (
-    <View
-      accessibilityRole="tablist"
-      style={{
-        width: '92%',
-        maxWidth: expanded ? 1180 : 760,
-        alignSelf: 'center',
-        flexDirection: 'row',
-        gap: 10,
-        paddingTop: 18,
-        paddingBottom: 4,
-      }}
-    >
-      {options.map((option) => {
-        const active = option.key === value;
-        return (
-          <Pressable
-            key={option.key}
-            onPress={() => onChange(option.key)}
-            accessibilityRole="tab"
-            accessibilityLabel={option.label}
-            accessibilityHint={option.hint}
-            accessibilityState={{ selected: active }}
-            style={({ pressed }) => [
-              shadow.card,
-              {
-                flex: 1,
-                minHeight: 50,
-                paddingHorizontal: 16,
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderRadius: 18,
-                backgroundColor: active ? color.brand : color.surface,
-                borderWidth: 1,
-                borderColor: active ? color.brand : '#CBE7F0',
-                opacity: pressed ? 0.86 : 1,
-              },
-            ]}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-              <Image source={option.icon} resizeMode="contain" style={{ width: 30, height: 30 }} />
-              <Heading size={15} colour={active ? onFill.brand : color.text}>{option.label}</Heading>
-            </View>
-          </Pressable>
-        );
-      })}
-    </View>
   );
 }
 

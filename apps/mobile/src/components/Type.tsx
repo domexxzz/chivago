@@ -63,12 +63,14 @@ interface HeadingProps {
   size?: number;
   colour?: string;
   tracking?: number;
+  numberOfLines?: number;
 }
 
 /** Noto Sans Thai Bold. Every heading, list title and display numeral. */
-export function Heading({ children, style, size = 26, colour = color.text, tracking }: HeadingProps) {
+export function Heading({ children, style, size = 26, colour = color.text, tracking, numberOfLines }: HeadingProps) {
   return (
     <Text
+      numberOfLines={numberOfLines}
       style={[
         { fontFamily: font.heading, fontSize: size, color: colour, lineHeight: Math.round(size * 1.3) },
         scriptTypeface('700'),

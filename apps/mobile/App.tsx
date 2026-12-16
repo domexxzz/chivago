@@ -28,7 +28,9 @@ import {
   useAccount, useLayers, useNav, useNotifications, useProfile, useSos, useToast, type ScreenKey,
 } from './src/state/store.tsx';
 import type { DeepLink } from './src/notifications/push.ts';
-import { AiGuideButton, NavigationRail, ScreenTransition, SosBanner, TabBar, Toast, WIDE_TABS_AT } from './src/components/Shell.tsx';
+import { AiGuideButton, NavigationRail, ScreenTransition, SosBanner, Toast, WIDE_TABS_AT } from './src/components/Shell.tsx';
+import { TabBar } from './src/components/TabBar.tsx';
+import { DIP, RISE } from './src/components/tab-bar-shape.ts';
 import { LoadingState } from './src/components/States.tsx';
 import { OnboardingScreen } from './src/screens/Onboarding.tsx';
 import { MapScreen } from './src/screens/MapScreen.tsx';
@@ -61,7 +63,8 @@ import { RegisterScreen } from './src/screens/RegisterScreen.tsx';
 import { ProfileScreen } from './src/screens/ProfileScreen.tsx';
 import { EditProfileScreen } from './src/screens/EditProfileScreen.tsx';
 import { ConnectAppScreen } from './src/screens/ConnectAppScreen.tsx';
-import { CLIPS_DOOR_RISE, ClipsDoor, hasClipsDoor } from './src/components/ClipsDoor.tsx';
+import { raisesClipsDoor } from './src/components/ClipsDoor.tsx';
+import type { GameSection } from './src/components/GameSections.tsx';
 import { ClipComposerScreen } from './src/screens/ClipComposerScreen.tsx';
 import { ClipsScreen } from './src/screens/ClipsScreen.tsx';
 import { CommunityFeedScreen } from './src/screens/CommunityFeedScreen.tsx';
@@ -110,7 +113,7 @@ export default function App() {
 
   const nav = useNav('login');
   const [partyInviteCode, setPartyInviteCode] = React.useState<string | null>(null);
-  const [missionsInitialSection, setMissionsInitialSection] = React.useState<'quests' | 'party'>('quests');
+  const [missionsInitialSection, setMissionsInitialSection] = React.useState<GameSection>('quests');
   const consumeMissionsInitialSection = React.useCallback(() => setMissionsInitialSection('quests'), []);
   const detailScroll = React.useRef<Record<string, { offset: number }>>({});
   const scrollStateFor = (key: string) => detailScroll.current[key] ??= { offset: 0 };
@@ -619,6 +622,7 @@ export default function App() {
             onOpenParty={() => nav.push('party')}
             onFindParty={() => nav.push('findParty')}
             onOpenCreator={() => nav.push('creator')}
+            onOpenCollect={() => nav.selectTab('game')}
             initialSection={missionsInitialSection}
             onInitialSectionConsumed={consumeMissionsInitialSection}
           />
@@ -644,6 +648,7 @@ export default function App() {
             onOpenProfile={() => nav.push('profile')}
             onOpenWallet={() => nav.push('wallet')}
             onOpenFashion={() => nav.push('fashion')}
+            onSection={(section) => { setMissionsInitialSection(section); nav.selectTab('quests'); }}
           />
         );
       case 'adventure':
@@ -752,7 +757,7 @@ export default function App() {
       case 'community':
         return <CommunityFeedScreen initialDraft={communityDraft} onBack={nav.pop} onToast={toast.show} onOpenPlace={(id) => nav.push('place', { placeId: id })} onOpenClips={openClips} />;
       case 'clips':
-        return <ClipsScreen startId={clipStart} footClear={wideShell || sos.alert ? 0 : CLIPS_DOOR_RISE} onBack={nav.pop} onCreate={() => openComposer()} onToast={toast.show} onOpenPlace={(id, fromClip) => { setClipStart(fromClip); nav.push('place', { placeId: id }); }} />;
+        return <ClipsScreen startId={clipStart} footUnder={wideShell || sos.alert ? 0 : DIP} footClear={wideShell || sos.alert ? 0 : RISE} onBack={nav.pop} onCreate={() => openComposer()} onToast={toast.show} onOpenPlace={(id, fromClip) => { setClipStart(fromClip); nav.push('place', { placeId: id }); }} />;
       case 'clipNew':
         return (
           <ClipComposerScreen
@@ -1111,16 +1116,15 @@ export default function App() {
 
         {/* Not under the composer: its own Post button is at the foot of the page. */}
         {showTabs && !wideShell && nav.screen !== 'clipNew' ? (
-          <>
-            {/* Never over a live SOS: the banner it would cover says where help is being sent. */}
-            {hasClipsDoor(nav.screen) && !sos.alert ? <ClipsDoor {...clipsWay} /> : null}
-            <TabBar
-              active={nav.activeTab}
-              onChange={nav.selectTab}
-              onOpenLocalPicks={() => nav.reset('localPicks')}
-              localPicksActive={nav.tabOwner === 'localPicks'}
-            />
-          </>
+          <TabBar
+            active={nav.activeTab}
+            onChange={nav.selectTab}
+            onOpenLocalPicks={() => nav.reset('localPicks')}
+            localPicksActive={nav.tabOwner === 'localPicks'}
+            clips={clipsWay}
+            // Never over a live SOS: the banner it would cover says where help is being sent.
+            raised={raisesClipsDoor(nav.screen) && !sos.alert}
+          />
         ) : null}
 
         <Toast message={toast.message} />

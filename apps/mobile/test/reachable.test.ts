@@ -20,7 +20,7 @@ import { join } from 'node:path';
 const ROOT = join(import.meta.dirname, '..');
 const app = readFileSync(join(ROOT, 'App.tsx'), 'utf8');
 const store = readFileSync(join(ROOT, 'src', 'state', 'store.tsx'), 'utf8');
-const shell = readFileSync(join(ROOT, 'src', 'components', 'Shell.tsx'), 'utf8');
+const tabBar = readFileSync(join(ROOT, 'src', 'components', 'TabBar.tsx'), 'utf8');
 
 /** The union, read out of its own declaration rather than restated here. */
 const union = (text: string, name: string): string[] => {
@@ -52,7 +52,7 @@ describe('nothing is built and left unreachable', () => {
 
 describe('the tab bar and the navigator agree', () => {
   const tabs = union(store, 'TabKey');
-  const visibleTabs = ['home', 'map', 'game', 'collect', 'local-picks'];
+  const visibleTabs = ['home', 'map', 'game', 'local-picks'];
 
   test('every tab is a real screen', () => {
     for (const tab of tabs) {
@@ -62,21 +62,27 @@ describe('the tab bar and the navigator agree', () => {
 
   test('every visible mobile destination has an icon', () => {
     // The mobile bar intentionally maps product destinations onto screens:
-    // Game opens quests, Collect opens the game/collection hub, and Local
-    // Picks is a pushed screen. Assert what a traveller can actually see.
+    // Game opens quests, and Local Picks is a pushed screen. Assert what a
+    // traveller can actually see.
     for (const tab of visibleTabs) {
       assert.match(
-        shell,
+        tabBar,
         new RegExp(`\\{ key: '${tab}',[^\\n]*Icon:`),
         `visible tab '${tab}' has no icon`,
       );
     }
   });
 
-  test('the mobile bar shows the five requested destinations in order', () => {
-    const positions = visibleTabs.map((tab) => shell.indexOf(`{ key: '${tab}',`));
+  test('the mobile bar shows the four requested destinations in order', () => {
+    // Four since 16 December 2026: the owner's picture has two on each side of
+    // the round button.
+    const positions = visibleTabs.map((tab) => tabBar.indexOf(`{ key: '${tab}',`));
     positions.forEach((position, index) => assert.ok(position >= 0, `${visibleTabs[index]} is missing`));
     assert.deepEqual([...positions].sort((a, b) => a - b), positions, 'mobile tab order changed');
+  });
+
+  test('Collect, which has no cell on the bar, is opened from the Game page', () => {
+    assert.match(app, /onOpenCollect=\{\(\) => nav\.selectTab\('game'\)\}/, 'nothing on a phone opens Collect in one press from Game');
   });
 
   test('five tabs, because a sixth stops being a label and becomes decoration', () => {

@@ -77,6 +77,11 @@ export type ScreenKey =
  *
  * So the game gets the cell and the wallet keeps its door. Nothing about
  * either screen changed, and it is one line to swap back.
+ *
+ * THESE ARE THE NAVIGATOR'S TABS, not the phone's cells. Since 16 December
+ * 2026 the phone's bar has two on each side of the clips button, and Game
+ * stands for both `quests` and `game`: the way between the two is the row at
+ * the top of each page (`GameSections.tsx`).
  */
 export type TabKey = 'home' | 'map' | 'quests' | 'game' | 'safety';
 
