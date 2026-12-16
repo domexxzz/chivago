@@ -61,6 +61,7 @@ test('a clip is posted with a cover, plays by the piece, and is gone when its au
 
   const form = new FormData();
   form.append('body', 'Boat coming in #sichang');
+  form.append('sound', 'sneaky-snitch');
   form.append('file', new File([Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 4, 5, 6, 7, 8, 9])], 'clip.webm', { type: 'video/webm' }));
   form.append('cover', new File([
     Buffer.from([0xff, 0xd8, 0xff, 0xda, 0x00, 0x08, 1, 1, 0, 0, 0x3f, 0, 0x12, 0x34, 0xff, 0xd9]),
@@ -70,6 +71,7 @@ test('a clip is posted with a cover, plays by the piece, and is gone when its au
   const [clip] = (await json(await call(bo, '/community/clips'))).data.clips;
   assert.equal(clip.id, id);
   assert.equal(clip.mine, false);
+  assert.equal(clip.sound, 'sneaky-snitch');
   assert.equal((await app.request(clip.media.cover)).headers.get('content-type'), 'image/jpeg');
 
   // What an iPhone's player sends first. A 200 here is a clip that never starts.

@@ -149,6 +149,7 @@ export const Timer = Icon;
 export const Trash2 = Icon;
 export const TreePalm = Icon;
 export const Trees = Icon;
+export const TrendingUp = Icon;
 export const Type = Icon;
 export const Umbrella = Icon;
 export const Unlink = Icon;

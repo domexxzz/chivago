@@ -2,11 +2,12 @@
 
 import React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { Check, FolderOpen, Mic, MicOff, Music2, Waves } from 'lucide-react-native';
+import { Check, FolderOpen, Mic, MicOff, Music2, TrendingUp, Waves } from 'lucide-react-native';
+import { SONGS, SONG_LICENCE, type Song } from '@chivago/core';
 
 import { modeOf } from '../../../clips/studio/modes.ts';
 import type { Settings } from '../../../clips/studio/settings.ts';
-import { SOUND_MAX_BYTES, beginAt, chooseSoundFile, fileSound, playInto, speaker, tuneSound, type Sound } from '../../../clips/studio/sounds.ts';
+import { SOUND_MAX_BYTES, beginAt, chooseSoundFile, fileSound, playInto, songSound, speaker, tuneSound, type Sound } from '../../../clips/studio/sounds.ts';
 import { TUNES } from '../../../clips/studio/tunes.ts';
 import { clock } from '../../../clips/trim.ts';
 import { t } from '../../../i18n/locale.ts';
@@ -28,11 +29,40 @@ function usePlaying(): (sound: Sound | null) => void {
   }, []);
 }
 
+/** A song on its way. One at a time: another choice, or closing the panel, gives up on the one before. */
+function useSongs({ onHeard, onFailed }: { onHeard: (sound: Sound) => void; onFailed: () => void }) {
+  const [coming, setComing] = React.useState<string | null>(null);
+  const load = React.useRef<AbortController | null>(null);
+  React.useEffect(() => () => load.current?.abort(), []);
+  const giveUp = () => { load.current?.abort(); setComing(null); };
+  const fetchSong = async (song: Song) => {
+    giveUp();
+    load.current = new AbortController();
+    const { signal } = load.current;
+    setComing(song.key);
+    try {
+      const sound = await songSound(song, signal);
+      if (!signal.aborted) { setComing(null); onHeard(sound); }
+    } catch (err) {
+      if (signal.aborted) return;
+      console.warn('[chivago] studio: the song did not load', err);
+      setComing(null);
+      onFailed();
+    }
+  };
+  return { coming, giveUp, fetchSong };
+}
+
 export function SoundSheet({ settings, onSet, onClose }: { settings: Settings; onSet: (change: Partial<Settings>) => void; onClose: () => void }) {
   const { sound, withMic, mode } = settings;
   const [trouble, setTrouble] = React.useState<string | null>(null);
   const play = usePlaying();
-  const use = (next: Sound | null) => { setTrouble(null); play(next); onSet({ sound: next }); };
+  const songs = useSongs({
+    onHeard: (next) => { play(next); onSet({ sound: next }); },
+    onFailed: () => setTrouble(t({ en: 'The song did not load. Check your connection and press it again.', th: 'โหลดเพลงไม่สำเร็จ เช็กอินเทอร์เน็ตแล้วกดใหม่อีกครั้ง', zh: '歌曲加载失败，请检查网络后再试。' })),
+  });
+  const use = (next: Sound | null) => { songs.giveUp(); setTrouble(null); play(next); onSet({ sound: next }); };
+  const useSong = (song: Song) => { setTrouble(null); play(null); void songs.fetchSong(song); };
   const fromFile = async () => {
     const file = await chooseSoundFile();
     if (!file) return;
@@ -53,23 +83,51 @@ export function SoundSheet({ settings, onSet, onClose }: { settings: Settings; o
         ) : null}
         <View accessibilityRole="radiogroup" accessibilityLabel={t({ en: 'Sound', th: 'เสียง', zh: '声音' })}>
         <Choice Icon={Mic} label={t({ en: 'Only what the microphone hears', th: 'เสียงจริงตอนถ่าย', zh: '仅现场声音' })} on={sound === null} onPress={() => use(null)} />
+        <Group>{t({ en: 'Viral around the world', th: 'เพลงไวรัลจากทั่วโลก', zh: '全球热门歌曲' })}</Group>
+        {SONGS.map((song) => (
+          <Choice
+            key={song.key} Icon={TrendingUp} label={song.title} on={sound?.key === song.key} onPress={() => useSong(song)}
+            note={songs.coming === song.key ? t(GETTING) : t(song.idea)}
+          />
+        ))}
+        <Body size={13} colour={color.neutral600} style={{ paddingHorizontal: gutter, paddingTop: 4 }}>
+          {t({
+            en: `Songs by ${MAKERS}, free to use under ${SONG_LICENCE.short}. Your clip will name the song and who made it.`,
+            th: `เพลงของ ${MAKERS} ใช้ฟรีตามสัญญาอนุญาต ${SONG_LICENCE.short} ชื่อเพลงและคนแต่งจะขึ้นบนคลิปให้เอง`,
+            zh: `歌曲作者：${MAKERS}，依据 ${SONG_LICENCE.short} 免费使用。短片上会自动标注歌名和作者。`,
+          })}
+        </Body>
+        <Group>{t({ en: 'Made for ChivarGo', th: 'เสียงของ ChivarGo', zh: 'ChivarGo 原创' })}</Group>
         {TUNES.map(({ key, name, about }) => (
           <Choice key={key} Icon={key === 'waves' ? Waves : Music2} label={t(name)} note={t(about)} on={sound?.key === key} onPress={() => use(tuneSound(key))} />
         ))}
-        {ownFile ? <Choice Icon={Music2} label={t(ownFile.name)} note={clock(ownFile.heard.duration)} on onPress={() => play(ownFile)} /> : null}
+        {ownFile ? <Choice Icon={Music2} label={t(ownFile.name)} note={clock(ownFile.heard.duration)} on onPress={() => use(ownFile)} /> : null}
         </View>
         <SheetRow
           Icon={FolderOpen} onPress={() => { void fromFile(); }}
           label={t({ en: 'A sound file from this device', th: 'ไฟล์เสียงจากเครื่อง', zh: '本机音频文件' })}
           note={t({ en: 'Use one you have the right to. A well-known song may be taken down when the clip is shared elsewhere.', th: 'ใช้ไฟล์ที่คุณมีสิทธิ์ใช้ เพลงดังอาจทำให้คลิปถูกลบเมื่อแชร์ไปที่อื่น', zh: '请使用你有权使用的音频。热门歌曲可能导致短片在其他平台被删除。' })}
         />
-        {trouble ? <Body size={14} colour="#B3261E" style={{ paddingHorizontal: gutter, paddingVertical: 6 }}>{trouble}</Body> : null}
-        {ownFile && ownFile.heard.duration > STEP_S * 2 ? <Beginning sound={ownFile} onMove={(next) => { play(next); onSet({ sound: next }); }} /> : null}
+        {ownFile && ownFile.heard.duration > STEP_S * 2 ? <Beginning sound={ownFile} onMove={use} /> : null}
         {sound ? <MicSwitch on={withMic} onChange={(on) => onSet({ withMic: on })} /> : null}
       </ScrollView>
+      {/* Under the list and not in it: what went wrong is in sight from any row, and both are read out. */}
+      <View aria-live="polite">
+        {songs.coming ? <Body size={13} style={UNSEEN}>{t(GETTING)}</Body> : null}
+        {trouble ? <Body size={14} colour="#B3261E" style={{ paddingHorizontal: gutter, paddingTop: 12, paddingBottom: 18, borderTopWidth: 1, borderTopColor: color.neutral200 }}>{trouble}</Body> : null}
+      </View>
     </Sheet>
   );
 }
+
+const GETTING = { en: 'Getting the song…', th: 'กำลังโหลดเพลง…', zh: '正在加载歌曲…' };
+/** The row itself says it to the eye. */
+const UNSEEN = { position: 'absolute' as const, left: -9999, width: 1, height: 1, opacity: 0 };
+const MAKERS = [...new Set(SONGS.map(({ artist, site }) => `${artist} (${site})`))].join(', ');
+
+const Group = ({ children }: { children: string }) => (
+  <Heading size={14} style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: 4 }}>{children}</Heading>
+);
 
 function Choice({ Icon: Mark, label, note, on, onPress }: { Icon: Icon; label: string; note?: string; on: boolean; onPress: () => void }) {
   return (

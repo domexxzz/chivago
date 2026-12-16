@@ -78,6 +78,21 @@ describe('the clip feed', () => {
     assert.deepEqual(Buffer.from(objects.get(cover.key!)!), jpeg(), 'the cover is stored without its position');
   });
 
+  test('a clip filmed to one of our songs says which, on every list it is in', async () => {
+    const made = await post('ana', 0, { sound: 'sneaky-snitch' });
+    const plain = await post('ana', 1);
+    assert.equal(made.sound, 'sneaky-snitch');
+    assert.equal(clipById(db, 'bo', made.id).sound, 'sneaky-snitch');
+    assert.deepEqual(listClips(db, 'bo').clips.map((clip) => clip.sound), [null, 'sneaky-snitch']);
+    assert.equal(listCommunityFeed(db, 'bo').find((one) => one.id === plain.id)?.sound, null);
+  });
+
+  test('a song nobody has heard of is refused before anything is stored, and a photograph has none', async () => {
+    await assert.rejects(post('ana', 0, { sound: 'a-hit-of-the-summer' }), InvalidCommunityPost);
+    assert.equal(objects.size, 0);
+    assert.equal((await post('ana', 0, { media: jpeg(), sound: 'sneaky-snitch' })).sound, null);
+  });
+
   test('a photograph needs no cover, so one sent with it is not kept', async () => {
     const made = await post('ana', 0, { media: jpeg(), cover: jpeg() });
     assert.equal(made.media?.cover, null);

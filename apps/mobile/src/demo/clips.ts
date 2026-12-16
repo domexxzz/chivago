@@ -8,6 +8,8 @@
  * differently demonstrates a different product.
  */
 
+import { songOf } from '@chivago/core';
+
 type Json = Record<string, unknown>;
 interface Person { id: string; displayName: string; accountType: 'traveller' | 'operator'; profilePhotoUrl: string | null }
 type Post = Json & { id: string; createdAt: string; author: Person };
@@ -36,7 +38,7 @@ export function demoNewPost(body: Json, at: string, id: string, place: Json | nu
   return {
     id, body: String(body.body ?? ''), createdAt: at, updatedAt: at, author: DEMO_AUTHOR,
     media: url ? { kind: mime.startsWith('video/') ? 'video' : 'image', url, cover: localAddress(body.cover) } : null,
-    place, likeCount: 0, commentCount: 0, shareCount: 0,
+    place, sound: songOf(body.sound)?.key ?? null, likeCount: 0, commentCount: 0, shareCount: 0,
     likedByMe: false, savedByMe: false, followingAuthor: false, mine: true, comments: [],
   };
 }

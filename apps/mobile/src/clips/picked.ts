@@ -12,6 +12,8 @@ export interface Picked extends PickedMedia {
   duration: number | null;
   /** Bytes, or null when the phone did not say. */
   size: number | null;
+  /** The song of ours it was filmed to, by its key. Whoever made it is named beside the clip. */
+  song?: string | null;
 }
 
 /** The browser reports a video's length in seconds and a phone reports it in thousandths. */

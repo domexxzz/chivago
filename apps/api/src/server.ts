@@ -1294,12 +1294,14 @@ app.post('/community/posts', async (c) => {
   const form = await boundedForm(c, COMMUNITY_MEDIA_MAX_BYTES + COMMUNITY_COVER_MAX_BYTES + 128 * 1024);
   const body = form.get('body');
   const placeId = form.get('placeId');
+  const sound = form.get('sound');
   const bytesOf = async (part: unknown) => (part instanceof File ? Buffer.from(await part.arrayBuffer()) : null);
   return ok(c, await createCommunityPost(db, userId(c), {
     body: typeof body === 'string' ? body : '',
     media: await bytesOf(form.get('file')),
     cover: await bytesOf(form.get('cover')),
     placeId: typeof placeId === 'string' ? placeId : null,
+    sound: typeof sound === 'string' ? sound : null,
   }));
 });
 

@@ -2,10 +2,11 @@
 
 import React from 'react';
 import { Image, Linking, Platform, View } from 'react-native';
-import { Download, Facebook, Instagram, Link2, Share2 } from 'lucide-react-native';
+import { Download, Facebook, Instagram, Link2, Music2, Share2 } from 'lucide-react-native';
+import { songCredit, songOf } from '@chivago/core';
 
 import type { CommunityPost } from '../../api/client.ts';
-import { copyClipLink, facebookLink, hasAddress, shareClip } from '../../clips/share.ts';
+import { copyClipLink, copyWords, facebookLink, hasAddress, shareClip } from '../../clips/share.ts';
 import { canMakeStory, saveStory, shareStory, storyWay, type Story } from '../../clips/story.ts';
 import { useStory } from '../../clips/use-story.ts';
 import { t } from '../../i18n/locale.ts';
@@ -39,6 +40,12 @@ export function ShareSheet({ clip, onShared, onToast, onClose }: Sharing) {
     if (how === 'copied') sayCopied();
   };
   const sayWhereNext = () => sayAndClose(t({ en: 'The file is downloading. Add it to your story in Instagram or Facebook.', th: 'กำลังดาวน์โหลดไฟล์ เสร็จแล้วเปิด Instagram หรือ Facebook เพื่อลงสตอรี่', zh: '文件正在下载，完成后在 Instagram 或 Facebook 中添加到快拍。' }));
+  // Theirs goes out as a picture card with no sound. Only a person's own film takes the song with it.
+  const song = clip.mine ? songOf(clip.sound) : null;
+  const copyCredit = async () => {
+    if (song && await copyWords(songCredit(song)) === 'copied') sayAndClose(t({ en: 'Song credit copied. Paste it in your caption.', th: 'คัดลอกเครดิตเพลงแล้ว เอาไปแปะในแคปชันได้เลย', zh: '歌曲署名已复制，可粘贴到文案中。' }));
+    else sayAndClose(t({ en: 'The credit could not be copied.', th: 'คัดลอกเครดิตไม่สำเร็จ', zh: '署名复制失败。' }));
+  };
   const toFacebook = () => {
     Linking.openURL(facebookLink(clip.id)).then(finish, () => sayAndClose(t({ en: 'Facebook did not open.', th: 'เปิด Facebook ไม่ได้', zh: '无法打开 Facebook。' })));
   };
@@ -46,6 +53,14 @@ export function ShareSheet({ clip, onShared, onToast, onClose }: Sharing) {
     <Sheet title={t({ en: 'Share', th: 'แชร์', zh: '分享' })} onClose={onClose}>
       <View style={{ paddingBottom: 22 }}>
         {canMakeStory() ? <ToStory clip={clip} onSent={finish} onSaved={sayWhereNext} /> : null}
+        {song ? (
+          <View style={{ borderTopWidth: canMakeStory() ? 1 : 0, borderTopColor: color.neutral200, paddingVertical: 6 }}>
+            <SheetRow
+              Icon={Music2} label={t({ en: 'Copy the song credit', th: 'คัดลอกเครดิตเพลง', zh: '复制歌曲署名' })} onPress={() => { void copyCredit(); }}
+              note={t({ en: `${song.title} is free to use as long as ${song.artist} is named wherever you post it.`, th: `${song.title} ใช้ฟรีได้ ขอแค่ใส่เครดิต ${song.artist} ทุกที่ที่เอาไปลง`, zh: `${song.title} 可免费使用，发布到其他平台时请注明作者 ${song.artist}。` })}
+            />
+          </View>
+        ) : null}
         {hasAddress(clip) ? (
           <View style={{ borderTopWidth: canMakeStory() ? 1 : 0, borderTopColor: color.neutral200, paddingTop: 6 }}>
             <SheetRow Icon={Facebook} label={t({ en: 'Post the link on Facebook', th: 'โพสต์ลิงก์ลง Facebook', zh: '将链接发布到 Facebook' })} onPress={toFacebook} />

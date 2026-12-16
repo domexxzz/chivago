@@ -28,6 +28,7 @@
 *.woff   binary
 *.woff2  binary
 *.mp4    binary
+*.mp3    binary
 *.db     binary
 
 # Generated. Collapsed in diffs and excluded from language statistics, because

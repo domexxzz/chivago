@@ -35,12 +35,14 @@ describe('clips in the guest sandbox', () => {
 
     const form = new FormData();
     form.append('body', 'Mine #sichang');
+    form.append('sound', 'sneaky-snitch');
     form.append('file', new File([new Uint8Array([1])], 'clip.mp4', { type: 'video/mp4' }));
     form.append('cover', new File([new Uint8Array([2])], 'cover.jpg', { type: 'image/jpeg' }));
     const first = await call('GET', '/community/clips');
     assert.deepEqual(first.data.clips.map((c: { id: string }) => c.id), ['live-1']);
     const mine = (await call('POST', '/community/posts', form)).data;
     assert.equal(mine.media.kind, 'video');
+    assert.equal(mine.sound, 'sneaky-snitch');
     assert.match(mine.media.cover, /^blob:/);
     assert.deepEqual((await call('GET', '/community/clips?tab=mine')).data.clips.length, 1);
 

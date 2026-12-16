@@ -9,7 +9,7 @@
 import React from 'react';
 import { Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { ChevronDown, ChevronLeft, ChevronUp, Clapperboard, Volume2, VolumeX } from 'lucide-react-native';
-import type { Bilingual } from '@chivago/core';
+import { songOf, type Bilingual } from '@chivago/core';
 
 import { api, type ClipTab, type CommunityPost } from '../api/client.ts';
 import { POST_A_SPARK } from '../clips/names.ts';
@@ -20,6 +20,7 @@ import { Button } from '../components/Button.tsx';
 import { ClipPage, LOW_PAGE, type ClipActions } from '../components/clips/ClipPage.tsx';
 import { AuthorSheet, CommentsSheet, MenuSheet } from '../components/clips/ClipSheets.tsx';
 import { ShareSheet } from '../components/clips/ShareSheet.tsx';
+import { SongSheet } from '../components/clips/SongSheet.tsx';
 import { LIFT, THROUGH } from '../components/clips/layers.ts';
 import { LoadingState } from '../components/States.tsx';
 import { Body, Heading } from '../components/Type.tsx';
@@ -51,7 +52,7 @@ const EMPTY: Record<ClipTab, { title: Bilingual; body: Bilingual }> = {
   },
 };
 
-type Open = { sheet: 'comments' | 'menu' | 'share'; clipId: string } | { sheet: 'author'; authorId: string } | null;
+type Open = { sheet: 'comments' | 'menu' | 'share' | 'song'; clipId: string } | { sheet: 'author'; authorId: string } | null;
 
 /** Sound stays the way it was left for as long as the app is open. Silent to begin with, as a phone on a ferry should be. */
 let soundWanted = false;
@@ -91,6 +92,7 @@ export function ClipsScreen({
   const feed = useClipFeed(list, first, onToast, () => onToast(t({ en: 'That Spark is no longer here.', th: 'Spark นั้นถูกลบไปแล้ว', zh: '该 Spark 已不存在。' })));
   const show = (next: ClipList, clipId: string | null = null) => { setOpen(null); setFirst(clipId); setList(next); };
   const opened = open && open.sheet !== 'author' ? feed.clips.find((clip) => clip.id === open.clipId) : undefined;
+  const song = open?.sheet === 'song' ? songOf(opened?.sound) : null;
 
   return (
     <View style={{ flex: 1, backgroundColor: '#04141C', paddingBottom: footUnder }}>
@@ -117,6 +119,7 @@ export function ClipsScreen({
       {open?.sheet === 'share' && opened ? (
         <ShareSheet clip={opened} onShared={() => feed.shared(opened)} onToast={onToast} onClose={() => setOpen(null)} />
       ) : null}
+      {song ? <SongSheet song={song} onToast={onToast} onClose={() => setOpen(null)} /> : null}
       {open?.sheet === 'author' ? (
         <AuthorSheet
           authorId={open.authorId}
@@ -234,6 +237,7 @@ function pageActions(clip: CommunityPost, { feed, onOpen, onOpenPlace, onToggleP
     onMore: () => onOpen({ sheet: 'menu', clipId: clip.id }),
     onAuthor: () => onOpen({ sheet: 'author', authorId: clip.author.id }),
     onPlace: () => { if (clip.place) onOpenPlace(clip.place.id, clip.id); },
+    onSong: () => onOpen({ sheet: 'song', clipId: clip.id }),
     onShare: () => onOpen({ sheet: 'share', clipId: clip.id }),
   };
 }
