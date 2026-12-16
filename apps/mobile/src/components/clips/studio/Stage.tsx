@@ -17,8 +17,11 @@ import { Pill } from './parts.tsx';
 
 const part = (n: number) => `${n * 100}%` as `${number}%`;
 const FILL = { position: 'absolute', inset: 0, width: '100%', height: '100%' } as const;
-/** A camera that has not come by now may be waiting for an answer from the person, so it is said. */
-const SLOW_MS = 1500;
+/**
+ * A phone in use went past the second and a half this once was, so it is left to it.
+ * One that has not answered by now may be waiting for the person, so it is said.
+ */
+const SILENT_MS = 4000;
 
 /**
  * How the canvas hangs in its window. The front camera's is turned round, as a
@@ -67,7 +70,7 @@ export function Stage({
       {lighting ? <View style={[StyleSheet.absoluteFill, { borderWidth: 30, borderRadius: 30, borderColor: '#FFFFFF', pointerEvents: 'none' }]} /> : null}
       {bright ? <View style={[StyleSheet.absoluteFill, { backgroundColor: '#FFFFFF' }]} /> : null}
       {!dark && camera.is === 'opening' ? <Opening /> : null}
-      {!dark && turning ? <Slow /> : null}
+      {!dark && turning ? <Unanswered /> : null}
       {!dark && camera.is === 'refused' ? <Refused why={camera.why} kept={studio.started} onRetry={studio.retry} onPhoneCamera={onPhoneCamera} onLibrary={onLibrary} /> : null}
       <Count left={take.is === 'counting' ? take.left : null} />
       {children}
@@ -91,25 +94,30 @@ function Thirds() {
 
 const MIDDLE = { alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14 } as const;
 
-/** Nothing, unless the other camera keeps them waiting. */
-function Slow() {
+/** Nothing, unless the other camera does not answer. Then words, and never a wheel: the last picture is still up. */
+function Unanswered() {
   const [late, setLate] = React.useState(false);
   React.useEffect(() => {
-    const timer = setTimeout(() => setLate(true), SLOW_MS);
+    const timer = setTimeout(() => setLate(true), SILENT_MS);
     return () => clearTimeout(timer);
   }, []);
-  return late ? <Opening over /> : null;
+  return late ? <View role="status" style={[StyleSheet.absoluteFill, MIDDLE, { backgroundColor: 'rgba(4,20,28,0.55)' }]}><Asking /></View> : null;
 }
 
-/** `over`: there is a picture behind the words. */
-function Opening({ over = false }: { over?: boolean }) {
+function Opening() {
   return (
-    <View role="status" style={[StyleSheet.absoluteFill, MIDDLE, over ? { backgroundColor: 'rgba(4,20,28,0.55)' } : null]}>
+    <View role="status" style={[StyleSheet.absoluteFill, MIDDLE]}>
       <ActivityIndicator color="#FFFFFF" />
-      <Body size={14} colour="#FFFFFF" style={{ textAlign: 'center', maxWidth: 260 }}>
-        {t({ en: 'Opening the camera. If your device asks, press Allow. Nothing is sent until you post.', th: 'กำลังเปิดกล้อง ถ้าเครื่องถามให้กดอนุญาต ยังไม่มีอะไรถูกส่งจนกว่าจะกดลง', zh: '正在打开相机。如设备询问，请点击允许。发布之前不会上传任何内容。' })}
-      </Body>
+      <Asking />
     </View>
+  );
+}
+
+function Asking() {
+  return (
+    <Body size={14} colour="#FFFFFF" style={{ textAlign: 'center', maxWidth: 260 }}>
+      {t({ en: 'Opening the camera. If your device asks, press Allow. Nothing is sent until you post.', th: 'กำลังเปิดกล้อง ถ้าเครื่องถามให้กดอนุญาต ยังไม่มีอะไรถูกส่งจนกว่าจะกดลง', zh: '正在打开相机。如设备询问，请点击允许。发布之前不会上传任何内容。' })}
+    </Body>
   );
 }
 
