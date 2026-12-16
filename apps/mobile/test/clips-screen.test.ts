@@ -273,7 +273,8 @@ describe('the layers over a clip', () => {
     // test that calls `onPress` itself can notice: a browser had to.
     const src = new URL('../src/', import.meta.url);
     const files = [
-      ...readdirSync(new URL('components/clips/', src)).map((name) => `components/clips/${name}`),
+      ...readdirSync(new URL('components/clips/', src), { recursive: true, encoding: 'utf8' })
+        .filter((name) => /\.tsx?$/.test(name)).map((name) => `components/clips/${name.replaceAll('\\', '/')}`),
       'screens/ClipsScreen.tsx', 'screens/ClipComposerScreen.tsx',
     ];
     const inline = files.filter((name) => /pointerEvents: 'box-none'/.test(readFileSync(new URL(name, src), 'utf8')));

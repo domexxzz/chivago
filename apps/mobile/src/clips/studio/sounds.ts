@@ -1,0 +1,79 @@
+/** A sound to film to: one of ours, or a file off the phone. Browser only. */
+
+import type { Localised } from '@chivago/core';
+import { TUNE_RATE, TUNES, playTune, type TuneKey } from './tunes.ts';
+
+export interface Sound {
+  key: string;
+  name: Localised;
+  heard: AudioBuffer;
+  /** Seconds into it that the clip begins. */
+  from: number;
+}
+
+/** A song is ten megabytes. Past this it is an hour of something, and unpacked it would fill the phone. */
+export const SOUND_MAX_BYTES = 30 * 1024 * 1024;
+
+let shared: AudioContext | null = null;
+/** One for the whole app: a phone allows only a few. It must be woken from inside a press. */
+export function speaker(): AudioContext {
+  shared ??= new AudioContext();
+  if (shared.state !== 'running') void shared.resume();
+  return shared;
+}
+
+/** Nothing is being played or listened to any more. A speaker left awake keeps the phone's sound to itself. */
+export const quieten = (): void => { if (shared?.state === 'running') void shared.suspend(); };
+
+const made = new Map<TuneKey, Sound>();
+export function tuneSound(key: TuneKey): Sound {
+  const known = made.get(key);
+  if (known) return known;
+  const played = playTune(key);
+  const heard = new AudioBuffer({ length: played.length, sampleRate: TUNE_RATE, numberOfChannels: 1 });
+  heard.copyToChannel(played, 0);
+  const sound: Sound = { key, name: TUNES.find((tune) => tune.key === key)!.name, heard, from: 0 };
+  made.set(key, sound);
+  return sound;
+}
+
+/** The phone's own file window. Null when they changed their mind. */
+export function chooseSoundFile(): Promise<File | null> {
+  return new Promise((done) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'audio/*,.mp3,.m4a,.aac,.wav,.ogg';
+    input.addEventListener('change', () => done(input.files?.[0] ?? null));
+    input.addEventListener('cancel', () => done(null));
+    input.click();
+  });
+}
+
+export type FileSound = { sound: Sound } | { refused: 'large' | 'unreadable' };
+
+export async function fileSound(file: File): Promise<FileSound> {
+  if (file.size > SOUND_MAX_BYTES) return { refused: 'large' };
+  try {
+    const heard = await speaker().decodeAudioData(await file.arrayBuffer());
+    const name = file.name.replace(/\.[^.]+$/, '');
+    return { sound: { key: `file:${file.name}:${file.size}`, name: { en: name, th: name, zh: name }, heard, from: 0 } };
+  } catch (err) {
+    console.warn('[chivago] studio: the sound could not be read', err);
+    return { refused: 'unreadable' };
+  }
+}
+
+/** Move where it begins, in steps, staying five seconds short of its end. */
+export const beginAt = (sound: Sound, to: number): Sound =>
+  ({ ...sound, from: Math.min(Math.max(0, to), Math.max(0, Math.floor(sound.heard.duration) - 5)) });
+
+/** Play it round and round to whatever is given, from `at` seconds after its beginning. Returns the way to stop it. */
+export function playInto(sound: Sound, outs: readonly AudioNode[], at = 0): () => void {
+  const context = speaker();
+  const source = context.createBufferSource();
+  source.buffer = sound.heard;
+  source.loop = true;
+  for (const out of outs) source.connect(out);
+  source.start(0, (sound.from + at) % sound.heard.duration);
+  return () => { try { source.stop(); } catch { /* it had already stopped */ } source.disconnect(); };
+}

@@ -1,0 +1,120 @@
+/** Choosing what plays while somebody films. Each one is heard as it is pressed. */
+
+import React from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Check, FolderOpen, Mic, MicOff, Music2, Waves } from 'lucide-react-native';
+
+import { modeOf } from '../../../clips/studio/modes.ts';
+import type { Settings } from '../../../clips/studio/settings.ts';
+import { SOUND_MAX_BYTES, beginAt, chooseSoundFile, fileSound, playInto, speaker, tuneSound, type Sound } from '../../../clips/studio/sounds.ts';
+import { TUNES } from '../../../clips/studio/tunes.ts';
+import { clock } from '../../../clips/trim.ts';
+import { t } from '../../../i18n/locale.ts';
+import { color, gutter } from '../../../theme/index.ts';
+import { Body, Heading } from '../../Type.tsx';
+import { Sheet } from '../Sheet.tsx';
+import { SheetRow } from '../SheetRow.tsx';
+import type { Icon } from './parts.tsx';
+
+const STEP_S = 5;
+
+/** What is playing, until something else is or the sheet closes. */
+function usePlaying(): (sound: Sound | null) => void {
+  const stop = React.useRef<(() => void) | null>(null);
+  React.useEffect(() => () => { stop.current?.(); }, []);
+  return React.useCallback((sound) => {
+    stop.current?.();
+    stop.current = sound ? playInto(sound, [speaker().destination]) : null;
+  }, []);
+}
+
+export function SoundSheet({ settings, onSet, onClose }: { settings: Settings; onSet: (change: Partial<Settings>) => void; onClose: () => void }) {
+  const { sound, withMic, mode } = settings;
+  const [trouble, setTrouble] = React.useState<string | null>(null);
+  const play = usePlaying();
+  const use = (next: Sound | null) => { setTrouble(null); play(next); onSet({ sound: next }); };
+  const fromFile = async () => {
+    const file = await chooseSoundFile();
+    if (!file) return;
+    const read = await fileSound(file);
+    if ('sound' in read) { use(read.sound); return; }
+    setTrouble(read.refused === 'large'
+      ? t({ en: `That file is over ${SOUND_MAX_BYTES / 1024 / 1024} MB. Choose a shorter one.`, th: `ไฟล์นี้ใหญ่เกิน ${SOUND_MAX_BYTES / 1024 / 1024} MB เลือกไฟล์ที่สั้นกว่านี้`, zh: `文件超过 ${SOUND_MAX_BYTES / 1024 / 1024} MB，请选择更短的音频。` })
+      : t({ en: 'That file could not be played. Choose another.', th: 'เปิดไฟล์เสียงนี้ไม่ได้ ลองไฟล์อื่น', zh: '无法播放该文件，请选择其他文件。' }));
+  };
+  const ownFile = sound?.key.startsWith('file:') ? sound : null;
+  return (
+    <Sheet title={t({ en: 'Add sound', th: 'เพิ่มเสียง', zh: '添加声音' })} onClose={onClose}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 26 }}>
+        {modeOf(mode).seconds === null ? (
+          <Body size={13} colour="#7A4B00" style={{ paddingHorizontal: gutter, paddingBottom: 8 }}>
+            {t({ en: 'A photo or a card is posted without sound. The sound is used when you film a clip.', th: 'รูปและการ์ดข้อความลงแบบไม่มีเสียง เสียงที่เลือกจะใช้ตอนถ่ายคลิป', zh: '照片和文字卡片没有声音，所选声音会在拍摄短片时使用。' })}
+          </Body>
+        ) : null}
+        <View accessibilityRole="radiogroup" accessibilityLabel={t({ en: 'Sound', th: 'เสียง', zh: '声音' })}>
+        <Choice Icon={Mic} label={t({ en: 'Only what the microphone hears', th: 'เสียงจริงตอนถ่าย', zh: '仅现场声音' })} on={sound === null} onPress={() => use(null)} />
+        {TUNES.map(({ key, name, about }) => (
+          <Choice key={key} Icon={key === 'waves' ? Waves : Music2} label={t(name)} note={t(about)} on={sound?.key === key} onPress={() => use(tuneSound(key))} />
+        ))}
+        {ownFile ? <Choice Icon={Music2} label={t(ownFile.name)} note={clock(ownFile.heard.duration)} on onPress={() => play(ownFile)} /> : null}
+        </View>
+        <SheetRow
+          Icon={FolderOpen} onPress={() => { void fromFile(); }}
+          label={t({ en: 'A sound file from this device', th: 'ไฟล์เสียงจากเครื่อง', zh: '本机音频文件' })}
+          note={t({ en: 'Use one you have the right to. A well-known song may be taken down when the clip is shared elsewhere.', th: 'ใช้ไฟล์ที่คุณมีสิทธิ์ใช้ เพลงดังอาจทำให้คลิปถูกลบเมื่อแชร์ไปที่อื่น', zh: '请使用你有权使用的音频。热门歌曲可能导致短片在其他平台被删除。' })}
+        />
+        {trouble ? <Body size={14} colour="#B3261E" style={{ paddingHorizontal: gutter, paddingVertical: 6 }}>{trouble}</Body> : null}
+        {ownFile && ownFile.heard.duration > STEP_S * 2 ? <Beginning sound={ownFile} onMove={(next) => { play(next); onSet({ sound: next }); }} /> : null}
+        {sound ? <MicSwitch on={withMic} onChange={(on) => onSet({ withMic: on })} /> : null}
+      </ScrollView>
+    </Sheet>
+  );
+}
+
+function Choice({ Icon: Mark, label, note, on, onPress }: { Icon: Icon; label: string; note?: string; on: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress} accessibilityRole="radio" aria-checked={on} accessibilityLabel={label}
+      style={({ pressed }) => ({ minHeight: 56, paddingHorizontal: gutter, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 13, backgroundColor: pressed || on ? '#EDF6F9' : 'transparent' })}
+    >
+      <Mark size={21} color={on ? '#005BBB' : color.text} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Body size={14} colour={color.text} numberOfLines={1}>{label}</Body>
+        {note ? <Body size={13} colour={color.neutral600}>{note}</Body> : null}
+      </View>
+      {on ? <Check size={20} color="#005BBB" strokeWidth={2.6} /> : null}
+    </Pressable>
+  );
+}
+
+function Beginning({ sound, onMove }: { sound: Sound; onMove: (sound: Sound) => void }) {
+  const step = (by: number, label: string) => (
+    <Pressable onPress={() => onMove(beginAt(sound, sound.from + by))} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => ({ width: 56, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? '#CFE3F7' : '#E4F0FA' })}>
+      <Heading size={14} colour="#005BBB">{by > 0 ? `+${by}` : `−${-by}`}</Heading>
+    </Pressable>
+  );
+  return (
+    <View style={{ minHeight: 56, paddingHorizontal: gutter, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <Body size={14} colour={color.text} style={{ flex: 1, fontVariant: ['tabular-nums'] }}>{t({ en: `Begins at ${clock(sound.from)}`, th: `เริ่มจากนาทีที่ ${clock(sound.from)}`, zh: `从 ${clock(sound.from)} 开始` })}</Body>
+      {step(-STEP_S, t({ en: 'Begin five seconds earlier', th: 'เริ่มเร็วขึ้น 5 วินาที', zh: '提前 5 秒' }))}
+      {step(STEP_S, t({ en: 'Begin five seconds later', th: 'เริ่มช้าลง 5 วินาที', zh: '推后 5 秒' }))}
+    </View>
+  );
+}
+
+function MicSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  const Mark = on ? Mic : MicOff;
+  const label = t({ en: 'Keep the sound around you too', th: 'เก็บเสียงรอบตัวไปด้วย', zh: '同时保留现场声音' });
+  return (
+    <Pressable onPress={() => onChange(!on)} accessibilityRole="switch" aria-checked={on} accessibilityLabel={label} style={{ minHeight: 56, paddingHorizontal: gutter, flexDirection: 'row', alignItems: 'center', gap: 13 }}>
+      <Mark size={21} color={on ? '#005BBB' : color.neutral600} />
+      <View style={{ flex: 1 }}>
+        <Body size={14} colour={color.text}>{label}</Body>
+        {on ? <Body size={13} colour={color.neutral600}>{t({ en: 'Wear earphones, or the song is recorded twice.', th: 'ใส่หูฟังด้วย ไม่งั้นเพลงจะดังซ้อนสองรอบ', zh: '请戴耳机，否则音乐会被录入两次。' })}</Body> : null}
+      </View>
+      <View style={{ width: 48, height: 28, borderRadius: 14, padding: 3, backgroundColor: on ? '#005BBB' : '#9DB6BF', alignItems: on ? 'flex-end' : 'flex-start' }}>
+        <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: '#FFFFFF' }} />
+      </View>
+    </Pressable>
+  );
+}

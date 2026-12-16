@@ -1,18 +1,19 @@
 /**
- * Posting a clip: choose it, cut it, say something, post it.
+ * Posting a clip: film it or choose it, cut it, say something, post it.
  *
- * Two steps and no more. The first is one decision, film or choose. The second
- * has everything on one page with the post button always in reach, because
- * none of it but the file is required.
+ * Two steps and no more. The first is the camera, with what is already on the
+ * phone one press away. The second has everything on one page with the post
+ * button always in reach, because none of it but the file is required.
  */
 
 import React from 'react';
-import { Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
-import { Camera, Clapperboard, ImagePlus, Lightbulb, SquarePlay } from 'lucide-react-native';
+import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Clapperboard } from 'lucide-react-native';
 
 import { api, type CommunityPost } from '../api/client.ts';
-import { canFilmHere, pick, tooMuch, type PickResult, type Picked } from '../clips/picked.ts';
+import { pick, tooMuch, type PickResult, type Picked } from '../clips/picked.ts';
 import { preparePost, type ReadyPost } from '../clips/post-clip.ts';
+import { FIRST_SETTINGS, type Settings } from '../clips/studio/settings.ts';
 import { firstTrim, type Trim } from '../clips/trim.ts';
 import { declineName, useUnnamed } from '../clips/unnamed.ts';
 import { coverTimes, useClipSource, useCovers } from '../clips/use-clip-source.ts';
@@ -25,22 +26,25 @@ import { NameSheet } from '../components/clips/NameSheet.tsx';
 import type { TaggedPlace } from '../components/clips/PlaceSheet.tsx';
 import { QuietSheet, Sending } from '../components/clips/Sending.tsx';
 import { SoundSwitch } from '../components/clips/SoundSwitch.tsx';
+import { ClipStudio, type StudioTools } from '../components/clips/studio/ClipStudio.tsx';
 import { TrimBar } from '../components/clips/TrimBar.tsx';
 import { PushHeader } from '../components/Shell.tsx';
-import { Body, Heading } from '../components/Type.tsx';
+import { Body } from '../components/Type.tsx';
 import { t } from '../i18n/locale.ts';
-import { color, gutter, shadow } from '../theme/index.ts';
+import { color, gutter } from '../theme/index.ts';
 
 const WIDE_FROM = 820;
 
 type Phase = { is: 'editing' } | { is: 'naming' } | { is: 'making'; part: number } | { is: 'sending' } | { is: 'quiet'; ready: ReadyPost };
 
 export function ClipComposerScreen({
-  initialCaption = '', guest = false, onBack, onPosted, onToast, onWatch, onIdeas,
+  initialCaption = '', guest = false, tools, onBack, onPosted, onToast, onWatch, onIdeas,
 }: {
   /** Words to start with, from a creator's brief. */
   initialCaption?: string;
   guest?: boolean;
+  /** A camera to use in place of the browser's: for a test. */
+  tools?: StudioTools;
   onBack: () => void;
   onPosted: (post: CommunityPost) => void;
   onToast: (message: string) => void;
@@ -49,9 +53,13 @@ export function ClipComposerScreen({
   onIdeas: () => void;
 }) {
   const [picked, setPicked] = React.useState<Picked | null>(null);
+  const made = React.useRef<Picked | null>(null);
   const [caption, setCaption] = React.useState(initialCaption);
   const [place, setPlace] = React.useState<TaggedPlace | null>(null);
   const [unnamed, settleName] = useUnnamed(guest);
+  // Kept up here, so that coming back from the next page finds the camera as it was left.
+  const [settings, setSettings] = React.useState<Settings>(FIRST_SETTINGS);
+  const changeSettings = React.useCallback((change: Partial<Settings>) => setSettings((now) => ({ ...now, ...change })), []);
 
   const choose = async (from: 'camera' | 'library', want: 'video' | 'image' | 'either') => {
     const result = await pick(from, want);
@@ -59,12 +67,26 @@ export function ClipComposerScreen({
     else if (result) onToast(refusal(result));
   };
 
-  if (!picked) return <Choosing guest={guest} onBack={onBack} onChoose={choose} onWatch={onWatch} onIdeas={onIdeas} />;
+  /** What the camera made is let go when they go back for another. A minute of it is twenty megabytes. */
+  const goBack = () => {
+    if (picked && made.current === picked) URL.revokeObjectURL(picked.uri);
+    setPicked(null);
+  };
+
+  if (!picked) {
+    return (
+      <ClipStudio
+        settings={settings} onSet={changeSettings} guest={guest} tools={tools}
+        onClose={onBack} onMade={(film) => { made.current = film; setPicked(film); }}
+        onPick={(from, want) => { void choose(from, want); }} onWatch={onWatch} onIdeas={onIdeas}
+      />
+    );
+  }
   return (
     <Editing
       key={picked.uri} picked={picked} guest={guest} unnamed={unnamed} onNameSettled={settleName}
       caption={caption} onCaption={setCaption} place={place} onPlace={setPlace}
-      onBack={() => setPicked(null)} onPosted={onPosted} onToast={onToast}
+      onBack={goBack} onPosted={onPosted} onToast={onToast}
     />
   );
 }
@@ -74,71 +96,18 @@ const refusal = (result: Extract<PickResult, { refused: string }>): string => (r
   ? t({ en: 'Allow access to the camera and photos in your settings first.', th: 'อนุญาตให้ใช้กล้องและรูปภาพในการตั้งค่าเครื่องก่อน', zh: '请先在设置中允许访问相机和照片。' })
   : unopened());
 
-function Choosing({
-  guest, onBack, onChoose, onWatch, onIdeas,
-}: {
-  guest: boolean; onBack: () => void; onWatch: () => void; onIdeas: () => void;
-  onChoose: (from: 'camera' | 'library', want: 'video' | 'image' | 'either') => Promise<void>;
-}) {
-  return (
-    <View style={{ flex: 1, backgroundColor: '#EDF6F9' }}>
-      <PushHeader context={t({ en: 'New clip', th: 'ลงคลิป', zh: '发布短片' })} onBack={onBack} />
-      <ScrollView contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: 520, alignSelf: 'center', padding: gutter, paddingTop: 28, paddingBottom: 40 }}>
-        <Heading size={28}>{t({ en: 'What did you see today?', th: 'วันนี้เจออะไรมา', zh: '今天看到了什么？' })}</Heading>
-        <Body size={14} colour={color.neutral700} style={{ marginTop: 6 }}>
-          {t({ en: 'A clip up to a minute, or a photo. Longer ones can be cut on the next page.', th: 'คลิปยาวไม่เกิน 1 นาที หรือรูปก็ได้ ยาวกว่านั้นตัดได้ในหน้าถัดไป', zh: '短片不超过一分钟，也可以是照片。更长的视频可在下一页剪辑。' })}
-        </Body>
-        <View style={{ gap: 12, marginTop: 24 }}>
-          {canFilmHere() ? (
-            <BigChoice primary Icon={Camera} label={t({ en: 'Film now', th: 'ถ่ายตอนนี้', zh: '现在拍摄' })} onPress={() => { void onChoose('camera', 'video'); }} />
-          ) : null}
-          <BigChoice primary={!canFilmHere()} Icon={ImagePlus} label={t({ en: 'Choose a clip or photo', th: 'เลือกคลิปหรือรูปจากเครื่อง', zh: '从设备选择短片或照片' })} onPress={() => { void onChoose('library', 'either'); }} />
-        </View>
-        <View style={{ marginTop: 22, gap: 2 }}>
-          <Quiet Icon={Lightbulb} label={t({ en: 'No idea what to film? See the briefs', th: 'ยังไม่รู้จะถ่ายอะไร ดูโจทย์ถ่ายคลิป', zh: '不知道拍什么？看看拍摄主题' })} onPress={onIdeas} />
-          <Quiet Icon={SquarePlay} label={t({ en: 'Watch what others posted', th: 'ดูคลิปที่คนอื่นลง', zh: '看看其他人的作品' })} onPress={onWatch} />
-        </View>
-        <View style={{ flex: 1, minHeight: 24 }} />
-        <Body size={13} colour={color.neutral700}>
-          {t({ en: 'Everybody can see what you post. Ask the people in it first, and keep children\'s faces out.', th: 'ทุกคนเห็นสิ่งที่คุณลง ขออนุญาตคนในคลิปก่อน และเลี่ยงการถ่ายติดหน้าเด็ก', zh: '所有人都能看到你发布的内容。请先征得画面中人物的同意，并避免拍到儿童的脸。' })}
-        </Body>
-        {guest ? <GuestNote /> : null}
-      </ScrollView>
-    </View>
-  );
-}
-
 const GuestNote = () => (
-  <Body size={13} colour="#7A4B00" style={{ marginTop: 10 }}>
+  <Body size={13} colour="#7A4B00">
     {t({ en: 'You are a guest, so your post stays on this device and is gone when you refresh. Sign in to share it.', th: 'ตอนนี้ใช้แบบผู้เยี่ยมชม โพสต์จะอยู่แค่ในเครื่องนี้และหายเมื่อรีเฟรช เข้าสู่ระบบก่อนถ้าอยากให้คนอื่นเห็น', zh: '你正以访客身份使用，内容仅保存在本机，刷新后消失。登录后即可分享。' })}
   </Body>
 );
 
-function BigChoice({ Icon, label, onPress, primary = false }: { Icon: typeof Camera; label: string; onPress: () => void; primary?: boolean }) {
-  const ink = primary ? '#FFFFFF' : '#005BBB';
-  return (
-    <Pressable
-      onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
-      style={({ pressed }) => [shadow.card, {
-        minHeight: primary ? 132 : 84, borderRadius: 24, padding: 20, justifyContent: 'space-between', gap: 14,
-        flexDirection: primary ? 'column' : 'row', alignItems: primary ? 'flex-start' : 'center',
-        backgroundColor: primary ? (pressed ? '#004A99' : '#005BBB') : (pressed ? '#E4F0FA' : '#FFFFFF'),
-      }]}
-    >
-      <Icon size={primary ? 34 : 26} color={ink} strokeWidth={1.8} />
-      <Heading size={primary ? 20 : 17} colour={ink} style={primary ? undefined : { flex: 1 }}>{label}</Heading>
-    </Pressable>
-  );
-}
-
-function Quiet({ Icon, label, onPress }: { Icon: typeof Camera; label: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => ({ minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? 0.6 : 1 })}>
-      <Icon size={19} color="#00697A" />
-      <Body size={14} colour="#00566A" style={{ flex: 1 }}>{label}</Body>
-    </Pressable>
-  );
-}
+/** Said on the page where the post button is, because that is when it is decided. */
+const OthersNote = () => (
+  <Body size={13} colour={color.neutral700}>
+    {t({ en: 'Everybody can see what you post. Ask the people in it first, and keep children\'s faces out.', th: 'ทุกคนเห็นสิ่งที่คุณลง ขออนุญาตคนในคลิปก่อน และเลี่ยงการถ่ายติดหน้าเด็ก', zh: '所有人都能看到你发布的内容。请先征得画面中人物的同意，并避免拍到儿童的脸。' })}
+  </Body>
+);
 
 const REFUSED = {
   unopened,
@@ -253,7 +222,10 @@ function Editing({
           <View style={{ flex: wide ? 1 : undefined, minWidth: 0, gap: 22 }}>
             {tools}
             <ClipDetails caption={caption} onCaption={onCaption} place={place} onPlace={onPlace} />
-            {guest ? <GuestNote /> : null}
+            <View style={{ gap: 10 }}>
+              <OthersNote />
+              {guest ? <GuestNote /> : null}
+            </View>
           </View>
         </ScrollView>
         <View style={{ backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#D7ECF2', paddingHorizontal: gutter, paddingTop: 12, paddingBottom: 16 }}>

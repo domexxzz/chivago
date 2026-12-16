@@ -134,16 +134,22 @@ describe('posting a clip', () => {
   test('changing your mind in the picker stays where you were, and a refused permission says so', async () => {
     const { ui, said } = await open({});
     await ui.press('Choose a clip or photo');
-    assert.match(ui.text(), /What did you see today/);
+    assert.ok(ui.find('Choose a clip or photo'));
+    assert.equal(ui.find('Caption'), undefined, 'it went on with no file');
     control.permission = { granted: false, status: 'denied' };
     await ui.press('Choose a clip or photo');
     assert.match(said[0] ?? '', /Allow access/);
     ui.unmount();
   });
 
-  test('a guest is told their clip stays on the device', async () => {
+  test('a guest is told their clip stays on the device, before filming and before posting', async () => {
+    control.camera = asset() as never;
     const { ui } = await open({}, { guest: true });
     assert.match(ui.text(), /stays on this device/);
+    await ui.press('Choose a clip or photo');
+    await settle();
+    assert.match(ui.text(), /stays on this device/);
+    assert.match(ui.text(), /Ask the people in it first/);
     ui.unmount();
   });
 });
