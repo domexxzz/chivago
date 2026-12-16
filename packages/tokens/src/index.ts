@@ -345,6 +345,38 @@ export const tint = {
   rose: { fill: '#FBE3EC', ink: '#7A2343' },
 } as const;
 
+/**
+ * The Home doors, one pair each.
+ *
+ * WHY THESE ARE NOT IN `tint`
+ *
+ * `tint` is six colours a quest family can be hashed into, and two families
+ * landing on the same one is fine. The doors are a fixed row where every
+ * door is a different place, so two sharing a colour reads as a mistake -
+ * eight doors need eight pairs, and `tint` has six.
+ *
+ * WHY THEY ARE HERE AND NOT IN THE SCREEN
+ *
+ * They were literals in `home/doors.tsx` when the row last looked like this,
+ * and `home-design-system.test.ts` counts hard-coded colours on Home and
+ * holds them to a ceiling that may only fall. Ten pairs typed into the
+ * screen took it from 16 to 26. The rule is pointing somewhere: colours
+ * belong in the token set, where they can be checked for contrast and
+ * reused, not spelled out next to the markup.
+ */
+export const doorTint = {
+  map: { fill: '#C8F0FA', ink: '#0077B6' },
+  stays: { fill: '#FFE2D4', ink: '#B95429' },
+  quests: { fill: '#FFD6AF', ink: '#B34C00' },
+  wallet: { fill: '#FFD5CF', ink: '#AE433C' },
+  deals: { fill: '#FFF0AD', ink: '#916000' },
+  party: { fill: '#FBE3EC', ink: '#7A2343' },
+  gashapon: { fill: '#E7E3FB', ink: '#3C3489' },
+  community: { fill: '#DDF4EE', ink: '#087F6B' },
+} as const;
+
+export type DoorTintKey = keyof typeof doorTint;
+
 export type TintKey = keyof typeof tint;
 
 const TINT_ORDER = Object.keys(tint) as TintKey[];

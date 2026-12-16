@@ -29,14 +29,19 @@ import { useArea } from '../state/area.ts';
 import travelHero from '../../assets/chivago-travel-hero-v2.png';
 import aiGuideRobot from '../../assets/chivargo-ai-robot-v1.png';
 /*
-  ONE SET OF SEVEN, not six renders and a line icon.
+  THE RAIL DRAWS LINE ICONS AGAIN, at the owner's request, and no longer
+  reaches for the drawn pack.
 
-  These replace `menu-*-3d-v1.png`. Six of the menu's cells wore a 3D
-  render and Games & Quests wore a leaf outline, because no quest art had
-  ever been drawn - and on a wide rail, where all seven are seen together,
-  the odd one out was the first thing the eye found. See `MenuIcon.tsx`.
+  That pack exists for a reason worth keeping on the record: the menu used to
+  carry six 3D renders and one leaf outline for Games & Quests, and on a wide
+  rail where all seven are seen at once the odd one out was the first thing
+  the eye found. `MenuIcon.tsx` fixed that by drawing all seven from one set.
+
+  Going all-line fixes the same problem the other way round - seven of one
+  kind - so the pack is kept, not deleted, and `MenuIconKey` still types the
+  cells. If the renders are wanted back, the render site is the only change.
 */
-import { MenuIcon, type MenuIconKey } from './MenuIcon.tsx';
+import { type MenuIconKey } from './MenuIcon.tsx';
 
 const TAB_ICONS = {
   home: House, map: MapIcon, quests: Leaf, game: PawPrint,
@@ -473,7 +478,7 @@ export function NavigationRail({
       </View>
       {clips ? <ClipsOnRail expanded={expanded} {...clips} /> : null}
       <View accessibilityRole="tablist" style={{ gap: 8 }}>
-        {entries.map(({ key, Icon, menuIcon, label, selected, onPress }) => {
+        {entries.map(({ key, Icon, label, selected, onPress }) => {
           return (
             <Pressable
               key={key}
@@ -483,9 +488,29 @@ export function NavigationRail({
               accessibilityLabel={label}
               style={({ pressed }) => ({ ...cell, backgroundColor: fill(selected, pressed) })}
             >
-              {menuIcon
-                ? <MenuIcon name={menuIcon} size={expanded ? layout.railIconSizeWide : layout.railIconSize} />
-                : <Icon size={21} color={ink(selected)} strokeWidth={selected ? 2.4 : 1.9} />}
+              {/*
+                LINE ICONS IN THE RAIL, at the owner's request, with no disc
+                behind them - the door row on Home carries the discs; a
+                vertical list of them would be seven stacked blobs.
+
+                `MenuIcon` and its drawn pack are left in place, unused here.
+                The pack is a designed vector set with a documented reason for
+                existing (see its header), and deleting it to change a render
+                would throw away the source along with the decision.
+              */}
+              <Icon
+                /*
+                  The size is the token's, not a number typed here.
+                  `tab-icons.test.ts` pins every rail icon to
+                  `layout.railIconSize` and `railIconSizeWide`, which is how
+                  the drawn pack and these glyphs end up the same size as each
+                  other and as the cells they sit in. 21 looked right on its
+                  own and wrong beside everything else.
+                */
+                size={expanded ? layout.railIconSizeWide : layout.railIconSize}
+                color={ink(selected)}
+                strokeWidth={selected ? 2.4 : 1.9}
+              />
               <Label size={10} tracking={0.05} colour={ink(selected)}>{label}</Label>
             </Pressable>
           );

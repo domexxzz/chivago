@@ -78,7 +78,7 @@ describe('mobile application menu', () => {
       clips: { posting: false, onPress: () => {} }, raised: true,
     }));
 
-    assert.deepEqual([...new Set(ui.labels())], ['Home', 'Map', 'Watch clips', 'Game', 'Local Picks']);
+    assert.deepEqual([...new Set(ui.labels())], ['Home', 'Map', 'Watch Sparks', 'Game', 'Local Picks']);
     await ui.press('Game');
     assert.equal(selected, 'quests');
     await ui.press('Local Picks');

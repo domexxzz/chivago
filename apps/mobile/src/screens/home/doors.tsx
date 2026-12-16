@@ -7,7 +7,11 @@
 import React from 'react';
 import { Image, Pressable, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 import { type Localised, strings } from '@chivago/core';
-import { type LucideIcon } from 'lucide-react-native';
+import {
+  Map as MapIcon, PartyPopper, Shell as ShellIcon, Sparkles, Ticket, Umbrella, Users, Wallet,
+  type LucideIcon,
+} from 'lucide-react-native';
+import { doorTint } from '@chivago/tokens';
 import { color, gutter } from '../../theme/index.ts';
 import { t } from '../../i18n/locale.ts';
 import { WIDE_TABS_AT } from '../../components/Shell.tsx';
@@ -46,21 +50,41 @@ export function Doors({
   /** Measures the row for the floating Chivar Bot to keep off. See `keep-clear-bands.ts`. */
   keptClear?: KeptClear;
 }) {
+  /*
+    BACK TO THE LINE ICONS ON TINTED DISCS, at the owner's request.
+
+    The drawings replaced these in b0ec1ba and the discs came off in 5dcfef5.
+    This puts both back: a lucide glyph at 25px in the door's own ink, on a
+    52px disc of its fill. The drawings are still imported and still carry
+    `art`, because the row renders one or the other and nothing else in the
+    repository had to change to switch back.
+
+    `fill` and `ink` are required on a door that has an icon - a glyph with no
+    disc behind it was the look nobody asked for.
+  */
   type Door = {
     art?: ImageSourcePropType;
     icon?: LucideIcon;
+    /** The disc behind the glyph, and the glyph's own colour. */
+    fill?: string;
+    ink?: string;
     name: Localised;
     accessibilityName?: Localised;
     onPress: () => void;
   };
   const doors: Door[] = [
-    { art: menuMapArt, name: strings.tabs.map, onPress: onOpenMap },
-    { art: menuStaysArt, name: strings.ask.context, onPress: onOpenStays ?? onOpenConcierge },
-    { art: menuQuestsArt, name: strings.tabs.quests, onPress: onOpenQuests },
-    { art: menuWalletArt, name: strings.tabs.wallet, onPress: onOpenWallet },
-    { art: menuDealsArt, name: { en: 'Deals', th: 'สิทธิพิเศษ', zh: '优惠' }, onPress: onOpenMarket },
+    { art: menuMapArt, icon: MapIcon, fill: doorTint.map.fill, ink: doorTint.map.ink, name: strings.tabs.map, onPress: onOpenMap },
+    { art: menuStaysArt, icon: Umbrella, fill: doorTint.stays.fill, ink: doorTint.stays.ink, name: strings.ask.context, onPress: onOpenStays ?? onOpenConcierge },
+    { art: menuQuestsArt, icon: Sparkles, fill: doorTint.quests.fill, ink: doorTint.quests.ink, name: strings.tabs.quests, onPress: onOpenQuests },
+    { art: menuWalletArt, icon: Wallet, fill: doorTint.wallet.fill, ink: doorTint.wallet.ink, name: strings.tabs.wallet, onPress: onOpenWallet },
+    { art: menuDealsArt, icon: Ticket, fill: doorTint.deals.fill, ink: doorTint.deals.ink, name: { en: 'Deals', th: 'สิทธิพิเศษ', zh: '优惠' }, onPress: onOpenMarket },
     {
       art: menuPartyArt,
+      // Party arrived after the line-icon era, so it had no glyph or pair of
+      // its own. Rose is the one tint in the token set nothing else here uses.
+      icon: PartyPopper,
+      fill: doorTint.party.fill,
+      ink: doorTint.party.ink,
       name: { en: 'Party', th: 'ปาร์ตี้', zh: '队伍' },
       accessibilityName: { en: 'Party', th: 'ปาร์ตี้', zh: '队伍' },
       onPress: onOpenParty,
@@ -104,6 +128,9 @@ export function Doors({
     ...(onOpenSummon
       ? [{
         art: menuTravelBoxArt,
+        icon: ShellIcon,
+        fill: doorTint.gashapon.fill,
+        ink: doorTint.gashapon.ink,
         /*
           Keep the product name identical in every locale. "Gashapon" is
           short enough for the crowded door row and matches the machine art,
@@ -116,6 +143,9 @@ export function Doors({
     ...(onOpenCommunity
       ? [{
         art: menuCommunityArt,
+        icon: Users,
+        fill: doorTint.community.fill,
+        ink: doorTint.community.ink,
         name: { en: 'Community', th: 'คอมมูนิตี้', zh: '社区' },
         onPress: onOpenCommunity,
       }]
@@ -171,7 +201,7 @@ export function Doors({
         paddingTop: 22,
       }}
     >
-      {doors.map(({ art, icon: PlaceholderIcon, name, accessibilityName, onPress }) => (
+      {doors.map(({ art, icon: PlaceholderIcon, fill, ink, name, accessibilityName, onPress }) => (
         <Pressable key={name.en} onPress={onPress} accessibilityRole="button" accessibilityLabel={t(accessibilityName ?? name)}
           style={wrapped
             ? { width: `${100 / perRow}%`, alignItems: 'center', gap: 8, minHeight: 96 }
@@ -186,18 +216,41 @@ export function Doors({
             and it keeps the labels on one baseline whether a drawing is tall
             or wide. Taking it out would reflow the row for no visible gain.
           */}
-          <View style={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center' }}>
+          {/*
+            THE DISC IS BACK, and with it the line glyph it was built for.
+
+            A 52px circle of the door's fill, a 2px white top edge so it reads
+            as lit from above, and a soft shadow in the door's own ink rather
+            than a generic grey. The glyph is 25px at stroke 1.8 - one weight,
+            which is why it needs the disc to sit on and why it reads at a
+            size a four-colour drawing would not.
+          */}
+          <View
+            style={{
+              width: 52,
+              height: 52,
+              borderRadius: 26,
+              backgroundColor: fill ?? color.neutral200,
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderTopWidth: 2,
+              borderTopColor: 'rgba(255,255,255,0.8)',
+              shadowColor: ink ?? color.text,
+              shadowOffset: { width: 0, height: 3 },
+              shadowOpacity: 0.12,
+              shadowRadius: 5,
+              elevation: 2,
+            }}
+          >
             {/*
-              46 now, against 34 inside the circle and the old glyph's 25:
-              without a disc to sit on, a drawing has to hold the space by
-              itself. `contain` because the normalising step squares the
-              canvas but not the drawing - the wallet is square, the gashapon
-              is wide - and stretching them to fill would undo that work.
+              The drawing is kept as the fallback, not deleted: a door added
+              later may arrive with art and no glyph, and half a row of empty
+              discs would be worse than a mixed one.
             */}
-            {art
-              ? <Image source={art} style={{ width: 46, height: 46 }} resizeMode="contain" />
-              : PlaceholderIcon
-                ? <PlaceholderIcon size={34} color={color.neutral500} strokeWidth={1.8} />
+            {PlaceholderIcon
+              ? <PlaceholderIcon size={25} color={ink ?? color.text} strokeWidth={1.8} />
+              : art
+                ? <Image source={art} style={{ width: 34, height: 34 }} resizeMode="contain" />
                 : null}
           </View>
           <Text style={{ fontSize: 12, color: color.text, textAlign: 'center', paddingHorizontal: 2 }}>{t(name)}</Text>
