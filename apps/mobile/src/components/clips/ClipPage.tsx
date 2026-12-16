@@ -6,7 +6,8 @@
 import React from 'react';
 import { Animated, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { Bookmark, Ellipsis, Heart, MapPin, MessageCircle, Play, Send } from 'lucide-react-native';
+import { Bookmark, Ellipsis, Heart, MapPin, MessageCircle, Music2, Play, Send } from 'lucide-react-native';
+import { songOf } from '@chivago/core';
 
 import { useAuthedImage } from '../../api/authed-image.ts';
 import type { CommunityAuthor, CommunityPost } from '../../api/client.ts';
@@ -35,6 +36,7 @@ export interface ClipActions {
   onFollow: () => void;
   onAuthor: () => void;
   onPlace: () => void;
+  onSong: () => void;
   onTogglePause: () => void;
 }
 
@@ -147,6 +149,7 @@ function HeartBurst() {
 
 function Words({ clip, actions, low, raised }: { clip: CommunityPost; actions: ClipActions; low: boolean; raised: number }) {
   const [open, setOpen] = React.useState(false);
+  const song = songOf(clip.sound);
   return (
     <View style={[THROUGH, { flex: low ? undefined : 1, minWidth: 0, gap: low ? 4 : 9, marginBottom: raised }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -192,21 +195,40 @@ function Words({ clip, actions, low, raised }: { clip: CommunityPost; actions: C
           </Body>
         </Pressable>
       ) : null}
-      {clip.place ? (
-        <Pressable
-          onPress={actions.onPlace}
-          accessibilityRole="button"
-          accessibilityLabel={t({ en: `Open ${t(clip.place.name)}`, th: `เปิดหน้า ${t(clip.place.name)}`, zh: `打开 ${t(clip.place.name)}` })}
-          style={({ pressed }) => ({
-            alignSelf: 'flex-start', maxWidth: '100%', minHeight: 36, paddingHorizontal: 12, borderRadius: 18,
-            flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: pressed ? 'rgba(4,20,28,0.8)' : 'rgba(4,20,28,0.55)',
-          })}
-        >
-          <MapPin size={15} color="#FFFFFF" />
-          <Label size={11} tracking={0.02} colour="#FFFFFF" numberOfLines={1} style={{ flexShrink: 1, textTransform: 'none' }}>{t(clip.place.name)}</Label>
-        </Pressable>
+      {clip.place || song ? (
+        <View style={[THROUGH, { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }]}>
+          {clip.place ? (
+            <Tag
+              Icon={MapPin} words={t(clip.place.name)} onPress={actions.onPlace}
+              label={t({ en: `Open ${t(clip.place.name)}`, th: `เปิดหน้า ${t(clip.place.name)}`, zh: `打开 ${t(clip.place.name)}` })}
+            />
+          ) : null}
+          {song ? (
+            <Tag
+              Icon={Music2} words={`${song.title} · ${song.artist}`} onPress={actions.onSong}
+              label={t({ en: `Song: ${song.title} by ${song.artist}`, th: `เพลง ${song.title} ของ ${song.artist}`, zh: `歌曲：${song.title}，作者 ${song.artist}` })}
+            />
+          ) : null}
+        </View>
       ) : null}
     </View>
+  );
+}
+
+function Tag({ Icon, words, label, onPress }: { Icon: typeof MapPin; words: string; label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => ({
+        maxWidth: '100%', minHeight: 36, paddingHorizontal: 12, borderRadius: 18,
+        flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: pressed ? 'rgba(4,20,28,0.8)' : 'rgba(4,20,28,0.55)',
+      })}
+    >
+      <Icon size={15} color="#FFFFFF" />
+      <Label size={11} tracking={0.02} colour="#FFFFFF" numberOfLines={1} style={{ flexShrink: 1, textTransform: 'none' }}>{words}</Label>
+    </Pressable>
   );
 }
 

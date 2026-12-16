@@ -7,7 +7,7 @@ import { mediaBytes, mediaKey } from './media-store.ts';
 import { cleanMp4 } from './mp4-clean.ts';
 import { cleanPng } from './png-clean.ts';
 import { UnknownPlace } from './story-service.ts';
-import type { Bilingual } from '@chivago/core';
+import { songOf, type Bilingual } from '@chivago/core';
 
 export const COMMUNITY_POST_MAX = 2_000;
 export const COMMUNITY_COMMENT_MAX = 500;
@@ -58,6 +58,8 @@ export interface CommunityPost {
   media: { kind: CommunityMediaKind; url: string; cover: string | null } | null;
   /** The place the author tagged. A label they chose, not proof that they were there. */
   place: { id: string; name: Bilingual } | null;
+  /** The key of the song of ours it was filmed to (`songs.ts` in core). Whoever made it has to be named beside the clip. */
+  sound: string | null;
   likeCount: number;
   commentCount: number;
   shareCount: number;
@@ -74,7 +76,7 @@ interface PostRow {
   share_count: number; author_id: string; display_name: string; account_type: string | null;
   profile_photo_url: string | null; like_count: number; comment_count: number; liked_by_me: number;
   has_cover: number; place_id: string | null; place_en: string | null; place_th: string | null;
-  saved_by_me: number; following_author: number;
+  sound_key: string | null; saved_by_me: number; following_author: number;
 }
 
 interface CommentRow {
@@ -162,7 +164,7 @@ const clean = (value: string, max: number): string => value.trim().slice(0, max)
 export async function createCommunityPost(
   db: DB,
   authorId: string,
-  input: { body: string; media?: Buffer | null; cover?: Buffer | null; placeId?: string | null },
+  input: { body: string; media?: Buffer | null; cover?: Buffer | null; placeId?: string | null; sound?: string | null },
   now = new Date(),
   store: BlobStore = blobStore(),
 ): Promise<CommunityPost> {
@@ -176,6 +178,9 @@ export async function createCommunityPost(
   if (placeId && !row(db.prepare('SELECT id FROM places WHERE id=? AND admin_hidden_at IS NULL').get(placeId))) {
     throw new UnknownPlace(placeId);
   }
+  // Refused and not dropped: a clip that went up without the name could not be put right afterwards.
+  if (input.sound && !songOf(input.sound)) throw new InvalidCommunityPost('That song is not one of ours. Choose the sound again.');
+  const sound = mime?.startsWith('video/') ? input.sound || null : null;
   const id = randomUUID();
   const at = now.toISOString();
 
@@ -200,8 +205,8 @@ export async function createCommunityPost(
     // Asked again with nothing awaited before the insert: uploads sent together all passed the first time.
     withinQuota();
     db.prepare(`INSERT INTO community_posts
-      (id,author_id,body,media_mime,media_bytes,media_storage_key,cover_storage_key,place_id,share_count,created_at,updated_at)
-      VALUES (?,?,?,?,x'',?,?,?,0,?,?)`).run(id, authorId, body, mime, key, coverKey, placeId, at, at);
+      (id,author_id,body,media_mime,media_bytes,media_storage_key,cover_storage_key,place_id,sound_key,share_count,created_at,updated_at)
+      VALUES (?,?,?,?,x'',?,?,?,?,0,?,?)`).run(id, authorId, body, mime, key, coverKey, placeId, sound, at, at);
   } catch (err) {
     for (const orphan of coverKey ? [key, coverKey] : [key]) {
       await store.delete(orphan).catch((cleanup) =>
@@ -226,7 +231,7 @@ export async function createCommunityPost(
 export function selectPosts(
   db: DB, viewerId: string, take: number, where = '', params: readonly string[] = [],
 ): CommunityPost[] {
-  const posts = rows<PostRow>(db.prepare(`SELECT p.id,p.body,p.created_at,p.updated_at,p.media_mime,p.share_count,
+  const posts = rows<PostRow>(db.prepare(`SELECT p.id,p.body,p.created_at,p.updated_at,p.media_mime,p.share_count,p.sound_key,
       p.cover_storage_key IS NOT NULL AS has_cover,
       pl.id AS place_id,pl.name_en AS place_en,pl.name_th AS place_th,
       u.id AS author_id,u.display_name,ua.account_type,pr.profile_photo_url,
@@ -272,6 +277,7 @@ export function selectPosts(
       cover: p.has_cover ? `/community/media/${p.id}/cover` : null,
     } : null,
     place: p.place_id ? { id: p.place_id, name: { en: p.place_en!, th: p.place_th! } } : null,
+    sound: p.sound_key,
     likeCount: Number(p.like_count),
     commentCount: Number(p.comment_count),
     shareCount: p.share_count,

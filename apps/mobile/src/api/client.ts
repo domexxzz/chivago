@@ -378,6 +378,8 @@ export interface CommunityPost {
   media: { kind: 'image' | 'video'; url: string; cover: string | null } | null;
   /** The place the author tagged. A label they chose, not proof they were there. */
   place: { id: string; name: Bilingual } | null;
+  /** The song of ours it was filmed to, by its key (`songOf` in core). */
+  sound: string | null;
   likeCount: number;
   commentCount: number;
   shareCount: number;
@@ -407,6 +409,7 @@ export interface NewCommunityPost {
   media?: PickedMedia | null;
   cover?: Blob | null;
   placeId?: string | null;
+  sound?: string | null;
 }
 
 export type Result<T> =
@@ -542,10 +545,11 @@ export const api = {
   health: () => get<{ status: string }>('/health'),
 
   communityFeed: () => get<{ posts: CommunityPost[] }>('/community/feed'),
-  createCommunityPost: ({ body, media, cover, placeId }: NewCommunityPost) => {
+  createCommunityPost: ({ body, media, cover, placeId, sound }: NewCommunityPost) => {
     const form = new FormData();
     form.append('body', body);
     if (placeId) form.append('placeId', placeId);
+    if (sound) form.append('sound', sound);
     if (cover) form.append('cover', cover, 'cover.jpg');
     if (media) {
       if (media.file) form.append('file', media.file, media.name);

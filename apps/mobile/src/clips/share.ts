@@ -14,16 +14,18 @@ export type Shared = 'sent' | 'copied' | 'cancelled' | 'not-possible';
  */
 export const hasAddress = (clip: CommunityPost): boolean => !/^(blob:|file:|data:)/.test(clip.media?.url ?? '');
 
-export async function copyClipLink(clip: CommunityPost): Promise<Shared> {
-  if (!hasAddress(clip)) return 'not-possible';
+export async function copyWords(words: string): Promise<Shared> {
   try {
     if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return 'not-possible';
-    await navigator.clipboard.writeText(clipLink(clip.id));
+    await navigator.clipboard.writeText(words);
     return 'copied';
   } catch {
     return 'not-possible';
   }
 }
+
+export const copyClipLink = async (clip: CommunityPost): Promise<Shared> =>
+  (hasAddress(clip) ? copyWords(clipLink(clip.id)) : 'not-possible');
 
 /** Facebook's own page for posting a link, which opens its app on a phone that has it. */
 export const facebookLink = (id: string): string =>

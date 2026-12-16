@@ -4072,12 +4072,17 @@ export function migrate(db: DB): string[] {
     a place leaving the map must not be blocked by a clip, nor take it along.
     Every read joins and drops the label when the place is gone or hidden.
 
+    `sound_key` is the song of ours a clip was filmed to. The song is in the
+    film already. This is so that its composer can be named beside it, which
+    is what the licence asks for (packages/core/src/songs.ts).
+
     A REPORT IS ONE PERSON'S, ONCE: the key says so, so pressing it ten times
     does not make ten people. It hides nothing from anybody else. An admin does
     that, and the console puts reported posts first.
   */
   if (addColumn(db, 'community_posts', 'cover_storage_key', 'TEXT')) applied.push('community_posts.cover_storage_key');
   if (addColumn(db, 'community_posts', 'place_id', 'TEXT')) applied.push('community_posts.place_id');
+  if (addColumn(db, 'community_posts', 'sound_key', 'TEXT')) applied.push('community_posts.sound_key');
   if (!hasTable(db, 'community_saves')) applied.push('community_saves', 'community_follows', 'community_reports');
   db.exec(`
     CREATE TRIGGER IF NOT EXISTS community_posts_queues_deleted_cover

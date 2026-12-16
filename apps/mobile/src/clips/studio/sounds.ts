@@ -1,6 +1,6 @@
-/** A sound to film to: one of ours, or a file off the phone. Browser only. */
+/** A sound to film to: a tune of ours, a song, or a file off the phone. Browser only. */
 
-import type { Localised } from '@chivago/core';
+import type { Localised, Song } from '@chivago/core';
 import { TUNE_RATE, TUNES, playTune, type TuneKey } from './tunes.ts';
 
 export interface Sound {
@@ -35,6 +35,15 @@ export function tuneSound(key: TuneKey): Sound {
   const sound: Sound = { key, name: TUNES.find((tune) => tune.key === key)!.name, heard, from: 0 };
   made.set(key, sound);
   return sound;
+}
+
+/** Fetched when somebody presses it and not before: each is most of a megabyte. Throws when it does not come, or is given up on. */
+export async function songSound({ key, title }: Song, signal: AbortSignal): Promise<Sound> {
+  const listening = speaker(); // Before anything is awaited, so that it is still inside the press.
+  const answer = await fetch(`/media/songs/${key}.mp3`, { signal });
+  if (!answer.ok) throw new Error(`the song ${key} answered ${answer.status}`);
+  const heard = await listening.decodeAudioData(await answer.arrayBuffer());
+  return { key, name: { en: title, th: title, zh: title }, heard, from: 0 };
 }
 
 /** The phone's own file window. Null when they changed their mind. */

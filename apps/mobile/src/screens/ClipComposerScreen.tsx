@@ -152,9 +152,11 @@ function Editing({
   const refused = !asIs ? null : unplayable ? 'unopened' : tooMuch({ duration: length, size: picked.size });
   const ready = picked.kind === 'image' || (opening !== 'opening' && !refused);
 
-  const send = async ({ media, cover: picture }: ReadyPost) => {
+  const send = async ({ media, cover: picture, soundLost }: ReadyPost) => {
     setPhase({ is: 'sending' });
-    const result = await api.createCommunityPost({ body: caption.trim(), media, cover: picture, placeId: place?.id });
+    // A clip posted without its sound has no song in it to name.
+    const sound = muted || soundLost ? null : picked.song;
+    const result = await api.createCommunityPost({ body: caption.trim(), media, cover: picture, placeId: place?.id, sound });
     if (result.ok) {
       onToast(t({ en: 'Posted.', th: 'ลงแล้ว', zh: '已发布。' }));
       // Somebody who left while it went up is told, and stays where they went.

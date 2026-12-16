@@ -1,6 +1,7 @@
 /** The camera page's memory: what the camera is doing, what has been filmed, and what the big button does next. */
 
 import React from 'react';
+import { songOf } from '@chivago/core';
 
 import type { Picked } from '../picked.ts';
 import { MIN_CLIP_S } from '../trim.ts';
@@ -36,8 +37,9 @@ const madeFrom = (blob: Blob, kind: 'video' | 'image', name: string, duration: n
   uri: URL.createObjectURL(blob), name, type: plainKind(blob.type), file: blob, kind, duration, size: blob.size,
 });
 export const photoOf = (blob: Blob): Picked => madeFrom(blob, 'image', 'photo.jpg', null);
-export const filmOf = (blob: Blob, seconds: number): Picked =>
-  madeFrom(blob, 'video', blob.type.startsWith('video/webm') ? 'clip.webm' : 'clip.mp4', seconds);
+export const filmOf = (blob: Blob, seconds: number, sound: string | undefined): Picked => ({
+  ...madeFrom(blob, 'video', blob.type.startsWith('video/webm') ? 'clip.webm' : 'clip.mp4', seconds), song: songOf(sound)?.key ?? null,
+});
 
 const viewOf = ({ effect, softness, zoom }: Settings): View => ({ look: effectAt(effect).look, softness, zoom });
 
@@ -177,7 +179,7 @@ export function useStudio({ settings, wanted, makeRig, onMade, onTrouble }: Stud
     busy.current = true;
     try {
       const blob = await rig.current!.finish();
-      if (here.current) { again(); onMade(filmOf(blob, seconds)); }
+      if (here.current) { again(); onMade(filmOf(blob, seconds, settings.sound?.key)); }
     } catch (err) { lose(err); } finally { busy.current = false; }
   };
 
