@@ -364,9 +364,24 @@ describe('the rest of the tools', () => {
       ui.unmount();
     });
 
-    test('one that is slow in coming is explained: the device may be asking', async () => {
+    const wheels = ({ root }: Mounted) => root.findAll((n) => (n.type as unknown) === 'ActivityIndicator' || n.props.role === 'progressbar').length;
+
+    test('however slow it is there is never a wheel over the picture', async () => {
       const { ui, come } = await turning();
-      await pass(1600);
+      for (let second = 1; second <= 10; second += 1) {
+        await pass(1000);
+        assert.equal(wheels(ui), 0, `a wheel after ${second} s`);
+        assert.match(canvas(ui).filter, /blur/);
+      }
+      await come();
+      ui.unmount();
+    });
+
+    test('a slow phone is left in peace, and one that does not answer is explained: it may be asking', async () => {
+      const { ui, come } = await turning();
+      await pass(3500);
+      assert.doesNotMatch(ui.text(), /press Allow/);
+      await pass(1000);
       assert.match(ui.text(), /press Allow/);
       await come();
       assert.doesNotMatch(ui.text(), /press Allow/);
