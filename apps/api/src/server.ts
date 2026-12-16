@@ -136,6 +136,7 @@ import { AREAS, DEFAULT_AREA, areaByKey, inArea, isAreaKey, isHostQuestArea, pie
 import { openArea, refreshPhotos, refreshText } from './area-opening.ts';
 import { TEN_PULL_SIZE } from '@chivago/core';
 import { isLang } from '@chivago/core';
+import { DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, UNNAMED, cleanDisplayName } from '@chivago/core';
 import { statementMissingPage, verifyPage } from './console/statement.ts';
 import { usesOf } from './statement-use-service.ts';
 import { boardPage } from './board.ts';
@@ -1268,7 +1269,7 @@ app.use('*', async (c, next) => {
 
   const id = userId(c);
   db.prepare('INSERT OR IGNORE INTO users (id, display_name, created_at) VALUES (?,?,?)').run(
-    id, 'Traveller', new Date().toISOString());
+    id, UNNAMED, new Date().toISOString());
   ensureWallet(db, id);
   grantOpeningBalance(db, id);
   await next();
@@ -1672,22 +1673,25 @@ app.post('/auth/login', async (c) => {
 /** Who this device is signed in as, and which phones share the account. */
 app.get('/account', (c) => {
   const uid = userId(c);
+  // From `users`, which everybody has. Somebody who came in with LINE, with
+  // Google or with nothing has no row in `user_accounts`.
   const userAccount = db.prepare(`
-    SELECT a.account_type, a.business_name, a.business_type, u.display_name AS full_name, a.email, a.phone,
+    SELECT a.id AS account_id, a.account_type, a.business_name, a.business_type, u.display_name, a.email, a.phone,
       p.bio, p.profile_photo_url,
       lower(substr(a.email, 1, instr(a.email, '@') - 1)) AS username
-    FROM user_accounts a
-    JOIN users u ON u.id = a.id
-    LEFT JOIN profiles p ON p.user_id = a.id
-    WHERE a.id = ?
+    FROM users u
+    LEFT JOIN user_accounts a ON a.id = u.id
+    LEFT JOIN profiles p ON p.user_id = u.id
+    WHERE u.id = ?
   `).get(uid) as {
-    account_type: string;
+    account_id: string | null;
+    account_type: string | null;
     business_name: string | null;
     business_type: 'accommodation' | 'restaurant' | 'tour' | 'transport' | 'retail' | 'activity' | 'other' | null;
-    full_name: string;
-    email: string;
-    phone: string;
-    username: string;
+    display_name: string;
+    email: string | null;
+    phone: string | null;
+    username: string | null;
     bio: string | null;
     profile_photo_url: string | null;
   } | undefined;
@@ -1697,7 +1701,9 @@ app.get('/account', (c) => {
     accountType: (userAccount?.account_type ?? 'traveller') as 'traveller' | 'operator',
     businessName: userAccount?.business_name ?? null,
     businessType: userAccount?.business_type ?? null,
-    fullName: userAccount?.full_name ?? null,
+    fullName: userAccount?.account_id ? userAccount.display_name : null,
+    /** The name other people see, or null while nobody has chosen one. */
+    displayName: userAccount && userAccount.display_name !== UNNAMED ? userAccount.display_name : null,
     email: userAccount?.email ?? null,
     phone: userAccount?.phone ?? null,
     username: userAccount?.username ?? '',
@@ -1720,6 +1726,19 @@ app.post('/account/profile/photo', async (c) => {
   const uid = userId(c);
   db.prepare('INSERT INTO profiles (user_id, profile_photo_url) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET profile_photo_url = excluded.profile_photo_url').run(uid, photo);
   return ok(c, { profilePhotoUrl: photo });
+});
+
+/**
+ * Only the name, and for every account. `PUT /account/profile` below also
+ * takes an email and a phone number, which somebody who came in with LINE or
+ * Google never gave.
+ */
+app.put('/account/name', async (c) => {
+  const body = await c.req.json<{ name?: unknown } | null>().catch(() => null);
+  const displayName = cleanDisplayName(body?.name);
+  if (!displayName) return fail(c, 'NAME_INVALID', `ชื่อต้องยาว ${DISPLAY_NAME_MIN}–${DISPLAY_NAME_MAX} ตัวอักษร`, 400);
+  db.prepare('UPDATE users SET display_name = ? WHERE id = ?').run(displayName, userId(c));
+  return ok(c, { displayName });
 });
 
 app.put('/account/profile', async (c) => {

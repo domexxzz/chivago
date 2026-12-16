@@ -95,3 +95,4 @@ export * from './adventure.ts';
 export * from './travel-events.ts';
 export * from './season.ts';
 export * from './accommodation.ts';
+export * from './display-name.ts';

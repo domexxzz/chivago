@@ -14,12 +14,14 @@ import { api, type CommunityPost } from '../api/client.ts';
 import { canFilmHere, pick, tooMuch, type PickResult, type Picked } from '../clips/picked.ts';
 import { preparePost, type ReadyPost } from '../clips/post-clip.ts';
 import { firstTrim, type Trim } from '../clips/trim.ts';
+import { declineName, useUnnamed } from '../clips/unnamed.ts';
 import { coverTimes, useClipSource, useCovers } from '../clips/use-clip-source.ts';
 import { Button } from '../components/Button.tsx';
 import { ClipDetails } from '../components/clips/ClipDetails.tsx';
 import { useInert } from '../components/clips/layers.ts';
 import { ClipPreview } from '../components/clips/ClipPreview.tsx';
 import { CoverRow } from '../components/clips/CoverRow.tsx';
+import { NameSheet } from '../components/clips/NameSheet.tsx';
 import type { TaggedPlace } from '../components/clips/PlaceSheet.tsx';
 import { QuietSheet, Sending } from '../components/clips/Sending.tsx';
 import { SoundSwitch } from '../components/clips/SoundSwitch.tsx';
@@ -31,7 +33,7 @@ import { color, gutter, shadow } from '../theme/index.ts';
 
 const WIDE_FROM = 820;
 
-type Phase = { is: 'editing' } | { is: 'making'; part: number } | { is: 'sending' } | { is: 'quiet'; ready: ReadyPost };
+type Phase = { is: 'editing' } | { is: 'naming' } | { is: 'making'; part: number } | { is: 'sending' } | { is: 'quiet'; ready: ReadyPost };
 
 export function ClipComposerScreen({
   initialCaption = '', guest = false, onBack, onPosted, onToast, onWatch, onIdeas,
@@ -49,6 +51,7 @@ export function ClipComposerScreen({
   const [picked, setPicked] = React.useState<Picked | null>(null);
   const [caption, setCaption] = React.useState(initialCaption);
   const [place, setPlace] = React.useState<TaggedPlace | null>(null);
+  const [unnamed, settleName] = useUnnamed(guest);
 
   const choose = async (from: 'camera' | 'library', want: 'video' | 'image' | 'either') => {
     const result = await pick(from, want);
@@ -59,7 +62,7 @@ export function ClipComposerScreen({
   if (!picked) return <Choosing guest={guest} onBack={onBack} onChoose={choose} onWatch={onWatch} onIdeas={onIdeas} />;
   return (
     <Editing
-      key={picked.uri} picked={picked} guest={guest}
+      key={picked.uri} picked={picked} guest={guest} unnamed={unnamed} onNameSettled={settleName}
       caption={caption} onCaption={setCaption} place={place} onPlace={setPlace}
       onBack={() => setPicked(null)} onPosted={onPosted} onToast={onToast}
     />
@@ -145,9 +148,11 @@ const REFUSED = {
 };
 
 function Editing({
-  picked, guest, caption, onCaption, place, onPlace, onBack, onPosted, onToast,
+  picked, guest, unnamed, onNameSettled, caption, onCaption, place, onPlace, onBack, onPosted, onToast,
 }: {
   picked: Picked; guest: boolean;
+  /** The account to ask for a name before this goes up, if it has to be asked. */
+  unnamed: string | null; onNameSettled: () => void;
   caption: string; onCaption: (caption: string) => void;
   place: TaggedPlace | null; onPlace: (place: TaggedPlace | null) => void;
   onBack: () => void; onPosted: (post: CommunityPost) => void; onToast: (message: string) => void;
@@ -217,6 +222,9 @@ function Editing({
     void run().finally(() => { running.current = false; });
   };
 
+  // Somebody who left while the name was being saved has not asked for the clip to go up.
+  const postNamed = () => { onNameSettled(); if (here.current) once(post); };
+
   const tools = (
     <>
       {picked.kind === 'video' && opening === 'opening' ? <Body size={13} colour={color.neutral600}>{t({ en: 'Opening the clip…', th: 'กำลังเปิดคลิป…', zh: '正在打开短片…' })}</Body> : null}
@@ -250,12 +258,15 @@ function Editing({
         </ScrollView>
         <View style={{ backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#D7ECF2', paddingHorizontal: gutter, paddingTop: 12, paddingBottom: 16 }}>
           <View style={{ width: '100%', maxWidth: wide ? 840 : 480, alignSelf: 'center' }}>
-            <Button label="Post" thai="ลงเลย" chinese="发布" disabled={!ready} onPress={() => once(post)} icon={<Clapperboard size={19} color="#FFFFFF" />} />
+            <Button label="Post" thai="ลงเลย" chinese="发布" disabled={!ready} onPress={() => { if (unnamed) setPhase({ is: 'naming' }); else once(post); }} icon={<Clapperboard size={19} color="#FFFFFF" />} />
           </View>
         </View>
       </View>
       {phase.is === 'making' ? <Sending part={picked.kind === 'video' && source ? phase.part : null} onCancel={() => work.current?.abort()} /> : null}
       {phase.is === 'sending' ? <Sending part={null} /> : null}
+      {phase.is === 'naming' && unnamed ? (
+        <NameSheet onNamed={postNamed} onSkip={() => { void declineName(unnamed); postNamed(); }} onClose={() => setPhase({ is: 'editing' })} />
+      ) : null}
       {phase.is === 'quiet' ? <QuietSheet onPost={() => once(() => send(phase.ready))} onClose={() => setPhase({ is: 'editing' })} /> : null}
     </View>
   );

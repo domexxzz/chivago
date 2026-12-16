@@ -38,7 +38,7 @@ export function EditProfileScreen({ onBack, onSaved }: { onBack: () => void; onS
     setLoading(true); setMessage(null);
     const res = await api.account();
     if (res.ok) {
-      const values = { fullName: res.data.fullName ?? '', businessName: res.data.businessName ?? '', email: res.data.email ?? '', phone: res.data.phone ?? '', bio: res.data.bio ?? '', photoUri: res.data.profilePhotoUrl ?? null };
+      const values = { fullName: res.data.fullName ?? res.data.displayName ?? '', businessName: res.data.businessName ?? '', email: res.data.email ?? '', phone: res.data.phone ?? '', bio: res.data.bio ?? '', photoUri: res.data.profilePhotoUrl ?? null };
       initial.current = values;
       setAccount(res.data); setFullName(values.fullName); setBusinessName(values.businessName); setEmail(values.email); setPhone(values.phone); setBio(values.bio); setPhotoUri(values.photoUri);
     }
@@ -58,6 +58,12 @@ export function EditProfileScreen({ onBack, onSaved }: { onBack: () => void; onS
     setSaving(false);
     if (!upload.ok) { fail(t({ en: 'Photo upload failed.', th: 'อัปโหลดรูปไม่สำเร็จ', zh: '照片上传失败。' })); return; }
     setPhotoUri(upload.data.profilePhotoUrl);
+    if (!hasContact) {
+      // Kept already, and there may be no name yet to press Save with.
+      initial.current = { ...initial.current, photoUri: upload.data.profilePhotoUrl };
+      done(t({ en: 'Photo changed.', th: 'เปลี่ยนรูปแล้ว', zh: '照片已更换。' }));
+      return;
+    }
     done(t({ en: 'Photo selected. Save changes to update it.', th: 'เลือกรูปแล้ว กดบันทึกเพื่ออัปเดตข้อมูล', zh: '已选择照片，请保存修改以更新。' }));
   };
   React.useEffect(() => { void loadAccount(); }, [loadAccount]);
@@ -66,6 +72,12 @@ export function EditProfileScreen({ onBack, onSaved }: { onBack: () => void; onS
     email !== initial.current.email || phone !== initial.current.phone ||
     bio !== initial.current.bio || photoUri !== initial.current.photoUri
   );
+  /**
+   * Somebody who came in with LINE, with Google or with nothing gave no email
+   * and no phone number, and the server keeps the rest of this form only for
+   * an account that did. They are shown what they can change: name and photo.
+   */
+  const hasContact = Boolean(account?.email);
   const requestBack = () => { if (dirty) setLeavePrompt(true); else onBack(); };
   const save = async (): Promise<boolean> => {
     const cleanName = fullName.trim();
@@ -77,8 +89,9 @@ export function EditProfileScreen({ onBack, onSaved }: { onBack: () => void; onS
     if (cleanEmail && !/^\S+@\S+\.\S+$/.test(cleanEmail)) { fail(t({ en: 'Check the email address.', th: 'กรุณาตรวจสอบอีเมล', zh: '请检查邮箱地址。' })); return false; }
     setMessage(null); setSaving(true);
     const cleanBio = bio.trim();
-    const res = await api.updateAccountProfile({ fullName: cleanName, businessName: account?.accountType === 'operator' ? cleanBusiness : undefined, email: cleanEmail, phone: cleanPhone, bio: cleanBio, profilePhotoUrl: photoUri });
+    const res = !hasContact ? await api.setDisplayName(cleanName) : await api.updateAccountProfile({ fullName: cleanName, businessName: account?.accountType === 'operator' ? cleanBusiness : undefined, email: cleanEmail, phone: cleanPhone, bio: cleanBio, profilePhotoUrl: photoUri });
     setSaving(false);
+    if (!res.ok && res.code === 'NAME_INVALID') { fail(res.error); return false; }
     if (!res.ok) { fail(t({ en: 'Could not save your changes. Please try again.', th: 'บันทึกข้อมูลไม่สำเร็จ กรุณาลองใหม่', zh: '保存失败，请重试。' })); return false; }
     initial.current = { fullName: cleanName, businessName: cleanBusiness, email: cleanEmail, phone: cleanPhone, bio: cleanBio, photoUri };
     done(t({ en: 'Changes saved.', th: 'บันทึกข้อมูลสำเร็จ', zh: '修改已保存。' })); onSaved?.(); return true;
@@ -106,6 +119,7 @@ export function EditProfileScreen({ onBack, onSaved }: { onBack: () => void; onS
       <SectionTitle title={isOperator ? t({ en: 'Business details', th: 'ข้อมูลธุรกิจ', zh: '商家信息' }) : t({ en: 'Personal details', th: 'ข้อมูลส่วนตัว', zh: '个人信息' })} />
       {isOperator ? <Field Mark={Building2} label={t({ en: 'Business name', th: 'ชื่อธุรกิจ', zh: '商家名称' })} value={businessName} onChangeText={setBusinessName} /> : null}
       <Field Mark={UserRound} label={isOperator ? t({ en: 'Contact person', th: 'ชื่อผู้รับผิดชอบ', zh: '联系人' }) : t({ en: 'Display name', th: 'ชื่อที่แสดง', zh: '显示名称' })} value={fullName} onChangeText={setFullName} />
+      {hasContact ? <>
       <LockedField label={t({ en: 'Username', th: 'ชื่อผู้ใช้สำหรับเข้าสู่ระบบ', zh: '用户名' })} value={account.username ?? ''} />
 
       <SectionTitle title={t({ en: 'Contact details', th: 'ข้อมูลติดต่อ', zh: '联系方式' })} />
@@ -114,6 +128,7 @@ export function EditProfileScreen({ onBack, onSaved }: { onBack: () => void; onS
 
       <SectionTitle title={isOperator ? t({ en: 'About the business', th: 'รายละเอียดธุรกิจ', zh: '商家简介' }) : t({ en: 'About you', th: 'เกี่ยวกับคุณ', zh: '个人简介' })} />
       <TextInput accessibilityLabel={isOperator ? t({ en: 'Business description', th: 'รายละเอียดธุรกิจ', zh: '商家简介' }) : t({ en: 'About you', th: 'เกี่ยวกับคุณ', zh: '个人简介' })} multiline value={bio} onChangeText={setBio} placeholder={isOperator ? t({ en: 'Describe your business and services', th: 'แนะนำธุรกิจ สินค้า หรือบริการ', zh: '介绍您的店铺与服务' }) : t({ en: 'Tell people about yourself', th: 'เขียนแนะนำตัวเองสั้นๆ', zh: '介绍一下您自己' })} placeholderTextColor="#8AA0AF" style={[styles.input, styles.bioInput]} />
+      </> : null}
       {message ? <Label size={11} colour={message.ok ? '#15803D' : '#DC2626'} style={{ marginTop: 10 }}>{message.text}</Label> : null}
       <Pressable onPress={() => void save()} disabled={saving || !dirty} style={[styles.save, !dirty && styles.saveDisabled]}>{saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveText}>{t({ en: 'Save changes', th: 'บันทึกการแก้ไข', zh: '保存修改' })}</Text>}</Pressable>
     </View> : null}

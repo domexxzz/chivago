@@ -780,6 +780,8 @@ export const api = {
       businessName: string | null;
       businessType: OperatorBusinessType | null;
       fullName: string | null;
+      /** What other people see. Null until somebody chooses one, whichever way they signed in. */
+      displayName: string | null;
       email: string | null;
       phone: string | null;
       username: string;
@@ -789,6 +791,9 @@ export const api = {
     }>(
       '/account',
     ),
+
+  /** For every account, where `updateAccountProfile` is only for those with an email and a phone number. */
+  setDisplayName: (name: string) => put<{ displayName: string }>('/account/name', { name }),
 
   updateAccountProfile: (body: { fullName: string; businessName?: string; email: string; phone: string; bio?: string; profilePhotoUrl?: string | null }) =>
     put<{

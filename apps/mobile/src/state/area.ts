@@ -9,8 +9,9 @@
  */
 
 import React from 'react';
-import * as SecureStore from 'expo-secure-store';
 import { DEFAULT_AREA, areaByKey, isAreaKey, type Area, type AreaKey } from '@chivago/core';
+
+import { readSlot, writeSlot } from './slot.ts';
 
 const SLOT = 'chivago.area';
 
@@ -43,25 +44,6 @@ export function placeFromUrl(search?: string): string | null {
   } catch {
     return null;
   }
-}
-
-async function readSlot(slot: string): Promise<string | null> {
-  try {
-    if (await SecureStore.isAvailableAsync()) return await SecureStore.getItemAsync(slot);
-  } catch { /* fall through to the browser */ }
-  try {
-    if (typeof localStorage !== 'undefined') return localStorage.getItem(slot);
-  } catch { /* nowhere to read from */ }
-  return null;
-}
-
-async function writeSlot(slot: string, value: string): Promise<void> {
-  try {
-    if (await SecureStore.isAvailableAsync()) { await SecureStore.setItemAsync(slot, value); return; }
-  } catch { /* fall through */ }
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(slot, value);
-  } catch { /* the choice lasts this session */ }
 }
 
 async function readStored(): Promise<AreaKey | null> {
