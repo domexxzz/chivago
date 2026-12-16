@@ -57,7 +57,9 @@ export function ShareSheet({ clip, onShared, onToast, onClose }: Sharing) {
           <View style={{ borderTopWidth: canMakeStory() ? 1 : 0, borderTopColor: color.neutral200, paddingVertical: 6 }}>
             <SheetRow
               Icon={Music2} label={t({ en: 'Copy the song credit', th: 'คัดลอกเครดิตเพลง', zh: '复制歌曲署名' })} onPress={() => { void copyCredit(); }}
-              note={t({ en: `${song.title} is free to use as long as ${song.artist} is named wherever you post it.`, th: `${song.title} ใช้ฟรีได้ ขอแค่ใส่เครดิต ${song.artist} ทุกที่ที่เอาไปลง`, zh: `${song.title} 可免费使用，发布到其他平台时请注明作者 ${song.artist}。` })}
+              note={song.licence.mustName
+                ? t({ en: `${song.title} is free to use as long as ${song.artist} is named wherever you post it.`, th: `${song.title} ใช้ฟรีได้ ขอแค่ใส่เครดิต ${song.artist} ทุกที่ที่เอาไปลง`, zh: `${song.title} 可免费使用，发布到其他平台时请注明作者 ${song.artist}。` })
+                : t({ en: `${song.title} is free to use anywhere. The credit says where the recording came from, if somebody asks.`, th: `${song.title} ใช้ฟรีได้ทุกที่ เครดิตมีไว้บอกที่มาของเพลง เผื่อมีคนถาม`, zh: `${song.title} 可在任何地方免费使用。如有人询问，署名可说明录音来源。` })}
             />
           </View>
         ) : null}

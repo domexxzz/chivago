@@ -3,7 +3,7 @@
 import React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Check, FolderOpen, Mic, MicOff, Music2, TrendingUp, Waves } from 'lucide-react-native';
-import { SONGS, SONG_LICENCE, type Song } from '@chivago/core';
+import { SONGS, type Song } from '@chivago/core';
 
 import { modeOf } from '../../../clips/studio/modes.ts';
 import type { Settings } from '../../../clips/studio/settings.ts';
@@ -80,9 +80,9 @@ export function SoundSheet({ settings, songs, onSet, onClose }: {
         ))}
         <Body size={13} colour={color.neutral600} style={{ paddingHorizontal: gutter, paddingTop: 4 }}>
           {t({
-            en: `Songs by ${MAKERS}, free to use under ${SONG_LICENCE.short}. Your clip will name the song and who made it.`,
-            th: `เพลงของ ${MAKERS} ใช้ฟรีตามสัญญาอนุญาต ${SONG_LICENCE.short} ชื่อเพลงและคนแต่งจะขึ้นบนคลิปให้เอง`,
-            zh: `歌曲作者：${MAKERS}，依据 ${SONG_LICENCE.short} 免费使用。短片上会自动标注歌名和作者。`,
+            en: `Free to use, by ${MAKERS}. Your clip will name the song and who made it.`,
+            th: `ใช้ฟรี เพลงของ ${MAKERS} ชื่อเพลงและคนทำเพลงจะขึ้นบนคลิปให้เอง`,
+            zh: `免费使用，歌曲作者：${MAKERS}。短片上会自动标注歌名和作者。`,
           })}
         </Body>
         <Group>{t({ en: 'Made for ChivarGo', th: 'เสียงของ ChivarGo', zh: 'ChivarGo 原创' })}</Group>
@@ -111,7 +111,7 @@ export function SoundSheet({ settings, songs, onSet, onClose }: {
 export const GETTING = { en: 'Getting the song…', th: 'กำลังโหลดเพลง…', zh: '正在加载歌曲…' };
 /** For words that are read out, where something else says them to the eye. */
 export const UNSEEN = { position: 'absolute' as const, left: -9999, width: 1, height: 1, opacity: 0 };
-const MAKERS = [...new Set(SONGS.map(({ artist, site }) => `${artist} (${site})`))].join(', ');
+const MAKERS = [...new Set(SONGS.map(({ artist, site, licence }) => `${artist} (${site}) ${licence.short}`))].join(', ');
 
 const Group = ({ children }: { children: string }) => (
   <Heading size={14} style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: 4 }}>{children}</Heading>
