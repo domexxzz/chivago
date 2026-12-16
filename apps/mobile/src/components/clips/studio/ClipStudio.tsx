@@ -22,6 +22,7 @@ import { modeOf } from '../../../clips/studio/modes.ts';
 import { makeRig, type MakeRig } from '../../../clips/studio/rig.ts';
 import type { Settings } from '../../../clips/studio/settings.ts';
 import { drawTextCard, paperAt, type Paper } from '../../../clips/studio/text-card.ts';
+import type { Songs } from '../../../clips/studio/use-songs.ts';
 import { isSeeing, photoOf, useStudio, type Trouble } from '../../../clips/studio/use-studio.ts';
 import { t } from '../../../i18n/locale.ts';
 import { THROUGH } from '../layers.ts';
@@ -49,6 +50,7 @@ export const BROWSER_TOOLS: StudioTools = { makeRig, drawCard: drawTextCard, cam
 
 export interface ClipStudioProps {
   settings: Settings;
+  songs: Songs;
   onSet: (change: Partial<Settings>) => void;
   guest: boolean;
   tools?: StudioTools;
@@ -62,17 +64,19 @@ export interface ClipStudioProps {
 
 type Panel = 'sound' | 'script' | 'layout' | 'drop' | 'leave' | null;
 const HINT_MS = 1900;
+/** For the words that say what to do next. */
+const LONG_HINT_MS = 4500;
 /** A phone held sideways has no room for the note to a guest. The next page says it again. */
 const ROOM_FOR_A_NOTE = 340;
 
-function useHint(): [string | null, (words: string) => void] {
-  const [hint, setHint] = React.useState<{ words: string } | null>(null);
+function useHint(): [string | null, (words: string, ms?: number) => void] {
+  const [hint, setHint] = React.useState<{ words: string; ms: number } | null>(null);
   React.useEffect(() => {
     if (!hint) return undefined;
-    const timer = setTimeout(() => setHint(null), HINT_MS);
+    const timer = setTimeout(() => setHint(null), hint.ms);
     return () => clearTimeout(timer);
   }, [hint]);
-  return [hint?.words ?? null, React.useCallback((words: string) => setHint({ words }), [])];
+  return [hint?.words ?? null, React.useCallback((words: string, ms = HINT_MS) => setHint({ words, ms }), [])];
 }
 
 const TROUBLE: Record<Trouble, () => string> = {
@@ -81,7 +85,7 @@ const TROUBLE: Record<Trouble, () => string> = {
   lost: () => t({ en: 'That was not saved. Please film it again.', th: 'บันทึกไม่สำเร็จ ลองถ่ายใหม่อีกครั้ง', zh: '保存失败，请重新拍摄。' }),
 };
 
-export function ClipStudio({ settings: set, onSet, guest, tools = BROWSER_TOOLS, onClose, onMade, onPick, onIdeas, onWatch }: ClipStudioProps) {
+export function ClipStudio({ settings: set, songs, onSet, guest, tools = BROWSER_TOOLS, onClose, onMade, onPick, onIdeas, onWatch }: ClipStudioProps) {
   const [page, setPage] = React.useState({ w: 390, h: 760 });
   const [tab, setTab] = React.useState<StudioTab>('camera');
   const [panel, setPanel] = React.useState<Panel>(null);
@@ -94,8 +98,11 @@ export function ClipStudio({ settings: set, onSet, guest, tools = BROWSER_TOOLS,
   // A collage is a photo. The choice is remembered, and does nothing to a clip.
   const settings = React.useMemo(() => (set.mode === 'photo' ? set : { ...set, layout: 'one' as const }), [set]);
   const studio = useStudio({
-    settings, wanted: tab === 'camera' && !card, makeRig: tools.makeRig, onMade, onTrouble: (trouble) => say(TROUBLE[trouble]()),
+    settings, wanted: tab === 'camera' && !card, songComing: songs.coming !== null, makeRig: tools.makeRig, onMade, onTrouble: (trouble) => say(TROUBLE[trouble]()),
   });
+  React.useEffect(() => {
+    if (songs.lost) say(t({ en: 'The song did not load. Press Add sound to try again.', th: 'โหลดเพลงไม่สำเร็จ กด "เพิ่มเสียง" เพื่อลองอีกครั้ง', zh: '歌曲加载失败，请点“添加声音”重试。' }), LONG_HINT_MS);
+  }, [songs.lost, say]);
   const { camera, take, started } = studio;
   const plan = planPage(page);
   const { stage, over } = plan;
@@ -121,6 +128,8 @@ export function ClipStudio({ settings: set, onSet, guest, tools = BROWSER_TOOLS,
   const shoot = () => {
     if (card) void useCard();
     else if (refused && !started) { if (canFilmHere()) phoneCamera(); else library(); }
+    // Begun now it would have no song in it, and the sound cannot change in the middle of a clip.
+    else if (film && songs.coming) say(t({ en: 'The song is still on its way. Press again in a moment.', th: 'เพลงยังโหลดไม่เสร็จ รอสักครู่แล้วกดอีกครั้ง', zh: '歌曲仍在加载，请稍后再按一次。' }));
     else studio.press();
   };
 
@@ -134,7 +143,7 @@ export function ClipStudio({ settings: set, onSet, guest, tools = BROWSER_TOOLS,
     <View onLayout={({ nativeEvent: { layout } }) => setPage({ w: layout.width, h: layout.height })} style={{ flex: 1, backgroundColor: '#000000', overflow: 'hidden' }}>
       <View style={[{ position: 'absolute', left: 0, right: 0, top: 0, zIndex: 2 }, THROUGH]}>
         <TopRow
-          sound={set.sound} onClose={() => (started ? setPanel('leave') : onClose())}
+          sound={set.sound} coming={songs.coming !== null} onClose={() => (started ? setPanel('leave') : onClose())}
           onSound={tools.able && tab === 'camera' && idle && !started ? () => setPanel('sound') : undefined}
           onFlip={tab === 'camera' && !card && isSeeing(camera) && still ? () => { void flip(); } : undefined}
         />
@@ -171,7 +180,7 @@ export function ClipStudio({ settings: set, onSet, guest, tools = BROWSER_TOOLS,
       {tab === 'live' ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: ROWS.foot }}><LivePanel onCamera={() => showCamera(null, film ? {} : { mode: 'long' })} /></View> : null}
       {idle && !started ? <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}><FootRow tab={tab} wide={Math.min(page.w, 460)} onTab={setTab} onLibrary={library} /></View> : null}
 
-      {panel === 'sound' ? <SoundSheet settings={set} onSet={onSet} onClose={() => setPanel(null)} /> : null}
+      {panel === 'sound' ? <SoundSheet settings={set} songs={songs} onSet={onSet} onClose={() => setPanel(null)} /> : null}
       {panel === 'script' ? <ScriptSheet script={set.script} pace={set.pace} onUse={(script, pace) => { onSet({ script, pace }); setPanel(null); }} onClose={() => setPanel(null)} /> : null}
       {panel === 'layout' ? (
         <LayoutSheet

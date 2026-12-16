@@ -9,11 +9,13 @@
 import React from 'react';
 import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Clapperboard } from 'lucide-react-native';
+import type { Song } from '@chivago/core';
 
 import { api, type CommunityPost } from '../api/client.ts';
 import { pick, tooMuch, type PickResult, type Picked } from '../clips/picked.ts';
 import { preparePost, type ReadyPost } from '../clips/post-clip.ts';
 import { FIRST_SETTINGS, type Settings } from '../clips/studio/settings.ts';
+import { useSongs } from '../clips/studio/use-songs.ts';
 import { firstTrim, type Trim } from '../clips/trim.ts';
 import { declineName, useUnnamed } from '../clips/unnamed.ts';
 import { coverTimes, useClipSource, useCovers } from '../clips/use-clip-source.ts';
@@ -38,10 +40,12 @@ const WIDE_FROM = 820;
 type Phase = { is: 'editing' } | { is: 'naming' } | { is: 'making'; part: number } | { is: 'sending' } | { is: 'quiet'; ready: ReadyPost };
 
 export function ClipComposerScreen({
-  initialCaption = '', guest = false, tools, onBack, onPosted, onToast, onWatch, onIdeas,
+  initialCaption = '', song = null, guest = false, tools, onBack, onPosted, onToast, onWatch, onIdeas,
 }: {
   /** Words to start with, from a creator's brief. */
   initialCaption?: string;
+  /** The song of a clip they were watching, to film their own to. */
+  song?: Song | null;
   guest?: boolean;
   /** A camera to use in place of the browser's: for a test. */
   tools?: StudioTools;
@@ -59,11 +63,17 @@ export function ClipComposerScreen({
   const [unnamed, settleName] = useUnnamed(guest);
   // Kept up here, so that coming back from the next page finds the camera as it was left.
   const [settings, setSettings] = React.useState<Settings>(FIRST_SETTINGS);
+  const songs = useSongs((sound) => setSettings((now) => ({ ...now, sound })), song);
   const changeSettings = React.useCallback((change: Partial<Settings>) => setSettings((now) => ({ ...now, ...change })), []);
+  const use = (film: Picked) => {
+    // They went on without it, and need not be told again when they come back to the camera.
+    if (songs.lost) songs.giveUp();
+    setPicked(film);
+  };
 
   const choose = async (from: 'camera' | 'library', want: 'video' | 'image' | 'either') => {
     const result = await pick(from, want);
-    if (result && 'picked' in result) setPicked(result.picked);
+    if (result && 'picked' in result) use(result.picked);
     else if (result) onToast(refusal(result));
   };
 
@@ -76,8 +86,8 @@ export function ClipComposerScreen({
   if (!picked) {
     return (
       <ClipStudio
-        settings={settings} onSet={changeSettings} guest={guest} tools={tools}
-        onClose={onBack} onMade={(film) => { made.current = film; setPicked(film); }}
+        settings={settings} songs={songs} onSet={changeSettings} guest={guest} tools={tools}
+        onClose={onBack} onMade={(film) => { made.current = film; use(film); }}
         onPick={(from, want) => { void choose(from, want); }} onWatch={onWatch} onIdeas={onIdeas}
       />
     );

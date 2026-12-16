@@ -12,6 +12,7 @@ import { songOf } from '@chivago/core';
 import { useAuthedImage } from '../../api/authed-image.ts';
 import type { CommunityAuthor, CommunityPost } from '../../api/client.ts';
 import { captionParts } from '../../clips/caption.ts';
+import { USE_SOUND } from '../../clips/names.ts';
 import { formatInteger } from '../../i18n/format.ts';
 import { t } from '../../i18n/locale.ts';
 import { useReduceMotion } from '../reduce-motion.ts';
@@ -37,6 +38,8 @@ export interface ClipActions {
   onAuthor: () => void;
   onPlace: () => void;
   onSong: () => void;
+  /** Film one of their own to the song in this one. Left out where the app cannot. */
+  onUseSong?: () => void;
   onTogglePause: () => void;
 }
 
@@ -204,10 +207,13 @@ function Words({ clip, actions, low, raised }: { clip: CommunityPost; actions: C
             />
           ) : null}
           {song ? (
-            <Tag
-              Icon={Music2} words={`${song.title} · ${song.artist}`} onPress={actions.onSong}
-              label={t({ en: `Song: ${song.title} by ${song.artist}`, th: `เพลง ${song.title} ของ ${song.artist}`, zh: `歌曲：${song.title}，作者 ${song.artist}` })}
-            />
+            <View style={[THROUGH, { maxWidth: '100%', flexDirection: 'row', gap: 8 }]}>
+              <Tag
+                Icon={Music2} words={song.title} under={song.artist} onPress={actions.onSong}
+                label={t({ en: `Song: ${song.title} by ${song.artist}`, th: `เพลง ${song.title} ของ ${song.artist}`, zh: `歌曲：${song.title}，作者 ${song.artist}` })}
+              />
+              {actions.onUseSong ? <UseSong title={song.title} onPress={actions.onUseSong} /> : null}
+            </View>
           ) : null}
         </View>
       ) : null}
@@ -215,19 +221,37 @@ function Words({ clip, actions, low, raised }: { clip: CommunityPost; actions: C
   );
 }
 
-function Tag({ Icon, words, label, onPress }: { Icon: typeof MapPin; words: string; label: string; onPress: () => void }) {
+/** Beside the song, because that is what it is about, and white, because it is the one thing here that begins something. */
+function UseSong({ title, onPress }: { title: string; onPress: () => void }) {
+  const words = t(USE_SOUND);
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${words}${t({ en: ': ', th: ' ', zh: '：' })}${title}`}
+      style={({ pressed }) => ({ minHeight: 44, flexShrink: 0, paddingHorizontal: 14, borderRadius: 22, justifyContent: 'center', backgroundColor: '#FFFFFF', opacity: pressed ? 0.75 : 1 })}
+    >
+      <Label size={11} tracking={0.02} colour="#04313F" style={{ textTransform: 'none' }}>{words}</Label>
+    </Pressable>
+  );
+}
+
+function Tag({ Icon, words, under, label, onPress }: { Icon: typeof MapPin; words: string; under?: string; label: string; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
       style={({ pressed }) => ({
-        maxWidth: '100%', minHeight: 36, paddingHorizontal: 12, borderRadius: 18,
+        maxWidth: '100%', flexShrink: 1, minHeight: under ? 44 : 36, paddingHorizontal: under ? 14 : 12, borderRadius: under ? 22 : 18,
         flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: pressed ? 'rgba(4,20,28,0.8)' : 'rgba(4,20,28,0.55)',
       })}
     >
       <Icon size={15} color="#FFFFFF" />
-      <Label size={11} tracking={0.02} colour="#FFFFFF" numberOfLines={1} style={{ flexShrink: 1, textTransform: 'none' }}>{words}</Label>
+      <View style={{ flexShrink: 1, minWidth: 0 }}>
+        <Label size={11} tracking={0.02} colour="#FFFFFF" numberOfLines={1} style={{ textTransform: 'none' }}>{words}</Label>
+        {under ? <Label size={11} tracking={0.02} colour="#CFE6EE" numberOfLines={1} style={{ textTransform: 'none' }}>{under}</Label> : null}
+      </View>
     </Pressable>
   );
 }

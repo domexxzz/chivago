@@ -17,3 +17,5 @@ import type { Bilingual } from '@chivago/core';
 
 export const POST_A_SPARK: Bilingual = { en: 'Post a Spark', th: 'ลง Spark', zh: '发布 Spark' };
 export const WATCH_SPARKS: Bilingual = { en: 'Watch Sparks', th: 'ดู Sparks', zh: '观看 Sparks' };
+/** On a clip, and in the panel about its song: film one of your own to the same one. */
+export const USE_SOUND: Bilingual = { en: 'Use this sound', th: 'ใช้เสียงนี้', zh: '使用此声音' };
