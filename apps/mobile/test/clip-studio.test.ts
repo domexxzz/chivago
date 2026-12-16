@@ -92,31 +92,50 @@ describe('every part of the camera page', () => {
     ui.unmount();
   });
 
-  test('a camera that is still opening is said in words, and never with a wheel', async () => {
-    const rig = fakeRig();
-    const opening = (ui: Mounted, when: string) => {
-      assert.match(ui.text(), /press Allow/, when);
-      assert.equal(wheels(ui), 0, `a wheel ${when}`);
+  describe('while the camera opens', () => {
+    /** A page whose camera has not come, and the way to say it has. */
+    const waiting = async () => {
+      const rig = fakeRig();
+      let come = () => {};
+      rig.answers.opens = () => new Promise<void>((done) => { come = done; });
+      const { ui } = await studio({ rig });
+      return { ui, arrives: async (opened: Opened) => { rig.answers.opened = opened; come(); await pass(100); } };
     };
-    let come = () => {};
-    const slowly = () => { rig.answers.opens = () => new Promise<void>((done) => { come = done; }); };
-    const arrives = async (opened: Opened) => { rig.answers.opened = opened; come(); await pass(100); };
-    slowly();
-    const { ui } = await studio({ rig });
-    opening(ui, 'on the way in');
-    await arrives(ON);
-    assert.doesNotMatch(ui.text(), /press Allow/);
-    await ui.press('LIVE');
-    await ui.press('Camera');
-    await pass(0);
-    opening(ui, 'on the way back from another page');
-    await arrives({ is: 'refused', why: 'busy' });
-    await ui.pressText(/^Try again$/);
-    await pass(0);
-    opening(ui, 'on another try');
-    await arrives(ON);
-    assert.doesNotMatch(ui.text(), /press Allow/);
-    ui.unmount();
+
+    test('one that comes in good time is not talked about', async () => {
+      const { ui, arrives } = await waiting();
+      await pass(3500);
+      assert.doesNotMatch(ui.text(), /press Allow/);
+      await arrives(ON);
+      await pass(5000);
+      assert.doesNotMatch(ui.text(), /press Allow/);
+      ui.unmount();
+    });
+
+    test('one that does not come is said in words, and never with a wheel, whichever way they came', async () => {
+      const { ui, arrives } = await waiting();
+      const late = async (when: string) => {
+        assert.doesNotMatch(ui.text(), /press Allow/, `too soon ${when}`);
+        assert.equal(wheels(ui), 0, `a wheel ${when}`);
+        await pass(4500);
+        assert.match(ui.text(), /press Allow/, when);
+        assert.equal(wheels(ui), 0, `a wheel ${when}`);
+      };
+      await late('on the way in');
+      await arrives(ON);
+      assert.doesNotMatch(ui.text(), /press Allow/);
+      await ui.press('LIVE');
+      await ui.press('Camera');
+      await pass(0);
+      await late('on the way back from another page');
+      await arrives({ is: 'refused', why: 'busy' });
+      await ui.pressText(/^Try again$/);
+      await pass(0);
+      await late('on another try');
+      await arrives(ON);
+      assert.doesNotMatch(ui.text(), /press Allow/);
+      ui.unmount();
+    });
   });
 
   test('leaving turns the camera off', async () => {
@@ -445,7 +464,7 @@ describe('the rest of the tools', () => {
       await ui.press('LIVE');
       await come();
       await ui.press('Camera');
-      await pass(0);
+      await pass(4500);
       assert.match(ui.text(), /Opening the camera/);
       ui.unmount();
     });

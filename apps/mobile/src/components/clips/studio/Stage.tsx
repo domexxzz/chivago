@@ -18,7 +18,7 @@ import { Pill } from './parts.tsx';
 const part = (n: number) => `${n * 100}%` as `${number}%`;
 const FILL = { position: 'absolute', inset: 0, width: '100%', height: '100%' } as const;
 /**
- * A phone in use went past the second and a half this once was, so it is left to it.
+ * A phone in use took longer than a second and a half to bring a camera, so it is left to it.
  * One that has not answered by now may be waiting for the person, so it is said.
  */
 const SILENT_MS = 4000;
@@ -69,8 +69,7 @@ export function Stage({
       </View>
       {lighting ? <View style={[StyleSheet.absoluteFill, { borderWidth: 30, borderRadius: 30, borderColor: '#FFFFFF', pointerEvents: 'none' }]} /> : null}
       {bright ? <View style={[StyleSheet.absoluteFill, { backgroundColor: '#FFFFFF' }]} /> : null}
-      {!dark && camera.is === 'opening' ? <Opening /> : null}
-      {!dark && turning ? <Unanswered /> : null}
+      {!dark && (camera.is === 'opening' || turning) ? <Unanswered over={turning} /> : null}
       {!dark && camera.is === 'refused' ? <Refused why={camera.why} kept={studio.started} onRetry={studio.retry} onPhoneCamera={onPhoneCamera} onLibrary={onLibrary} /> : null}
       <Count left={take.is === 'counting' ? take.left : null} />
       {children}
@@ -94,18 +93,17 @@ function Thirds() {
 
 const MIDDLE = { alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14 } as const;
 
-/** Nothing, unless the other camera does not answer: the last picture is still up. */
-function Unanswered() {
+/**
+ * Nothing, unless the camera does not answer. Then words and never a wheel: it
+ * is the person who may be waited for. `over`: there is a picture behind them.
+ */
+function Unanswered({ over }: { over: boolean }) {
   const [late, setLate] = React.useState(false);
   React.useEffect(() => {
     const timer = setTimeout(() => setLate(true), SILENT_MS);
     return () => clearTimeout(timer);
   }, []);
-  return late ? <Opening over /> : null;
-}
-
-/** Words and never a wheel: it is the person who may be waited for. `over`: there is a picture behind them. */
-function Opening({ over = false }: { over?: boolean }) {
+  if (!late) return null;
   return (
     <View role="status" style={[StyleSheet.absoluteFill, MIDDLE, over ? { backgroundColor: 'rgba(4,20,28,0.55)' } : null]}>
       <Body size={14} colour="#FFFFFF" style={{ textAlign: 'center', maxWidth: 260 }}>
