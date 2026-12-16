@@ -6,6 +6,7 @@
  * middle of a clip, because what is filmed is the drawing and not the camera.
  */
 
+import { letMicGo, playsAloud } from './aloud.ts';
 import { BLANK, hasTorch, openCamera, openMic, refusalOf, setTorch, type Cameras, type Facing, type Refusal } from './camera.ts';
 import { CLIP_SIZE, type LayoutKey } from './frame.ts';
 import { composed } from './photo.ts';
@@ -98,7 +99,7 @@ class StudioRig implements Rig {
     this.cameras?.picture.stop();
     try {
       const cameras = await openCamera(facing, wantMic && !mic);
-      if (turn !== this.turn) { cameras.picture.stop(); cameras.mic?.stop(); return { is: 'stale' }; }
+      if (turn !== this.turn) { cameras.picture.stop(); letMicGo(cameras.mic); return { is: 'stale' }; }
       this.cameras = { ...cameras, mic: cameras.mic ?? mic };
       cameras.picture.addEventListener('ended', () => { if (turn === this.turn) this.parts.onLost('busy'); });
       this.plugMic();
@@ -131,8 +132,10 @@ class StudioRig implements Rig {
 
   shut(): void {
     this.turn += 1;
+    // They have left, or there is nothing to film. Music from another app may have the phone back.
+    playsAloud(false);
     this.cameras?.picture.stop();
-    this.cameras?.mic?.stop();
+    letMicGo(this.cameras?.mic);
     this.cameras = null;
     this.parts.video.srcObject = null;
   }
@@ -141,11 +144,11 @@ class StudioRig implements Rig {
     // The question can stand on the screen for a while, and they may have changed their mind behind it.
     const asked = ++this.asked;
     if (!this.cameras) return false;
-    if (!on) { this.cameras.mic?.stop(); this.cameras = { ...this.cameras, mic: null }; return false; }
+    if (!on) { letMicGo(this.cameras.mic); this.cameras = { ...this.cameras, mic: null }; return false; }
     if (this.cameras.mic?.readyState === 'live') return true;
     const { turn } = this;
     const mic = await openMic();
-    if (asked !== this.asked || turn !== this.turn || !this.cameras) { mic?.stop(); return this.cameras?.mic != null; }
+    if (asked !== this.asked || turn !== this.turn || !this.cameras) { letMicGo(mic); return this.cameras?.mic != null; }
     this.cameras = { ...this.cameras, mic };
     this.plugMic();
     return mic !== null;
@@ -174,6 +177,8 @@ class StudioRig implements Rig {
   }
 
   film(sound: Sound | null, withMic: boolean): void {
+    // Said before anything is begun: the phone may set its sound up again when it hears it.
+    if (sound) playsAloud(true);
     if (!this.recorder) {
       this.withMic = withMic;
       this.played = 0;

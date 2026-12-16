@@ -1,6 +1,7 @@
 /** A sound to film to: a tune of ours, a song, or a file off the phone. Browser only. */
 
 import type { Localised, Song } from '@chivago/core';
+import { playsAloud } from './aloud.ts';
 import { TUNE_RATE, TUNES, playTune, type TuneKey } from './tunes.ts';
 
 export interface Sound {
@@ -25,7 +26,7 @@ export function speaker(): AudioContext {
 }
 
 /** Nothing is being played or listened to any more. A speaker left awake keeps the phone's sound to itself. */
-export const quieten = (): void => { if (shared?.state === 'running') void shared.suspend(); };
+export const quieten = (): void => { playsAloud(false); if (shared?.state === 'running') void shared.suspend(); };
 
 const made = new Map<TuneKey, Sound>();
 export function tuneSound(key: TuneKey): Sound {
@@ -83,6 +84,7 @@ export const beginAt = (sound: Sound, to: number): Sound =>
 
 /** Play it round and round to whatever is given, from `at` seconds after its beginning. Returns the way to stop it. */
 export function playInto(sound: Sound, outs: readonly AudioNode[], at = 0): () => void {
+  playsAloud(true);
   const context = speaker();
   const source = context.createBufferSource();
   source.buffer = sound.heard;

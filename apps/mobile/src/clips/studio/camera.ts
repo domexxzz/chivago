@@ -1,5 +1,7 @@
 /** Asking for the camera and the microphone, and saying why when there is none. */
 
+import { askForMic } from './aloud.ts';
+
 export type Facing = 'user' | 'environment';
 
 /**
@@ -45,7 +47,7 @@ async function onlyTheMic(err: unknown): Promise<boolean> {
 export async function openCamera(facing: Facing, wantMic: boolean): Promise<Cameras> {
   const devices = navigator.mediaDevices;
   const stream = wantMic
-    ? await devices.getUserMedia({ video: picture(facing), audio: true }).catch(async (err: unknown) => {
+    ? await askForMic(() => devices.getUserMedia({ video: picture(facing), audio: true })).catch(async (err: unknown) => {
       if (await onlyTheMic(err)) return devices.getUserMedia({ video: picture(facing) });
       throw err;
     })
@@ -59,7 +61,7 @@ export async function openCamera(facing: Facing, wantMic: boolean): Promise<Came
 
 export async function openMic(): Promise<MediaStreamTrack | null> {
   try {
-    return (await navigator.mediaDevices.getUserMedia({ audio: true })).getAudioTracks()[0] ?? null;
+    return (await askForMic(() => navigator.mediaDevices.getUserMedia({ audio: true }))).getAudioTracks()[0] ?? null;
   } catch (err) {
     console.warn('[chivago] studio: no microphone', err);
     return null;

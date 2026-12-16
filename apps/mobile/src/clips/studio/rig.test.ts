@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, mock, test } from 'node:test';
 
 import type { Refusal } from './camera.ts';
 import { makeRig, type Rig } from './rig.ts';
+import { playInto, speaker, type Sound } from './sounds.ts';
 
 /* A browser made of nothing: enough of one to see which camera and which microphone are still on. */
 
@@ -55,7 +56,7 @@ const settle = async () => { for (let i = 0; i < 8; i += 1) await Promise.resolv
 const frames = async () => { for (let i = 0; i < 4; i += 1) await new Promise((done) => { setImmediate(done); }); };
 
 const put = (name: string, value: unknown) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
-const NAMES = ['navigator', 'document', 'MediaRecorder', 'MediaStream', 'HTMLCanvasElement', 'requestAnimationFrame', 'cancelAnimationFrame'];
+const NAMES = ['AudioContext', 'navigator', 'document', 'MediaRecorder', 'MediaStream', 'HTMLCanvasElement', 'requestAnimationFrame', 'cancelAnimationFrame'];
 let before: [string, PropertyDescriptor | undefined][] = [];
 
 beforeEach(() => {
@@ -221,4 +222,154 @@ test('a phone that will not record leaves nothing running behind it', async () =
   assert.equal(drawn.length, 1);
   assert.equal(on(drawn), 0);
   rig.close();
+});
+
+describe('the song somebody films to, on an iPhone switched to silent', () => {
+  /** Where in the song each one playing out loud began. */
+  let playing: number[] = [];
+  class Speaker {
+    state = 'running'; destination = {};
+    async resume() {}
+    async suspend() {}
+    createMediaStreamDestination() { return { stream: new Stream([new Track('audio')]) }; }
+    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+    createBufferSource() {
+      const outs: unknown[] = [];
+      let began = 0;
+      return {
+        connect: (out: unknown) => { outs.push(out); }, disconnect() {},
+        start: (_: number, at: number) => { began = at; if (outs.includes(this.destination)) playing = [...playing, at]; },
+        stop: () => { playing = playing.filter((at) => at !== began); },
+      };
+    }
+  }
+  class Recorder extends EventTarget {
+    static isTypeSupported() { return true; }
+    state = 'inactive'; mimeType = 'video/mp4';
+    start() { this.state = 'recording'; }
+    pause() { this.state = 'paused'; }
+    resume() { this.state = 'recording'; }
+    stop() {
+      this.state = 'inactive';
+      this.dispatchEvent(Object.assign(new Event('dataavailable'), { data: new Blob(['film']) }));
+      this.dispatchEvent(new Event('stop'));
+    }
+  }
+  /** As Safari has it: told that the page only plays, it ends every microphone, and lends none. */
+  const session = {
+    now: 'auto',
+    get type() { return this.now; },
+    set type(to: string) { this.now = to; if (to === 'playback') mics.forEach((mic) => mic.stop()); },
+  };
+  /** A song comes out of a silent phone when the page has said that it plays, or while it is listening. */
+  const isHeard = () => playing.length > 0 && (session.type === 'playback' || on(mics) > 0);
+  const song = { key: 'sneaky-snitch', heard: { duration: 62 }, from: 0 } as unknown as Sound;
+  /** Pressed in the panel, which plays it before the page has thought about the microphone. */
+  const press = () => playInto(song, [speaker().destination]);
+
+  beforeEach(() => {
+    playing = [];
+    session.now = 'auto';
+    put('AudioContext', Speaker);
+    put('MediaRecorder', Recorder);
+    const { mediaDevices } = navigator;
+    const ask = mediaDevices.getUserMedia.bind(mediaDevices);
+    put('navigator', {
+      audioSession: session,
+      mediaDevices: { getUserMedia: async (want: MediaStreamConstraints) => {
+        const lent = await ask(want);
+        if (session.type === 'playback') lent.getAudioTracks().forEach((mic) => mic.stop());
+        return lent;
+      } },
+    });
+  });
+
+  test('is heard from the first moment of the clip to its last, and goes on where it was after a rest', async () => {
+    let now = 1000;
+    mock.method(performance, 'now', () => now);
+    const { rig } = stand();
+    await rig.open('environment', false);
+    rig.film(song, false);
+    assert.ok(isHeard(), 'nobody filming could hear it');
+    assert.deepEqual(playing, [0]);
+    now += 4000;
+    rig.hold();
+    assert.deepEqual(playing, []);
+    now += 9000;
+    rig.film(song, false);
+    assert.ok(isHeard(), 'it was not heard after the rest');
+    assert.deepEqual(playing, [4]);
+    await rig.finish();
+    assert.deepEqual(playing, []);
+    rig.close();
+    assert.equal(session.type, 'auto', 'the phone was not given its sound back');
+  });
+
+  test('is heard with the microphone on as well, which is not taken away for it', async () => {
+    const { rig } = stand();
+    await rig.open('environment', true);
+    press()();
+    rig.film(song, true);
+    assert.ok(isHeard());
+    assert.equal(on(mics), 1, 'the voice was lost');
+    rig.close();
+  });
+
+  test('is heard as it is chosen, as soon as the microphone it makes needless is put down', async () => {
+    const { rig } = stand();
+    await rig.open('environment', true);
+    const stop = press();
+    assert.equal(on(mics), 1, 'the microphone was taken before anybody said to');
+    await rig.listen(false);
+    assert.ok(isHeard());
+    stop();
+    rig.close();
+  });
+
+  test('does not stand in the way of a microphone asked for after it, or of one that comes with the other camera', async () => {
+    const { rig } = stand();
+    await rig.open('environment', false);
+    press()();
+    assert.equal(await rig.listen(true), true);
+    assert.equal(on(mics), 1);
+    await rig.listen(false);
+    assert.equal((await rig.open('user', true)).is, 'on');
+    assert.equal(on(mics), 1);
+    rig.close();
+  });
+
+  test('gives the phone its sound back when they go to another app, and is heard again when they come back to finish', async () => {
+    const { rig } = stand();
+    await rig.open('environment', false);
+    rig.film(song, false);
+    rig.hold();
+    rig.shut();
+    assert.equal(session.type, 'auto');
+    await rig.open('environment', false);
+    rig.film(song, false);
+    assert.ok(isHeard());
+    rig.close();
+  });
+
+  test('does not cost them the camera when the phone will not be told', async () => {
+    mock.method(console, 'warn', () => {});
+    const { rig } = stand();
+    await rig.open('environment', false);
+    Object.defineProperty(navigator, 'audioSession', { value: { get type() { return 'auto'; }, set type(_: string) { throw new Error('no'); } } });
+    press()();
+    assert.equal((await rig.open('user', true)).is, 'on');
+    assert.equal(on(mics), 1);
+    rig.close();
+  });
+
+  test('is heard when the microphone was refused', async () => {
+    const { rig } = stand();
+    await rig.open('environment', false);
+    mock.method(console, 'warn', () => {});
+    mock.method(navigator.mediaDevices, 'getUserMedia', async () => { throw new DOMException('no', 'NotAllowedError'); });
+    assert.equal(await rig.listen(true), false);
+    rig.film(song, true);
+    assert.ok(isHeard());
+    rig.close();
+  });
 });

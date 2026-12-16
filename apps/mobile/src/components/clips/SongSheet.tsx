@@ -1,9 +1,9 @@
-/** Whose song is in a clip. The licence asks for this much: the song, who made it, its terms, and where to find both. */
+/** Whose song is in a clip. Most of the licences ask for this much: the song, who made it, its terms, and where to find both. */
 
 import React from 'react';
 import { Linking, View } from 'react-native';
 import { FileText, Music2, Video } from 'lucide-react-native';
-import { SONG_LICENCE, type Song } from '@chivago/core';
+import type { Song } from '@chivago/core';
 
 import { t } from '../../i18n/locale.ts';
 import { color, gutter } from '../../theme/index.ts';
@@ -29,9 +29,9 @@ export function SongSheet({ song, onUse, onToast, onClose }: {
         <Body size={14} colour={color.text}>{song.artist}</Body>
         <Body size={13} colour={color.neutral700} style={{ marginTop: 4 }}>
           {t({
-            en: `Used under ${SONG_LICENCE.short}, cut to fit a clip.`,
-            th: `ใช้ตามสัญญาอนุญาต ${SONG_LICENCE.short} ตัดให้พอดีกับคลิป`,
-            zh: `依据 ${SONG_LICENCE.short} 许可使用，已剪短以适合短片。`,
+            en: `Used under ${song.licence.short}, cut to fit a clip.`,
+            th: `ใช้ตามสัญญาอนุญาต ${song.licence.short} ตัดให้พอดีกับคลิป`,
+            zh: `依据 ${song.licence.short} 许可使用，已剪短以适合短片。`,
           })}
         </Body>
       </View>
@@ -42,7 +42,7 @@ export function SongSheet({ song, onUse, onToast, onClose }: {
       ) : null}
       <View style={{ paddingBottom: 26 }}>
         <SheetRow Icon={Music2} onPress={() => go(song.page)} label={t({ en: `The whole song on ${song.site}`, th: `ฟังเพลงเต็มที่ ${song.site}`, zh: `在 ${song.site} 收听完整歌曲` })} />
-        <SheetRow Icon={FileText} onPress={() => go(SONG_LICENCE.url)} label={t({ en: 'Read the licence', th: 'อ่านสัญญาอนุญาต', zh: '阅读许可协议' })} />
+        <SheetRow Icon={FileText} onPress={() => go(song.licence.url)} label={t({ en: 'Read the licence', th: 'อ่านสัญญาอนุญาต', zh: '阅读许可协议' })} />
       </View>
     </Sheet>
   );

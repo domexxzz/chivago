@@ -4,7 +4,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync, readdirSync } from 'node:fs';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { act, createElement as h, useReducer } from 'react';
-import { ScrollView } from 'react-native';
+import { Linking, ScrollView } from 'react-native';
 import { SONGS, songCredit, songOf } from '@chivago/core';
 
 import type { MakeRig, Rig } from '../src/clips/studio/rig.ts';
@@ -20,6 +20,8 @@ import { mount, mountScreen, server, settle } from './interact.ts';
 
 const SONG = SONGS[0]!;
 const OTHER = SONGS[1]!;
+/** One that asks for nothing, not even to have its maker named. */
+const GIVEN = songOf('chopin-nocturne')!;
 
 /** What is heard, by the name of the file it was read from. */
 let playing: string[] = [];
@@ -89,7 +91,7 @@ describe('choosing a song', () => {
       assert.ok(ui.find(song.title), song.title);
       assert.ok(ui.text().includes(song.idea.en), song.idea.en);
     }
-    assert.match(ui.text(), /Kevin MacLeod \(incompetech\.com\).*CC BY 4\.0/);
+    for (const { artist, site, licence } of SONGS) assert.ok(ui.text().includes(`${artist} (${site}) ${licence.short}`), `${artist} is not said to be under ${licence.short}`);
     assert.deepEqual(asked, [], 'songs nobody asked for were fetched');
     ui.unmount();
   });
@@ -125,6 +127,21 @@ describe('choosing a song', () => {
     await ui.press('Only what the microphone hears');
     assert.equal(set.now.sound, null);
     assert.deepEqual(playing, []);
+    ui.unmount();
+  });
+
+  test('one being heard stops when they go to another app, and is still the one chosen', async () => {
+    songFiles();
+    const page = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+    lend(globalThis, 'document', page);
+    const { ui, set } = await sheet();
+    await ui.press(SONG.title);
+    await settle();
+    assert.deepEqual(playing, [SONG.key]);
+    page.visibilityState = 'hidden';
+    act(() => { page.dispatchEvent(new Event('visibilitychange')); });
+    assert.deepEqual(playing, []);
+    assert.equal(set.now.sound?.key, SONG.key);
     ui.unmount();
   });
 
@@ -266,6 +283,18 @@ describe('a clip filmed to a song', () => {
     ui.unmount();
   });
 
+  test('names the licence of that song, and not of the others', async () => {
+    const opened: string[] = [];
+    lend(Linking, 'openURL', async (url: string) => { opened.push(url); });
+    const ui = await watch({ sound: GIVEN.key });
+    await ui.press(`Song: ${GIVEN.title} by ${GIVEN.artist}`);
+    assert.match(ui.text(), /Used under CC0 1\.0/);
+    await ui.press('Read the licence');
+    await ui.press(`The whole song on ${GIVEN.site}`);
+    assert.deepEqual(opened, [GIVEN.licence.url, GIVEN.page]);
+    ui.unmount();
+  });
+
   test('says nothing about a song when there is none, or an older server does not mention it', async () => {
     for (const sound of [null, undefined, 'gone']) {
       const ui = await watch({ sound } as Parameters<typeof clip>[0]);
@@ -284,6 +313,15 @@ describe('a clip filmed to a song', () => {
     assert.equal(copied[0], songCredit(songOf(SONG.key)!));
     assert.match(copied[1]!, /credit/i);
     mine.unmount();
+    const named = share({ mine: true, sound: SONG.key });
+    assert.match(named.text(), /as long as Kevin MacLeod is named/);
+    named.unmount();
+    const given = share({ mine: true, sound: GIVEN.key });
+    assert.doesNotMatch(given.text(), /as long as/);
+    await given.press('Copy the song credit');
+    await settle();
+    assert.ok(copied.includes(songCredit(GIVEN)));
+    given.unmount();
     const theirs = share({ mine: false, sound: SONG.key });
     assert.equal(theirs.find('Copy the song credit'), undefined);
     theirs.unmount();
