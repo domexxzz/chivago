@@ -486,3 +486,15 @@ export function transact<T>(db: DB, fn: () => T): T {
  */
 export const rows = <T>(result: unknown): T[] => result as T[];
 export const row = <T>(result: unknown): T | undefined => result as T | undefined;
+
+/**
+ * A list of any length, as ONE bound parameter: `WHERE id ${IN_LIST}`, bound
+ * with `asList(ids)`.
+ *
+ * Not a placeholder per id. Durable Object storage takes at most 100 bound
+ * parameters a query (`MAX_BOUND_PARAMETERS` in do-storage.ts), so a page
+ * built that way works until the list is long and then fails every time. Use
+ * placeholders only for a list the code itself keeps short.
+ */
+export const IN_LIST = 'IN (SELECT value FROM json_each(?))';
+export const asList = (ids: readonly string[]): string => JSON.stringify(ids);

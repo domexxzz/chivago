@@ -28,7 +28,7 @@ import {
   type Booking, type Inquiry, type InquiryProblem, type InquiryView, type Listing,
   type ListingCard, type ListingKind, type TravellerInquiry,
 } from '@chivago/core';
-import { row, rows, transact, type DB } from './db.ts';
+import { IN_LIST, asList, row, rows, transact, type DB } from './db.ts';
 import { enqueue } from './notification-service.ts';
 import { allocateForInquiry, listingAllocatesRooms } from './accommodation-booking.ts';
 import { endReservationOf } from './inquiry-stay.ts';
@@ -242,9 +242,8 @@ export function bookingFor(db: DB, inquiryId: string): Booking | null {
 */
 const bookingsFor = (db: DB, ids: readonly string[]): Map<string, Booking> => {
   if (ids.length === 0) return new Map();
-  const holes = ids.map(() => '?').join(',');
   return new Map(
-    rows<BookingRow>(db.prepare('SELECT * FROM bookings WHERE inquiry_id IN (' + holes + ')').all(...ids))
+    rows<BookingRow>(db.prepare(`SELECT * FROM bookings WHERE inquiry_id ${IN_LIST}`).all(asList(ids)))
       .map((r) => [r.inquiry_id, toBooking(r)] as const),
   );
 };

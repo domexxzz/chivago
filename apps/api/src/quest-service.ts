@@ -16,7 +16,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { rows, transact, type DB } from './db.ts';
+import { IN_LIST, asList, rows, transact, type DB } from './db.ts';
 import { awardStands, notReversed } from './ledger-sql.ts';
 import { isRejectionReasonKey, rejectionMessage, QUEST_MIN_DWELL_MIN, type Fix, type QuestCounts, type ProofPhoto, type Balances, type Currency, type QuestProgress, type QuestStage,
   questEventArrivable, questEventState, type RejectionReasonKey } from '@chivago/core';
@@ -190,7 +190,6 @@ export function getAllProgress(db: DB, userId: string): Record<string, QuestProg
  */
 export function questCountsFor(db: DB, questIds: string[]): QuestCounts[] {
   if (questIds.length === 0) return [];
-  const holes = questIds.map(() => '?').join(',');
   /*
     `verified` is the only one of these four that a reversal touches, and it
     is the one that gets INVOICED: `sponsorOutcome` multiplies it by the
@@ -213,9 +212,9 @@ export function questCountsFor(db: DB, questIds: string[]): QuestCounts[] {
                          THEN 1 END) AS verified,
               COUNT(rejected_at) AS rejected
        FROM quest_progress qp
-       WHERE quest_id IN (${holes})
+       WHERE quest_id ${IN_LIST}
        GROUP BY quest_id`,
-    ).all(...questIds),
+    ).all(asList(questIds)),
   );
 
   // Green Points issued for the quest, read from the ledger rather than from
