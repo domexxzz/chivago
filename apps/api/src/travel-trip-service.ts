@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { JournalVisibility, TravelTrip, TravelTripPhoto, TravelTripSummary } from '@chivago/core';
 import { blobStore } from './blob-store.ts';
-import { row, rows, transact, type DB } from './db.ts';
+import { IN_LIST, asList, row, rows, transact, type DB } from './db.ts';
 import { sniff, type PhotoBlob } from './uploads.ts';
 import { travelJournalFor } from './travel-event-service.ts';
 
@@ -87,12 +87,12 @@ export function createTravelTrip(db: DB, userId: string, name: unknown, entryIds
     const owned = rows<{ id: string; occurred_at: string }>(db.prepare(
       `SELECT j.id,e.occurred_at FROM travel_journal_entries j
        JOIN travel_events e ON e.id=j.travel_event_id AND e.invalidated_at IS NULL
-       WHERE j.user_id=? AND j.id IN (${unique.map(() => '?').join(',')})`,
-    ).all(userId, ...unique));
+       WHERE j.user_id=? AND j.id ${IN_LIST}`,
+    ).all(userId, asList(unique)));
     if (owned.length !== unique.length) throw new TravelTripError('TRIP_ENTRY_FORBIDDEN', 'A selected entry is unavailable.', 403);
     const already = row<{ id: string }>(db.prepare(
-      `SELECT journal_entry_id AS id FROM travel_trip_entries WHERE journal_entry_id IN (${unique.map(() => '?').join(',')}) LIMIT 1`,
-    ).get(...unique));
+      `SELECT journal_entry_id AS id FROM travel_trip_entries WHERE journal_entry_id ${IN_LIST} LIMIT 1`,
+    ).get(asList(unique)));
     if (already) throw new TravelTripError('TRIP_ENTRY_ASSIGNED', 'A selected entry already belongs to a trip.', 409);
     const timestamps = owned.map((entry) => entry.occurred_at).sort();
     const id = randomUUID(); const now = new Date().toISOString();

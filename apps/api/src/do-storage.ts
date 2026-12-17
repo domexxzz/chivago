@@ -29,7 +29,14 @@
  *  - `transactionSync()` NESTS, and an inner throw caught by the outer
  *    transaction discards ONLY the inner work. That is exactly the savepoint
  *    semantics `transact()` was built on, so re-entrancy survives unchanged.
+ *  - 100 BOUND PARAMETERS A QUERY, and the 101st is `too many SQL variables`.
+ *    Node's SQLite allows thousands, so a placeholder per id passes every local
+ *    test and then fails for good the day the list gets long. `IN_LIST` in
+ *    `db.ts` is the way to ask about a list.
  */
+
+/** The most bound parameters one query may carry. Cloudflare's limit, measured. */
+export const MAX_BOUND_PARAMETERS = 100;
 
 /** A cursor over one statement's results. The slice of it this port needs. */
 export interface SqlCursor<T> {

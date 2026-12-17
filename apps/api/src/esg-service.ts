@@ -12,7 +12,7 @@
  * behind it.
  */
 
-import { rows, type DB } from './db.ts';
+import { IN_LIST, asList, rows, type DB } from './db.ts';
 import { awardStands } from './ledger-sql.ts';
 import { claimingFundersAt, fundersAt, type Funder } from '@chivago/core';
 import type { ClaimAdjustment, EsgActivity, EsgPillar, EsgPeriod } from '@chivago/core';
@@ -43,8 +43,8 @@ export function activityInPeriod(
 ): PeriodActivity {
   if (funded.length === 0) return { classified: [], excludedUnclassified: 0 };
 
-  const holes = funded.map(() => '?').join(',');
-  const ids = funded.map((f) => f.questId);
+  const questIds = funded.map((f) => f.questId);
+  const ids = asList(questIds);
 
   // The period is inclusive of both dates. `verified_at` is an ISO timestamp
   // and `to` is a date, so the upper bound compares against the end of that
@@ -61,8 +61,8 @@ export function activityInPeriod(
                 q.esg_pillar AS pillar, h.name AS host_name
          FROM quests q
          LEFT JOIN hosts h ON h.id = q.host_id
-         WHERE q.id IN (${holes})`,
-      ).all(...ids),
+         WHERE q.id ${IN_LIST}`,
+      ).all(ids),
     ).map((q) => [q.id, q]),
   );
 
@@ -84,10 +84,10 @@ export function activityInPeriod(
   for (const r of rows<{ quest_id: string; user_id: string; verified_at: string }>(
     db.prepare(
       `SELECT qp.quest_id, qp.user_id, qp.verified_at FROM quest_progress qp
-       WHERE qp.quest_id IN (${holes}) AND qp.verified_at IS NOT NULL
+       WHERE qp.quest_id ${IN_LIST} AND qp.verified_at IS NOT NULL
          AND qp.verified_at >= ? AND qp.verified_at <= ?
          AND ${awardStands('qp')}`,
-    ).all(...ids, from, to),
+    ).all(ids, from, to),
   )) {
     approvals.set(r.quest_id, [
       ...(approvals.get(r.quest_id) ?? []),
@@ -106,8 +106,8 @@ export function activityInPeriod(
   const funders = new Map<string, Funder[]>();
   for (const r of rows<{ quest_id: string; org_id: string; started_at: string }>(
     db.prepare(
-      `SELECT quest_id, org_id, started_at FROM org_sponsorships WHERE quest_id IN (${holes})`,
-    ).all(...ids),
+      `SELECT quest_id, org_id, started_at FROM org_sponsorships WHERE quest_id ${IN_LIST}`,
+    ).all(ids),
   )) {
     funders.set(r.quest_id, [
       ...(funders.get(r.quest_id) ?? []),
@@ -121,7 +121,7 @@ export function activityInPeriod(
     ledger the approvals live in.
   */
   const adjustments = new Map<string, ClaimAdjustment[]>();
-  for (const a of adjustmentsForQuests(db, ids)) {
+  for (const a of adjustmentsForQuests(db, questIds)) {
     adjustments.set(a.questId, [...(adjustments.get(a.questId) ?? []), a]);
   }
 

@@ -26,7 +26,7 @@ import {
   type InviteListing, type PartyInvite, type PostFailure, type RequestFailure,
   type RequestOutcome,
 } from '@chivago/core';
-import { row, rows, type DB } from './db.ts';
+import { IN_LIST, asList, row, rows, type DB } from './db.ts';
 import { notReversed } from './ledger-sql.ts';
 import { activePartyFor, joinPartyById, membersOf } from './party-service.ts';
 
@@ -165,10 +165,9 @@ export function openInviteCounts(
   const counts = new Map<string, number>(placeIds.map((id) => [id, 0]));
   if (placeIds.length === 0) return counts;
 
-  const holes = placeIds.map(() => '?').join(',');
   for (const r of rows<InviteRow>(
-    db.prepare(`${SELECT_INVITE} WHERE i.place_id IN (${holes}) AND i.until_at > ?`)
-      .all(...placeIds, now.toISOString()),
+    db.prepare(`${SELECT_INVITE} WHERE i.place_id ${IN_LIST} AND i.until_at > ?`)
+      .all(asList(placeIds), now.toISOString()),
   )) {
     const invite = toInvite(r);
     if (inviteState(invite, now) !== 'open') continue;

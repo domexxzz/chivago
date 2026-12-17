@@ -24,7 +24,7 @@ import {
   activityStatement, canonicalJson, type ActivityStatement, type Bilingual, type EsgPeriod,
   type EsgPillar, type QuestHost, type StatementActivity, type StatementBody,
 } from '@chivago/core';
-import { row, rows, type DB } from './db.ts';
+import { IN_LIST, asList, row, rows, type DB } from './db.ts';
 import { awardStands } from './ledger-sql.ts';
 
 export class UnknownHost extends Error {
@@ -236,9 +236,8 @@ export function statementsIncluding(db: DB, userId: string): FiledStatement[] {
   if (mine.length === 0) return [];
 
   const hosts = [...new Set(mine.map((m) => m.host_id))];
-  const holes = hosts.map(() => '?').join(',');
   const issued = rows<StatementRow>(
-    db.prepare(`${SELECT} WHERE host_id IN (${holes}) ORDER BY issued_at DESC, id`).all(...hosts),
+    db.prepare(`${SELECT} WHERE host_id ${IN_LIST} ORDER BY issued_at DESC, id`).all(asList(hosts)),
   ).map(fromRow);
 
   return issued.flatMap((s) => {

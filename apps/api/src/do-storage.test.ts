@@ -206,6 +206,15 @@ describe('the stand-in refuses what Durable Objects refuse', () => {
     assert.throws(() => storage().sql.exec('SAVEPOINT sp_0;'), /transactionSync/);
   });
 
+  test('a hundred and first bound parameter, but not the hundredth', () => {
+    const ask = (n: number) => storage().sql.exec(
+      `SELECT 1 WHERE 1 IN (${Array.from({ length: n }, () => '?').join(',')})`,
+      ...Array.from({ length: n }, (_, i) => i),
+    ).toArray();
+    assert.equal(ask(100).length, 1);
+    assert.throws(() => ask(101), /too many SQL variables/);
+  });
+
   test('but NOT a trigger body', () => {
     const s = storage();
     s.sql.exec('CREATE TABLE t (a TEXT)');

@@ -30,7 +30,7 @@ import {
   type Bilingual, type ModerationReasonKey, type PlaceReview, type ReportOutcome,
   type ReportReasonKey, type ReviewSummary,
 } from '@chivago/core';
-import { row, rows, transact, type DB } from './db.ts';
+import { IN_LIST, asList, row, rows, transact, type DB } from './db.ts';
 import { applyMovement } from './wallet-service.ts';
 import { enqueue } from './notification-service.ts';
 
@@ -262,10 +262,10 @@ export function summariesFor(db: DB, placeIds: string[]): Map<string, ReviewSumm
       .prepare(
         `SELECT place_id, rating, COUNT(*) AS n
          FROM place_reviews
-         WHERE hidden_at IS NULL AND place_id IN (${placeIds.map(() => '?').join(',')})
+         WHERE hidden_at IS NULL AND place_id ${IN_LIST}
          GROUP BY place_id, rating`,
       )
-      .all(...placeIds),
+      .all(asList(placeIds)),
   );
 
   for (const r of counted) {
@@ -392,10 +392,10 @@ function attachReports(db: DB, items: ModerationItem[]): ModerationItem[] {
       .prepare(
         `SELECT * FROM review_reports
          WHERE resolved_at IS NULL
-           AND review_id IN (${items.map(() => '?').join(',')})
+           AND review_id ${IN_LIST}
          ORDER BY created_at ASC`,
       )
-      .all(...items.map((i) => i.id)),
+      .all(asList(items.map((i) => i.id))),
   );
   const byReview = new Map<string, ReviewReport[]>();
   // One record per reporter, not per report: the same reader may have flagged

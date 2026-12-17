@@ -23,7 +23,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { ClaimAdjustment } from '@chivago/core';
-import { row, rows, type DB } from './db.ts';
+import { IN_LIST, asList, row, rows, type DB } from './db.ts';
 
 export class InvalidAdjustment extends Error {
   constructor(message: string) {
@@ -66,11 +66,10 @@ export function adjustmentsFor(db: DB, questId: string): ClaimAdjustment[] {
 /** Every stand-down across these quests, for a report that spans many. */
 export function adjustmentsForQuests(db: DB, questIds: readonly string[]): ClaimAdjustment[] {
   if (questIds.length === 0) return [];
-  const holes = questIds.map(() => '?').join(',');
   return rows<Row>(
     db.prepare(
-      `SELECT * FROM claim_adjustments WHERE quest_id IN (${holes}) ORDER BY effective_from, id`,
-    ).all(...questIds),
+      `SELECT * FROM claim_adjustments WHERE quest_id ${IN_LIST} ORDER BY effective_from, id`,
+    ).all(asList(questIds)),
   ).map(fromRow);
 }
 

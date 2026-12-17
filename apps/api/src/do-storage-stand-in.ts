@@ -12,6 +12,7 @@
  *
  *   PRAGMA journal_mode = ...   ->  not authorized: SQLITE_AUTH
  *   BEGIN / COMMIT / SAVEPOINT  ->  "please use ... transactionSync() instead"
+ *   a 101st bound parameter     ->  too many SQL variables ...: SQLITE_ERROR
  *
  * So a change to `do-storage.ts` that emits a statement Durable Objects reject
  * fails a test here. A permissive stand-in would have proved nothing.
@@ -26,6 +27,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import {
   JOURNAL_MODE_PRAGMA,
+  MAX_BOUND_PARAMETERS,
   TRANSACTION_CONTROL,
   type DurableStorage,
   type SqlCursor,
@@ -33,6 +35,7 @@ import {
 
 /** The messages real workerd answers with, so the stand-in refuses alike. */
 const SQLITE_AUTH = 'not authorized: SQLITE_AUTH';
+const TOO_MANY_VARIABLES = 'too many SQL variables: SQLITE_ERROR';
 const USE_TRANSACTION_SYNC =
   'To execute a transaction, please use the state.storage.transaction() or ' +
   'state.storage.transactionSync() APIs instead of the SQL BEGIN TRANSACTION ' +
@@ -48,7 +51,8 @@ const USE_TRANSACTION_SYNC =
  * apart. If they drifted, the suite would pass against a rule the real
  * runtime does not hold.
  */
-function refuseWhatDurableObjectsRefuse(query: string): void {
+function refuseWhatDurableObjectsRefuse(query: string, bindings: number): void {
+  if (bindings > MAX_BOUND_PARAMETERS) throw new Error(TOO_MANY_VARIABLES);
   JOURNAL_MODE_PRAGMA.lastIndex = 0;
   if (JOURNAL_MODE_PRAGMA.test(query)) throw new Error(SQLITE_AUTH);
   TRANSACTION_CONTROL.lastIndex = 0;
@@ -73,7 +77,7 @@ export function standInStorage(db: DatabaseSync): DurableStorage {
   return {
     sql: {
       exec<T>(query: string, ...bindings: unknown[]): SqlCursor<T> {
-        refuseWhatDurableObjectsRefuse(query);
+        refuseWhatDurableObjectsRefuse(query, bindings.length);
 
         if (isMultiStatement(query)) {
           /*

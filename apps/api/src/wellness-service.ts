@@ -13,7 +13,7 @@ import {
   type BalanceInput, type ChivaBalance, type HabitatEvidence, type ProvinceEvidence,
   type MoodCheckin, type MoodKey,
 } from '@chivago/core';
-import { rows, type DB } from './db.ts';
+import { IN_LIST, asList, rows, type DB } from './db.ts';
 import { notReversed } from './ledger-sql.ts';
 
 /** How far back Balance looks. A trip, not a lifetime. */
@@ -75,8 +75,8 @@ export function balanceInputFor(
   const placeIds = checkins.map((c) => c.source_ref.split(':')[1] ?? '');
   const places = placeIds.length === 0 ? [] : rows<{ id: string; layer: string; aqi: number; crowd_density: number }>(
     db.prepare(
-      `SELECT id, layer, aqi, crowd_density FROM places WHERE id IN (${placeIds.map(() => '?').join(',')})`,
-    ).all(...placeIds),
+      `SELECT id, layer, aqi, crowd_density FROM places WHERE id ${IN_LIST}`,
+    ).all(asList(placeIds)),
   );
   const byId = new Map(places.map((p) => [p.id, p]));
 
