@@ -15,6 +15,8 @@ export interface ReadyPost {
   cover: Blob | null;
   /** The clip had sound, nobody turned it off, and this browser could not keep it. */
   soundLost: boolean;
+  /** The file again when it was made here, so without the place and the phone's name a chosen one carries. Null when theirs goes up as it is. */
+  ours: Blob | null;
 }
 
 export type Prepared = ReadyPost | { refused: 'cancelled' | 'failed' | 'long' | 'large' };
@@ -41,8 +43,8 @@ export async function preparePost(work: ClipWork): Promise<Prepared> {
 
 async function preparePhoto(picked: Picked): Promise<Prepared> {
   const small = picked.file ? await shrinkPhoto(picked.file) : null;
-  if (small) return { media: { uri: picked.uri, name: 'photo.jpg', type: 'image/jpeg', file: small }, cover: null, soundLost: false };
-  return tooMuch({ duration: null, size: picked.size }) ? { refused: 'large' } : { media: asPicked(picked), cover: null, soundLost: false };
+  if (small) return { media: { uri: picked.uri, name: 'photo.jpg', type: 'image/jpeg', file: small }, cover: null, soundLost: false, ours: small };
+  return tooMuch({ duration: null, size: picked.size }) ? { refused: 'large' } : { media: asPicked(picked), cover: null, soundLost: false, ours: null };
 }
 
 async function cut(work: ClipWork, source: ClipSource, trim: Trim): Promise<Prepared> {
@@ -50,7 +52,7 @@ async function cut(work: ClipWork, source: ClipSource, trim: Trim): Promise<Prep
     const cover = fits(await source.frame(work.coverAt));
     const made = await source.make({ trim, muted: work.muted, onProgress: work.onProgress, signal: work.signal });
     if (made.file.size > MAX_UPLOAD_BYTES) return { refused: 'large' };
-    return { media: { uri: work.picked.uri, name: 'clip.mp4', type: 'video/mp4', file: made.file }, cover, soundLost: made.soundLost };
+    return { media: { uri: work.picked.uri, name: 'clip.mp4', type: 'video/mp4', file: made.file }, cover, soundLost: made.soundLost, ours: made.file };
   } catch (err) {
     if (err instanceof ClipCancelled || work.signal.aborted) return { refused: 'cancelled' };
     console.warn('[chivago] clip: the converter stopped', err);
@@ -62,5 +64,5 @@ async function cut(work: ClipWork, source: ClipSource, trim: Trim): Promise<Prep
 async function untouched({ picked, video }: ClipWork): Promise<Prepared> {
   const refused = tooMuch(picked);
   if (refused) return { refused };
-  return { media: asPicked(picked), cover: fits(await frameOf(video)), soundLost: false };
+  return { media: asPicked(picked), cover: fits(await frameOf(video)), soundLost: false, ours: null };
 }

@@ -15,7 +15,7 @@ export interface Waiting {
 
 const NOTHING = { story: null, picture: null, failed: false };
 
-export function useStory(clip: CommunityPost): Waiting {
+export function useStory(clip: CommunityPost, inHand: Blob | null = null): Waiting {
   const [state, setState] = React.useState<Omit<Waiting, 'retry'>>(NOTHING);
   const [nonce, setNonce] = React.useState(0);
   React.useEffect(() => {
@@ -23,7 +23,7 @@ export function useStory(clip: CommunityPost): Waiting {
     const stop = new AbortController();
     let picture: string | null = null;
     setState(NOTHING);
-    makeStory(clip, stop.signal).then(
+    makeStory(clip, stop.signal, undefined, inHand).then(
       (story) => {
         if (stop.signal.aborted) return;
         if (story.what !== 'clip') picture = URL.createObjectURL(story.file);

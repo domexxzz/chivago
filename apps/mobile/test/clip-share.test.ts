@@ -70,6 +70,21 @@ describe('what is put in a story', () => {
     assert.equal((await makeStory(clip({ mine: true }), never, cardOf)).what, 'card');
   });
 
+  test('a clip that has just gone up is not fetched again to be shared', async () => {
+    const asked = serve('video/mp4');
+    const inHand = new Blob(['film'], { type: 'video/mp4' });
+    const story = await makeStory(clip({ mine: true }), never, noCard, inHand);
+    assert.equal(story.what, 'clip');
+    assert.equal(await story.file.text(), 'film');
+    assert.equal(story.file.name, 'chivargo-clip.mp4');
+    assert.deepEqual(asked, []);
+  });
+
+  test("a file in hand never stands in for somebody else's clip", async () => {
+    const story = await makeStory(clip({ mine: false }), never, cardOf, new Blob(['film'], { type: 'video/mp4' }));
+    assert.equal(story.what, 'card');
+  });
+
   test('a file that is gone is an error and not an empty story', async () => {
     serve('application/json', 404);
     await assert.rejects(makeStory(clip({ mine: true }), never, cardOf));

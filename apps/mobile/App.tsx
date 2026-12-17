@@ -90,6 +90,7 @@ import { loadLocale, t, useLocale } from './src/i18n/locale.ts';
 import { formatDate } from './src/i18n/format.ts';
 import { loadArea, placeFromUrl } from './src/state/area.ts';
 import { clipFromUrl } from './src/clips/link.ts';
+import type { JustPosted } from './src/clips/story.ts';
 import { clearGuest, clearLoggedIn, hasLoggedIn, isGuest, setGuest, setLoggedIn } from './src/state/auth.ts';
 import { afterOnboarding, entryAfterGuest } from './src/state/first-run.ts';
 import { GuestBand } from './src/components/GuestGate.tsx';
@@ -277,6 +278,7 @@ export default function App() {
   const [clipSong, setClipSong] = React.useState<Song | null>(null);
   const openComposer = (caption = '', song: Song | null = null) => { setClipCaption(caption); setClipSong(song); nav.push('clipNew'); };
   const [clipStart, setClipStart] = React.useState<string | null>(null);
+  const [justPosted, setJustPosted] = React.useState<JustPosted | null>(null);
   const openClips = (clipId: string | null = null) => { setClipStart(clipId); nav.push('clips'); };
   /** What the address asked for: a place from a QR code at a pin, or a clip somebody shared. */
   const openLinked = () => {
@@ -762,6 +764,8 @@ export default function App() {
         return (
           <ClipsScreen
             startId={clipStart}
+            justPosted={justPosted}
+            onOffered={() => setJustPosted(null)}
             footUnder={wideShell || sos.alert ? 0 : DIP}
             footClear={wideShell || sos.alert ? 0 : RISE}
             onBack={nav.pop}
@@ -782,9 +786,10 @@ export default function App() {
             onToast={toast.show}
             onWatch={() => openClips()}
             onIdeas={() => nav.push('creator')}
-            onPosted={(post) => {
+            onPosted={(post, file) => {
               // Back out of the composer first, so Back from the new clip does not return to an empty one.
               setClipStart(post.id);
+              setJustPosted({ id: post.id, file });
               nav.pop();
               if (nav.stack[nav.stack.length - 1] !== 'clips') nav.push('clips');
             }}
