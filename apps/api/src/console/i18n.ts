@@ -312,6 +312,10 @@ export const consoleStrings = {
   // An operator's console (docs/62): its questions, and a way to hear of them.
   newQuestionWaiting: c('มีนักท่องเที่ยวส่งคำถามใหม่มา', 'A traveller has sent you a new question', '有旅行者向您发来新问题'),
   notifyMeQuestions: c('แจ้งเตือนเมื่อมีคำถามใหม่', 'Notify me of new questions', '有新问题时通知我'),
+  // Rooms booked or cancelled in the app (accommodation-news.ts). No name: it
+  // can show on a locked screen.
+  newStayNews: c('มีการจองห้องใหม่หรือยกเลิกการจอง', 'A room was booked or a booking was cancelled', '有新的客房预订或取消'),
+  notifyMeStays: c('แจ้งเตือนเมื่อมีจองใหม่หรือยกเลิก', 'Notify me of bookings and cancellations', '有预订或取消时通知我'),
   operatorOnlyTitle: c('บัญชีนี้ใช้ตอบคำถามเท่านั้น', 'This account answers questions', '此账号仅用于回答问题'),
   operatorOnly: c(
     'บัญชีผู้ประกอบการใช้ลงรายการและตอบคำถามของนักท่องเที่ยวเท่านั้น ไม่สามารถตรวจงานอาสา ดูการแจ้งเหตุฉุกเฉิน หรือออกเอกสารรับรองได้',

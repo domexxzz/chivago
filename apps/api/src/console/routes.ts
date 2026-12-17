@@ -55,6 +55,7 @@ import {
   accommodationCalendar, accommodationGalleryOf, propertiesOf as accommodationPropertiesOf,
   reservationsOf, roomTypesOf,
 } from '../accommodation-service.ts';
+import { bookingNewsSummary } from '../accommodation-news.ts';
 import { mountAccommodationRoutes } from './accommodation-routes.ts';
 import { mountListingRoutes } from './listing-routes.ts';
 import { kpiReading } from '../kpi-service.ts';
@@ -632,6 +633,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     /* The rest of the desk: the booking's states, its real rooms, and its money. */
     /^\/accommodations\/reservations\/[^/]+\/(confirm|no-show|assign|unassign|payment|refund)$/,
     /^\/accommodations\/[^/]+\/desk$/,
+    /^\/accommodations\/[^/]+\/news\/seen$/,
     /^\/accommodations\/[^/]+\/(unpublish|stop-sell)$/,
     /^\/accommodations\/[^/]+\/(rate-plans|room-types|photos)\/[^/]+\/remove$/,
     /^\/accommodations\/[^/]+\/(rooms|open-for-sale)$/,
@@ -894,10 +896,16 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
    * proof lands. Nothing more than the number: the proofs are behind the
    * session like everything else.
    */
+  /** Rooms booked and cancelled that nobody here has seen. A number and a time, never a name. */
+  const stayNewsFor = (session: HostSession): { stays: number; staysAt: string } => {
+    const { count, newest } = bookingNewsSummary(db, session.hostId);
+    return { stays: count, staysAt: newest };
+  };
+
   app.get('/pending', (c) => {
     const session = currentSession(c)!;
     c.header('cache-control', 'no-store');
-    return c.json({ pending: queueStats(db, session.hostId).pending });
+    return c.json({ pending: queueStats(db, session.hostId).pending, ...stayNewsFor(session) });
   });
 
   // Adventure activity verification uses the same host session and CSRF
@@ -1771,7 +1779,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     c.header('cache-control', 'no-store');
     const pending = inquiriesForOperator(db, session.hostId, new Date())
       .filter((i) => i.now === 'sent').length;
-    return c.json({ pending });
+    return c.json({ pending, ...stayNewsFor(session) });
   });
 
   const back = (c: Parameters<typeof localeFor>[0] & { redirect: (u: string, s: 303) => Response },

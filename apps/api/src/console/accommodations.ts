@@ -13,6 +13,7 @@ import type {
 import { MAX_OPEN_DAYS, type RoomSaleReadiness } from '../accommodation-sale.ts';
 import type { ShortNight } from '../accommodation-availability.ts';
 import { hospitalityIcon, type HospitalityIcon } from './hospitality-ui.ts';
+import { NEWS_CSS, bookingNewsPanel, type NewsPlace, type PropertyNews } from './accommodation-news.ts';
 import {
   OPS_CSS, blockerText, operationsPanel, saleStatusPanel,
   type OpsData, type OpsView, type SaleStatus,
@@ -55,6 +56,8 @@ interface Args {
   ops: OpsData | null;
   /** Can anybody book this yet, and if not, what is in the way. */
   saleStatus: SaleStatus | null;
+  /** What guests booked and cancelled, here or at every property on the list. */
+  news: { bookingOpen: boolean; entries: PropertyNews[]; place: NewsPlace | null };
   publishProblems: PublishBlocker[]; error: string | null;
 }
 
@@ -139,6 +142,7 @@ function dashboard(args: Args, locale:Locale): Raw {
     <p>${copy(locale,'เริ่มจากตั้งชื่อประเภทห้อง จำนวนห้อง และสิ่งอำนวยความสะดวก','Start with room type names, room counts and amenities.','先设置房型名称、房间数量和设施。')}</p></div>
     <div class="stay-metric"><span>${copy(locale,'รายการของคุณ','Your portfolio','您的住宿')}</span><strong>${args.properties.length}</strong><small>${copy(locale,'แห่ง','properties','家')}</small></div></section>
   ${args.error?html`<p class="stay-error" role="alert">${args.error}</p>`:''}
+  ${bookingNewsPanel({csrf:args.csrf,...args.news},locale)}
   <section class="stay-manage-head"><div><span>${hospitalityIcon('building')}</span><div><h2>${copy(locale,'แก้ไขข้อมูลที่พัก','Edit property information','编辑住宿信息')}</h2>
     <p>${copy(locale,'เลือกที่พักเพื่อแก้ไขข้อมูล รูปภาพ ทำเล ประเภทห้อง ราคา และนโยบาย','Choose a property to update its details, photos, location, rooms, rates and policies.','选择住宿以编辑资料、图片、位置、房型、价格和政策。')}</p></div></div>
     <strong>${args.properties.length} ${copy(locale,'ที่พัก','properties','家住宿')}</strong></section>
@@ -469,10 +473,11 @@ export function accommodationsPage(args:Args):string{
     @media(max-width:1250px){.stay-steps{display:flex;overflow-x:auto;overscroll-behavior-inline:contain;padding-bottom:6px;scrollbar-width:thin}.stay-steps li{flex:0 0 184px}.stay-property-card{grid-template-columns:180px minmax(0,1fr)}.stay-property-actions{grid-column:1/-1;display:flex;min-width:0}.stay-property-actions a{flex:1 1 220px}.stay-dashboard-head{grid-template-columns:auto minmax(0,1fr)}.stay-metric{grid-column:1/-1;justify-self:start;justify-content:start;text-align:left}}
     @media(max-width:1000px){.stay-editor-grid{grid-template-columns:1fr}.stay-gallery{position:static}.stay-gallery-main{height:340px}.stay-form{grid-template-columns:repeat(2,minmax(0,1fr))}.stay-list article{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}.stay-list article>.actions{grid-column:1/-1}.stay-advanced-nav>nav{grid-template-columns:repeat(2,minmax(0,1fr))}.stay-room-simple-card{grid-template-columns:200px minmax(0,1fr)}.stay-room-simple-fields{grid-template-columns:1fr 1fr}.stay-room-simple-fields label:first-child{grid-column:1/-1}.stay-room-fact-fields{grid-template-columns:repeat(3,minmax(100px,1fr))}.stay-room-view-field{grid-column:span 2}.stay-room-public-preview{grid-template-columns:1fr auto}.stay-room-public-preview>span{grid-column:1/-1;justify-self:start}.stay-reservation-grid{grid-template-columns:1fr}.stay-daily-list article{grid-template-columns:42px minmax(120px,.8fr) minmax(90px,.5fr) minmax(160px,1fr) auto}}
     @media(max-width:720px){body{padding-left:12px;padding-right:12px}.bar{top:5px;border-radius:16px}.stay-dashboard-head{grid-template-columns:1fr;padding:18px}.stay-title-icon{width:48px;height:48px}.stay-metric{grid-column:auto;justify-self:start;justify-content:start;text-align:left}.stay-manage-head{align-items:flex-start}.stay-manage-head>strong{display:none}.stay-property-card{grid-template-columns:1fr}.stay-property-media{height:200px}.stay-property-actions{display:grid}.stay-property-actions a{width:100%;box-sizing:border-box}.stay-counts{gap:12px;justify-content:flex-start}.stay-counts span{flex:1 1 120px}.stay-editor-header{align-items:flex-start;flex-direction:column}.stay-editor-meta{width:100%;justify-content:flex-start}.stay-gallery-main{height:260px}.stay-form{grid-template-columns:1fr}.stay-list article{grid-template-columns:1fr}.stay-list article>.actions{grid-column:auto}.stay-confirm-count{grid-column:auto;flex-direction:column;align-items:stretch}.stay-confirm-count button{width:100%}.stay-verification-needed{align-items:stretch;flex-direction:column}.stay-verification-needed .btn{width:100%}.stay-outline-btn{justify-content:center}.stay-work-panel{padding:14px}.stay-steps{display:grid;grid-template-columns:1fr}.stay-steps li{flex-basis:auto}.stay-advanced-nav>nav{grid-template-columns:1fr}.stay-subpanel{padding:14px}.stay-subpanel>header{align-items:flex-start}.stay-form .actions{justify-content:stretch}.stay-form .actions .btn,.stay-form .actions button{flex:1 1 100%}.stay-room-simple-head{align-items:flex-start;flex-direction:column}.stay-room-simple-card{display:grid;grid-template-columns:1fr;padding:14px}.stay-room-card-head{grid-template-columns:1fr}.stay-room-card-head small{display:block}.stay-room-photo{height:210px}.stay-room-simple-fields,.stay-room-fact-fields{grid-template-columns:1fr}.stay-room-simple-fields label:first-child,.stay-room-view-field{grid-column:auto}.stay-room-public-preview{grid-template-columns:1fr}.stay-room-public-preview>b{justify-self:start}.stay-room-simple-card .actions button,.stay-room-add .actions button{width:100%}.stay-operations{padding:15px}.stay-ops-head,.stay-calendar-head,.stay-daily-head{align-items:flex-start;flex-direction:column}.stay-date-picker{width:100%}.stay-date-picker input{flex:1;min-width:140px}.stay-daily-stats{grid-template-columns:1fr}.stay-daily-list article{grid-template-columns:42px minmax(0,1fr)}.stay-room-badge,.stay-guest-room,.stay-daily-list article>.tag,.stay-guest-actions{grid-column:2}.stay-guest-actions{align-items:stretch}.stay-reservation-form{grid-template-columns:1fr}.stay-reservation-list article{grid-template-columns:1fr}.stay-reservation-list article>div:last-child{align-items:flex-start}}
-    ${OPS_CSS}
+    ${OPS_CSS}${NEWS_CSS}
   </style>${p?html`<p class="stay-back"><a href="/console/accommodations">${hospitalityIcon('chevron-left')} ${copy(locale,'กลับไปหน้ารายการที่พัก','Back to properties','返回住宿列表')}</a></p>
   <section class="stay-editor-header"><div><p class="kicker">${propertyTypeLabel[p.propertyType]} · CHIVARGO</p><h1>${th?p.nameTh:p.nameEn}</h1><p>${p.district||p.province||copy(locale,'ยังไม่ได้ระบุทำเล','Location not completed','尚未填写位置')}</p></div><div class="stay-editor-meta"><span class="tag ${p.status==='published'?'tag-ok':'tag-warn'}">${p.status==='published'?copy(locale,'เปิดให้บริการ','Published','已发布'):copy(locale,'ฉบับร่าง','Draft','草稿')}</span><span>${p.roomTypeCount} ${copy(locale,'ประเภทห้อง','room types','种房型')}</span></div></section>
   ${args.error?html`<p class="stay-error" role="alert">${args.error}</p>`:''}
+  ${bookingNewsPanel({csrf:args.csrf,...args.news},locale)}
   ${args.saleStatus?saleStatusPanel(p,args.saleStatus,args.csrf,locale):''}
   ${args.view&&args.ops
     ? operationsPanel(p,{csrf:args.csrf,view:args.view,ops:args.ops},locale)

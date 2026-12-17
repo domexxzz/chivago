@@ -14,6 +14,7 @@ import {
 } from '../accommodation-service.ts';
 import { openForSale, roomSaleReadiness, setStopSell, shortNightsOf } from '../accommodation-sale.ts';
 import { stayBookingIsOpen } from '../accommodation-booking-policy.ts';
+import { bookingNewsOf, markBookingNewsSeen } from '../accommodation-news.ts';
 import {
   checkIn, checkOut, confirmReservation, deskDay, editReservation, markNoShow, undoCheckIn,
 } from '../accommodation-desk.ts';
@@ -170,6 +171,13 @@ export function mountAccommodationRoutes(app: Hono, deps: Deps): void {
         look would change nothing.
       */
       saleStatus: selected ? saleStatusOf(session, selected.id) : null,
+      news: {
+        bookingOpen: stayBookingIsOpen(),
+        entries: (selected ? [selected] : properties).map((property) => ({
+          property, news: bookingNewsOf(db, session.hostId, property.id),
+        })),
+        place: selected ? { step, view, opsDate: c.req.query('opsDate') ?? '' } : null,
+      },
       publishProblems: selected ? publishProblems(db, session.hostId, selected.id) : [], error,
     // This is the destination of a POST/Redirect/GET validation flow. The
     // action was rejected, but the recovered HTML page loaded successfully;
@@ -320,6 +328,31 @@ export function mountAccommodationRoutes(app: Hono, deps: Deps): void {
   act('/accommodations/:id/policies', 6, 6, ({session,id,body}) => savePolicies(db,session.hostId,id,body));
   act('/accommodations/:id/publish', 6, 6, ({session,id}) => {
     publishProperty(db,session.hostId,id);
+  });
+
+  /** Back to the screen the "seen" button was on, so nobody loses the desk they had open. */
+  const newsPlace = (propertyId: string, body: Record<string, unknown>): string => {
+    if (body.onProperty !== '1') return BASE;
+    const view = String(body.view ?? '');
+    const date = String(body.opsDate ?? '');
+    const screen = isOpsView(view) ? `view=${view}` : `step=${Number(body.step) || 1}`;
+    return `${BASE}?id=${encodeURIComponent(propertyId)}&${screen}${isCalendarDate(date) ? `&opsDate=${date}` : ''}`;
+  };
+  app.post('/accommodations/:id/news/seen', async (c) => {
+    const session = currentSession(c)!;
+    const body = await c.req.parseBody();
+    if (!csrfValid(session, body.csrf)) {
+      return c.html(messagePage(localeFor(c), 'sessionExpired', 'signInAgain', BASE), 403);
+    }
+    const id = c.req.param('id') ?? '';
+    const back = newsPlace(id, body);
+    try {
+      markBookingNewsSeen(db, session.hostId, id, body.upTo);
+      return c.redirect(back, 303);
+    } catch (err) {
+      if (!(err instanceof InvalidAccommodation)) throw err;
+      return c.redirect(`${back}${back.includes('?') ? '&' : '?'}error=${encodeURIComponent(err.message)}`, 303);
+    }
   });
 
   app.post('/accommodations/:id/reservations', async (c) => {
