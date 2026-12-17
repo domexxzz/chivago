@@ -770,6 +770,8 @@ export function installDemoServer(apiBase: string, options: DemoServerOptions = 
     );
 
     if (method === 'GET') {
+      // A guest has no account to add one to.
+      if (path === '/instagram') return answer({ available: false, account: null });
       if (path === '/community/feed') {
         if (state.communityPosts !== null) return answer({ posts: state.communityPosts });
         if (options.fallThroughUnknownReads) {

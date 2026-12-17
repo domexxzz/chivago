@@ -403,6 +403,18 @@ export interface ClipAuthorPage {
   mine: boolean;
 }
 
+export interface InstagramAccount { username: string }
+
+/** Why a Spark did not become a story. The sentences are in api/instagram.ts. */
+export type InstagramProblem =
+  | 'file' | 'fetch' | 'limit' | 'account' | 'permission' | 'reconnect' | 'gone' | 'slow' | 'offline' | 'unsure' | 'other';
+
+export interface InstagramStoryPage {
+  account: InstagramAccount | null;
+  /** Null when this post has no story up. */
+  story: { state: 'sending' | 'posted' | 'failed'; problem: InstagramProblem | null } | null;
+}
+
 /** What a post is made of. Only words or a file is required. */
 export interface NewCommunityPost {
   body: string;
@@ -530,6 +542,8 @@ const del = <T>(path: string) => call<T>(path, { method: 'DELETE' });
 /** A multipart POST. A minute, because a clip on one bar of signal is not a JSON envelope. */
 const upload = <T>(path: string, form: FormData, timeoutMs = 60_000) =>
   call<T>(path, { method: 'POST', body: form }, timeoutMs);
+/** Instagram collects the file from our server before it answers. */
+const INSTAGRAM_MS = 30_000;
 /** Fifteen megabytes at half a megabit, which is the far end of the beach. */
 const CLIP_UPLOAD_MS = 5 * 60_000;
 
@@ -573,6 +587,13 @@ export const api = {
   toggleCommunityLike: (id: string) => post<{ liked: boolean; likeCount: number }>(`/community/posts/${encodeURIComponent(id)}/like`),
   addCommunityComment: (id: string, body: string) => post<CommunityComment>(`/community/posts/${encodeURIComponent(id)}/comments`, { body }),
   recordCommunityShare: (id: string) => post<{ shareCount: number }>(`/community/posts/${encodeURIComponent(id)}/share`),
+
+  instagram: () => get<{ available: boolean; account: InstagramAccount | null }>('/instagram'),
+  connectInstagram: (next: string) => post<{ url: string }>('/instagram/connect', { next }),
+  disconnectInstagram: () => del<{ available: boolean; account: InstagramAccount | null }>('/instagram'),
+  instagramStory: (id: string) => call<InstagramStoryPage>(`/community/posts/${encodeURIComponent(id)}/instagram-story`, {}, INSTAGRAM_MS),
+  postInstagramStory: (id: string) =>
+    call<InstagramStoryPage>(`/community/posts/${encodeURIComponent(id)}/instagram-story`, { method: 'POST' }, INSTAGRAM_MS),
 
   shops: (q: { area?: string; category?: string; search?: string; minRating?: number; openNow?: boolean; owner?: 'me' } = {}) => {
     const params = new URLSearchParams();

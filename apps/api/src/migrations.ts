@@ -4121,6 +4121,37 @@ export function migrate(db: DB): string[] {
     CREATE INDEX IF NOT EXISTS idx_community_reports_user ON community_reports(user_id);
   `);
 
+  /*
+    An Instagram account a traveller connected, and the Sparks sent to its
+    story: instagram-account.ts and instagram-story.ts. The token is encrypted
+    with a key this database does not hold, because a backup of it would
+    otherwise be able to post to somebody's Instagram.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS instagram_accounts (
+      user_id      TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      ig_user_id   TEXT NOT NULL,
+      username     TEXT NOT NULL,
+      token_sealed TEXT NOT NULL,
+      expires_at   TEXT,
+      connected_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS instagram_stories (
+      post_id          TEXT PRIMARY KEY REFERENCES community_posts(id) ON DELETE CASCADE,
+      user_id          TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      state            TEXT NOT NULL CHECK (state IN ('creating','processing','publishing','published','failed')),
+      container_id     TEXT,
+      problem          TEXT,
+      started_at       TEXT NOT NULL,
+      checked_at       TEXT NOT NULL,
+      publish_tried_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_instagram_stories_user ON instagram_stories(user_id);
+    CREATE INDEX IF NOT EXISTS idx_instagram_stories_open ON instagram_stories(checked_at)
+      WHERE state IN ('creating','processing','publishing');
+  `);
+
   return applied;
 }
 

@@ -140,6 +140,7 @@ export const TRAVELLER_TABLES = [
   'emergency_contacts',
   // The community is user-authored too. Reactions and replies point at posts,
   // so they leave first; the posts then leave before their authors.
+  'instagram_stories', 'instagram_accounts',
   'community_reports', 'community_saves', 'community_follows',
   'community_comments', 'community_likes', 'community_posts',
   // Chat history and context belong to the traveller. Messages point at the

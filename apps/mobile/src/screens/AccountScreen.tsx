@@ -17,14 +17,16 @@
  */
 
 import React from 'react';
-import { Pressable, ScrollView, TextInput, View } from 'react-native';
-import { Bell, ChevronRight, Languages, LogIn, ShieldCheck, Smartphone, UserRound } from 'lucide-react-native';
+import { Pressable, ScrollView, TextInput, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
+import { Bell, ChevronRight, Instagram, Languages, LogIn, ShieldCheck, Smartphone, UserRound } from 'lucide-react-native';
 import { api } from '../api/client.ts';
 import { adoptKey } from '../api/account.ts';
+import type { InstagramLink } from '../api/instagram.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { Button } from '../components/Button.tsx';
+import { InstagramPanel } from '../components/InstagramPanel.tsx';
 import { OceanBackdrop, PushHeader, TravelHeroBackdrop } from '../components/Shell.tsx';
 import { ErrorState, LoadingState } from '../components/States.tsx';
 import { LOCALES, LOCALE_NAMES, setLocale, t, useLocale } from '../i18n/locale.ts';
@@ -40,14 +42,29 @@ export function countdown(msLeft: number): string {
 }
 
 export function AccountScreen({
-  onBack, onToast, onOpenLogin,
-}: { onBack: () => void; onToast: (msg: string) => void; onOpenLogin?: () => void }) {
+  onBack, onToast, onOpenLogin, instagramLink = null,
+}: {
+  onBack: () => void; onToast: (msg: string) => void; onOpenLogin?: () => void;
+  /** Set when the address asked for the Instagram panel, or Instagram has just sent the browser back. */
+  instagramLink?: InstagramLink | null;
+}) {
   const account = useAsync(() => api.account(), []);
+  const instagram = useAsync(() => api.instagram(), []);
   const [refresh, setRefresh] = React.useState(0);
-  const [openSetting, setOpenSetting] = React.useState<'language' | 'notifications' | 'account' | 'privacy' | null>(null);
+  const [openSetting, setOpenSetting] = React.useState<SettingKey | null>(instagramLink ? 'instagram' : null);
+  // Not a setting for everybody yet, so a traveller with nothing connected is not shown one. See api/instagram.ts.
+  const hasInstagram = instagram.data?.available === true && (instagram.data.account !== null || instagramLink !== null);
   const reload = () => { account.reload(); setRefresh((n) => n + 1); };
+  // Below the whole list, so on a small phone the link would otherwise open on a screen with nothing new in sight.
+  const page = React.useRef<ScrollViewInstance>(null);
+  const brought = React.useRef(false);
+  const bringUp = (e: LayoutChangeEvent) => {
+    if (!instagramLink || brought.current) return;
+    brought.current = true;
+    page.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - 16), animated: false });
+  };
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={{ width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
+    <ScrollView ref={page} style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={{ width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
       <PushHeader context={t({ en: 'Settings', th: 'การตั้งค่า', zh: '设置' })} onBack={onBack} />
 
       {account.error ? <ErrorState message={account.error} onRetry={account.reload} /> : null}
@@ -81,6 +98,7 @@ export function AccountScreen({
             open={openSetting}
             onToggle={(key) => setOpenSetting((current) => current === key ? null : key)}
             deviceCount={account.data.devices.length}
+            instagram={hasInstagram ? { username: instagram.data?.account?.username ?? null } : null}
           />
           {openSetting === 'language' ? <Language /> : null}
           {openSetting === 'notifications' ? <QuietHours onToast={onToast} /> : null}
@@ -96,6 +114,21 @@ export function AccountScreen({
             </>
           ) : null}
           {openSetting === 'privacy' ? <PrivacyPanel account={account.data} /> : null}
+          {openSetting === 'instagram' && hasInstagram ? (
+            <View onLayout={bringUp}>
+              <Section en="Instagram" th="Instagram" zh="Instagram">
+                <InstagramPanel account={instagram.data?.account ?? null} outcome={instagramLink?.outcome ?? null} onChanged={instagram.reload} onToast={onToast} />
+              </Section>
+            </View>
+          ) : null}
+          {instagramLink && instagram.data?.available === false ? (
+            <View onLayout={bringUp}>
+              <Section en="Instagram" th="Instagram" zh="Instagram">
+                <Body size={13} colour={color.neutral700}>{t({ en: 'Connecting Instagram is not switched on yet.', th: 'ยังไม่ได้เปิดใช้การเชื่อม Instagram', zh: '尚未开启 Instagram 连接。' })}</Body>
+              </Section>
+            </View>
+          ) : null}
+          {instagramLink && instagram.error ? <ErrorState message={instagram.error} onRetry={instagram.reload} /> : null}
         </>
       ) : null}
 
@@ -104,15 +137,18 @@ export function AccountScreen({
   );
 }
 
-type SettingKey = 'language' | 'notifications' | 'account' | 'privacy';
+type SettingKey = 'language' | 'notifications' | 'account' | 'privacy' | 'instagram';
 
-function SettingsMenu({ open, onToggle, deviceCount }: { open: SettingKey | null; onToggle: (key: SettingKey) => void; deviceCount: number }) {
+function SettingsMenu({ open, onToggle, deviceCount, instagram }: {
+  open: SettingKey | null; onToggle: (key: SettingKey) => void; deviceCount: number; instagram: { username: string | null } | null;
+}) {
   const locale = useLocale();
   const rows: Array<{ key: SettingKey; Mark: typeof Languages; title: string; note: string; value?: string }> = [
     { key: 'language', Mark: Languages, title: t({ en: 'Language', th: 'ภาษา', zh: '语言' }), note: t({ en: 'App display language', th: 'ภาษาที่ใช้แสดงในแอป', zh: '应用显示语言' }), value: LOCALE_NAMES[locale] },
     { key: 'notifications', Mark: Bell, title: t({ en: 'Notifications', th: 'การแจ้งเตือน', zh: '通知' }), note: t({ en: 'Quiet hours and notification timing', th: 'จัดการช่วงเวลาแจ้งเตือน', zh: '免打扰时段和通知时间' }) },
     { key: 'account', Mark: UserRound, title: t({ en: 'Account', th: 'บัญชี', zh: '账户' }), note: t({ en: `${deviceCount} ${deviceCount === 1 ? 'device' : 'devices'} connected`, th: `เชื่อมต่ออยู่ ${deviceCount} อุปกรณ์`, zh: `已连接 ${deviceCount} 台设备` }) },
     { key: 'privacy', Mark: ShieldCheck, title: t({ en: 'Privacy', th: 'ความเป็นส่วนตัว', zh: '隐私' }), note: t({ en: 'Review data stored on your account', th: 'ตรวจสอบข้อมูลที่จัดเก็บในบัญชี', zh: '查看账户中保存的数据' }) },
+    ...(instagram ? [{ key: 'instagram' as const, Mark: Instagram, title: 'Instagram', note: instagram.username ? `@${instagram.username}` : t({ en: 'Put your own clips in your story', th: 'ลงคลิปของคุณในสตอรี่', zh: '将你的短片发布到快拍' }) }] : []),
   ];
   return (
     <View style={{ marginHorizontal: gutter, marginTop: 12, gap: 10 }}>
@@ -616,7 +652,7 @@ function Section({
         borderWidth: 1, borderColor: '#DCEFF5',
       }]}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 }}><View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: '#DDF4FA', alignItems: 'center', justifyContent: 'center' }}>{en.toLowerCase().includes('language') ? <Languages size={19} color={color.brand} /> : en.toLowerCase().includes('quiet') ? <Bell size={19} color={color.brand} /> : en.toLowerCase().includes('phone') ? <Smartphone size={19} color={color.brand} /> : <LogIn size={19} color={color.brand} />}</View><Label size={11} tracking={0.12} colour={color.brand} style={{ flex: 1 }}>{t({ en, th, zh })}</Label></View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 }}><View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: '#DDF4FA', alignItems: 'center', justifyContent: 'center' }}>{en.toLowerCase().includes('language') ? <Languages size={19} color={color.brand} /> : en.toLowerCase().includes('quiet') ? <Bell size={19} color={color.brand} /> : en.toLowerCase().includes('phone') ? <Smartphone size={19} color={color.brand} /> : en === 'Instagram' ? <Instagram size={19} color={color.brand} /> : <LogIn size={19} color={color.brand} />}</View><Label size={11} tracking={0.12} colour={color.brand} style={{ flex: 1 }}>{t({ en, th, zh })}</Label></View>
       {children}
     </View>
   );

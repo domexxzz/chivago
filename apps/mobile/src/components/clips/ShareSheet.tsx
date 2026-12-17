@@ -1,7 +1,14 @@
-/** Sending a clip somewhere else: into a story as a file, or anywhere as a link. */
+/**
+ * Sending a clip somewhere else: to another app as a file, or anywhere as a link.
+ *
+ * WHAT A FILE CAN REACH IS THE OTHER APP'S CHOICE. The phone's sheet hands it
+ * over, and Instagram on an iPhone then offers a post or a chat and no story
+ * (seen on 17 December). So this panel promises an app and not a story, and
+ * says the way round. The one way into a story from here is ToInstagram.
+ */
 
 import React from 'react';
-import { Image, Linking, Platform, View } from 'react-native';
+import { Image, Linking, Platform, ScrollView, View } from 'react-native';
 import { Download, Facebook, Instagram, Link2, Music2, Share2 } from 'lucide-react-native';
 import { songCredit, songOf } from '@chivago/core';
 
@@ -16,6 +23,7 @@ import { Body, Heading } from '../Type.tsx';
 import { CoverPicture } from './CoverPicture.tsx';
 import { Sheet } from './Sheet.tsx';
 import { SheetRow } from './SheetRow.tsx';
+import { ToInstagram } from './ToInstagram.tsx';
 
 interface Sharing {
   clip: CommunityPost;
@@ -55,7 +63,8 @@ export function ShareSheet({ clip, justPosted = false, file = null, onShared, on
   };
   return (
     <Sheet title={t(justPosted ? { en: 'Posted. Share it too?', th: 'ลงแล้ว แชร์ต่อเลยไหม', zh: '已发布，要分享吗？' } : { en: 'Share', th: 'แชร์', zh: '分享' })} onClose={onClose}>
-      <View style={{ paddingBottom: 22 }}>
+      <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingBottom: 22 }}>
+        <ToInstagram clip={clip} onSent={onShared} />
         {canMakeStory() ? <ToStory clip={clip} file={file} onSent={finish} onSaved={sayWhereNext} /> : null}
         {song ? (
           <View style={{ borderTopWidth: canMakeStory() ? 1 : 0, borderTopColor: color.neutral200, paddingVertical: 6 }}>
@@ -77,7 +86,7 @@ export function ShareSheet({ clip, justPosted = false, file = null, onShared, on
             {hasSheet() ? <SheetRow Icon={Share2} label={t({ en: 'Send the link in another app', th: 'ส่งลิงก์ไปแอปอื่น', zh: '用其他应用发送链接' })} onPress={() => { void send(); }} /> : null}
           </View>
         ) : null}
-      </View>
+      </ScrollView>
     </Sheet>
   );
 }
@@ -89,6 +98,18 @@ const WHAT = {
   clip: { en: 'Your whole clip, with its sound.', th: 'ส่งคลิปของคุณทั้งคลิป พร้อมเสียง', zh: '发送你的完整短片，包含声音。' },
   photo: { en: 'Your photo.', th: 'ส่งรูปของคุณ', zh: '发送你的照片。' },
   card: { en: 'A picture card with their name and where to watch.', th: 'ส่งเป็นการ์ดรูป มีชื่อเจ้าของคลิปและที่ดูคลิปเต็ม', zh: '以图片卡片发送，附作者名字与观看地址。' },
+} as const;
+
+const SEND = {
+  clip: { en: 'Share the clip', th: 'แชร์คลิป', zh: '分享短片' },
+  photo: { en: 'Share the photo', th: 'แชร์รูป', zh: '分享照片' },
+  card: { en: 'Share the card', th: 'แชร์การ์ด', zh: '分享卡片' },
+} as const;
+
+/** The way into a story when the app that was picked does not offer one. The names are the iPhone's own. */
+const NO_STORY = {
+  clip: { en: 'If the app you pick has no Story option, choose Save Video in the same list, then add it to your story inside that app.', th: 'ถ้าแอปที่เลือกไม่มีสตอรี่ให้กด ให้เลือกบันทึกวิดีโอในรายการเดียวกัน แล้วไปเพิ่มลงสตอรี่ในแอปนั้น', zh: '如果所选应用没有快拍选项，请在同一列表中选择存储视频，再到该应用中添加到快拍。' },
+  photo: { en: 'If the app you pick has no Story option, choose Save Image in the same list, then add it to your story inside that app.', th: 'ถ้าแอปที่เลือกไม่มีสตอรี่ให้กด ให้เลือกบันทึกภาพในรายการเดียวกัน แล้วไปเพิ่มลงสตอรี่ในแอปนั้น', zh: '如果所选应用没有快拍选项，请在同一列表中选择存储图像，再到该应用中添加到快拍。' },
 } as const;
 
 function ToStory({ clip, file, onSent, onSaved }: { clip: CommunityPost; file: Blob | null; onSent: () => void; onSaved: () => void }) {
@@ -109,7 +130,8 @@ function ToStory({ clip, file, onSent, onSaved }: { clip: CommunityPost; file: B
       if (how === 'failed') setRefused(true);
     });
   };
-  const expected = clip.mine ? (clip.media?.kind === 'image' ? 'photo' : 'clip') : 'card';
+  const what = story?.what ?? (clip.mine ? (clip.media?.kind === 'image' ? 'photo' : 'clip') : 'card');
+  const label = SEND[what];
   return (
     <View style={{ paddingHorizontal: gutter, paddingTop: 4, paddingBottom: 18, gap: 14 }}>
       <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
@@ -123,8 +145,8 @@ function ToStory({ clip, file, onSent, onSaved }: { clip: CommunityPost; file: B
             <Instagram size={22} color="#C13584" />
             <Facebook size={22} color="#1877F2" />
           </View>
-          <Heading size={17}>{t({ en: 'Your Instagram or Facebook story', th: 'สตอรี่ Instagram หรือ Facebook', zh: 'Instagram 或 Facebook 快拍' })}</Heading>
-          <Body size={13} colour={color.neutral700}>{t(WHAT[story?.what ?? expected])}</Body>
+          <Heading size={17}>{t({ en: 'Instagram, Facebook and other apps', th: 'Instagram, Facebook และแอปอื่น', zh: 'Instagram、Facebook 和其他应用' })}</Heading>
+          <Body size={13} colour={color.neutral700}>{t(WHAT[what])}</Body>
         </View>
       </View>
       {failed ? (
@@ -135,11 +157,11 @@ function ToStory({ clip, file, onSent, onSaved }: { clip: CommunityPost; file: B
       ) : way === 'sheet' || !story ? (
         <>
           <Button
-            label="Share to your story" thai="แชร์ลงสตอรี่" chinese="分享到快拍" accessibilityLabel={t({ en: 'Share to your story', th: 'แชร์ลงสตอรี่', zh: '分享到快拍' })}
+            label={label.en} thai={label.th} chinese={label.zh} accessibilityLabel={t(label)}
             busy={!story} busyLabel={t({ en: 'Getting the file ready…', th: 'กำลังเตรียมไฟล์…', zh: '正在准备文件…' })}
             icon={null} onPress={() => { if (story) share(story); }}
           />
-          <Body size={13} colour={color.neutral700}>{t({ en: 'Choose Instagram or Facebook next, then Story.', th: 'เลือก Instagram หรือ Facebook แล้วเลือกสตอรี่', zh: '接下来选择 Instagram 或 Facebook，再选快拍。' })}</Body>
+          <Body size={13} colour={color.neutral700}>{t(NO_STORY[what === 'clip' ? 'clip' : 'photo'])}</Body>
         </>
       ) : (
         <>

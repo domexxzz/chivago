@@ -575,6 +575,10 @@ at the top for why they sat here wrong for eighty-one days:
   `line-auth.ts`, `line-identity.ts`, `user_accounts`, `line_identities`,
   `google_identities`). The device-scoped header still exists and still works;
   it is no longer the only thing.
+- **Instagram stories, for the team's own accounts** — a connected Business
+  account takes a Spark into its story through Meta's API
+  (`instagram-story.ts`, `docs/104`). Everybody else's account waits on Meta's
+  App Review. Tested against a stand-in for Meta only, as of 17 December 2026.
 - ~~No photography; every image is a sized placeholder.~~ **Done** —
   `media-store.ts`, `photo-forensics.ts`, `place-photo-kind.ts`, R2 storage
   keys, EXIF stripped before a photo leaves for a model (`docs/78`).
