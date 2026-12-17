@@ -266,7 +266,7 @@ describe('the marketplace, which needs two fetches to be usable', () => {
     const net = server({
       'GET /offers': [offer({ id: 'o1', costPoints: 180, currency: 'trip' })],
       'GET /wallet': wallet(),
-      'POST /offers/o1/redeem': refuses('SOLD_OUT', 'That offer just sold out.'),
+      'POST /offers/o1/redeem': refuses('INSUFFICIENT_POINTS', 'You need 80 more Trip Points.'),
     });
     try {
       const ui = await mountScreen(h(MarketScreen, {
@@ -277,8 +277,8 @@ describe('the marketplace, which needs two fetches to be usable', () => {
       await ui.press(/^Redeem /);
       await settle();
 
-      assert.equal(toasted, 'Something went wrong. Please try again.');
-      assert.notEqual(toasted, 'That offer just sold out.', 'the raw server message reached the toast');
+      assert.equal(toasted, 'You do not have enough points for this.');
+      assert.notEqual(toasted, 'You need 80 more Trip Points.', 'the raw server message reached the toast');
       assert.doesNotMatch(ui.text(), /CHV-/, 'a refused redemption must not show a code');
       ui.unmount();
     } finally { net.restore(); }

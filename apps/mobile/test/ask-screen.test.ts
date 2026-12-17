@@ -191,7 +191,7 @@ describe('accommodation directory', () => {
 
   test('date search checks the real room catalogue and marks availability without leaving the page', async () => {
     const detail={
-      listingId:null,shopId:'s1',catalogStatus:'published',propertyId:'p1',operatorName:'Novotel',
+      listingId:null,shopId:'s1',catalogStatus:'published',bookingOpen:true,propertyId:'p1',operatorName:'Novotel',
       nameTh:'โนโวเทล เกาะสีชัง',nameEn:'Novotel Koh Si Chang',propertyType:'hotel',
       descriptionTh:'ที่พักริมทะเล',descriptionEn:'Seafront stay',address:'Koh Si Chang',
       lat:13.17,lng:100.8,checkInFrom:'14:00',checkInUntil:'23:00',checkOutUntil:'12:00',
@@ -220,7 +220,7 @@ describe('published accommodation detail', () => {
   test('a stay opens its real property graph and lists each room type', async () => {
     const stay = boat({ kind: 'stay', title: { en: 'Sichang Seaview', th: 'สีชังซีวิว' } });
     const detail = {
-      listingId:'l1',propertyId:'p1',operatorName:'Sichang Stay',nameTh:'สีชังซีวิว',nameEn:'Sichang Seaview',
+      listingId:'l1',bookingOpen:true,propertyId:'p1',operatorName:'Sichang Stay',nameTh:'สีชังซีวิว',nameEn:'Sichang Seaview',
       propertyType:'resort',descriptionTh:'ที่พักริมทะเล',descriptionEn:'A seaside stay.',address:'1 Seaside Road, Chonburi',
       lat:13.15,lng:100.8,checkInFrom:'14:00',checkInUntil:'23:00',checkOutUntil:'12:00',staffLanguages:['ไทย','English'],
       amenities:['wifi','pool'],photos:[],policies:null,stay:{checkIn:'2026-12-10',checkOut:'2026-12-11',nights:1},
@@ -256,7 +256,7 @@ describe('published accommodation detail', () => {
   test('a starting price is not a Book button, and the screen says why', async () => {
     const stay = boat({ kind: 'stay', title: { en: 'Sichang Seaview', th: 'สีชังซีวิว' } });
     const detail = {
-      listingId:'l1',propertyId:'p1',operatorName:'Sichang Stay',nameTh:'สีชังซีวิว',nameEn:'Sichang Seaview',
+      listingId:'l1',bookingOpen:true,propertyId:'p1',operatorName:'Sichang Stay',nameTh:'สีชังซีวิว',nameEn:'Sichang Seaview',
       propertyType:'resort',descriptionTh:'ที่พักริมทะเล',descriptionEn:'A seaside stay.',address:'1 Seaside Road, Chonburi',
       lat:13.15,lng:100.8,checkInFrom:'14:00',checkInUntil:'23:00',checkOutUntil:'12:00',staffLanguages:['ไทย'],
       amenities:['wifi'],photos:[],policies:null,stay:{checkIn:'2026-12-10',checkOut:'2026-12-11',nights:1},
@@ -661,7 +661,7 @@ describe('a listing that has not been published', () => {
   test('a draft property describes its rate but offers no Book button', async () => {
     const stay = boat({ kind: 'stay', title: { en: 'Sichang Seaview', th: 'สีชังซีวิว' } });
     const detail = {
-      listingId:null,propertyId:'p1',operatorName:'Sichang Stay',nameTh:'สีชังซีวิว',nameEn:'Sichang Seaview',
+      listingId:null,bookingOpen:true,propertyId:'p1',operatorName:'Sichang Stay',nameTh:'สีชังซีวิว',nameEn:'Sichang Seaview',
       propertyType:'resort',descriptionTh:'ที่พักริมทะเล',descriptionEn:'A seaside stay.',address:'1 Seaside Road, Chonburi',
       lat:13.15,lng:100.8,checkInFrom:'14:00',checkInUntil:'23:00',checkOutUntil:'12:00',staffLanguages:['ไทย'],
       amenities:['wifi'],photos:[],policies:null,stay:{checkIn:'2026-12-10',checkOut:'2026-12-11',nights:1},

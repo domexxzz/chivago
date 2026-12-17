@@ -24,9 +24,9 @@ export const DELETE_ACCOUNT_TEXT = {
   action: { en: 'Delete account', th: 'ลบบัญชี', zh: '删除账号' },
   title: { en: 'Delete your account?', th: 'ลบบัญชีของคุณ?', zh: '删除你的账号？' },
   body: {
-    en: 'This permanently deletes your profile, points, reviews, posts, stories, party messages and activity photos. It cannot be undone. Signing in again later starts a new, empty account.',
-    th: 'ระบบจะลบโปรไฟล์ แต้ม รีวิว โพสต์ สตอรี่ ข้อความในกลุ่มทริป และรูปหลักฐานกิจกรรมของคุณอย่างถาวร กู้คืนไม่ได้ ถ้าเข้าสู่ระบบอีกครั้งภายหลังจะได้บัญชีใหม่ที่ว่างเปล่า',
-    zh: '这将永久删除你的个人资料、积分、评价、帖子、动态、旅行小组消息和活动照片，且无法恢复。之后再次登录将创建一个新的空账号。',
+    en: 'This permanently deletes your profile, points, reviews, posts, stories, party messages and activity photos, and cancels any room you have booked. It cannot be undone. Signing in again later starts a new, empty account.',
+    th: 'ระบบจะลบโปรไฟล์ แต้ม รีวิว โพสต์ สตอรี่ ข้อความในกลุ่มทริป และรูปหลักฐานกิจกรรมของคุณอย่างถาวร และยกเลิกห้องพักที่จองไว้ กู้คืนไม่ได้ ถ้าเข้าสู่ระบบอีกครั้งภายหลังจะได้บัญชีใหม่ที่ว่างเปล่า',
+    zh: '这将永久删除你的个人资料、积分、评价、帖子、动态、旅行小组消息和活动照片，并取消你已预订的房间，且无法恢复。之后再次登录将创建一个新的空账号。',
   },
   cancel: { en: 'Cancel', th: 'ยกเลิก', zh: '取消' },
   confirm: { en: 'Delete permanently', th: 'ลบถาวร', zh: '永久删除' },

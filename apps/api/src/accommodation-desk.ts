@@ -15,9 +15,9 @@
  * an absence.
  */
 
-import { isCalendarDate } from '@chivago/core';
+import { isCalendarDate, islandDateKey } from '@chivago/core';
 import { row, rows, transact, type DB } from './db.ts';
-import { availabilityFor } from './accommodation-availability.ts';
+import { availabilityFor, MAX_STAY_NIGHTS, nightsBetween } from './accommodation-availability.ts';
 import { InvalidAccommodation } from './accommodation-service.ts';
 import {
   assignRoom, autoAssignRooms, freeRoomsFor, markForCleaning, roomsForMany, roomsOf,
@@ -25,7 +25,7 @@ import {
 } from './accommodation-rooms.ts';
 import {
   paymentStatesFor, stateOf as paymentStateOf, type PaymentState,
-} from './accommodation-payments.ts';
+} from './accommodation-ledger.ts';
 
 export type DeskState = 'arrival' | 'in_house' | 'departure' | 'stayover';
 
@@ -54,7 +54,9 @@ export interface DeskEntry {
   assignedRooms: RoomUnitView[];
   /** Of the price, what has actually been collected. */
   paidTHB: number;
-  /** Derived from the payments, never stored: see accommodation-payments. */
+  /** Paid in the app's demo, which is to say not paid. Shown so nobody is told otherwise. */
+  demoTHB: number;
+  /** Derived from the payments, never stored: see accommodation-ledger. */
   paymentState: PaymentState;
 }
 
@@ -88,13 +90,15 @@ interface DeskExtras {
   assignedRooms: RoomUnitView[];
   paidTHB: number;
   refundedTHB: number;
+  demoTHB: number;
 }
 
-const NOTHING_PAID: DeskExtras = { assignedRooms: [], paidTHB: 0, refundedTHB: 0 };
+const NOTHING_PAID: DeskExtras = { assignedRooms: [], paidTHB: 0, refundedTHB: 0, demoTHB: 0 };
 
 const entryFrom = (record: DeskRow, date: string, extras: DeskExtras = NOTHING_PAID): DeskEntry => ({
   assignedRooms: extras.assignedRooms,
   paidTHB: extras.paidTHB,
+  demoTHB: extras.demoTHB,
   paymentState: paymentStateOf(record.total_thb, extras.paidTHB, extras.refundedTHB),
   reservationId: record.id,
   reference: record.reference,
@@ -124,9 +128,7 @@ const decorate = (db: DB, records: readonly DeskRow[], date: string): DeskEntry[
   const held = roomsForMany(db, ids);
   const money = paymentStatesFor(db, ids);
   return records.map((record) => entryFrom(record, date, {
-    assignedRooms: held.get(record.id) ?? [],
-    paidTHB: money.get(record.id)?.paidTHB ?? 0,
-    refundedTHB: money.get(record.id)?.refundedTHB ?? 0,
+    ...NOTHING_PAID, ...money.get(record.id), assignedRooms: held.get(record.id) ?? [],
   }));
 };
 
@@ -286,24 +288,27 @@ export function markNoShow(
 
 /** The guest has gone. The nights they slept stay spent; see availabilityFor. */
 export function checkOut(db: DB, operatorId: string, reservationId: string, now = new Date()): DeskEntry {
-  const record = reservationFor(db, operatorId, reservationId);
-  if (record.status === 'cancelled') throw new InvalidAccommodation('That booking was cancelled.');
-  if (record.status === 'confirmed') {
-    throw new InvalidAccommodation('Check the guest in before checking them out.');
-  }
-  if (record.status !== 'checked_out') {
-    const at = now.toISOString();
-    db.prepare(`UPDATE accommodation_reservations SET status='checked_out',checked_out_at=?,updated_at=?
-      WHERE id=?`).run(at, at, reservationId);
-    /*
-      The room the guest left is dirty. Nobody has to remember to say so,
-      because the one moment it reliably becomes true is this one, and a
-      housekeeping list that depends on somebody remembering is a list that
-      is wrong by ten o'clock.
-    */
-    markForCleaning(db, reservationId);
-  }
-  return decorateOne(db, reservationFor(db, operatorId, reservationId), record.check_out_date);
+  return transact(db, () => {
+    const record = reservationFor(db, operatorId, reservationId);
+    if (record.status === 'cancelled') throw new InvalidAccommodation('That booking was cancelled.');
+    if (record.status === 'no_show') throw new InvalidAccommodation('That booking was marked a no-show.');
+    if (record.status === 'pending' || record.status === 'confirmed') {
+      throw new InvalidAccommodation('Check the guest in before checking them out.');
+    }
+    if (record.status !== 'checked_out') {
+      const at = now.toISOString();
+      db.prepare(`UPDATE accommodation_reservations SET status='checked_out',checked_out_at=?,updated_at=?
+        WHERE id=?`).run(at, at, reservationId);
+      /*
+        The room the guest left is dirty. Nobody has to remember to say so,
+        because the one moment it reliably becomes true is this one, and a
+        housekeeping list that depends on somebody remembering is a list that
+        is wrong by ten o'clock.
+      */
+      markForCleaning(db, reservationId);
+    }
+    return decorateOne(db, reservationFor(db, operatorId, reservationId), record.check_out_date);
+  });
 }
 
 /** Undo a check-in made by mistake. The commonest correction at a desk. */
@@ -368,6 +373,9 @@ export function editReservation(
     if (!isCalendarDate(checkInDate) || !isCalendarDate(checkOutDate) || checkOutDate <= checkInDate) {
       throw new InvalidAccommodation('Choose valid check-in and check-out dates.');
     }
+    if (nightsBetween(checkInDate, checkOutDate) > MAX_STAY_NIGHTS) {
+      throw new InvalidAccommodation(`A stay may cover at most ${MAX_STAY_NIGHTS} nights.`);
+    }
     const roomsWanted = num(edit.rooms, record.rooms, 'Rooms', 1);
     const adults = num(edit.adults, record.adults, 'Adults', 1);
     const children = num(edit.children, record.children, 'Children', 0);
@@ -426,7 +434,7 @@ export function reservationLedger(
   db: DB, operatorId: string, propertyId: string, limit = 200,
 ): DeskEntry[] {
   ownedProperty(db, operatorId, propertyId);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = islandDateKey(new Date());
   const records = rows<DeskRow>(db.prepare(`${DESK_SELECT}
     WHERE r.property_id=?
     ORDER BY CASE r.status WHEN 'cancelled' THEN 1 ELSE 0 END, r.check_in_date DESC, r.created_at DESC

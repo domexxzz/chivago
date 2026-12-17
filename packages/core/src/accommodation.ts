@@ -184,6 +184,11 @@ export interface AccommodationPublicDetail {
   policies: AccommodationPolicies | null;
   rooms: AccommodationPublicRoomType[];
   stay: { checkIn: string; checkOut: string; nights: number } | null;
+  /**
+   * Whether a room can be booked in the app at all. False shows the rooms and
+   * prices and offers a question to the property instead of a Book button.
+   */
+  bookingOpen: boolean;
 }
 
 export const isPropertyType = (value: string): value is PropertyType =>

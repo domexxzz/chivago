@@ -445,6 +445,181 @@ const EXACT: Readonly<Record<string, Localised>> = {
   TRIP_COVER_FORBIDDEN: message('You can only use your own trip photo as the cover.', 'ใช้ได้เฉพาะรูปทริปของคุณเป็นหน้าปก', '只能使用你自己的行程照片作为封面。'),
   INTERNAL: message('The service had a problem. Please try again.', 'ระบบขัดข้อง กรุณาลองอีกครั้ง', '服务出现问题，请重试。'),
 
+  // Booking a room. Every one says whether the room is theirs or what to do
+  // next, because "something went wrong" after a payment step is the sentence
+  // that has somebody pay twice.
+  INVALID_BOOKING: message(
+    'Check the booking details and try again.',
+    'ตรวจสอบรายละเอียดการจองแล้วลองอีกครั้ง',
+    '请检查预订信息后重试。',
+  ),
+  BOOKING_CLOSED: message(
+    'Rooms cannot be booked in the app yet. Please contact the accommodation.',
+    'ตอนนี้ยังจองห้องในแอปไม่ได้ กรุณาติดต่อที่พักโดยตรง',
+    '暂时无法在 App 内订房，请直接联系住宿方。',
+  ),
+  INVALID_DATES: message(
+    'Choose valid check-in and check-out dates.',
+    'เลือกวันเช็กอินและเช็กเอาต์ให้ถูกต้อง',
+    '请选择有效的入住和退房日期。',
+  ),
+  INVALID_GUEST: message(
+    'Enter the name on the booking and how many people are staying.',
+    'กรอกชื่อผู้จองและจำนวนผู้เข้าพัก',
+    '请填写预订人姓名和入住人数。',
+  ),
+  INVALID_METHOD: message(
+    'Choose how you want to pay.',
+    'เลือกวิธีชำระเงิน',
+    '请选择付款方式。',
+  ),
+  ROOM_NOT_FOUND: message(
+    'This room is no longer listed.',
+    'ไม่พบห้องนี้แล้ว',
+    '此房型已不再提供。',
+  ),
+  RATE_NOT_FOUND: message(
+    'This rate is no longer offered. Please choose another.',
+    'ราคานี้ไม่มีแล้ว กรุณาเลือกราคาอื่น',
+    '此价格已不再提供，请选择其他价格。',
+  ),
+  NOT_BOOKABLE: message(
+    'This accommodation is not taking bookings in the app yet.',
+    'ที่พักนี้ยังไม่เปิดให้จองในแอป',
+    '此住宿尚未开放 App 预订。',
+  ),
+  TOO_MANY_GUESTS: message(
+    'That is more people than this room sleeps.',
+    'จำนวนผู้เข้าพักเกินที่ห้องนี้รับได้',
+    '入住人数超过此房型的上限。',
+  ),
+  TOO_MANY_ROOMS: message(
+    'That is more rooms than one booking can hold. Please contact the accommodation.',
+    'จองได้ไม่เกินจำนวนห้องที่กำหนดต่อครั้ง กรุณาติดต่อที่พักโดยตรง',
+    '超出单次可预订的房间数，请直接联系住宿方。',
+  ),
+  TOO_MANY_HOLDS: message(
+    'You have held several rooms in the last hour. Please try again later.',
+    'คุณกันห้องไว้หลายครั้งในชั่วโมงที่ผ่านมา กรุณาลองใหม่ภายหลัง',
+    '您在过去一小时内多次保留房间，请稍后再试。',
+  ),
+  TOO_MANY_BOOKINGS: message(
+    'You already have several stays coming up. Cancel one before booking another.',
+    'คุณมีการจองที่ยังไม่ถึงวันเข้าพักหลายรายการแล้ว ยกเลิกสักรายการก่อนจองเพิ่ม',
+    '您已有多个即将入住的预订，请先取消一个再预订。',
+  ),
+  ADVANCE_RULE: message(
+    'This rate cannot be booked for those dates. Try other dates or another rate.',
+    'ราคานี้จองสำหรับวันที่เลือกไม่ได้ ลองวันอื่นหรือราคาอื่น',
+    '此价格不适用于所选日期，请更换日期或价格。',
+  ),
+  STAY_RULE: message(
+    'These dates do not meet this rate’s stay conditions.',
+    'วันที่เลือกไม่ตรงเงื่อนไขการเข้าพักของราคานี้',
+    '所选日期不符合此价格的入住条件。',
+  ),
+  NO_INVENTORY: message(
+    'The accommodation has not opened rooms for those dates.',
+    'ที่พักยังไม่เปิดห้องสำหรับวันที่เลือก',
+    '住宿方尚未开放所选日期的房间。',
+  ),
+  NO_PRICE: message(
+    'The accommodation has not set a price for every night you chose.',
+    'ที่พักยังไม่ได้ตั้งราคาครบทุกคืนที่เลือก',
+    '住宿方尚未为所选的每一晚设定价格。',
+  ),
+  SOLD_OUT: message(
+    'This room has just sold out for those dates.',
+    'ห้องนี้เต็มแล้วสำหรับวันที่เลือก',
+    '所选日期此房型已售罄。',
+  ),
+  NOT_SIGNED_IN: message(
+    'Sign in to book a room.',
+    'เข้าสู่ระบบก่อนจองห้อง',
+    '请登录后再订房。',
+  ),
+  HOLD_NOT_FOUND: message(
+    'This booking was not found. Please start again.',
+    'ไม่พบการจองนี้ กรุณาเริ่มใหม่',
+    '未找到此预订，请重新开始。',
+  ),
+  HOLD_EXPIRED: message(
+    'Time ran out and the room went back on sale. Please start again.',
+    'หมดเวลากันห้องแล้ว ห้องกลับไปเปิดขาย กรุณาเริ่มใหม่',
+    '保留时间已过，房间已重新开放，请重新预订。',
+  ),
+  HOLD_CLOSED: message(
+    'This booking is no longer open. Please start again.',
+    'การจองนี้ปิดไปแล้ว กรุณาเริ่มใหม่',
+    '此预订已关闭，请重新开始。',
+  ),
+  ALREADY_PAID: message(
+    'This room is already booked. See it in My bookings.',
+    'ห้องนี้จองเรียบร้อยแล้ว ดูได้ที่การจองของฉัน',
+    '此房间已预订成功，请在「我的预订」中查看。',
+  ),
+  ALREADY_STARTED: message(
+    'This stay can no longer be cancelled in the app. Please contact the accommodation.',
+    'ยกเลิกการเข้าพักนี้ในแอปไม่ได้แล้ว กรุณาติดต่อที่พัก',
+    '此住宿已无法在 App 内取消，请联系住宿方。',
+  ),
+  PAYMENT_NOT_FOUND: message(
+    'This payment was not found. Please try again.',
+    'ไม่พบรายการชำระเงินนี้ กรุณาลองอีกครั้ง',
+    '未找到此付款，请重试。',
+  ),
+  PAYMENT_DECLINED: message(
+    'The payment did not go through and the room is not booked. Try again or choose another way to pay.',
+    'ชำระเงินไม่สำเร็จ ยังไม่ได้จองห้อง ลองอีกครั้งหรือเลือกวิธีอื่น',
+    '付款未成功，房间尚未预订。请重试或更换付款方式。',
+  ),
+  PAYMENT_CLOSED: message(
+    'This payment is closed. Please try again.',
+    'รายการชำระเงินนี้ปิดแล้ว กรุณาลองอีกครั้ง',
+    '此付款已关闭，请重试。',
+  ),
+  PAYMENT_UNAVAILABLE: message(
+    'Only paying at the property is available right now.',
+    'ตอนนี้ชำระได้เฉพาะที่ที่พัก',
+    '目前仅支持到店付款。',
+  ),
+  // Codes the contract scan could not see until it read `fail(` across lines.
+  STORY_TRANSCODER_DOWN: message(
+    'Clips cannot be processed right now. Nothing is wrong with yours; please try again shortly.',
+    'ตอนนี้ระบบประมวลผลคลิปไม่ได้ คลิปของคุณไม่มีปัญหา กรุณาลองใหม่อีกสักครู่',
+    '暂时无法处理视频。您的视频没有问题，请稍后重试。',
+  ),
+  TAKEDOWN_RATE_LIMITED: message(
+    'You have reached the take-down limit for now. Please wait, or ask another moderator.',
+    'ซ่อนเนื้อหาครบจำนวนที่ทำได้ในช่วงนี้แล้ว กรุณารอ หรือให้ผู้ดูแลคนอื่นช่วยดู',
+    '已达到当前的下架次数上限，请稍后再试或请其他管理员处理。',
+  ),
+  REPORT_RATE_LIMITED: message(
+    'You have reported a lot recently. Please try again later.',
+    'คุณรายงานบ่อยเกินไปในช่วงนี้ กรุณาลองใหม่ภายหลัง',
+    '您近期举报次数较多，请稍后再试。',
+  ),
+  CANNOT_REPORT_OWN: message(
+    'This is your own review. You can edit or delete it instead.',
+    'นี่คือรีวิวของคุณเอง แก้ไขหรือลบได้เลย',
+    '这是您自己的评价，您可以直接编辑或删除。',
+  ),
+  NEVER_VISITED: message(
+    'Check in at this place before reviewing it.',
+    'เช็กอินที่สถานที่นี้ก่อนจึงจะรีวิวได้',
+    '请先在此地点签到，再发表评价。',
+  ),
+  INSUFFICIENT_POINTS: message(
+    'You do not have enough points for this.',
+    'คะแนนของคุณยังไม่พอ',
+    '您的积分不足。',
+  ),
+  ADVENTURE_CMS_INVALID: message(
+    'Check the adventure details and try again.',
+    'ตรวจสอบข้อมูลการผจญภัยแล้วลองอีกครั้ง',
+    '请检查冒险内容后重试。',
+  ),
+
   /*
     CODES NO PHONE IS MEANT TO SEE.
 

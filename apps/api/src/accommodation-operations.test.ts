@@ -131,8 +131,8 @@ describe('putting a booking in a real room', () => {
     assert.throws(
       () => assignRoom(db, 'op-stay', second.id, unit.id),
       (error: unknown) => error instanceof InvalidAccommodation
-        && /Pim Srisai/.test((error as Error).message),
-      'the refusal should name the guest who already has the room',
+        && (error as Error).message.includes(first.reference) && !/Pim Srisai/.test((error as Error).message),
+      'the refusal should name the booking that already has the room, and not the guest',
     );
   });
 
@@ -378,14 +378,21 @@ describe('the money on a booking', () => {
     assert.equal(day.arrivals[0]!.paymentState, 'partially_paid');
   });
 
-  test('NOTHING RECORDED HERE MOVES REAL MONEY', () => {
+  /*
+    This used to assert the opposite: that every row the desk writes is marked
+    a demo. It is not one. Nobody is charged by writing it down, but the note
+    says a guest handed over cash, and marking it pretend made the real money
+    and the make-believe impossible to tell apart.
+  */
+  test('what the desk writes down is a real note, and charges nobody', () => {
     const made = priced(3600);
     recordPayment(db, 'op-stay', made.id, { method: 'card', amountTHB: 100 });
+    refundPayment(db, 'op-stay', made.id, { amountTHB: 40 });
     const rows = db.prepare(
-      'SELECT demo FROM accommodation_payments WHERE reservation_id=?',
-    ).all(made.id) as { demo: number }[];
-    assert.ok(rows.length > 0);
-    assert.ok(rows.every((row) => row.demo === 1), 'every payment row must be marked a demo');
+      'SELECT demo,reference FROM accommodation_payments WHERE reservation_id=? ORDER BY reference',
+    ).all(made.id) as { demo: number; reference: string }[];
+    assert.deepEqual(rows.map((row) => row.demo), [0, 0]);
+    assert.ok(rows.every((row) => /^(DESK|RFND)-/.test(row.reference)));
   });
 });
 

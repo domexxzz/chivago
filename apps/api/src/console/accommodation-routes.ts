@@ -8,10 +8,12 @@ import {
   confirmRoomCount, createProperty, createReservation, policiesOf, propertiesOf, reservationsOf,
   propertyOf, publishProblems, publishProperty, ratePlansOf, roomTypesOf, savePolicies,
   updateFacilities, updateLocation, updatePropertyInfo, updateRoomTypeBasics,
-  removePhoto, removeRatePlan, removeRoomType, setStopSell, unpublishProperty,
-  roomSaleReadiness, addRoomNumbers, roomUnits, roomUnitCounts, setRoomUnitStatus,
-  removeRoomUnit, openForSale,
+  removePhoto, removeRatePlan, removeRoomType, unpublishProperty,
+  addRoomNumbers, roomUnits, roomUnitCounts, setRoomUnitStatus,
+  removeRoomUnit,
 } from '../accommodation-service.ts';
+import { openForSale, roomSaleReadiness, setStopSell, shortNightsOf } from '../accommodation-sale.ts';
+import { stayBookingIsOpen } from '../accommodation-booking-policy.ts';
 import {
   checkIn, checkOut, confirmReservation, deskDay, editReservation, markNoShow, undoCheckIn,
 } from '../accommodation-desk.ts';
@@ -115,8 +117,12 @@ export function mountAccommodationRoutes(app: Hono, deps: Deps): void {
           needsPublish: ready?.needsPublish ?? false,
           openNights: ready?.openNights ?? 0,
           openUntil: ready?.openUntil ?? null,
+          fromTHB: ready?.fromTHB ?? null,
+          stoppedNights: ready?.stoppedNights ?? 0,
+          allOutOfService: ready?.allOutOfService ?? false,
         };
       }),
+      bookingOpen: stayBookingIsOpen(),
       blockers: publishProblems(db, session.hostId, propertyId),
     };
   };
@@ -145,6 +151,7 @@ export function mountAccommodationRoutes(app: Hono, deps: Deps): void {
       readiness: selected ? roomSaleReadiness(db, session.hostId, selected.id) : [],
       units: selected ? roomUnits(db, session.hostId, selected.id) : [],
       unitCounts: selected ? roomUnitCounts(db, session.hostId, selected.id) : {},
+      shortNights: selected ? shortNightsOf(db, session.hostId, selected.id) : {},
       reservationsByProperty: Object.fromEntries(properties.map((property)=>[
         property.id, reservationsOf(db, session.hostId, property.id),
       ])),

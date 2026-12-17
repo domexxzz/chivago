@@ -267,7 +267,7 @@ const directoryCopy = {
   available: { en:'Available for selected dates',th:'มีห้องว่างในวันที่เลือก',zh:'所选日期有房' },
   soldOut: { en:'Sold out for selected dates',th:'ห้องเต็มในวันที่เลือก',zh:'所选日期已满房' },
   unconfirmed: { en:'Availability not confirmed online',th:'ยังไม่ยืนยันห้องว่างออนไลน์',zh:'尚未在线确认房态' },
-  boundary: { en:'Profiles, rooms and prices are supplied by operators. Rooms with a Book button can be booked here; payment is in demo mode and no money is taken.',th:'ข้อมูล ห้องพัก และราคามาจากผู้ประกอบการ ห้องที่มีปุ่มจองสามารถจองได้ที่นี่ การชำระเงินเป็นแบบจำลองและยังไม่มีการตัดเงินจริง',zh:'资料、房型与价格由经营者提供。带「预订」按钮的房间可在此预订；付款为演示模式，不会实际扣款。' },
+  boundary: { en:'Profiles, rooms and prices are supplied by operators. A room can be booked here only where you see a Book button, and you pay at the property.',th:'ข้อมูล ห้องพัก และราคามาจากผู้ประกอบการ จองได้เฉพาะห้องที่มีปุ่มจอง และชำระเงินที่ที่พัก',zh:'资料、房型与价格由经营者提供。仅带「预订」按钮的房间可在此预订，并到店付款。' },
   myStays: { en:'My bookings',th:'การจองของฉัน',zh:'我的预订' },
 } as const;
 

@@ -10,9 +10,9 @@
  *                bank statement agrees with.
  *
  * A property with four unpaid bookings has revenue and no money, and a report
- * that showed one figure would be lying to somebody. Both are here, and the
- * difference between them is `outstandingTHB`, which is the list of people to
- * telephone.
+ * that showed one figure would be lying to somebody. Both are here, beside
+ * `outstandingTHB`: what is still owed, booking by booking, which is the list
+ * of people to telephone.
  *
  * REVENUE IS SPREAD ACROSS THE NIGHTS, not counted on the arrival date. A
  * five-night stay over a month boundary belongs partly to each month, and
@@ -24,8 +24,9 @@
 
 import { isCalendarDate } from '@chivago/core';
 import { rows, type DB } from './db.ts';
+import { USABLE_ROOMS_SQL } from './accommodation-availability.ts';
 import { InvalidAccommodation } from './accommodation-service.ts';
-import { paymentStatesFor } from './accommodation-payments.ts';
+import { paymentStatesFor } from './accommodation-ledger.ts';
 
 export interface NightStat {
   date: string;
@@ -124,9 +125,9 @@ export function periodReport(
   const last = dates[dates.length - 1]!;
 
   /* Every room the property could have sold on any night, from the active types. */
-  const capacity = rows<{ total_rooms: number }>(db.prepare(
-    'SELECT total_rooms FROM accommodation_room_types WHERE property_id=? AND active=1',
-  ).all(propertyId)).reduce((sum, type) => sum + type.total_rooms, 0);
+  const capacity = rows<{ usable: number }>(db.prepare(
+    `SELECT ${USABLE_ROOMS_SQL} usable FROM accommodation_room_types rt WHERE rt.property_id=? AND rt.active=1`,
+  ).all(propertyId)).reduce((sum, type) => sum + type.usable, 0);
 
   const stays = rows<StayRow>(db.prepare(`SELECT r.id,r.room_type_id,rt.name room_type_name,
       r.source,r.status,r.check_in_date,r.check_out_date,r.rooms,r.total_thb
@@ -146,6 +147,7 @@ export function periodReport(
 
   let revenueTHB = 0;
   let collectedTHB = 0;
+  let outstandingTHB = 0;
   let roomNightsSold = 0;
 
   for (const stay of stays) {
@@ -159,12 +161,15 @@ export function periodReport(
 
     let inPeriodRevenue = 0;
     let inPeriodNights = 0;
+    let datesInPeriod = 0;
     allNights.forEach((date, index) => {
       const day = byDate.get(date);
       if (!day) return;
       if (sold) day.roomsSold += stay.rooms;
       if (held) day.roomsHeld += stay.rooms;
-      const share = (shares[index] ?? 0) * stay.rooms;
+      datesInPeriod += 1;
+      /* The booking's price is for ALL its rooms, so a share is too. */
+      const share = shares[index] ?? 0;
       if (sold) {
         day.revenueTHB += share;
         inPeriodRevenue += share;
@@ -181,10 +186,16 @@ export function periodReport(
       in the same proportion as the revenue. Attributing it on the day the
       payment landed would be the cash view, which is a different report and
       would not reconcile against the revenue beside it.
-      */
-    const paid = money.get(stay.id)?.paidTHB ?? 0;
-    const whole = (stay.total_thb ?? 0) || 1;
-    collectedTHB += Math.round(paid * (inPeriodRevenue / whole));
+
+      A booking nobody priced has no revenue to take a proportion of, so its
+      money follows its nights instead. It is still money in hand.
+    */
+    const portion = stay.total_thb
+      ? inPeriodRevenue / stay.total_thb
+      : datesInPeriod / allNights.length;
+    const collected = Math.round((money.get(stay.id)?.paidTHB ?? 0) * portion);
+    collectedTHB += collected;
+    outstandingTHB += Math.max(0, inPeriodRevenue - collected);
 
     const typeSlice = byRoomType.get(stay.room_type_id)
       ?? { key: stay.room_type_id, label: stay.room_type_name, bookings: 0, roomNights: 0, revenueTHB: 0 };
@@ -220,7 +231,7 @@ export function periodReport(
       ? Math.round((roomNightsSold / roomNightsAvailable) * 1000) / 10 : 0,
     revenueTHB,
     collectedTHB,
-    outstandingTHB: Math.max(0, revenueTHB - collectedTHB),
+    outstandingTHB,
     adrTHB: roomNightsSold > 0 ? Math.round(revenueTHB / roomNightsSold) : 0,
     revparTHB: roomNightsAvailable > 0 ? Math.round(revenueTHB / roomNightsAvailable) : 0,
     byDay,

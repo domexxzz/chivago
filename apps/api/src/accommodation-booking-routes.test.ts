@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { before, describe, test } from 'node:test';
+import { after, before, describe, test } from 'node:test';
 
 /**
  * Booking a room over the wire.
@@ -12,6 +12,7 @@ import { before, describe, test } from 'node:test';
 
 delete process.env.CHIVAGO_OPEN_IDENTITY;
 process.env.CHIVAGO_DB = ':memory:';
+process.env.CHIVAGO_STAY_BOOKING = '1';
 
 const { app, db } = await import('./server-node.ts');
 const service = await import('./accommodation-service.ts');
@@ -145,6 +146,19 @@ describe('booking over the wire', () => {
     assert.equal(after.data.rooms[0].rates[0].unavailableReason, 'sold_out');
   });
 
+  test('a declined payment answers 402 and books nothing', async () => {
+    // Nights of their own, so the rooms above are not in the way.
+    const hold = await json(await post('/accommodation/holds', stay({
+      checkIn: daysAhead(23), checkOut: daysAhead(24),
+    }), bo));
+    assert.ok(hold.ok, hold.error);
+    const payment = await json(await post(`/accommodation/holds/${hold.data.id}/payment`, { method: 'card' }, bo));
+    const res = await post(`/accommodation/payments/${payment.data.id}/settle`, { outcome: 'failed' }, bo);
+    assert.equal(res.status, 402);
+    assert.equal((await json(res)).code, 'PAYMENT_DECLINED');
+    assert.equal((await json(await get('/accommodation/bookings', bo))).data.length, 1);
+  });
+
   test('the sold-out room answers 409, not 400', async () => {
     const res = await post('/accommodation/holds', stay({ guestName: 'Too Late' }), ana);
     assert.equal(res.status, 409);
@@ -179,5 +193,36 @@ describe('whose booking is whose', () => {
       `/listings/${listingId}/accommodation?checkIn=${CHECK_IN}&checkOut=${CHECK_OUT}`, ana,
     ));
     assert.equal(after.data.rooms[0].rates[0].availableRooms, 1);
+  });
+});
+
+describe('with booking switched off', () => {
+  before(() => { delete process.env.CHIVAGO_STAY_BOOKING; });
+  after(() => { process.env.CHIVAGO_STAY_BOOKING = '1'; });
+
+  test('every step towards a new booking is refused, and says so', async () => {
+    for (const path of [
+      '/accommodation/quote', '/accommodation/holds',
+      '/accommodation/holds/any/payment', '/accommodation/payments/any/settle',
+    ]) {
+      const res = await post(path, stay(), ana);
+      assert.equal(res.status, 403, path);
+      assert.equal((await json(res)).code, 'BOOKING_CLOSED', path);
+    }
+  });
+
+  test('the room page tells the app not to offer it, and still shows the price', async () => {
+    const res = await json(await get(
+      `/listings/${listingId}/accommodation?checkIn=${CHECK_IN}&checkOut=${CHECK_OUT}`, ana,
+    ));
+    assert.equal(res.data.bookingOpen, false);
+    assert.equal(res.data.rooms[0].rates[0].nightlyPriceTHB, 1800);
+  });
+
+  test('somebody who already has a room can still see it and let it go', async () => {
+    const mine = (await json(await get('/accommodation/bookings', bo))).data[0];
+    assert.equal(mine.status, 'confirmed');
+    const res = await json(await post(`/accommodation/bookings/${mine.reservationId}/cancel`, {}, bo));
+    assert.equal(res.data.status, 'cancelled');
   });
 });

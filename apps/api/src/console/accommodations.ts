@@ -7,10 +7,11 @@ import { html, layout, type Raw } from './html.ts';
 import type { Locale } from './i18n.ts';
 import type {
   AccommodationCalendar, AccommodationGalleryPhoto, AccommodationReservation,
-  RoomSaleReadiness,
   AccommodationRoomUnit,
   PublishBlocker,
 } from '../accommodation-service.ts';
+import { MAX_OPEN_DAYS, type RoomSaleReadiness } from '../accommodation-sale.ts';
+import type { ShortNight } from '../accommodation-availability.ts';
 import { hospitalityIcon, type HospitalityIcon } from './hospitality-ui.ts';
 import {
   OPS_CSS, blockerText, operationsPanel, saleStatusPanel,
@@ -46,6 +47,8 @@ interface Args {
   /** The actual rooms, when the operator has listed them. Optional detail. */
   units: AccommodationRoomUnit[];
   unitCounts: Record<string, { listed: number; active: number }>;
+  /** Room types with a night that has more guests than rooms. */
+  shortNights: Record<string, ShortNight>;
   /** Which operations screen is open, when one is. Null means the step editor. */
   view: OpsView | null;
   /** What that screen needs. Only the open screen's field is filled in. */
@@ -299,6 +302,15 @@ function roomsStep(p:AccommodationProperty,args:Args,locale:Locale):Raw{
     <p class="actions"><button class="btn btn-primary" type="submit">${hospitalityIcon('plus')}${c('เพิ่มประเภทห้อง','Add room type','添加房型')}</button></p></form>`;
 }
 
+/** More guests than rooms on some night: said where the room was shut, not found out at the desk. */
+function shortNightNotice(short:ShortNight|undefined,locale:Locale):Raw{
+  if(!short) return html``;
+  return html`<p class="stay-unit-short" role="alert">${copy(locale,
+    `คืนวันที่ ${short.date} มีคนจองไว้ ${short.promised} ห้อง แต่ใช้ได้ ${short.rooms} ห้อง กรุณาหาห้องให้แขกหรือติดต่อแขกก่อนถึงวัน`,
+    `On ${short.date}, ${short.promised} rooms are booked and only ${short.rooms} can be used. Find another room for the guest, or call them before the day.`,
+    `${short.date} 当晚已预订 ${short.promised} 间，但仅有 ${short.rooms} 间可用。请提前为客人安排其他房间或联系客人。`)}</p>`;
+}
+
 /*
   THE ROOM NUMBERS.
 
@@ -321,8 +333,9 @@ function roomNumbersPanel(p:AccommodationProperty,args:Args,locale:Locale):Raw{
       :count.listed===count.active
         ?c(`${count.listed} ห้อง`,`${count.listed} rooms`,`${count.listed} 间`)
         :c(`${count.listed} ห้อง · ปิดซ่อม ${count.listed-count.active}`,`${count.listed} rooms · ${count.listed-count.active} out of service`,`${count.listed} 间 · ${count.listed-count.active} 间停用`);
-    if(mine.length===0) return html`<article class="stay-unit-group"><h4>${room.name}</h4><p class="stay-unit-empty">${summary}</p></article>`;
-    return html`<article class="stay-unit-group"><h4>${room.name}</h4><p class="stay-unit-empty">${summary}</p>
+    const warning=shortNightNotice(args.shortNights[room.id],locale);
+    if(mine.length===0) return html`<article class="stay-unit-group"><h4>${room.name}</h4><p class="stay-unit-empty">${summary}</p>${warning}</article>`;
+    return html`<article class="stay-unit-group"><h4>${room.name}</h4><p class="stay-unit-empty">${summary}</p>${warning}
       <details class="stay-unit-details"${mine.length<=24?' open':''}><summary>${c('ดูและแก้เลขห้อง','Show and edit room numbers','查看并编辑房号')}</summary>
       <div class="stay-unit-chips">${mine.map((unit)=>html`<form method="post" action="/console/accommodations/${p.id}/rooms/${unit.id}/status" class="stay-unit-chip ${unit.status}"><input type="hidden" name="csrf" value="${args.csrf}"><input type="hidden" name="status" value="${unit.status==='active'?'out_of_service':'active'}"><button type="submit" title="${unit.status==='active'?c('กดเพื่อปิดห้องนี้ชั่วคราว','Click to take this room out of service','点击暂停此房间'):c('กดเพื่อเปิดห้องนี้กลับมา','Click to put this room back in service','点击恢复此房间')}">${unit.roomNumber}</button></form>`)}</div>
       <p class="stay-unit-hint">${c('กดเลขห้องเพื่อปิดซ่อมหรือเปิดกลับมา ห้องที่ปิดจะไม่ถูกขายแต่ยังอยู่ในระบบ','Click a number to take that room out of service or put it back. A room out of service is not sold, but it still exists.','点击房号可暂停或恢复该房间。停用的房间不会被售卖，但仍保留在系统中。')}</p></details></article>`;
@@ -338,7 +351,7 @@ function roomNumbersPanel(p:AccommodationProperty,args:Args,locale:Locale):Raw{
       <label>${c('คำนำหน้า (ถ้ามี)','Prefix (optional)','前缀（可选）')}<input name="prefix" placeholder="A-"></label>
       <label class="wide">${c('หรือพิมพ์เลขห้องเอง','Or type the room numbers yourself','或自行输入房号')}<textarea name="numbers" rows="2" placeholder="101 102 103"></textarea><small>${c('คั่นด้วยเว้นวรรคหรือจุลภาค ถ้าใส่ช่องนี้ ระบบจะใช้ช่องนี้แทนรูปแบบชั้น','Separate with spaces or commas. Filling this in replaces the floor pattern above.','用空格或逗号分隔。填写此项将覆盖上方的楼层规则。')}</small></label>
       <p class="actions wide"><button class="btn btn-primary">${hospitalityIcon('plus')}${c('เพิ่มเลขห้อง','Add room numbers','添加房号')}</button></p>
-      <p class="stay-unit-hint wide">${c('ตัวอย่าง 3 ชั้น ชั้นละ 10 ห้อง เริ่มชั้น 1 จะได้ 101-110, 201-210, 301-310 รวม 30 ห้อง และจำนวนห้องของประเภทนี้จะถูกตั้งเป็น 30 ให้เอง','Example: 3 floors, 10 rooms each, starting at floor 1 gives 101-110, 201-210, 301-310 - thirty rooms, and the room type count is set to 30 for you.','例如：3 层、每层 10 间、从 1 层开始，将生成 101-110、201-210、301-310 共 30 间，该房型的房间数会自动设为 30。')}</p>
+      <p class="stay-unit-hint wide">${c('ตัวอย่าง 3 ชั้น ชั้นละ 10 ห้อง เริ่มชั้น 1 จะได้ 101-110, 201-210, 301-310 รวม 30 ห้อง ถ้าใส่เลขไม่ครบ จำนวนห้องเดิมจะไม่ลดลง ถ้าจำนวนเดิมยังไม่เคยยืนยัน ระบบจะยังไม่ขายห้องนี้จนกว่าจะยืนยันจำนวนห้อง','Example: 3 floors, 10 rooms each, starting at floor 1 gives 101-110, 201-210, 301-310 - thirty rooms. Numbering only some of the rooms does not lower the room count. If that count was never confirmed, the room stays off sale until you confirm it.','例如：3 层、每层 10 间、从 1 层开始，将生成 101-110、201-210、301-310 共 30 间。只填写部分房号不会减少原房间数；若原房间数尚未确认，确认之前该房型不会开放销售。')}</p>
     </form></section>`;
 }
 
@@ -346,14 +359,23 @@ function ratesStep(p:AccommodationProperty,args:Args,locale:Locale):Raw {
   const c=(th:string,en:string,zh:string)=>copy(locale,th,en,zh);
 
   const quickOpen = args.rooms.length===0 ? html`` : html`
-    <section class="stay-subpanel stay-quick-open"><header><span>${hospitalityIcon('calendar')}</span><div><h3>${c('เปิดขายแบบเร็ว','Put a room on sale','快速开放销售')}</h3><p>${c('ใส่ราคาต่อคืนกับจำนวนวัน แล้วห้องนี้จะจองได้ทันที ที่เหลือข้างล่างไว้ปรับทีหลัง','A nightly price and a number of days is all a room needs to become bookable. The detailed forms below are for adjusting it afterwards.','只需填写每晚价格和天数，房间即可被预订。下方的详细表单用于后续调整。')}</p></div></header>
+    <section class="stay-subpanel stay-quick-open"><header><span>${hospitalityIcon('calendar')}</span><div><h3>${c('เปิดขายแบบเร็ว','Put a room on sale','快速开放销售')}</h3><p>${c('ใส่ราคาต่อคืนกับจำนวนวัน แล้วห้องนี้จะมีราคาและวันว่างพร้อมขาย ที่เหลือข้างล่างไว้ปรับทีหลัง','A nightly price and a number of days is all a room needs to go on sale. The detailed forms below are for adjusting it afterwards.','只需填写每晚价格和天数，房间即可上架销售。下方的详细表单用于后续调整。')}</p></div></header>
       <form method="post" action="/console/accommodations/${p.id}/open-for-sale" class="stay-form"><input type="hidden" name="csrf" value="${args.csrf}">
         <label>${c('ประเภทห้อง','Room type','房型')}<select name="roomTypeId">${args.rooms.map((r)=>html`<option value="${r.id}">${r.name}${r.minRateTHB===null?` — ${c('ยังไม่ได้ใส่ราคา','no price yet','尚未设置价格')}`:` — ฿${r.minRateTHB.toLocaleString('en-US')} / ${c('คืน','night','晚')}`}</option>`)}</select></label>
-        <label>${c('เปิดขายกี่วัน','How many days to open','开放天数')}<input required type="number" min="1" max="730" name="days" value="90"></label>
+        <label>${c('เปิดขายกี่วัน','How many days to open','开放天数')}<input required type="number" min="1" max="${MAX_OPEN_DAYS}" name="days" value="90"></label>
         <label>${c('เริ่มวันที่ (ว่างไว้ = วันนี้)','Start date (blank = today)','开始日期（留空＝今天）')}<input type="date" name="from"></label>
         <label>${c('ขายกี่ห้อง (ว่างไว้ = ทุกห้อง)','Rooms on sale (blank = all)','开放房间数（留空＝全部）')}<input type="number" min="1" name="roomsForSale"></label>
+        <label class="stay-inline-check wide"><input type="checkbox" name="reprice" value="1"><span>${c('ใช้ราคาบนการ์ดห้องกับคืนที่เปิดขายไว้แล้วด้วย','Also put the price on the room card on nights that are already open','已开放的日期也改用房型卡片上的价格')}</span></label>
         <p class="actions wide"><button class="btn btn-primary">${hospitalityIcon('save')}${c('เปิดขายเลย','Put it on sale','立即开放销售')}</button></p>
-        <p class="stay-unit-hint wide">${c('ใช้ราคาที่กรอกไว้ในการ์ดห้องข้างบน ถ้าจะเปลี่ยนราคา ให้แก้ที่การ์ดห้อง บันทึก แล้วกดเปิดขายอีกครั้ง ถ้าห้องนี้ยังไม่มีแพ็กเกจราคา ระบบจะสร้างให้หนึ่งอันชื่อ Standard rate ยกเลิกฟรีจนถึง 3 วันก่อนเข้าพัก จ่ายที่ที่พัก','This uses the price on the room itself. To change it, edit the room card, save, and press this again. If the room has no rate plan yet, one called Standard rate is created - free cancellation until 3 days before arrival, pay at the property.','此处使用房型卡片上填写的价格。如需更改，请修改房型卡片并保存后再次点击。若该房型尚无价格方案，系统将创建名为 Standard rate 的方案：入住前 3 天可免费取消、到店付款。')}</p>
+        <p class="stay-unit-hint wide">${c('ใช้ราคาที่กรอกไว้ในการ์ดห้อง กดซ้ำเพื่อเพิ่มวันได้ คืนที่เปิดไว้แล้วจะคงราคา จำนวนห้อง และวันที่คุณปิดขายไว้ตามเดิม ถ้าห้องนี้ยังไม่มีแพ็กเกจราคา ระบบจะสร้างชื่อ Standard rate ให้ โดยใช้เงื่อนไขยกเลิกและชำระเงินจากนโยบายที่พักของคุณ','This uses the price on the room card. Press it again to add more nights: nights already open keep their price, their number of rooms, and stay closed if you closed them. If the room has no rate plan yet, one called Standard rate is created with the cancellation and payment terms from your property policies.','此处使用房型卡片上的价格。再次点击可增加日期；已开放的日期会保留原有价格、房间数，以及您设置的停售状态。若该房型尚无价格方案，系统将创建名为 Standard rate 的方案，并采用您住宿政策中的取消与付款条款。')}</p>
+      </form></section>`;
+  const closeNights = args.rooms.length===0 ? html`` : html`
+    <section class="stay-subpanel"><header><span>${hospitalityIcon('calendar')}</span><div><h3>${c('ปิดหรือเปิดขายบางคืน','Close or reopen some nights','停售或重新开放部分日期')}</h3><p>${c('ใช้ตอนไม่รับแขกบางคืน ราคาเดิมยังอยู่ครบ และการจองที่มีอยู่แล้วไม่ถูกยกเลิก','For nights you will not take guests. Prices are kept, and bookings you already have are not cancelled.','用于暂不接待的日期。价格会保留，已有预订不会被取消。')}</p></div></header>
+      <form method="post" action="/console/accommodations/${p.id}/stop-sell" class="stay-form"><input type="hidden" name="csrf" value="${args.csrf}">
+        <label>${c('ประเภทห้อง','Room type','房型')}<select name="roomTypeId">${args.rooms.map((r)=>html`<option value="${r.id}">${r.name}</option>`)}</select></label>
+        <label>${c('ตั้งแต่คืนวันที่','From the night of','自该晚起')}<input required type="date" name="startDate"></label>
+        <label>${c('ถึงคืนวันที่','To the night of','至该晚')}<input required type="date" name="endDate"></label>
+        <p class="actions wide"><button class="btn btn-secondary" name="stopSell" value="">${c('เปิดขายกลับ','Reopen these nights','重新开放')}</button><button class="btn btn-primary" name="stopSell" value="1">${c('ปิดขายคืนเหล่านี้','Close these nights','停售这些日期')}</button></p>
       </form></section>`;
   const rateList = html`<div class="stay-list">${args.rates.map((r)=>html`<article><strong>${r.name}</strong><span>${args.rooms.find((x)=>x.id===r.roomTypeId)?.name??'—'} · ${r.breakfastIncluded?c('รวมอาหารเช้า','Breakfast included','含早餐'):c('ไม่รวมอาหารเช้า','Room only','仅房费')}</span></article>`)}</div>`;
   const planForm = args.rooms.length===0
@@ -366,6 +388,7 @@ function ratesStep(p:AccommodationProperty,args:Args,locale:Locale):Raw {
       <p class="actions wide"><button class="btn btn-primary">${hospitalityIcon('plus')}${c('เพิ่มแพ็กเกจราคา','Add rate plan','添加价格方案')}</button></p></form>`;
   return html`<div class="stay-advanced-stack">
     ${quickOpen}
+    ${closeNights}
     <section class="stay-subpanel"><header><span>${hospitalityIcon('wallet')}</span><div><h3>${c('แพ็กเกจราคาที่มีอยู่','Current rate plans','现有价格方案')}</h3><p>${c('ดูแพ็กเกจที่ผูกกับแต่ละประเภทห้อง','Review plans linked to each room type.','查看各房型关联的价格方案。')}</p></div></header>${rateList}</section>
     <section class="stay-subpanel"><header><span>${hospitalityIcon('plus')}</span><div><h3>${c('เพิ่มแพ็กเกจราคา','Add a rate plan','添加价格方案')}</h3><p>${c('ตั้งชื่อ เงื่อนไขยกเลิก และการชำระเงิน','Set the plan name, cancellation and payment terms.','设置方案名称、取消及付款条件。')}</p></div></header>${planForm}</section>
   </div>`;
@@ -410,6 +433,7 @@ export function accommodationsPage(args:Args):string{
     .stay-unit-group{padding:12px 14px;border:1px solid rgba(141,194,230,.5);border-radius:14px;background:#fbfdff}
     .stay-unit-group h4{margin:0;font-size:14px;color:#07305f}
     .stay-unit-empty{margin:4px 0 0;font-size:12px;color:#4a6c91}
+    .stay-unit-short{margin:8px 0 0;padding:10px 12px;border-radius:10px;background:#fff1e8;color:#8a3412;font-size:13px;line-height:1.55}
     .stay-unit-details{margin-top:8px}
     .stay-unit-details summary{cursor:pointer;font-size:12px;color:#0d5fb4}
     .stay-unit-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}

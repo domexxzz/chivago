@@ -5,15 +5,17 @@ import { openTestDb, type DB } from './db-node.ts';
 import {
   InvalidAccommodation, addRatePlan, addRoomType, createProperty, createReservation,
   publishProperty, ratePlansOf, removePhoto, removeRatePlan, removeRoomType, roomTypesOf,
-  savePolicies, setRateAndAvailability, setStopSell, unpublishProperty, updateFacilities,
+  savePolicies, setRateAndAvailability, unpublishProperty, updateFacilities,
   updateLocation, propertyOf,
-  roomSaleReadiness, addRoomNumbers, previewRoomNumbers, roomUnits, roomUnitCounts,
-  setRoomUnitStatus, removeRoomUnit, openForSale, updateRoomTypeBasics,
+  addRoomNumbers, previewRoomNumbers, roomUnits, roomUnitCounts,
+  setRoomUnitStatus, removeRoomUnit, updateRoomTypeBasics,
 } from './accommodation-service.ts';
 import {
   checkIn, checkOut, deskDay, editReservation, reservationLedger, undoCheckIn,
 } from './accommodation-desk.ts';
 import { quoteStay, InvalidBooking } from './accommodation-booking.ts';
+import { openForSale, roomSaleReadiness, setStopSell } from './accommodation-sale.ts';
+import { usableRooms } from './accommodation-availability.ts';
 
 let db: DB;
 const NOW = new Date('2026-12-03T03:00:00.000Z');
@@ -291,10 +293,13 @@ describe('closing nights without touching prices', () => {
     }, NOW).availableRooms, 3);
   });
 
-  test('a night that was never opened is not invented', () => {
-    assert.equal(setStopSell(db, 'op-stay', propertyId, {
+  test('a night that was never opened is not invented, and the operator is told', () => {
+    assert.throws(() => setStopSell(db, 'op-stay', propertyId, {
       roomTypeId: roomId, startDate: '2027-06-01', endDate: '2027-06-30', stopSell: '1',
-    }), 0);
+    }), /nothing to change/);
+    assert.equal((db.prepare(
+      "SELECT COUNT(*) n FROM accommodation_inventory WHERE stay_date>='2027-06-01'",
+    ).get() as { n: number }).n, 0);
   });
 });
 
@@ -445,10 +450,12 @@ describe('listing the rooms themselves', () => {
     addRoomNumbers(db, 'op-stay', propertyId, { roomTypeId: roomId, floors: 1, perFloor: 4 }, NOW);
     const unit = roomUnits(db, 'op-stay', propertyId).find((u) => u.roomNumber === '103')!;
     setRoomUnitStatus(db, 'op-stay', propertyId, unit.id, 'out_of_service', 'Plumbing', NOW);
-    assert.equal(roomTypesOf(db, 'op-stay', propertyId).find((r) => r.id === roomId)!.totalRooms, 3);
+    assert.equal(usableRooms(db, roomId), 3, 'one fewer can be slept in');
+    assert.equal(roomTypesOf(db, 'op-stay', propertyId).find((r) => r.id === roomId)!.totalRooms, 4,
+      'the building did not lose a room');
     assert.equal(roomUnits(db, 'op-stay', propertyId).length, 4, 'the room still exists');
     setRoomUnitStatus(db, 'op-stay', propertyId, unit.id, 'active', '', NOW);
-    assert.equal(roomTypesOf(db, 'op-stay', propertyId).find((r) => r.id === roomId)!.totalRooms, 4);
+    assert.equal(usableRooms(db, roomId), 4);
   });
 
   test('the counts per room type are what the console shows', () => {
@@ -545,7 +552,7 @@ describe('putting a room on sale in one step', () => {
   test('a year is fine, a decade is not', () => {
     assert.throws(
       () => openForSale(db, 'op-stay', propertyId, { roomTypeId: roomId, priceTHB: 1200, days: 4000 }, NOW),
-      /1 and 730/,
+      /1 and 366/,
     );
   });
 });
@@ -583,7 +590,7 @@ describe('one price, not two', () => {
     );
   });
 
-  test('changing the card price and pressing again reprices the same span', () => {
+  test('pressing again keeps the old price unless the operator asks for the new one', () => {
     const roomTypeId = priced(890);
     openForSale(db, 'op-stay', propertyId, { roomTypeId, days: 5, from: '2027-05-01' }, NOW);
     // The operator edits the price on the room card and saves it.
@@ -592,14 +599,17 @@ describe('one price, not two', () => {
       maxAdults: 2, maxChildren: 0, sizeSqm: 22, bathrooms: 1,
       bedType: 'Twin', bedCount: 2, viewName: 'Garden',
     }, NOW);
+    const quoted = (ratePlanId: string, checkIn: string, checkOut: string) => quoteStay(db, {
+      roomTypeId, ratePlanId, checkIn, checkOut, rooms: 1, adults: 2, children: 0,
+    }, NOW).totalTHB;
+
     const again = openForSale(db, 'op-stay', propertyId,
-      { roomTypeId, days: 5, from: '2027-05-01' }, NOW);
-    assert.equal(again.priceTHB, 1290);
-    const quote = quoteStay(db, {
-      roomTypeId, ratePlanId: again.ratePlanId,
-      checkIn: '2027-05-01', checkOut: '2027-05-02', rooms: 1, adults: 2, children: 0,
-    }, NOW);
-    assert.equal(quote.totalTHB, 1290, 'the new price is what a traveller is quoted');
+      { roomTypeId, days: 8, from: '2027-05-01' }, NOW);
+    assert.equal(quoted(again.ratePlanId, '2027-05-01', '2027-05-02'), 890, 'a night already open is left alone');
+    assert.equal(quoted(again.ratePlanId, '2027-05-07', '2027-05-08'), 1290, 'a new night takes the new price');
+
+    openForSale(db, 'op-stay', propertyId, { roomTypeId, days: 8, from: '2027-05-01', reprice: '1' }, NOW);
+    assert.equal(quoted(again.ratePlanId, '2027-05-01', '2027-05-02'), 1290, 'asked for, so it is done');
   });
 
   test('an explicit price still wins, so the seasonal case is not lost', () => {
