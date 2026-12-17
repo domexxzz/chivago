@@ -164,6 +164,11 @@
     "CHIVAGO_OPENING_TRIP": "0",
     "CHIVAGO_OPENING_GREEN": "0",
 
+    // BOOKING A ROOM IN THE APP IS OFF. "1" opens it, for every property that
+    // has published rooms and nights. Each one is a person arriving at a real
+    // desk, so a property has to have agreed first: docs/105.
+    "CHIVAGO_STAY_BOOKING": "0",
+
     /*
       A CEILING ON NEW KEYS, SET FOR A CROWD RATHER THAN FOR A SCRIPT.
 

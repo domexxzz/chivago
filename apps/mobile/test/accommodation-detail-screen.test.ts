@@ -13,7 +13,7 @@ describe('AccommodationDetailScreen starting price', () => {
   it('shows the operator-saved starting price even before a dated rate plan exists', async () => {
     const s = server({
       '/shops/shop-1/accommodation': {
-        listingId:null,shopId:'shop-1',catalogStatus:'catalog',propertyId:'property-1',operatorName:'Novotel Koh Si Chang',
+        listingId:null,shopId:'shop-1',catalogStatus:'catalog',bookingOpen:false,propertyId:'property-1',operatorName:'Novotel Koh Si Chang',
         nameTh:'โนโวเทล เกาะสีชัง',nameEn:'Novotel Koh Si Chang',propertyType:'hotel',descriptionTh:'ที่พักริมทะเล',descriptionEn:'Seafront hotel',
         address:'เกาะสีชัง ชลบุรี',lat:13.15,lng:100.81,checkInFrom:'14:00',checkInUntil:'23:00',checkOutUntil:'12:00',staffLanguages:['ไทย','English'],
         amenities:['wifi'],photos:[],policies:null,stay:null,

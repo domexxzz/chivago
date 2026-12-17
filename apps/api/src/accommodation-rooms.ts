@@ -271,7 +271,8 @@ export function roomsOf(db: DB, reservationId: string): RoomUnitView[] {
  *
  * The desk list draws forty rows on a busy morning and each one wants to show
  * its room number. Calling `roomsOf` per row is forty round trips for a
- * question one query answers.
+ * question one query answers. One JSON parameter rather than one per id, for
+ * the reason given at `paymentStatesFor`.
  */
 export function roomsForMany(
   db: DB, reservationIds: readonly string[],
@@ -279,15 +280,14 @@ export function roomsForMany(
   const held = new Map<string, RoomUnitView[]>();
   for (const id of reservationIds) held.set(id, []);
   if (!reservationIds.length) return held;
-  const holes = reservationIds.map(() => '?').join(',');
   const found = rows<UnitRow & { reservation_id: string }>(db.prepare(
     `SELECT rr.reservation_id,u.id,u.room_number,u.floor,u.room_type_id,rt.name room_type_name,
         u.status,u.housekeeping,u.note
       FROM accommodation_room_units u
       JOIN accommodation_room_types rt ON rt.id=u.room_type_id
       JOIN accommodation_reservation_rooms rr ON rr.room_unit_id=u.id
-      WHERE rr.reservation_id IN (${holes})`,
-  ).all(...reservationIds));
+      WHERE rr.reservation_id IN (SELECT value FROM json_each(?))`,
+  ).all(JSON.stringify(reservationIds)));
   for (const record of found) {
     held.get(record.reservation_id)?.push(unitFrom(record));
   }
@@ -364,7 +364,7 @@ export function assignRoom(
     ).find((item) => item.room_unit_id === unitId);
     if (clash) {
       throw new InvalidAccommodation(
-        `Room ${unit.room_number} is taken by ${clash.guest_name} from ${clash.check_in_date} to ${clash.check_out_date}.`,
+        `Room ${unit.room_number} is taken by booking ${clash.reference} from ${clash.check_in_date} to ${clash.check_out_date}.`,
       );
     }
 

@@ -18,9 +18,10 @@
  * the moment this ships, with no migration and nothing to keep in step.
  */
 
+import { ERASED_GUEST } from './accommodation-erasure.ts';
 import { rows, type DB } from './db.ts';
 import { InvalidAccommodation } from './accommodation-service.ts';
-import { paymentStatesFor } from './accommodation-payments.ts';
+import { paymentStatesFor } from './accommodation-ledger.ts';
 
 export interface GuestStay {
   reservationId: string;
@@ -82,6 +83,10 @@ const ownedProperty = (db: DB, operatorId: string, propertyId: string): void => 
  * person is real and the desk may well want their number, but they did not
  * sleep here and saying they did would make every occupancy figure built on
  * this wrong.
+ *
+ * Somebody who deleted their account is left out. Their stays still count in
+ * the calendar and the report; what is gone is the person, and several of
+ * them under one placeholder would read as one very loyal guest.
  */
 export function guestBook(
   db: DB, operatorId: string, propertyId: string, search = '', limit = 200,
@@ -92,8 +97,8 @@ export function guestBook(
       r.status,r.total_thb
     FROM accommodation_reservations r
     JOIN accommodation_room_types rt ON rt.id=r.room_type_id
-    WHERE r.property_id=?
-    ORDER BY r.check_in_date DESC`).all(propertyId));
+    WHERE r.property_id=? AND NOT (r.user_id IS NULL AND r.source<>'manual' AND r.guest_name=?)
+    ORDER BY r.check_in_date DESC`).all(propertyId, ERASED_GUEST));
 
   const money = paymentStatesFor(db, records.map((record) => record.id));
   const people = new Map<string, GuestRecord>();

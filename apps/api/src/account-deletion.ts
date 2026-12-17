@@ -17,6 +17,7 @@
  */
 
 import { transact, type DB } from './db.ts';
+import { eraseStaysOf } from './accommodation-erasure.ts';
 
 export interface Reference { table: string; column: string }
 
@@ -47,13 +48,25 @@ export const ATTRIBUTIONS_KEPT: readonly Reference[] = [
 ];
 
 /**
+ * Columns that name a person without a foreign key, so the database neither
+ * removes the row nor complains that it is still there. That silence is how
+ * room bookings kept a deleted person's phone number. The test finds every
+ * such column; one that is not listed here fails it.
+ */
+export const UNLINKED_AND_ERASED: readonly Reference[] = [
+  { table: 'accommodation_booking_holds', column: 'user_id' },
+  { table: 'accommodation_reservations', column: 'user_id' },
+];
+
+/**
  * Delete an account and everything that is only theirs. All or nothing: a
  * failure part-way rolls back, so an account is never left half-erased.
  *
  * @returns false when there was no such account.
  */
-export function deleteAccount(db: DB, userId: string): boolean {
+export function deleteAccount(db: DB, userId: string, now = new Date()): boolean {
   return transact(db, () => {
+    eraseStaysOf(db, userId, now);
     for (const { table, column } of OWN_ROWS_REMOVED) {
       db.prepare(`DELETE FROM ${table} WHERE ${column} = ?`).run(userId);
     }

@@ -33,6 +33,7 @@ const copy = {
   book: { en: 'Book this room', th: 'จองห้องนี้', zh: '预订此房型' },
   bookNote: { en: 'Booking holds the room for 15 minutes while you pay.', th: 'การจองจะกันห้องไว้ 15 นาทีระหว่างชำระเงิน', zh: '预订将为您保留房间 15 分钟以完成付款。' },
   notBooking: { en: 'Booking a room holds it and writes a real reservation. Asking only sends a question to the operator.', th: 'การจองห้องจะกันห้องไว้และสร้างใบจองจริง ส่วนการถามเป็นเพียงคำถามถึงผู้ประกอบการ', zh: '预订房间会锁定房间并生成真实订单；咨询仅向经营者发送问题。' },
+  bookingClosed: { en: 'Rooms cannot be booked in the app yet. Please contact the accommodation to book.', th: 'ตอนนี้ยังจองห้องในแอปไม่ได้ กรุณาติดต่อที่พักโดยตรงเพื่อจอง', zh: '暂时无法在 App 内订房，请直接联系住宿方预订。' },
   breakfast: { en: 'Breakfast included', th: 'รวมอาหารเช้า', zh: '含早餐' },
   noBreakfast: { en: 'Room only', th: 'ไม่รวมอาหารเช้า', zh: '仅住宿' },
   selectDates: { en: 'Select dates to check price and availability', th: 'เลือกวันที่เพื่อดูราคาและห้องว่าง', zh: '选择日期以查看价格和库存' },
@@ -205,7 +206,7 @@ function Detail({ data, onAsk, onBook, wide, shopSummary }: { data:Accommodation
         <View style={[shadow.card,{ padding:18,borderRadius:radius.md,backgroundColor:'#F0FBFC',borderWidth:1,borderColor:'#BFE4EA' }]}>
           <Heading size={17}>{t(copy.chooseDates)}</Heading>
           <View style={{ flexDirection:'row',gap:10,marginTop:12 }}><View style={{ flex:1 }}><Label size={9}>{t(copy.checkIn)}</Label><Body size={14} style={{ marginTop:4 }}>{data.stay?dateLabel(data.stay.checkIn):'—'}</Body></View><ChevronRight size={18} color={color.brand}/><View style={{ flex:1 }}><Label size={9}>{t(copy.checkOut)}</Label><Body size={14} style={{ marginTop:4 }}>{data.stay?dateLabel(data.stay.checkOut):'—'}</Body></View></View>
-          <Body size={13} colour={color.neutral700} style={{ marginTop:10 }}>{t(copy.notBooking)}</Body>
+          <Body size={13} colour={color.neutral700} style={{ marginTop:10 }}>{t(onBook?copy.notBooking:copy.bookingClosed)}</Body>
           {data.lat!==null&&data.lng!==null?<Button label={t(copy.directions)} variant="secondary" height={42} onPress={()=>void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${data.lat},${data.lng}`)} style={{ marginTop:12 }}/>:null}
           {shopSummary?.phone?<Button label={t(copy.call)} variant="secondary" height={42} onPress={()=>void Linking.openURL(`tel:${shopSummary.phone}`)} style={{ marginTop:10 }}/>:null}
           {shopSummary?.email?<Button label={t(copy.email)} variant="secondary" height={42} onPress={()=>void Linking.openURL(`mailto:${shopSummary.email}`)} style={{ marginTop:10 }}/>:null}
@@ -247,7 +248,7 @@ export function AccommodationDetailScreen({ listingId,shopId,onBack,onAsk,onBook
     : api.accommodation(listingId??'',{checkIn,checkOut}),[listingId,shopId,checkIn,checkOut]);
   return <View style={{ flex:1,backgroundColor:color.bg }}><PushHeader context={t(copy.context)} onBack={onBack}/><ScrollView showsVerticalScrollIndicator={false}>
     <View style={{ width:'100%',maxWidth:1180,alignSelf:'center',paddingHorizontal:wide?24:0,paddingBottom:40 }}>
-      {detail.loading?<LoadingState/>:detail.error?<ErrorState message={detail.error} onRetry={detail.reload}/>:detail.data?<Detail data={detail.data} onAsk={onAsk} wide={wide} shopSummary={shopSummary} onBook={onBook?(room,ratePlanId):void=>onBook(
+      {detail.loading?<LoadingState/>:detail.error?<ErrorState message={detail.error} onRetry={detail.reload}/>:detail.data?<Detail data={detail.data} onAsk={onAsk} wide={wide} shopSummary={shopSummary} onBook={onBook&&detail.data.bookingOpen?(room,ratePlanId):void=>onBook(
         { roomTypeId:room.id,ratePlanId,checkIn,checkOut,rooms:1,adults:initialStay?.adults??2,children:0 },
         { property:t({ en:detail.data!.nameEn,th:detail.data!.nameTh,zh:detail.data!.nameEn }),room:room.name },
       ):undefined}/>:null}

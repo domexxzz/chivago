@@ -165,10 +165,16 @@ export interface SaleRoom {
   needsPublish: boolean;
   openNights: number;
   openUntil: string | null;
+  /** The lowest price on the nights that are open: what a guest would pay. */
+  fromTHB: number | null;
+  stoppedNights: number;
+  allOutOfService: boolean;
 }
 
 export interface SaleStatus {
   published: boolean;
+  /** Whether the app takes bookings at all yet. Not the operator's to fix. */
+  bookingOpen: boolean;
   rooms: SaleRoom[];
   blockers: PublishBlocker[];
 }
@@ -210,6 +216,14 @@ const roomBlock = (room: SaleRoom, locale: Locale): [string, string] | null => {
         ? c(locale, 'ต้องใส่ราคาในการ์ดห้องก่อน', 'Put a price on the room card first', '请先在房型卡片中填写价格')
         : c(locale, 'กด "เปิดขาย" ได้เลย', 'Press "Put it on sale"', '点击"开放销售"即可')];
   }
+  if (room.allOutOfService) {
+    return [c(locale, 'ปิดซ่อมอยู่ทุกห้อง', 'Every room is out of service', '所有房间均已停用'),
+      c(locale, 'เปิดห้องกลับมาอย่างน้อย 1 ห้องในขั้นตอนที่ 4', 'Put at least one room back in service in step 4', '请在步骤 4 恢复至少一间房')];
+  }
+  if (room.needsOpenNights && room.stoppedNights > 0) {
+    return [c(locale, `ปิดขายไว้ทุกคืน (${room.stoppedNights} คืน)`, `Every night is closed (${room.stoppedNights})`, `所有日期均已停售（${room.stoppedNights} 晚）`),
+      c(locale, 'เปิดกลับได้ในขั้นตอนที่ 5', 'Reopen them in step 5', '可在步骤 5 重新开放')];
+  }
   if (room.needsOpenNights) {
     return [c(locale, 'มีแพ็กเกจราคาแล้ว แต่ยังไม่ได้เปิดวันขาย', 'Has a rate plan, but no nights open', '有价格方案，但未开放日期'),
       c(locale, 'กด "เปิดขาย" เพื่อเปิดวัน', 'Press "Put it on sale" to open dates', '点击"开放销售"开放日期')];
@@ -226,14 +240,21 @@ export function saleStatusPanel(
   p: AccommodationProperty, status: SaleStatus, csrf: string, locale: Locale,
 ): Raw {
   const open = status.rooms.filter((room) => room.sellable);
-  const bookable = status.published && open.length > 0;
+  const ready = status.published && open.length > 0;
+  const bookable = ready && status.bookingOpen;
   return html`<section class="sale-status ${bookable ? 'on' : 'off'}">
     <header>
       <div>
         <p class="kicker">${c(locale, 'สถานะการขาย', 'SALE STATUS', '销售状态')}</p>
         <h2>${bookable
           ? c(locale, 'จองได้แล้ว', 'Bookable now', '可以预订')
-          : c(locale, 'ยังจองไม่ได้', 'Nobody can book yet', '尚不可预订')}</h2>
+          : ready
+            ? c(locale, 'พร้อมขายแล้ว รอเปิดระบบจองในแอป', 'Ready to sell, waiting for in-app booking', '已可销售，等待开放应用内预订')
+            : c(locale, 'ยังจองไม่ได้', 'Nobody can book yet', '尚不可预订')}</h2>
+        ${status.bookingOpen ? '' : html`<p>${c(locale,
+          'ChivarGo ยังไม่เปิดให้จองห้องในแอป ลูกค้าเห็นห้องและราคา และส่งคำถามถึงที่พักได้ คุณเตรียมข้อมูลไว้ก่อนได้เลย',
+          'ChivarGo does not take room bookings in the app yet. Guests can see your rooms and prices and ask you a question. You can prepare everything now.',
+          'ChivarGo 尚未开放应用内订房。客人可查看房型与价格并向您咨询，您可以提前准备资料。')}</p>`}
         <p>${status.published
           ? c(locale, 'เผยแพร่แล้ว', 'Published', '已发布')
           : c(locale, 'ยังเป็นฉบับร่าง', 'Still a draft', '仍是草稿')}
@@ -247,7 +268,9 @@ export function saleStatusPanel(
       const stuck = roomBlock(room, locale);
       return html`<li class="${stuck ? 'stuck' : 'ok'}">
         <div class="sale-room-name"><strong>${room.name}</strong>
-          ${room.minRateTHB !== null
+          ${room.fromTHB !== null
+            ? html`<small>${c(locale, 'ขายเริ่มต้น', 'sells from', '起售价')} \u0e3f${room.fromTHB.toLocaleString('en-US')} / ${c(locale, 'คืน', 'night', '晚')}</small>`
+            : room.minRateTHB !== null
             ? html`<small>\u0e3f${room.minRateTHB.toLocaleString('en-US')} / ${c(locale, 'คืน', 'night', '晚')}</small>`
             : html`<small class="sale-warn">${c(locale, 'ยังไม่ได้ใส่ราคา', 'no price yet', '尚未设置价格')}</small>`}</div>
         <div class="sale-room-state">
@@ -262,10 +285,13 @@ export function saleStatusPanel(
             */''}
           ${room.openNights > 0
             ? html`<small>${c(locale, 'เปิดไว้', 'open for', '已开放')} ${room.openNights} ${c(locale, 'คืน', 'nights', '晚')}${
-                room.openUntil ? ` \u00b7 ${c(locale, 'ถึง', 'until', '至')} ${room.openUntil}` : ''}</small>`
+                room.openUntil ? ` \u00b7 ${c(locale, 'ถึง', 'until', '至')} ${room.openUntil}` : ''}${
+                room.stoppedNights > 0 ? ` \u00b7 ${c(locale, `ปิดไว้ ${room.stoppedNights} คืน`, `${room.stoppedNights} closed`, `停售 ${room.stoppedNights} 晚`)}` : ''}</small>`
             : ''}
         </div>
-        ${room.needsRatePlan || room.needsOpenNights
+        ${room.needsOpenNights && room.stoppedNights > 0
+          ? html`<a class="sale-fix" href="/console/accommodations?id=${p.id}&step=5">${c(locale, 'ไปเปิดกลับ', 'Reopen nights', '去重新开放')}</a>`
+          : room.needsRatePlan || room.needsOpenNights
           ? (room.minRateTHB === null
             ? html`<a class="sale-fix" href="/console/accommodations?id=${p.id}&step=4">${c(locale, 'ไปใส่ราคา', 'Add a price', '去设置价格')}</a>`
             : html`<form method="post" action="/console/accommodations/${p.id}/open-for-sale">
@@ -341,7 +367,21 @@ function payTag(entry: DeskEntry, locale: Locale): Raw {
     : entry.paymentState === 'partially_paid' ? 'part' : 'due';
   const owed = entry.totalTHB !== null && entry.paymentState !== 'paid'
     ? ` · ${baht(Math.max(0, entry.totalTHB - entry.paidTHB))}` : '';
-  return html`<span class="ops-pay ${tone}">${label(PAY_LABEL, entry.paymentState, locale)}${owed}</span>`;
+  return html`<span class="ops-pay ${tone}">${label(PAY_LABEL, entry.paymentState, locale)}${owed}</span>${demoTag(entry, locale)}`;
+}
+
+/**
+ * Said beside the real state, never instead of it.
+ *
+ * The guest's phone told them a payment went through, so the desk has to know
+ * there was one and that it was pretend, before asking for the money.
+ */
+function demoTag(entry: DeskEntry, locale: Locale): Raw | null {
+  if (entry.demoTHB <= 0) return null;
+  return html`<span class="ops-pay demo">${c(locale,
+    `แอปจำลองการจ่าย ${baht(entry.demoTHB)} ยังไม่ได้รับเงินจริง`,
+    `${baht(entry.demoTHB)} was a demo in the app, not received`,
+    `App 内演示付款 ${baht(entry.demoTHB)}，未实际收款`)}</span>`;
 }
 
 function deskRow(p: AccommodationProperty, entry: DeskEntry, args: OpsArgs, locale: Locale): Raw {
@@ -686,6 +726,7 @@ export const OPS_CSS = `.stay-run-link{margin:0 0 14px}
 .ops-pay.ok{background:#e6f7ee;color:#176e42}
 .ops-pay.part{background:#fff3c9;color:#795800}
 .ops-pay.due{background:#ffe9ec;color:#a22635}
+.ops-pay.demo{background:#eef1f4;color:#44566a}
 .ops-actions{display:flex;flex-direction:column;align-items:stretch;gap:5px}
 .ops-actions .btn{min-height:34px;padding:6px 12px;font-size:12px;white-space:nowrap}
 .ops-pay-form{display:flex;gap:4px;align-items:center}
