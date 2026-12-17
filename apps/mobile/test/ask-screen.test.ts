@@ -238,8 +238,42 @@ describe('published accommodation detail', () => {
     assert.match(ui.text(),/Breakfast included/);
     assert.match(ui.text(),/1,800/);
     assert.match(ui.text(),/Information supplied by the accommodation/);
-    assert.match(ui.text(),/This sends a question to the operator\. It does not reserve a room or collect payment\./);
+    assert.match(ui.text(),/Booking a room holds it and writes a real reservation\. Asking only sends a question to the operator\./);
     assert.ok(s.calls.some((call)=>call.path.startsWith('/listings/l1/accommodation?checkIn=')));
+    assert.match(ui.text(),/Book this room/);
+  });
+
+  /*
+    A ROOM WITH A PRICE AND NOTHING BEHIND IT.
+
+    `min_rate_thb` is a figure the operator types while describing a room.
+    It is not a rate: without a rate plan and dated nights there is nothing
+    to sell at any price. The card used to show that number in the same
+    orange a real rate uses, under "select dates or contact the operator",
+    which reads as an invitation to book. This pins the sentence that
+    replaced it, and that no Book button appears beside it.
+  */
+  test('a starting price is not a Book button, and the screen says why', async () => {
+    const stay = boat({ kind: 'stay', title: { en: 'Sichang Seaview', th: 'สีชังซีวิว' } });
+    const detail = {
+      listingId:'l1',propertyId:'p1',operatorName:'Sichang Stay',nameTh:'สีชังซีวิว',nameEn:'Sichang Seaview',
+      propertyType:'resort',descriptionTh:'ที่พักริมทะเล',descriptionEn:'A seaside stay.',address:'1 Seaside Road, Chonburi',
+      lat:13.15,lng:100.8,checkInFrom:'14:00',checkInUntil:'23:00',checkOutUntil:'12:00',staffLanguages:['ไทย'],
+      amenities:['wifi'],photos:[],policies:null,stay:{checkIn:'2026-12-10',checkOut:'2026-12-11',nights:1},
+      rooms:[{
+        id:'r9',name:'เทส',totalRooms:100,minRateTHB:499,maxRateTHB:2000,maxAdults:2,maxChildren:0,
+        freeChildren:0,extraBedAllowed:false,maxExtraBeds:0,babyCotAllowed:false,sizeSqm:32,bathrooms:1,
+        bedType:'Standard',bedCount:4,viewName:'',balcony:true,livingRoom:false,kitchen:false,
+        amenities:['wifi'],photos:[],rates:[],
+      }],
+    };
+    const s = server({ '/listings':[stay],'/inquiries':[],'/listings/l1/accommodation':detail }); restore=s.restore;
+    const ui=await mountScreen(h(AskScreen,{onBack:noop,onToast:noop}));
+    await ui.pressText('Sichang Seaview');
+    assert.match(ui.text(),/499/,'the operator figure is still worth showing');
+    assert.match(ui.text(),/Not bookable in the app yet\. The accommodation has not opened a rate and nights for this room\./);
+    assert.match(ui.text(),/A reference figure the accommodation saved, not a rate you can book at\./);
+    assert.ok(!/Book this room/.test(ui.text()),'nothing here can be booked, so nothing offers to');
   });
 });
 
@@ -614,5 +648,40 @@ describe('the days offered', () => {
     assert.equal(days[0], islandDateKey(now));
     assert.equal(days[0], '2026-10-02');
     assert.equal(days[13], '2026-10-15');
+  });
+});
+
+describe('a listing that has not been published', () => {
+  /*
+    The operator can reach their own draft through the shop catalogue. The
+    card must describe the room and must not offer to book it, because the
+    booking call refuses an unpublished property and the only thing a Book
+    button could do there is fail.
+  */
+  test('a draft property describes its rate but offers no Book button', async () => {
+    const stay = boat({ kind: 'stay', title: { en: 'Sichang Seaview', th: 'สีชังซีวิว' } });
+    const detail = {
+      listingId:null,propertyId:'p1',operatorName:'Sichang Stay',nameTh:'สีชังซีวิว',nameEn:'Sichang Seaview',
+      propertyType:'resort',descriptionTh:'ที่พักริมทะเล',descriptionEn:'A seaside stay.',address:'1 Seaside Road, Chonburi',
+      lat:13.15,lng:100.8,checkInFrom:'14:00',checkInUntil:'23:00',checkOutUntil:'12:00',staffLanguages:['ไทย'],
+      amenities:['wifi'],photos:[],policies:null,stay:{checkIn:'2026-12-10',checkOut:'2026-12-11',nights:1},
+      rooms:[{
+        id:'r1',name:'Deluxe Sea View',totalRooms:3,minRateTHB:1800,maxRateTHB:3600,maxAdults:2,maxChildren:0,
+        freeChildren:0,extraBedAllowed:false,maxExtraBeds:0,babyCotAllowed:false,sizeSqm:32,bathrooms:1,
+        bedType:'Twin',bedCount:2,viewName:'Sea',balcony:true,livingRoom:false,kitchen:false,
+        amenities:['wifi'],photos:[],
+        rates:[{ id:'rp1',name:'Room only',breakfastIncluded:false,includedGuests:2,
+          cancellationPolicy:'Free.',paymentPolicy:'At the property.',fromTHB:1800,
+          nightlyPriceTHB:null,totalPriceTHB:null,availableRooms:null,
+          available:false,unavailableReason:'not_published' }],
+      }],
+    };
+    const s = server({ '/listings':[stay],'/inquiries':[],'/listings/l1/accommodation':detail }); restore=s.restore;
+    const ui=await mountScreen(h(AskScreen,{onBack:noop,onToast:noop}));
+    await ui.pressText('Sichang Seaview');
+    assert.match(ui.text(),/Room only/,'the rate is still described');
+    assert.match(ui.text(),/This accommodation has not finished its listing yet, so rooms cannot be booked in the app\./);
+    assert.ok(!/Book this room/.test(ui.text()),
+      'a Book button here would answer 400, so it must not be drawn');
   });
 });

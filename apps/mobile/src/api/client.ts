@@ -555,6 +555,96 @@ export const newGachaIdempotencyKey = (): string => {
   return `gacha-${Date.now().toString(36)}-${gachaRequestSequence.toString(36)}`;
 };
 
+/* --------------------------------------------------- booking a room -- */
+/*
+  These mirror apps/api/src/accommodation-booking.ts. Read its header before
+  touching the payment parts: nothing here moves money, and `demo` on a
+  payment is true for every payment this build can make.
+*/
+
+export interface StayRequest {
+  roomTypeId: string;
+  ratePlanId: string;
+  checkIn: string;
+  checkOut: string;
+  rooms: number;
+  adults: number;
+  children: number;
+}
+
+export interface StayQuote {
+  propertyId: string;
+  propertyName: string;
+  roomTypeId: string;
+  roomTypeName: string;
+  ratePlanId: string;
+  ratePlanName: string;
+  checkIn: string;
+  checkOut: string;
+  nights: number;
+  rooms: number;
+  adults: number;
+  children: number;
+  nightlyTHB: { date: string; priceTHB: number }[];
+  roomTotalTHB: number;
+  totalTHB: number;
+  availableRooms: number;
+  breakfastIncluded: boolean;
+  cancellationPolicy: string;
+  paymentPolicy: string;
+}
+
+export type PaymentMethod = 'promptpay' | 'card' | 'cash_on_arrival';
+
+export interface StayHold {
+  id: string;
+  status: string;
+  /** The room is only ours until this moment. */
+  expiresAt: string;
+  quote: StayQuote;
+  guestName: string;
+  guestPhone: string;
+  guestEmail: string;
+  reservationId: string | null;
+}
+
+export interface StayPayment {
+  id: string;
+  holdId: string;
+  method: PaymentMethod;
+  amountTHB: number;
+  status: string;
+  reference: string;
+  /** Always true in this build. No money moves. */
+  demo: boolean;
+  instruction: string;
+  createdAt: string;
+  paidAt: string | null;
+}
+
+export interface StayBooking {
+  reservationId: string;
+  reference: string;
+  propertyId: string;
+  propertyName: string;
+  roomTypeName: string;
+  guestName: string;
+  guestPhone: string;
+  checkInDate: string;
+  checkOutDate: string;
+  nights: number;
+  rooms: number;
+  adults: number;
+  children: number;
+  totalTHB: number | null;
+  status: 'confirmed' | 'checked_in' | 'checked_out' | 'cancelled';
+  source: string;
+  payment: StayPayment | null;
+  cancellationPolicy: string;
+  cancelledReason: string;
+  createdAt: string;
+}
+
 export const api = {
   health: () => get<{ status: string }>('/health'),
 
@@ -1258,6 +1348,31 @@ export const api = {
   confirmStay: (id: string) => post<InquiryView>(`/inquiries/${id}/booking/confirm`),
   /** It did not happen. Refused once already confirmed, by the server and by the table. */
   cancelBooking: (id: string) => post<InquiryView>(`/inquiries/${id}/booking/cancel`),
+
+  // -- booking a room ------------------------------------------------------
+  /*
+    Quote, hold, pay, confirm. The price is never sent up: the server prices
+    the stay from its own rates every time, so the only thing a client can
+    get wrong is which room and which nights.
+  */
+  quoteStay: (body: StayRequest) => post<StayQuote>('/accommodation/quote', body),
+  /** Claim the rooms for fifteen minutes while the traveller pays. */
+  holdStay: (body: StayRequest & { guestName: string; guestPhone?: string; guestEmail?: string }) =>
+    post<StayHold>('/accommodation/holds', body),
+  /** Holds still running, so a half-finished booking can be picked back up. */
+  openHolds: () => get<StayHold[]>('/accommodation/holds'),
+  startStayPayment: (holdId: string, method: PaymentMethod) =>
+    post<StayPayment>(`/accommodation/holds/${encodeURIComponent(holdId)}/payment`, { method }),
+  /*
+    DEMO SETTLEMENT. A real rail settles on the provider's webhook, not on a
+    tap in the app; this call exists because no money is involved. The
+    'failed' outcome is here so the decline path can be walked on purpose.
+  */
+  settleStayPayment: (paymentId: string, outcome: 'paid' | 'failed' = 'paid') =>
+    post<StayBooking>(`/accommodation/payments/${encodeURIComponent(paymentId)}/settle`, { outcome }),
+  myStays: () => get<StayBooking[]>('/accommodation/bookings'),
+  cancelStay: (reservationId: string, reason = '') =>
+    post<StayBooking>(`/accommodation/bookings/${encodeURIComponent(reservationId)}/cancel`, { reason }),
 
   // -- impact -------------------------------------------------------------
   myImpact: () => get<ImpactStat[]>('/impact/me'),

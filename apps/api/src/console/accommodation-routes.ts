@@ -7,8 +7,22 @@ import {
   addRoomTypePhoto,
   confirmRoomCount, createProperty, createReservation, policiesOf, propertiesOf, reservationsOf,
   propertyOf, publishProblems, publishProperty, ratePlansOf, roomTypesOf, savePolicies,
-  setRateAndAvailability, updateFacilities, updateLocation, updatePropertyInfo, updateRoomTypeBasics,
+  updateFacilities, updateLocation, updatePropertyInfo, updateRoomTypeBasics,
+  removePhoto, removeRatePlan, removeRoomType, setStopSell, unpublishProperty,
+  roomSaleReadiness, addRoomNumbers, roomUnits, roomUnitCounts, setRoomUnitStatus,
+  removeRoomUnit, openForSale,
 } from '../accommodation-service.ts';
+import {
+  checkIn, checkOut, confirmReservation, deskDay, editReservation, markNoShow, undoCheckIn,
+} from '../accommodation-desk.ts';
+import {
+  assignRoom, freeRoomsFor, housekeepingQueue, roomBoard, roomCalendar, setHousekeeping,
+  unassignRoom, type RoomUnitView,
+} from '../accommodation-rooms.ts';
+import { recordPayment, refundPayment } from '../accommodation-payments.ts';
+import { guestBook } from '../accommodation-guests.ts';
+import { dashboard as propertyDashboard, periodReport } from '../accommodation-reports.ts';
+import { isOpsView, type OpsData, type OpsView, type SaleStatus } from './accommodation-ops.ts';
 import { boundedForm, BodyTooLarge } from '../http.ts';
 import { MAX_BYTES, UnsupportedUpload } from '../uploads.ts';
 import { accommodationsPage } from './accommodations.ts';
@@ -30,6 +44,83 @@ const BASE = '/console/accommodations';
 export function mountAccommodationRoutes(app: Hono, deps: Deps): void {
   const { db, currentSession, localeFor, canModerate, marketplaceOnly, csrfFor, csrfValid } = deps;
 
+  /*
+    ONLY THE SCREEN BEING LOOKED AT IS BUILT.
+
+    Every one of these is several queries over a property's whole history, and
+    a desk that wants today's arrivals should not pay for the year's revenue
+    report to be totalled first. The nulls are the point: each view fills in
+    its own field and leaves the rest alone.
+  */
+  const opsFor = (
+    c: Context, session: HostSession, propertyId: string, view: OpsView,
+  ): OpsData => {
+    const today = islandDateKey(new Date());
+    const asked = c.req.query('opsDate') ?? '';
+    const date = isCalendarDate(asked) ? asked : today;
+    const search = String(c.req.query('search') ?? '').slice(0, 80);
+    const blank: OpsData = {
+      date, search, desk: null, board: null, grid: null, housekeeping: null,
+      guests: null, report: null, dashboard: null, freeRooms: {},
+    };
+
+    if (view === 'desk') {
+      const day = deskDay(db, session.hostId, propertyId, date);
+      const freeRooms: Record<string, RoomUnitView[]> = {};
+      const seen = new Set<string>();
+      for (const entry of [...day.arrivals, ...day.inHouse, ...day.departures]) {
+        if (seen.has(entry.reservationId)) continue;
+        seen.add(entry.reservationId);
+        /* Its own booking must not count against it, or a move looks impossible. */
+        freeRooms[entry.reservationId] = freeRoomsFor(
+          db, propertyId, entry.roomTypeId, entry.checkInDate, entry.checkOutDate,
+          entry.reservationId,
+        );
+      }
+      return { ...blank, desk: day, freeRooms };
+    }
+    if (view === 'rooms') return { ...blank, board: roomBoard(db, session.hostId, propertyId, date) };
+    if (view === 'grid') return { ...blank, grid: roomCalendar(db, session.hostId, propertyId, date, 14) };
+    if (view === 'housekeeping') {
+      return { ...blank, housekeeping: housekeepingQueue(db, session.hostId, propertyId, date) };
+    }
+    if (view === 'guests') return { ...blank, guests: guestBook(db, session.hostId, propertyId, search) };
+    if (view === 'reports') {
+      /* A calendar month to the day after today, which is the span anybody asks for first. */
+      const askedFrom = c.req.query('reportFrom') ?? '';
+      const askedTo = c.req.query('reportTo') ?? '';
+      const from = isCalendarDate(askedFrom) ? askedFrom : `${today.slice(0, 7)}-01`;
+      const fallbackTo = new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000)
+        .toISOString().slice(0, 10);
+      const to = isCalendarDate(askedTo) && askedTo > from ? askedTo : fallbackTo;
+      return { ...blank, report: periodReport(db, session.hostId, propertyId, from, to) };
+    }
+    return { ...blank, dashboard: propertyDashboard(db, session.hostId, propertyId, date) };
+  };
+
+  /** The three existing readers, joined into the one question an operator asks. */
+  const saleStatusOf = (session: HostSession, propertyId: string): SaleStatus => {
+    const readiness = roomSaleReadiness(db, session.hostId, propertyId);
+    return {
+      published: propertyOf(db, session.hostId, propertyId).status === 'published',
+      rooms: roomTypesOf(db, session.hostId, propertyId).map((room) => {
+        const ready = readiness.find((item) => item.roomTypeId === room.id);
+        return {
+          id: room.id,
+          name: room.name,
+          minRateTHB: room.minRateTHB,
+          sellable: ready?.sellable ?? false,
+          needsRatePlan: ready?.needsRatePlan ?? true,
+          needsOpenNights: ready?.needsOpenNights ?? false,
+          needsPublish: ready?.needsPublish ?? false,
+          openNights: ready?.openNights ?? 0,
+          openUntil: ready?.openUntil ?? null,
+        };
+      }),
+      blockers: publishProblems(db, session.hostId, propertyId),
+    };
+  };
+
   const draw = (c: Context, error: string | null = null) => {
     const session = currentSession(c)!;
     const id = c.req.query('id') ?? '';
@@ -37,6 +128,8 @@ export function mountAccommodationRoutes(app: Hono, deps: Deps): void {
     const calendarStart = c.req.query('calendarStart') ?? islandDateKey(new Date());
     const requestedGuestDate = c.req.query('guestDate') ?? '';
     const guestDate = isCalendarDate(requestedGuestDate) ? requestedGuestDate : islandDateKey(new Date());
+    const asked = c.req.query('view') ?? '';
+    const view: OpsView | null = isOpsView(asked) ? asked : null;
     const selected = id ? propertyOf(db, session.hostId, id) : null;
     const properties = propertiesOf(db, session.hostId);
     return c.html(accommodationsPage({
@@ -49,6 +142,9 @@ export function mountAccommodationRoutes(app: Hono, deps: Deps): void {
       roomsByProperty: Object.fromEntries(properties.map((property)=>[
         property.id, roomTypesOf(db, session.hostId, property.id),
       ])),
+      readiness: selected ? roomSaleReadiness(db, session.hostId, selected.id) : [],
+      units: selected ? roomUnits(db, session.hostId, selected.id) : [],
+      unitCounts: selected ? roomUnitCounts(db, session.hostId, selected.id) : {},
       reservationsByProperty: Object.fromEntries(properties.map((property)=>[
         property.id, reservationsOf(db, session.hostId, property.id),
       ])),
@@ -58,6 +154,15 @@ export function mountAccommodationRoutes(app: Hono, deps: Deps): void {
       rooms: selected ? roomTypesOf(db, session.hostId, selected.id) : [],
       rates: selected ? ratePlansOf(db, session.hostId, selected.id) : [],
       policies: selected ? policiesOf(db, session.hostId, selected.id) : null,
+      view: selected && view ? view : null,
+      ops: selected && view ? opsFor(c, session, selected.id, view) : null,
+      /*
+        Built for every screen, not just step 6. The whole reason this exists
+        is that an operator could be six steps deep and never learn the
+        property was unsellable; showing it only where they already had to
+        look would change nothing.
+      */
+      saleStatus: selected ? saleStatusOf(session, selected.id) : null,
       publishProblems: selected ? publishProblems(db, session.hostId, selected.id) : [], error,
     // This is the destination of a POST/Redirect/GET validation flow. The
     // action was rejected, but the recovered HTML page loaded successfully;
@@ -161,10 +266,50 @@ export function mountAccommodationRoutes(app: Hono, deps: Deps): void {
   act('/accommodations/:id/room-types/:roomId/confirm-count', 4, 4, ({session,id,body,context}) => {
     confirmRoomCount(db, session.hostId, id, context.req.param('roomId') ?? '', body.totalRooms);
   });
-  act('/accommodations/:id/rate-plans', 5, 5, ({session,id,body}) => addRatePlan(db,session.hostId,id,body));
-  act('/accommodations/:id/availability', 5, 5, ({session,id,body}) => {
-    setRateAndAvailability(db,session.hostId,id,body);
+  act('/accommodations/:id/rooms', 4, 4, ({ session, id, body }) => {
+    addRoomNumbers(db, session.hostId, id, body);
   });
+  act('/accommodations/:id/rooms/:unitId/status', 4, 4, ({ session, id, body, context }) => {
+    setRoomUnitStatus(db, session.hostId, id, context.req.param('unitId') ?? '',
+      body.status === 'out_of_service' ? 'out_of_service' : 'active', String(body.note ?? ''));
+  });
+  act('/accommodations/:id/rooms/:unitId/remove', 4, 4, ({ session, id, context }) => {
+    removeRoomUnit(db, session.hostId, id, context.req.param('unitId') ?? '');
+  });
+  /*
+    Clean or dirty, which is not the same question as in service or not, and
+    so is not the route above. A room can be spotless and shut for repairs.
+  */
+  app.post('/accommodations/:id/rooms/:unitId/housekeeping', async (c) => {
+    const session = currentSession(c)!;
+    const body = await c.req.parseBody();
+    if (!csrfValid(session, body.csrf)) {
+      return c.html(messagePage(localeFor(c), 'sessionExpired', 'signInAgain', BASE), 403);
+    }
+    const id = c.req.param('id') ?? '';
+    const view = String(body.view ?? '');
+    const back = `${BASE}?id=${encodeURIComponent(id)}&view=${isOpsView(view) ? view : 'housekeeping'}&opsDate=${encodeURIComponent(String(body.opsDate ?? ''))}`;
+    try {
+      setHousekeeping(db, session.hostId, id, c.req.param('unitId') ?? '',
+        body.state === 'cleaning' ? 'cleaning' : 'ready');
+      return c.redirect(back, 303);
+    } catch (err) {
+      if (!(err instanceof InvalidAccommodation)) throw err;
+      return c.redirect(`${back}&error=${encodeURIComponent(err.message)}`, 303);
+    }
+  });
+  /* The shortcut past the three long forms below. See openForSale. */
+  act('/accommodations/:id/open-for-sale', 5, 5, ({ session, id, body }) => {
+    openForSale(db, session.hostId, id, body);
+  });
+  act('/accommodations/:id/rate-plans', 5, 5, ({session,id,body}) => addRatePlan(db,session.hostId,id,body));
+  /*
+    No route for setRateAndAvailability any more. The console used to carry a
+    long per-date form beside the one-press "put it on sale", and two forms
+    that both opened dates - one of them refusing until a rate plan existed -
+    taught an operator nothing except that they had missed something. The
+    service call stays; it is what openForSale writes through.
+  */
   act('/accommodations/:id/policies', 6, 6, ({session,id,body}) => savePolicies(db,session.hostId,id,body));
   act('/accommodations/:id/publish', 6, 6, ({session,id}) => {
     publishProperty(db,session.hostId,id);
@@ -177,10 +322,128 @@ export function mountAccommodationRoutes(app: Hono, deps: Deps): void {
     catch(err){ if(!(err instanceof InvalidAccommodation)) throw err; return c.redirect(`${BASE}?error=${encodeURIComponent(err.message)}`,303); }
   });
 
+
+  /*
+    THE DESK: arriving, leaving, and the corrections that happen every day.
+
+    All of these are plain form posts that land back on the same page, because
+    the console is server-rendered and a desk on a slow connection should not
+    need JavaScript to check a guest in. See console/html.ts for why.
+  */
+  const deskAction = (path: string, run: (args: {
+    session: HostSession; reservationId: string; body: Record<string, unknown>;
+  }) => void) => app.post(path, async (c) => {
+    const session = currentSession(c)!;
+    const body = await c.req.parseBody();
+    if (!csrfValid(session, body.csrf)) {
+      return c.html(messagePage(localeFor(c), 'sessionExpired', 'signInAgain', BASE), 403);
+    }
+    /*
+      Back to the exact screen the button was on.
+
+      The old guest book posts `guestDate` and nothing else; the operations
+      screens post `propertyId`, `view` and `opsDate`. Honouring whichever
+      arrived keeps both working, and a desk that checks somebody in from the
+      room board is not thrown back to a list it was not looking at.
+    */
+    const propertyId = String(body.propertyId ?? '');
+    const view = String(body.view ?? '');
+    const back = isOpsView(view) && propertyId
+      ? `${BASE}?id=${encodeURIComponent(propertyId)}&view=${view}&opsDate=${encodeURIComponent(String(body.opsDate ?? ''))}`
+      : `${BASE}?guestDate=${encodeURIComponent(String(body.guestDate ?? ''))}`;
+    try {
+      run({ session, reservationId: c.req.param('reservationId') ?? '', body });
+      return c.redirect(back, 303);
+    } catch (err) {
+      if (!(err instanceof InvalidAccommodation)) throw err;
+      return c.redirect(`${back}&error=${encodeURIComponent(err.message)}`, 303);
+    }
+  });
+
+  deskAction('/accommodations/reservations/:reservationId/check-in', ({ session, reservationId, body }) => {
+    checkIn(db, session.hostId, reservationId, String(body.roomNumber ?? ''));
+  });
+  deskAction('/accommodations/reservations/:reservationId/check-out', ({ session, reservationId }) => {
+    checkOut(db, session.hostId, reservationId);
+  });
+  deskAction('/accommodations/reservations/:reservationId/undo-check-in', ({ session, reservationId }) => {
+    undoCheckIn(db, session.hostId, reservationId);
+  });
+  deskAction('/accommodations/reservations/:reservationId/edit', ({ session, reservationId, body }) => {
+    editReservation(db, session.hostId, reservationId, body);
+  });
+
+  /*
+    THE REST OF THE DESK: the states a booking passes through before anybody
+    arrives, the real room it is put in, and the money.
+  */
+  deskAction('/accommodations/reservations/:reservationId/confirm', ({ session, reservationId }) => {
+    confirmReservation(db, session.hostId, reservationId);
+  });
+  deskAction('/accommodations/reservations/:reservationId/no-show', ({ session, reservationId }) => {
+    markNoShow(db, session.hostId, reservationId);
+  });
+  deskAction('/accommodations/reservations/:reservationId/assign', ({ session, reservationId, body }) => {
+    assignRoom(db, session.hostId, reservationId, String(body.unitId ?? ''));
+  });
+  deskAction('/accommodations/reservations/:reservationId/unassign', ({ session, reservationId, body }) => {
+    unassignRoom(db, session.hostId, reservationId, String(body.unitId ?? ''));
+  });
+  deskAction('/accommodations/reservations/:reservationId/payment', ({ session, reservationId, body }) => {
+    recordPayment(db, session.hostId, reservationId, {
+      method: String(body.method ?? ''),
+      amountTHB: Number(body.amountTHB ?? 0),
+      note: String(body.note ?? ''),
+    });
+  });
+  deskAction('/accommodations/reservations/:reservationId/refund', ({ session, reservationId, body }) => {
+    refundPayment(db, session.hostId, reservationId, {
+      amountTHB: Number(body.amountTHB ?? 0),
+      note: String(body.note ?? ''),
+    });
+  });
+
+  /* The day at the desk as JSON, for the guest book that refreshes itself. */
+  app.get('/accommodations/:id/desk', (c) => {
+    const session = currentSession(c)!;
+    const date = c.req.query('date') ?? '';
+    try {
+      return c.json(deskDay(db, session.hostId, c.req.param('id') ?? '', date));
+    } catch (err) {
+      if (err instanceof InvalidAccommodation) return c.json({ ok: false, error: err.message }, 400);
+      throw err;
+    }
+  });
+
+  /*
+    TAKING THINGS AWAY. Each one answers with what it actually did - deleted
+    or retired - because "removed" meaning two different things is exactly how
+    an operator ends up believing a rate is gone while bookings still use it.
+  */
+  act('/accommodations/:id/rate-plans/:ratePlanId/remove', 5, 5, ({ session, id, context }) => {
+    removeRatePlan(db, session.hostId, id, context.req.param('ratePlanId') ?? '');
+  });
+  act('/accommodations/:id/room-types/:roomId/remove', 4, 4, ({ session, id, context }) => {
+    removeRoomType(db, session.hostId, id, context.req.param('roomId') ?? '');
+  });
+  act('/accommodations/:id/photos/:photoId/remove', 3, 3, ({ session, id, body, context }) => {
+    removePhoto(db, session.hostId, id, body.scope === 'room' ? 'room' : 'property',
+      context.req.param('photoId') ?? '');
+  });
+  act('/accommodations/:id/unpublish', 6, 6, ({ session, id }) => {
+    unpublishProperty(db, session.hostId, id);
+  });
+  act('/accommodations/:id/stop-sell', 5, 5, ({ session, id, body }) => {
+    setStopSell(db, session.hostId, id, body);
+  });
+
   app.post('/accommodations/reservations/:reservationId/cancel', async (c) => {
     const session=currentSession(c)!; const body=await c.req.parseBody();
     if(!csrfValid(session,body.csrf)) return c.html(messagePage(localeFor(c),'sessionExpired','signInAgain',BASE),403);
-    try { cancelReservation(db,session.hostId,c.req.param('reservationId')??''); return c.redirect(BASE,303); }
+    try {
+      cancelReservation(db,session.hostId,c.req.param('reservationId')??'',new Date(),String(body.reason??''));
+      return c.redirect(BASE,303);
+    }
     catch(err){ if(!(err instanceof InvalidAccommodation)) throw err; return c.redirect(`${BASE}?error=${encodeURIComponent(err.message)}`,303); }
   });
 }

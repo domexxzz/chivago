@@ -30,7 +30,9 @@ const copy = {
   children: { en: 'children', th: 'เด็ก', zh: '名儿童' },
   roomsLeft: (n: number) => ({ en: `${n} rooms left`, th: `เหลือ ${n} ห้อง`, zh: `仅剩${n}间` }),
   ask: { en: 'Ask this accommodation', th: 'สอบถามที่พัก', zh: '咨询住宿' },
-  notBooking: { en: 'This sends a question to the operator. It does not reserve a room or collect payment.', th: 'ปุ่มนี้ใช้ส่งคำถามถึงผู้ประกอบการ ยังไม่ใช่การจองและไม่มีการชำระเงิน', zh: '此操作仅向经营者发送咨询，不会预订房间或收取款项。' },
+  book: { en: 'Book this room', th: 'จองห้องนี้', zh: '预订此房型' },
+  bookNote: { en: 'Booking holds the room for 15 minutes while you pay.', th: 'การจองจะกันห้องไว้ 15 นาทีระหว่างชำระเงิน', zh: '预订将为您保留房间 15 分钟以完成付款。' },
+  notBooking: { en: 'Booking a room holds it and writes a real reservation. Asking only sends a question to the operator.', th: 'การจองห้องจะกันห้องไว้และสร้างใบจองจริง ส่วนการถามเป็นเพียงคำถามถึงผู้ประกอบการ', zh: '预订房间会锁定房间并生成真实订单；咨询仅向经营者发送问题。' },
   breakfast: { en: 'Breakfast included', th: 'รวมอาหารเช้า', zh: '含早餐' },
   noBreakfast: { en: 'Room only', th: 'ไม่รวมอาหารเช้า', zh: '仅住宿' },
   selectDates: { en: 'Select dates to check price and availability', th: 'เลือกวันที่เพื่อดูราคาและห้องว่าง', zh: '选择日期以查看价格和库存' },
@@ -51,6 +53,10 @@ const copy = {
   verifiedDetail: { en: 'Operator-published details', th: 'ข้อมูลที่ผู้ประกอบการเผยแพร่', zh: '经营者发布的信息' },
   roomDetails: { en: 'Room details', th: 'รายละเอียดห้อง', zh: '客房详情' },
   catalogOnly: { en: 'Room catalogue available · rates and availability are awaiting the accommodation', th: 'เปิดดูประเภทห้องได้แล้ว · ราคาและห้องว่างรอผู้ประกอบการยืนยัน', zh: '房型目录已开放 · 价格和库存等待住宿方确认' },
+  /* A listing the operator can already see in the app but has not published. */
+  notPublished: { en: 'This accommodation has not finished its listing yet, so rooms cannot be booked in the app.', th: 'ที่พักนี้ยังทำรายการไม่เสร็จ จึงยังจองในแอปไม่ได้', zh: '此住宿尚未完成上架，暂时无法在 App 内预订。' },
+  notOnSale: { en: 'Not bookable in the app yet. The accommodation has not opened a rate and nights for this room.', th: 'ยังจองในแอปไม่ได้ ผู้ประกอบการยังไม่ได้เปิดราคาและวันว่างของห้องนี้', zh: '暂无法在 App 内预订。住宿方尚未为此房型开放价格与可售日期。' },
+  referencePrice: { en: 'A reference figure the accommodation saved, not a rate you can book at.', th: 'เป็นราคาอ้างอิงที่ผู้ประกอบการบันทึกไว้ ยังไม่ใช่ราคาที่จองได้', zh: '这是住宿方保存的参考价，并非可预订价格。' },
   pricingPending: { en: 'The accommodation has not published a rate plan for this room yet.', th: 'ผู้ประกอบการยังไม่ได้เผยแพร่แพ็กเกจราคาและห้องว่างของห้องนี้', zh: '住宿方尚未发布此房型的价格套餐和库存。' },
   call: { en: 'Call accommodation', th: 'โทรหาที่พัก', zh: '致电住宿' },
   email: { en: 'Email accommodation', th: 'อีเมลหาที่พัก', zh: '发送邮件' },
@@ -127,10 +133,11 @@ export function StaySearchBar({
   </View>;
 }
 
-function RateCard({ rate, onAsk }: { rate:AccommodationPublicRate;onAsk?:()=>void }) {
+function RateCard({ rate, onAsk, onBook }: { rate:AccommodationPublicRate;onAsk?:()=>void;onBook?:()=>void }) {
   const unavailable = rate.unavailableReason === 'sold_out' ? copy.soldOut
     : rate.unavailableReason === 'stay_restriction' ? copy.restriction
-      : rate.unavailableReason === 'no_inventory' ? copy.noInventory : copy.selectDates;
+      : rate.unavailableReason === 'not_published' ? copy.notPublished
+        : rate.unavailableReason === 'no_inventory' ? copy.noInventory : copy.selectDates;
   return <View style={{ marginTop:14,padding:16,borderWidth:1,borderColor:'#B9E0E6',borderRadius:18,backgroundColor:'#F9FEFF' }}>
     <View style={{ flexDirection:'row',justifyContent:'space-between',alignItems:'flex-start',gap:12 }}>
       <View style={{ flex:1 }}>
@@ -144,7 +151,8 @@ function RateCard({ rate, onAsk }: { rate:AccommodationPublicRate;onAsk?:()=>voi
       </View>
     </View>
     {rate.availableRooms!==null && rate.availableRooms>0 ? <View style={{ alignSelf:'flex-start',marginTop:12,paddingHorizontal:10,paddingVertical:6,borderRadius:999,backgroundColor:'#E5F7EA' }}><Label size={10} colour="#087F3D">{t(copy.roomsLeft(rate.availableRooms))}</Label></View> : <Body size={13} colour={rate.available===false?'#A33A2B':color.neutral700} style={{ marginTop:10 }}>{t(unavailable)}</Body>}
-    {onAsk?<Button label={t(copy.ask)} onPress={onAsk} height={44} disabled={rate.available===false} style={{ marginTop:12 }} />:null}
+    {onBook&&rate.available===true?<><Button label={t(copy.book)} onPress={onBook} height={46} style={{ marginTop:12 }} /><Body size={13} colour={color.neutral700} style={{ marginTop:7 }}>{t(copy.bookNote)}</Body></>:null}
+    {onAsk?<Button label={t(copy.ask)} variant={onBook&&rate.available===true?'secondary':'primary'} onPress={onAsk} height={44} disabled={rate.available===false} style={{ marginTop:onBook&&rate.available===true?10:12 }} />:null}
   </View>;
 }
 
@@ -153,17 +161,19 @@ function StartingPriceCard({ amount, onAsk }: { amount:number;onAsk?:()=>void })
     <View style={{ flexDirection:'row',justifyContent:'space-between',alignItems:'flex-start',gap:12,flexWrap:'wrap' }}>
       <View style={{ flex:1,minWidth:210 }}>
         <Label size={9} colour="#9A6100">{t({en:'OPERATOR STARTING PRICE',th:'ราคาเริ่มต้นจากผู้ประกอบการ',zh:'经营者起价'})}</Label>
-        <Body size={13} colour={color.neutral700} style={{ marginTop:7 }}>{t({en:'Saved by the accommodation. Select dates or contact the operator to confirm the final rate and availability.',th:'ราคาที่ที่พักบันทึกไว้ กรุณาเลือกวันหรือติดต่อผู้ประกอบการเพื่อยืนยันราคาสุทธิและห้องว่าง',zh:'住宿方保存的起价。请选择日期或联系商家确认最终价格与房态。'})}</Body>
+        <Body size={13} colour="#744A00" style={{ marginTop:7 }}>{t(copy.notOnSale)}</Body>
+        <Body size={13} colour={color.neutral700} style={{ marginTop:5 }}>{t(copy.referencePrice)}</Body>
       </View>
-      <View style={{ alignItems:'flex-end',minWidth:112 }}><Heading size={24} colour="#D44D18">฿{formatInteger(amount)}</Heading><Body size={13} colour={color.neutral700}>{t(copy.perNight)}</Body></View>
+      <View style={{ alignItems:'flex-end',minWidth:112 }}><Heading size={24} colour="#9A6100">฿{formatInteger(amount)}</Heading><Body size={13} colour={color.neutral700}>{t(copy.perNight)}</Body></View>
     </View>
     {onAsk?<Button label={t(copy.ask)} onPress={onAsk} height={44} style={{ marginTop:12 }}/>:null}
   </View>;
 }
 
+
 type ShopSummary = { rating:number|null;reviewCount:number;phone:string;email:string };
 
-function Detail({ data, onAsk, wide, shopSummary }: { data:AccommodationPublicDetail;onAsk?:()=>void;wide:boolean;shopSummary?:ShopSummary }) {
+function Detail({ data, onAsk, onBook, wide, shopSummary }: { data:AccommodationPublicDetail;onAsk?:()=>void;onBook?:(room:{id:string;name:string},rateId:string)=>void;wide:boolean;shopSummary?:ShopSummary }) {
   const [mainPhoto,...otherPhotos]=data.photos;
   return <>
     <View style={[wide?shadow.card:{},{ position:'relative',flexDirection:wide?'row':'column',gap:wide?8:0,padding:wide?8:0,overflow:'hidden',borderRadius:wide?24:0,borderWidth:wide?1:0,borderColor:'#CFE5ED',backgroundColor:color.surface }]}>
@@ -217,7 +227,7 @@ function Detail({ data, onAsk, wide, shopSummary }: { data:AccommodationPublicDe
             {room.viewName?<RoomFact icon={<Waves size={16} color={color.brand}/>}>{room.viewName}</RoomFact>:null}
           </View>
           <View style={{ flexDirection:'row',flexWrap:'wrap',gap:7,marginTop:12 }}>{room.amenities.map((key)=><View key={key} style={{ flexDirection:'row',alignItems:'center',gap:4,paddingHorizontal:9,paddingVertical:6,borderRadius:999,backgroundColor:'#F0F8FA' }}><Check size={13} color="#087F73"/><Body size={13} colour="#526D80">{t(AMENITIES[key]??{en:key,th:key,zh:key})}</Body></View>)}</View>
-          {room.rates.length===0?(room.minRateTHB!==null?<StartingPriceCard amount={room.minRateTHB} onAsk={onAsk}/>:<View style={{ marginTop:13,padding:11,borderRadius:12,backgroundColor:'#F4F8FA' }}><Body size={13} colour={color.neutral700}>{t(copy.pricingPending)}</Body></View>):room.rates.map((rate)=><RateCard key={rate.id} rate={rate} onAsk={onAsk}/>)}</View>
+          {room.rates.length===0?(room.minRateTHB!==null?<StartingPriceCard amount={room.minRateTHB} onAsk={onAsk}/>:<View style={{ marginTop:13,padding:11,borderRadius:12,backgroundColor:'#F4F8FA' }}><Body size={13} colour={color.neutral700}>{t(copy.pricingPending)}</Body></View>):room.rates.map((rate)=><RateCard key={rate.id} rate={rate} onAsk={onAsk} onBook={onBook?():void=>onBook({ id:room.id,name:room.name },rate.id):undefined}/>)}</View>
       </View>)}
     </View>
 
@@ -227,7 +237,7 @@ function Detail({ data, onAsk, wide, shopSummary }: { data:AccommodationPublicDe
   </>;
 }
 
-export function AccommodationDetailScreen({ listingId,shopId,onBack,onAsk,shopSummary,initialStay }: { listingId?:string;shopId?:string;onBack:()=>void;onAsk?:()=>void;shopSummary?:ShopSummary;initialStay?:{checkIn:string;checkOut:string;adults:number} }) {
+export function AccommodationDetailScreen({ listingId,shopId,onBack,onAsk,onBook,shopSummary,initialStay }: { listingId?:string;shopId?:string;onBack:()=>void;onAsk?:()=>void;onBook?:(stay:{roomTypeId:string;ratePlanId:string;checkIn:string;checkOut:string;rooms:number;adults:number;children:number},names:{property:string;room:string})=>void;shopSummary?:ShopSummary;initialStay?:{checkIn:string;checkOut:string;adults:number} }) {
   const { width }=useWindowDimensions(); const wide=width>=900;
   const checkIn=initialStay?.checkIn??dayAt(1);
   const nights=initialStay?Math.max(1,Math.round((Date.parse(`${initialStay.checkOut}T00:00:00Z`)-Date.parse(`${initialStay.checkIn}T00:00:00Z`))/DAY)):1;
@@ -237,6 +247,9 @@ export function AccommodationDetailScreen({ listingId,shopId,onBack,onAsk,shopSu
     : api.accommodation(listingId??'',{checkIn,checkOut}),[listingId,shopId,checkIn,checkOut]);
   return <View style={{ flex:1,backgroundColor:color.bg }}><PushHeader context={t(copy.context)} onBack={onBack}/><ScrollView showsVerticalScrollIndicator={false}>
     <View style={{ width:'100%',maxWidth:1180,alignSelf:'center',paddingHorizontal:wide?24:0,paddingBottom:40 }}>
-      {detail.loading?<LoadingState/>:detail.error?<ErrorState message={detail.error} onRetry={detail.reload}/>:detail.data?<Detail data={detail.data} onAsk={onAsk} wide={wide} shopSummary={shopSummary}/>:null}
+      {detail.loading?<LoadingState/>:detail.error?<ErrorState message={detail.error} onRetry={detail.reload}/>:detail.data?<Detail data={detail.data} onAsk={onAsk} wide={wide} shopSummary={shopSummary} onBook={onBook?(room,ratePlanId):void=>onBook(
+        { roomTypeId:room.id,ratePlanId,checkIn,checkOut,rooms:1,adults:initialStay?.adults??2,children:0 },
+        { property:t({ en:detail.data!.nameEn,th:detail.data!.nameTh,zh:detail.data!.nameEn }),room:room.name },
+      ):undefined}/>:null}
     </View></ScrollView></View>;
 }

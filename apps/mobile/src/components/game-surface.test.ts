@@ -163,6 +163,14 @@ const EVIDENCE_LAYER: Record<string, string> = {
     from, and the screen has to look like the work queue it feeds.
   */
   'DebrisReportScreen.tsx': 'a report the municipality acts on, and it pays nothing by design',
+  /*
+    A booking is money-shaped even while the money is pretend: a held room, a
+    reference the desk reads out, a reservation an operator plans staff
+    around. The payment step in particular must never look like a game, or
+    the demo stops reading as a demo.
+  */
+  'StayBookingScreen.tsx': 'it holds a real room and walks a payment, and neither is play',
+  'MyStaysScreen.tsx': 'cancelling here releases a real room, which the operator sees at once',
 };
 
 const imports = (file: string): string => {

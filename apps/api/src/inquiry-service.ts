@@ -30,6 +30,7 @@ import {
 } from '@chivago/core';
 import { row, rows, transact, type DB } from './db.ts';
 import { enqueue } from './notification-service.ts';
+import { allocateForInquiry, listingAllocatesRooms } from './accommodation-booking.ts';
 
 // Re-exported so the console, which imported them from here, keeps working.
 export type { Booking, InquiryView, ListingCard, TravellerInquiry };
@@ -518,7 +519,17 @@ export function travellerInquiries(db: DB, userId: string, now = new Date()): Tr
  */
 export function recordBooking(
   db: DB,
-  args: { operatorId: string; inquiryId: string; agreedTHB: number },
+  args: {
+    operatorId: string; inquiryId: string; agreedTHB: number;
+    /*
+      WHICH ROOM, AND WHICH NIGHTS. Required for a listing with rooms behind
+      it, ignored for everything else. An inquiry carries a date the traveller
+      ASKED about and a party size; neither is an allocation, so the operator
+      says what was actually agreed when they record it.
+    */
+    roomTypeId?: string; checkInDate?: string; checkOutDate?: string;
+    rooms?: number; adults?: number; children?: number;
+  },
   now = new Date(),
 ): InquiryView {
   const agreed = args.agreedTHB;
@@ -534,9 +545,37 @@ export function recordBooking(
     }
     if (i.booking) throw new InvalidInquiry('That inquiry already has a booking.');
     if (i.state !== 'answered') throw new InvalidInquiry('Only an answered inquiry becomes a booking.');
+    /*
+      A STAY BLOCKS A ROOM. Before this, agreeing a stay through an inquiry
+      wrote the row below and nothing else - no room was held, no calendar
+      changed, and the same room could be sold again that afternoon with
+      nothing anywhere to warn anybody.
+    */
+    let reservationId: string | null = null;
+    if (listingAllocatesRooms(db, i.listingId)) {
+      if (!args.roomTypeId || !args.checkInDate || !args.checkOutDate) {
+        throw new InvalidInquiry('Choose the room type and the nights before recording this stay.');
+      }
+      reservationId = allocateForInquiry(db, {
+        operatorId: args.operatorId,
+        listingId: i.listingId,
+        userId: i.userId,
+        guestName: (row<{ display_name: string }>(
+          db.prepare('SELECT display_name FROM users WHERE id=?').get(i.userId),
+        )?.display_name || '').trim() || 'Guest',
+        roomTypeId: args.roomTypeId,
+        checkInDate: args.checkInDate,
+        checkOutDate: args.checkOutDate,
+        rooms: args.rooms,
+        adults: args.adults ?? i.partySize,
+        children: args.children,
+        totalTHB: agreed,
+        note: `Agreed through inquiry ${i.id}.`,
+      }, now).reservationId;
+    }
     db.prepare(
-      'INSERT INTO bookings (inquiry_id, agreed_thb, recorded_by, recorded_at) VALUES (?, ?, ?, ?)',
-    ).run(i.id, agreed, args.operatorId, now.toISOString());
+      'INSERT INTO bookings (inquiry_id, agreed_thb, recorded_by, recorded_at, reservation_id) VALUES (?, ?, ?, ?, ?)',
+    ).run(i.id, agreed, args.operatorId, now.toISOString(), reservationId);
     enqueue(db, {
       userId: i.userId,
       kind: 'booking_recorded',

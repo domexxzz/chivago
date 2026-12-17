@@ -9,6 +9,7 @@ import {
   publicAccommodationCatalogByShop, publicAccommodationDetail, savePolicies, setRateAndAvailability, updateFacilities, updateLocation,
   readAccommodationPhoto, updateRoomTypeBasics,
 } from './accommodation-service.ts';
+import { quoteStay } from './accommodation-booking.ts';
 import type { BlobStore } from './blob-store.ts';
 
 let db: DB;
@@ -171,7 +172,7 @@ describe('room types, rate plans and dated inventory', () => {
     }, NOW);
 
     assert.equal(roomTypesOf(db, 'op-stay', property.id)[0]?.roomCountVerified, false);
-    assert.ok(publishProblems(db, 'op-stay', property.id).some((item) => item.includes('physical room count')));
+    assert.ok(publishProblems(db, 'op-stay', property.id).includes('room_count'));
     assert.throws(() => setRateAndAvailability(db, 'op-stay', property.id, {
       roomTypeId: roomId, ratePlanId: rateId, startDate: '2026-12-20', endDate: '2026-12-20',
       roomsForSale: 1, priceTHB: 1800, minStay: 1,
@@ -325,5 +326,75 @@ describe('publishing', () => {
   test('a draft is not readable through the public accommodation boundary', () => {
     const property = draft();
     assert.throws(() => publicAccommodationDetail(db, property.id), AccommodationNotFound);
+  });
+});
+
+describe('a draft property never offers a Book button', () => {
+  /*
+    THE 400 THAT STARTED THIS. A shop catalogue card is reachable before the
+    property is published, so an operator can see their own work in the app.
+    `quoteStay` refuses anything unpublished - rightly, since an unfinished
+    listing has agreed to sell nothing - but this card used to show a rate as
+    available anyway, and the Book button answered 400 when pressed.
+  */
+  const linkedShop = () => {
+    const property = draft();
+    const roomTypeId = addRoomType(db, 'op-stay', property.id, {
+      name: 'Sea-view room', totalRooms: 3, maxAdults: 2, maxChildren: 0, freeChildren: 0,
+      maxExtraBeds: 0, sizeSqm: 32, bathrooms: 1, bedType: 'Twin', bedCount: 2, viewName: 'Sea',
+      minRateTHB: 1800, maxRateTHB: 3600,
+    }, NOW);
+    const ratePlanId = addRatePlan(db, 'op-stay', property.id, {
+      roomTypeId, name: 'Room only', includedGuests: 2,
+      cancellationPolicy: 'Free.', paymentPolicy: 'At the property.',
+      minAdvanceDays: 0, minNights: 1,
+    }, NOW);
+    setRateAndAvailability(db, 'op-stay', property.id, {
+      roomTypeId, ratePlanId, startDate: '2026-12-10', endDate: '2026-12-20',
+      roomsForSale: 3, priceTHB: 1800, minStay: 1,
+    });
+    db.prepare('INSERT INTO users(id,display_name,created_at) VALUES (?,?,?)')
+      .run('owner2', 'Owner', NOW.toISOString());
+    db.prepare(`INSERT INTO local_shops
+      (id,owner_id,name,category,area_key,lat,lng,created_at,updated_at)
+      VALUES (?,?,?,?,?,?,?,?,?)`)
+      .run('shop-draft', 'owner2', 'Sichang Bay', 'ที่พัก', 'koh-sichang', 13.159, 100.805,
+        NOW.toISOString(), NOW.toISOString());
+    db.prepare(`INSERT INTO accommodation_catalog_links
+      (shop_id,property_id,catalog_visible,linked_at) VALUES (?,?,1,?)`)
+      .run('shop-draft', property.id, NOW.toISOString());
+    return { property, roomTypeId, ratePlanId };
+  };
+
+  const card = () => publicAccommodationCatalogByShop(db, 'shop-draft', {
+    checkIn: '2026-12-11', checkOut: '2026-12-12',
+  });
+
+  test('a priced, open room on a draft property is not available, and says why', () => {
+    linkedShop();
+    const rates = card().rooms.flatMap((room) => room.rates);
+    assert.equal(rates.length, 1, 'the rate is still described, just not sellable');
+    assert.equal(rates[0]!.available, false, 'available true is what draws a Book button');
+    assert.equal(rates[0]!.unavailableReason, 'not_published');
+  });
+
+  test('what the card promises is what quoteStay accepts', () => {
+    /*
+      The whole point: available===true must mean the booking code says yes.
+      Walking both sides of the same room is the only way to keep two readers
+      of one rule from drifting apart again.
+    */
+    const { roomTypeId, ratePlanId } = linkedShop();
+    assert.equal(card().rooms[0]!.rates[0]!.available, false);
+    assert.throws(() => quoteStay(db, {
+      roomTypeId, ratePlanId, checkIn: '2026-12-11', checkOut: '2026-12-12',
+      rooms: 1, adults: 2, children: 0,
+    }, NOW), /not open for booking/);
+  });
+
+  test('the price is still shown, because a draft card is still a description', () => {
+    linkedShop();
+    assert.equal(card().rooms[0]!.rates[0]!.fromTHB, 1800,
+      'hiding the price would make the card useless to the operator checking it');
   });
 });

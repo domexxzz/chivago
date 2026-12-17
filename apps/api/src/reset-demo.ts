@@ -114,6 +114,17 @@ export const TRAVELLER_TABLES = [
     nobody can stand behind.
   */
   'bookings',
+  /*
+    An unfinished booking: rooms claimed while somebody was paying. Nobody is
+    owed anything by one, it expires on its own within fifteen minutes, and a
+    demo that starts with stale holds starts with rooms it cannot sell.
+
+    Cleared BEFORE the reservations it can point at - except that the
+    reservations are kept, so a paid hold would be left pointing at a row that
+    survives it. That is the right way round: the reservation is the record,
+    the hold was only the queue to make one.
+  */
+  'accommodation_booking_holds',
   // A package ties one held seat to one question about a bed (CHV-31). Both
   // halves are the traveller's and both are cleared below, so the tie goes
   // too - and it goes FIRST, because it points at each of them.
@@ -247,6 +258,23 @@ export const KEPT_TABLES = [
   // Direct guest stays are an operator's operational record. A traveller
   // demo reset must not erase arrivals, cancellations, or the room calendar.
   'accommodation_reservations',
+  // The rooms themselves are the property's own description of its building,
+  // written once by the operator. A demo reset is about clearing traveller
+  // traffic, and deleting a hotel's room numbers is not that.
+  'accommodation_room_units',
+  /*
+    And which booking is in which of them. The reservations are kept, so
+    clearing the assignments would leave every kept booking homeless: the
+    grid would show a hotel full of guests and no rooms occupied, and the
+    desk would be invited to sell a room somebody is asleep in.
+  */
+  'accommodation_reservation_rooms',
+  /*
+    And what was paid for them, which is demo money but a real record: a kept
+    reservation whose payment row had been cleared would read to the operator
+    as a guest who never paid.
+  */
+  'accommodation_payments',
   // The organisations, what they fund, and what their staff recorded about
   // it. A planting is a partner's photographed, append-only evidence, never a
   // traveller's to lose; a quest's locked plan belongs to the quest.

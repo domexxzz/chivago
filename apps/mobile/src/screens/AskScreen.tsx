@@ -57,6 +57,9 @@ import { t } from '../i18n/locale.ts';
 import { formatInteger } from '../i18n/format.ts';
 import { useRequireAccount } from '../components/GuestActionGate.tsx';
 import { AccommodationDetailScreen, StaySearchBar } from './AccommodationDetailScreen.tsx';
+import { StayBookingScreen } from './StayBookingScreen.tsx';
+import { MyStaysScreen } from './MyStaysScreen.tsx';
+import type { StayRequest } from '../api/client.ts';
 import { ShopProfileScreen } from './ShopProfileScreen.tsx';
 import { ListingRow } from './ask/listing-card.tsx';
 import { AskSheet } from './ask/ask-sheet.tsx';
@@ -83,6 +86,9 @@ export function AskScreen({
   const [selectedStay, setSelectedStay] = React.useState<ListingCard | null>(null);
   const [selectedShop, setSelectedShop] = React.useState<{shop:Shop;stay:{checkIn:string;checkOut:string;adults:number}} | null>(null);
   const [showOperatorListings, setShowOperatorListings] = React.useState(false);
+  /* A booking in progress: the stay asked for, plus the names to show while paying. */
+  const [booking, setBooking] = React.useState<{ stay:StayRequest;property:string;room:string } | null>(null);
+  const [showMyStays, setShowMyStays] = React.useState(false);
 
   const withdraw = async (i: TravellerInquiry) => {
     if (requireAccount({ en: 'Please sign in or create an account to manage your inquiries.', th: 'กรุณาสมัครสมาชิกหรือเข้าสู่ระบบเพื่อจัดการคำถามของคุณ', zh: '请登录或注册账号，以管理你的咨询。' })) return;
@@ -117,12 +123,25 @@ export function AskScreen({
     if (!res.ok) onToast(res.error);
   };
 
+  if (booking) return <StayBookingScreen
+    stay={booking.stay} propertyName={booking.property} roomName={booking.room}
+    onBack={() => setBooking(null)}
+    onDone={() => { setBooking(null); setShowMyStays(true); }}
+    onToast={onToast}
+  />;
+
+  if (showMyStays) return <MyStaysScreen onBack={() => setShowMyStays(false)} onToast={onToast} />;
+
   if (selectedStay) return (
     <>
       <AccommodationDetailScreen
         listingId={selectedStay.id}
         onBack={() => setSelectedStay(null)}
         onAsk={() => setAsking(selectedStay)}
+        onBook={(stay, names) => {
+          if (requireAccount({ en: 'Please sign in or create an account to book a room.', th: 'กรุณาสมัครสมาชิกหรือเข้าสู่ระบบเพื่อจองห้องพัก', zh: '请登录或注册账号，以预订房间。' })) return;
+          setBooking({ stay, property: names.property, room: names.room });
+        }}
       />
       <AskSheet
         listing={asking}
@@ -142,6 +161,10 @@ export function AskScreen({
       onBack={() => setSelectedShop(null)}
       onEdit={() => undefined}
       initialStay={selectedShop.stay}
+      onBook={(stay, names) => {
+        if (requireAccount({ en: 'Please sign in or create an account to book a room.', th: 'กรุณาสมัครสมาชิกหรือเข้าสู่ระบบเพื่อจองห้องพัก', zh: '请登录或注册账号，以预订房间。' })) return;
+        setBooking({ stay, property: names.property, room: names.room });
+      }}
     />
   );
 
@@ -151,6 +174,7 @@ export function AskScreen({
       onBack={onBack}
       onSelect={(shop,stay)=>setSelectedShop({shop,stay})}
       onOpenTours={() => setShowOperatorListings(true)}
+      onMyStays={() => setShowMyStays(true)}
     />
   );
 
@@ -243,7 +267,8 @@ const directoryCopy = {
   available: { en:'Available for selected dates',th:'มีห้องว่างในวันที่เลือก',zh:'所选日期有房' },
   soldOut: { en:'Sold out for selected dates',th:'ห้องเต็มในวันที่เลือก',zh:'所选日期已满房' },
   unconfirmed: { en:'Availability not confirmed online',th:'ยังไม่ยืนยันห้องว่างออนไลน์',zh:'尚未在线确认房态' },
-  boundary: { en:'Profiles and prices are supplied by operators. ChivaGo does not reserve a room or collect payment here.',th:'ข้อมูลและราคามาจากผู้ประกอบการ หน้านี้ยังไม่จองห้องและไม่มีการชำระเงินผ่าน ChivaGo',zh:'资料与价格由经营者提供；此页面不预订房间，也不通过 ChivaGo 收款。' },
+  boundary: { en:'Profiles, rooms and prices are supplied by operators. Rooms with a Book button can be booked here; payment is in demo mode and no money is taken.',th:'ข้อมูล ห้องพัก และราคามาจากผู้ประกอบการ ห้องที่มีปุ่มจองสามารถจองได้ที่นี่ การชำระเงินเป็นแบบจำลองและยังไม่มีการตัดเงินจริง',zh:'资料、房型与价格由经营者提供。带「预订」按钮的房间可在此预订；付款为演示模式，不会实际扣款。' },
+  myStays: { en:'My bookings',th:'การจองของฉัน',zh:'我的预订' },
 } as const;
 
 const FACILITY_FILTERS = [
@@ -261,8 +286,8 @@ const amenityMatches = (shop:Shop,key:string) => shop.amenities.some((value) => 
 
 type StayAvailability = 'available'|'sold_out'|'unconfirmed';
 
-function AccommodationDirectory({ shops,onBack,onSelect,onOpenTours }: {
-  shops:Shop[];onBack:()=>void;onSelect:(shop:Shop,stay:{checkIn:string;checkOut:string;adults:number})=>void;onOpenTours:()=>void;
+function AccommodationDirectory({ shops,onBack,onSelect,onOpenTours,onMyStays }: {
+  shops:Shop[];onBack:()=>void;onSelect:(shop:Shop,stay:{checkIn:string;checkOut:string;adults:number})=>void;onOpenTours:()=>void;onMyStays:()=>void;
 }) {
   const {width}=useWindowDimensions();
   const wide=width>=900;
@@ -323,7 +348,7 @@ function AccommodationDirectory({ shops,onBack,onSelect,onOpenTours }: {
   </View>;
 
   return <View style={{ flex:1,backgroundColor:color.bg }}><PushHeader context={t(strings.ask.context)} onBack={onBack}/><ScrollView showsVerticalScrollIndicator={false}><View style={{ width:'100%',maxWidth:1180,alignSelf:'center',paddingHorizontal:gutter,paddingBottom:40 }}>
-    <View style={{ paddingVertical:18,flexDirection:wide?'row':'column',justifyContent:'space-between',alignItems:wide?'flex-end':'flex-start',gap:14 }}><View style={{ flex:1 }}><Label size={10} colour={color.brand}>CHIVARGO STAYS</Label><Heading size={wide?30:25} style={{ marginTop:5 }}>{t(directoryCopy.title)}</Heading><Body size={14} colour={color.neutral700} style={{ marginTop:5,maxWidth:680 }}>{t(directoryCopy.subtitle)}</Body></View><Pressable onPress={onOpenTours} style={{ minHeight:44,paddingHorizontal:16,borderRadius:14,borderWidth:1,borderColor:color.brand,backgroundColor:'#fff',flexDirection:'row',alignItems:'center',gap:7 }}><Compass size={18} color={color.brand}/><Label size={10} colour={color.brand}>{t(directoryCopy.tours)}</Label><ChevronRight size={16} color={color.brand}/></Pressable></View>
+    <View style={{ paddingVertical:18,flexDirection:wide?'row':'column',justifyContent:'space-between',alignItems:wide?'flex-end':'flex-start',gap:14 }}><View style={{ flex:1 }}><Label size={10} colour={color.brand}>CHIVARGO STAYS</Label><Heading size={wide?30:25} style={{ marginTop:5 }}>{t(directoryCopy.title)}</Heading><Body size={14} colour={color.neutral700} style={{ marginTop:5,maxWidth:680 }}>{t(directoryCopy.subtitle)}</Body></View><View style={{ flexDirection:'row',gap:9,flexWrap:'wrap' }}><Pressable onPress={onMyStays} style={{ minHeight:44,paddingHorizontal:16,borderRadius:14,borderWidth:1,borderColor:color.brand,backgroundColor:color.brand,flexDirection:'row',alignItems:'center',gap:7 }}><BedDouble size={18} color="#fff"/><Label size={10} colour="#fff">{t(directoryCopy.myStays)}</Label></Pressable><Pressable onPress={onOpenTours} style={{ minHeight:44,paddingHorizontal:16,borderRadius:14,borderWidth:1,borderColor:color.brand,backgroundColor:'#fff',flexDirection:'row',alignItems:'center',gap:7 }}><Compass size={18} color={color.brand}/><Label size={10} colour={color.brand}>{t(directoryCopy.tours)}</Label><ChevronRight size={16} color={color.brand}/></Pressable></View></View>
     <StaySearchBar propertyName={query} onPropertyNameChange={(value)=>{setQuery(value);setAvailability(null);}} checkIn={checkIn} checkOut={checkOut} adults={adults} wide={wide} pickerOpen={pickerOpen} onCheckInChange={(value)=>{if(!value)return;setCheckIn(value);if(value>=checkOut)setNights(1);setAvailability(null);}} onCheckOutChange={(value)=>{const days=Math.round((Date.parse(`${value}T00:00:00Z`)-Date.parse(`${checkIn}T00:00:00Z`))/DAY_MS);if(days>0){setNights(days);setAvailability(null);}}} onToggleDates={()=>setPickerOpen((value)=>!value)} onCycleNights={()=>{setNights((value)=>value>=7?1:value+1);setAvailability(null);}} onCycleAdults={()=>setAdults((value)=>value>=4?1:value+1)} onSearch={()=>void searchAvailability()} searching={searching}/>
     {pickerOpen?<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap:8,paddingTop:10,paddingBottom:2 }}>{choices.map((day)=><Pressable key={day} onPress={()=>{setCheckIn(day);setAvailability(null);setPickerOpen(false);}} accessibilityRole="button" accessibilityState={{selected:day===checkIn}} style={{ paddingHorizontal:13,paddingVertical:9,borderRadius:999,backgroundColor:day===checkIn?color.brand:color.surface,borderWidth:1,borderColor:day===checkIn?color.brand:'#CFE7EE' }}><Body size={13} colour={day===checkIn?'#fff':color.text}>{dayLabel(day)} · {nights} {t({en:nights===1?'night':'nights',th:'คืน',zh:'晚'})}</Body></Pressable>)}</ScrollView>:null}
     <View style={{ marginTop:10,padding:13,borderRadius:16,backgroundColor:'#FFF4E8',borderWidth:1,borderColor:'#F2D2AD',flexDirection:'row',gap:9,alignItems:'flex-start' }}><Building2 size={19} color="#A75619"/><Body size={13} colour="#6C401F" style={{ flex:1 }}>{t(directoryCopy.boundary)}</Body></View>
