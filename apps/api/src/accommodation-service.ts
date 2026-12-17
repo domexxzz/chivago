@@ -13,6 +13,7 @@ import {
 } from './accommodation-availability.ts';
 import { stayBookingIsOpen } from './accommodation-booking-policy.ts';
 import { bookingReference } from './accommodation-reference.ts';
+import { endInquiryBookingOf } from './inquiry-stay.ts';
 import { sniff } from './uploads.ts';
 
 export class InvalidAccommodation extends Error {}
@@ -363,12 +364,23 @@ export function createReservation(
 }
 
 export function cancelReservation(db:DB,operatorId:string,reservationId:string,now=new Date(),reason=''):void{
-  const found=row<{id:string;status:string}>(db.prepare(`SELECT ar.id,ar.status FROM accommodation_reservations ar
-    JOIN accommodation_properties p ON p.id=ar.property_id WHERE ar.id=? AND p.operator_id=?`).get(reservationId,operatorId));
-  if(!found) throw new InvalidAccommodation('Reservation not found.');
-  if(found.status==='cancelled') return;
-  db.prepare(`UPDATE accommodation_reservations SET status='cancelled',cancelled_at=?,cancelled_by=?,cancelled_by_role='operator',cancelled_reason=?,updated_at=? WHERE id=?`)
-    .run(now.toISOString(),operatorId,reason.slice(0,300),now.toISOString(),reservationId);
+  transact(db,()=>{
+    const found=row<{id:string;status:string}>(db.prepare(`SELECT ar.id,ar.status FROM accommodation_reservations ar
+      JOIN accommodation_properties p ON p.id=ar.property_id WHERE ar.id=? AND p.operator_id=?`).get(reservationId,operatorId));
+    if(!found) throw new InvalidAccommodation('Reservation not found.');
+    if(found.status==='cancelled') return;
+    // A page left open still offers the button after somebody else checked the
+    // guest in. Cancelling then would sell the room they are sleeping in.
+    if(found.status==='checked_in'||found.status==='checked_out') {
+      throw new InvalidAccommodation('That guest has already checked in, so the booking cannot be cancelled.');
+    }
+    const at=now.toISOString();
+    if(!endInquiryBookingOf(db,reservationId,{by:'operator',at})) {
+      throw new InvalidAccommodation('The guest has confirmed this stay, so it cannot be cancelled. If nobody arrived, mark it as a no-show.');
+    }
+    db.prepare(`UPDATE accommodation_reservations SET status='cancelled',cancelled_at=?,cancelled_by=?,cancelled_by_role='operator',cancelled_reason=?,updated_at=? WHERE id=?`)
+      .run(at,operatorId,reason.slice(0,300),at,reservationId);
+  });
 }
 
 export function accommodationCalendar(

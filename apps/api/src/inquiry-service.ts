@@ -31,6 +31,7 @@ import {
 import { row, rows, transact, type DB } from './db.ts';
 import { enqueue } from './notification-service.ts';
 import { allocateForInquiry, listingAllocatesRooms } from './accommodation-booking.ts';
+import { endReservationOf } from './inquiry-stay.ts';
 
 // Re-exported so the console, which imported them from here, keeps working.
 export type { Booking, InquiryView, ListingCard, TravellerInquiry };
@@ -46,6 +47,9 @@ export class InvalidInquiry extends Error {
     this.problems = problems;
   }
 }
+
+/** Nothing is wrong with the inquiry: the guest is in the room. The app has its own words for that. */
+export class StayAlreadyStarted extends InvalidInquiry {}
 
 export class InvalidListing extends Error {
   constructor(message: string) {
@@ -614,6 +618,10 @@ export function confirmStay(db: DB, userId: string, inquiryId: string, now = new
  * table holds whatever calls it. Cancelling is how the commonest outcome in
  * accommodation gets recorded honestly, rather than left as a booking that
  * quietly never bills and that nobody can tell from one still waiting.
+ *
+ * A room held for it goes back on sale in the same breath. Once the desk has
+ * checked the guest in, the stay is happening and neither side cancels it; a
+ * check-in pressed by mistake is undone at the desk first.
  */
 export function cancelBooking(
   db: DB,
@@ -637,8 +645,12 @@ export function cancelBooking(
     if (i.booking.guestConfirmedAt) {
       throw new InvalidInquiry('That stay is already confirmed and cannot be cancelled.');
     }
+    const at = now.toISOString();
+    if (!endReservationOf(db, i.id, { by: args.by, actorId: args.actorId, at })) {
+      throw new StayAlreadyStarted('That guest has already checked in, so the stay cannot be cancelled.');
+    }
     db.prepare('UPDATE bookings SET cancelled_at = ?, cancelled_by = ? WHERE inquiry_id = ?')
-      .run(now.toISOString(), args.by, i.id);
+      .run(at, args.by, i.id);
     return inquiryById(db, i.id, now)!;
   });
 }
