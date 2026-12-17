@@ -400,7 +400,8 @@ CREATE TABLE IF NOT EXISTS camera_incident_evidence (
 // 40: real rooms a booking is assigned to, housekeeping state, the booking
 //     statuses a front desk actually uses, and payments tied to a booking.
 // 41: when a property last looked at what travellers booked and cancelled.
-export const SCHEMA_VERSION = 41;
+// 42: when a property said it takes bookings made in the app.
+export const SCHEMA_VERSION = 42;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and

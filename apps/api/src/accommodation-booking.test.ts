@@ -7,6 +7,7 @@ import {
   publicAccommodationDetail, publishProperty, savePolicies, setRateAndAvailability,
   updateFacilities, updateLocation,
 } from './accommodation-service.ts';
+import { openFixtureBookings } from './accommodation-fixture.ts';
 import {
   HOLD_MINUTES, InvalidBooking, cancelTravellerBooking, expireHolds, holdStay, openHolds,
   quoteStay, settlePayment, startPayment, travellerBookings, type BookingView,
@@ -60,6 +61,7 @@ beforeEach(() => {
     smoking: 'No smoking.', deposit: 'THB 1,000.',
   }, NOW);
   publishProperty(db, 'op-stay', propertyId, NOW);
+  openFixtureBookings(db, 'op-stay', propertyId);
 });
 
 const stay = (overrides: Record<string, unknown> = {}) => ({

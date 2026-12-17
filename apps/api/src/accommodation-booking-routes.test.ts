@@ -16,6 +16,8 @@ process.env.CHIVAGO_STAY_BOOKING = '1';
 
 const { app, db } = await import('./server-node.ts');
 const service = await import('./accommodation-service.ts');
+const { openFixtureBookings } = await import('./accommodation-fixture.ts');
+const { stopTakingBookings } = await import('./accommodation-opening.ts');
 
 type Body = { ok: boolean; data?: any; code?: string; error?: string; meta?: any };
 const json = async (res: Response) => (await res.json()) as Body;
@@ -77,6 +79,7 @@ before(async () => {
     extraBed: 'THB 500.', pets: 'None.', smoking: 'None.', deposit: 'THB 1,000.',
   });
   listingId = service.publishProperty(db, 'op-stay', propertyId).listingId!;
+  openFixtureBookings(db, 'op-stay', propertyId);
 });
 
 const stay = (extra: Record<string, unknown> = {}) => ({
@@ -193,6 +196,23 @@ describe('whose booking is whose', () => {
       `/listings/${listingId}/accommodation?checkIn=${CHECK_IN}&checkOut=${CHECK_OUT}`, ana,
     ));
     assert.equal(after.data.rooms[0].rates[0].availableRooms, 1);
+  });
+});
+
+describe('with this property not taking bookings', () => {
+  before(() => { stopTakingBookings(db, 'op-stay', propertyId); });
+  after(() => { openFixtureBookings(db, 'op-stay', propertyId); });
+
+  test('its rooms and prices still show, and it answers as a closed door would', async () => {
+    const detail = await json(await get(
+      `/listings/${listingId}/accommodation?checkIn=${CHECK_IN}&checkOut=${CHECK_OUT}`, ana,
+    ));
+    assert.equal(detail.data.bookingOpen, false);
+    for (const path of ['/accommodation/quote', '/accommodation/holds']) {
+      const res = await post(path, stay(), ana);
+      assert.equal(res.status, 403, path);
+      assert.equal((await json(res)).code, 'BOOKING_CLOSED', path);
+    }
   });
 });
 

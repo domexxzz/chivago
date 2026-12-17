@@ -1,5 +1,5 @@
 /**
- * One published hotel with three rooms, for tests.
+ * One published hotel with three rooms that takes bookings, for tests.
  *
  * Nothing the server runs imports this. It exists so the tests about holds,
  * money and opening for sale argue about the same small property instead of
@@ -15,6 +15,7 @@ import {
 import {
   holdStay, settlePayment, startPayment, type BookingView, type PaymentMethod,
 } from './accommodation-booking.ts';
+import { BOOKING_PROMISES, startTakingBookings } from './accommodation-opening.ts';
 
 /** 3 December 2026, 10:00 on the island. */
 export const FIXTURE_NOW = new Date('2026-12-03T03:00:00.000Z');
@@ -66,6 +67,11 @@ export const addFixtureRoom = (
   photoUrl: 'https://example.com/r.webp', photoCategory: 'wide', photoAlt: 'Room', ...overrides,
 }, FIXTURE_NOW);
 
+/** What a desk does when it is ready: promise the three things, and open. */
+export const openFixtureBookings = (db: DB, operatorId: string, propertyId: string): void =>
+  startTakingBookings(db, operatorId, propertyId,
+    Object.fromEntries(BOOKING_PROMISES.map((promise) => [promise, '1'])), FIXTURE_NOW);
+
 export function hotelFixture(): HotelFixture {
   const db = openTestDb();
   const operatorId = 'op-stay';
@@ -82,6 +88,7 @@ export function hotelFixture(): HotelFixture {
     roomsForSale: 3, priceTHB: 1800, minStay: 1, maxStay: 14,
   });
   publishProperty(db, operatorId, propertyId, FIXTURE_NOW);
+  openFixtureBookings(db, operatorId, propertyId);
 
   const stay: HotelFixture['stay'] = (overrides = {}) => ({
     roomTypeId: roomId, ratePlanId: rateId, checkIn: '2026-12-10', checkOut: '2026-12-12',

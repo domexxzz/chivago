@@ -7,7 +7,7 @@
  */
 
 import { islandDateKey } from '@chivago/core';
-import { row, type DB } from './db.ts';
+import { row, transact, type DB } from './db.ts';
 
 export class InvalidBooking extends Error {
   readonly code: string;
@@ -33,6 +33,36 @@ type Env = Record<string, string | undefined>;
  */
 export const stayBookingIsOpen = (env: Env = process.env): boolean =>
   env.CHIVAGO_STAY_BOOKING === '1';
+
+/**
+ * Whether this property has said, for itself, that it takes bookings made in
+ * the app (accommodation-opening.ts). ChivarGo's switch above is not enough:
+ * the person at the desk is the one who has to expect the guest.
+ */
+export const propertyTakesBookings = (db: DB, propertyId: string): boolean => row(db.prepare(
+  'SELECT 1 FROM accommodation_properties WHERE id=? AND takes_bookings_since IS NOT NULL',
+).get(propertyId)) !== undefined;
+
+/**
+ * No new bookings here, and nothing half made left behind: a hold would keep
+ * its room off sale until it ran out, for somebody who can no longer use it.
+ * Bookings already made are not touched. Those guests are still coming.
+ */
+export function closeToBookings(db: DB, propertyId: string, now: Date): void {
+  transact(db, () => {
+    db.prepare('UPDATE accommodation_properties SET takes_bookings_since=NULL WHERE id=?').run(propertyId);
+    db.prepare(`UPDATE accommodation_payments SET status='failed',failure_reason=?
+      WHERE status='pending' AND hold_id IN
+        (SELECT id FROM accommodation_booking_holds WHERE property_id=? AND status='pending')`)
+      .run('The property stopped taking bookings before payment completed.', propertyId);
+    db.prepare(`UPDATE accommodation_booking_holds SET status='abandoned',updated_at=?
+      WHERE property_id=? AND status='pending'`).run(now.toISOString(), propertyId);
+  });
+}
+
+/** Both switches: what decides whether the app draws a Book button. */
+export const bookingOpenFor = (db: DB, propertyId: string, env: Env = process.env): boolean =>
+  stayBookingIsOpen(env) && propertyTakesBookings(db, propertyId);
 
 /**
  * Whether this deployment's online payments are make-believe.

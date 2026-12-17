@@ -10,6 +10,7 @@ import {
   addRoomNumbers, previewRoomNumbers, roomUnits, roomUnitCounts,
   setRoomUnitStatus, removeRoomUnit, updateRoomTypeBasics,
 } from './accommodation-service.ts';
+import { openFixtureBookings } from './accommodation-fixture.ts';
 import {
   checkIn, checkOut, deskDay, editReservation, reservationLedger, undoCheckIn,
 } from './accommodation-desk.ts';
@@ -58,6 +59,7 @@ const build = () => {
     extraBed: 'THB 500.', pets: 'None.', smoking: 'None.', deposit: 'THB 1,000.',
   }, NOW);
   publishProperty(db, 'op-stay', propertyId, NOW);
+  openFixtureBookings(db, 'op-stay', propertyId);
 };
 
 const booking = (overrides: Record<string, unknown> = {}) => createReservation(db, 'op-stay', propertyId, {

@@ -4616,6 +4616,13 @@ export function migrate(db: DB): string[] {
         ON accommodation_reservations(property_id, updated_at)
         WHERE source='traveller' OR cancelled_by_role='traveller';
     `);
+    /*
+      When the property said it takes bookings made in the app. Null for every
+      property there already is: none of them has been asked.
+    */
+    if (addColumn(db, 'accommodation_properties', 'takes_bookings_since', 'TEXT')) {
+      applied.push('accommodation_properties.takes_bookings_since');
+    }
   }
 
   return applied;

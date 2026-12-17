@@ -13,7 +13,8 @@ import {
   removeRoomUnit,
 } from '../accommodation-service.ts';
 import { openForSale, roomSaleReadiness, setStopSell, shortNightsOf } from '../accommodation-sale.ts';
-import { stayBookingIsOpen } from '../accommodation-booking-policy.ts';
+import { bookingOpenFor, stayBookingIsOpen } from '../accommodation-booking-policy.ts';
+import { startTakingBookings, stopTakingBookings } from '../accommodation-opening.ts';
 import { bookingNewsOf, markBookingNewsSeen } from '../accommodation-news.ts';
 import {
   checkIn, checkOut, confirmReservation, deskDay, editReservation, markNoShow, undoCheckIn,
@@ -172,7 +173,7 @@ export function mountAccommodationRoutes(app: Hono, deps: Deps): void {
       */
       saleStatus: selected ? saleStatusOf(session, selected.id) : null,
       news: {
-        bookingOpen: stayBookingIsOpen(),
+        bookingOpen: (selected ? [selected] : properties).some((property) => bookingOpenFor(db, property.id)),
         entries: (selected ? [selected] : properties).map((property) => ({
           property, news: bookingNewsOf(db, session.hostId, property.id),
         })),
@@ -472,6 +473,12 @@ export function mountAccommodationRoutes(app: Hono, deps: Deps): void {
   });
   act('/accommodations/:id/unpublish', 6, 6, ({ session, id }) => {
     unpublishProperty(db, session.hostId, id);
+  });
+  act('/accommodations/:id/take-bookings', 6, 6, ({ session, id, body }) => {
+    startTakingBookings(db, session.hostId, id, body);
+  });
+  act('/accommodations/:id/stop-bookings', 6, 6, ({ session, id }) => {
+    stopTakingBookings(db, session.hostId, id);
   });
   act('/accommodations/:id/stop-sell', 5, 5, ({ session, id, body }) => {
     setStopSell(db, session.hostId, id, body);

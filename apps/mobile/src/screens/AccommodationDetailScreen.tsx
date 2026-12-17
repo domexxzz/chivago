@@ -33,7 +33,7 @@ const copy = {
   book: { en: 'Book this room', th: 'จองห้องนี้', zh: '预订此房型' },
   bookNote: { en: 'Booking holds the room for 15 minutes while you pay.', th: 'การจองจะกันห้องไว้ 15 นาทีระหว่างชำระเงิน', zh: '预订将为您保留房间 15 分钟以完成付款。' },
   notBooking: { en: 'Booking a room holds it and writes a real reservation. Asking only sends a question to the operator.', th: 'การจองห้องจะกันห้องไว้และสร้างใบจองจริง ส่วนการถามเป็นเพียงคำถามถึงผู้ประกอบการ', zh: '预订房间会锁定房间并生成真实订单；咨询仅向经营者发送问题。' },
-  bookingClosed: { en: 'Rooms cannot be booked in the app yet. Please contact the accommodation to book.', th: 'ตอนนี้ยังจองห้องในแอปไม่ได้ กรุณาติดต่อที่พักโดยตรงเพื่อจอง', zh: '暂时无法在 App 内订房，请直接联系住宿方预订。' },
+  bookingClosed: { en: 'This accommodation does not take bookings in the app yet. Please contact it to book.', th: 'ที่พักนี้ยังไม่เปิดให้จองในแอป กรุณาติดต่อที่พักโดยตรงเพื่อจอง', zh: '该住宿尚未开放 App 内预订，请直接联系住宿方预订。' },
   breakfast: { en: 'Breakfast included', th: 'รวมอาหารเช้า', zh: '含早餐' },
   noBreakfast: { en: 'Room only', th: 'ไม่รวมอาหารเช้า', zh: '仅住宿' },
   selectDates: { en: 'Select dates to check price and availability', th: 'เลือกวันที่เพื่อดูราคาและห้องว่าง', zh: '选择日期以查看价格和库存' },

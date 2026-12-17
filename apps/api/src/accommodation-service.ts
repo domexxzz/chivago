@@ -11,7 +11,7 @@ import {
   availabilityFor, closedToDepartureOn, MAX_STAY_NIGHTS, nightsBetween, sellableAcross, stayRestriction,
   firstShortNight,
 } from './accommodation-availability.ts';
-import { stayBookingIsOpen } from './accommodation-booking-policy.ts';
+import { bookingOpenFor, closeToBookings } from './accommodation-booking-policy.ts';
 import { bookingReference } from './accommodation-reference.ts';
 import { endInquiryBookingOf } from './inquiry-stay.ts';
 import { sniff } from './uploads.ts';
@@ -107,6 +107,7 @@ interface PropertyRow {
   subdistrict: string; address_line: string; postal_code: string; lat: number | null; lng: number | null;
   phone: string; email: string; website: string; check_in_from: string; check_in_until: string;
   check_out_until: string; staff_languages: string; created_at: string; updated_at: string; published_at: string | null;
+  takes_bookings_since: string | null;
   operator_name: string;
   photo_count: number; room_count: number; rate_count: number; inventory_count: number;
 }
@@ -143,7 +144,7 @@ function toProperty(db: DB, r: PropertyRow): AccommodationProperty {
     staffLanguages: jsonStrings(r.staff_languages), amenities: amenitiesOf(db, r.id),
     photoCount: r.photo_count, roomTypeCount: r.room_count, ratePlanCount: r.rate_count,
     inventoryDayCount: r.inventory_count, createdAt: r.created_at, updatedAt: r.updated_at,
-    publishedAt: r.published_at,
+    publishedAt: r.published_at, takesBookingsSince: r.takes_bookings_since,
   };
 }
 
@@ -842,7 +843,7 @@ function accommodationDetail(
       Said with the rates rather than looked up separately, so a screen can
       never draw a Book button next to prices this deployment will not sell.
     */
-    bookingOpen: stayBookingIsOpen(),
+    bookingOpen: bookingOpenFor(db, property.id),
   };
 }
 
@@ -988,6 +989,8 @@ export function unpublishProperty(
     }
     db.prepare("UPDATE accommodation_properties SET status='draft',updated_at=? WHERE id=? AND operator_id=?")
       .run(now.toISOString(), propertyId, operatorId);
+    /* What it promised was about the rooms as they were. Published again, it is asked again. */
+    closeToBookings(db, propertyId, now);
   });
   return propertyOf(db, operatorId, propertyId);
 }
