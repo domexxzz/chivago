@@ -320,6 +320,20 @@ describe('the traveller confirms or cancels a booking', () => {
     assert.ok(bookingFor(db, id)?.guestConfirmedAt, 'a confirmation was undone over the wire');
   });
 
+  test('a guest the desk has checked in is told to speak to the property, not to fix the inquiry', async () => {
+    const id = await booked();
+    db.prepare("INSERT INTO accommodation_properties (id,operator_id,name_th,name_en,property_type,created_at,updated_at) VALUES ('p1','op-boat','พัก','Stay','resort','2026-12-01','2026-12-01')").run();
+    db.prepare("INSERT INTO accommodation_room_types (id,property_id,name,total_rooms,max_adults,bed_type,created_at) VALUES ('rt1','p1','Deluxe',1,2,'King','2026-12-01')").run();
+    db.prepare(`INSERT INTO accommodation_reservations
+      (id,property_id,room_type_id,reference,guest_name,check_in_date,check_out_date,adults,children,rooms,status,checked_in_at,source,created_at,updated_at)
+      VALUES ('r1','p1','rt1','CHV-R1','G','2026-12-10','2026-12-12',1,0,1,'checked_in','2026-12-10','inquiry','2026-12-01','2026-12-01')`).run();
+    db.prepare("UPDATE bookings SET reservation_id='r1' WHERE inquiry_id=?").run(id);
+    const res = await post(`/inquiries/${id}/booking/cancel`, {}, ana);
+    assert.equal(res.status, 400);
+    assert.equal((await json(res)).code, 'ALREADY_STARTED');
+    assert.equal(bookingFor(db, id)?.cancelledAt, null);
+  });
+
   test('A STRANGER WITH NO DEVICE KEY REACHES NEITHER', async () => {
     const id = await booked();
     for (const path of [`/inquiries/${id}/booking/confirm`, `/inquiries/${id}/booking/cancel`]) {

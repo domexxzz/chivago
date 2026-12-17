@@ -41,6 +41,7 @@ import {
 } from './accommodation-booking-policy.ts';
 import { paymentSummaryOf } from './accommodation-ledger.ts';
 import { bookingReference } from './accommodation-reference.ts';
+import { endInquiryBookingOf } from './inquiry-stay.ts';
 
 export { HOLD_MINUTES, InvalidBooking, paymentsAreDemo } from './accommodation-booking-policy.ts';
 
@@ -623,6 +624,9 @@ export function cancelTravellerBooking(
       throw new InvalidBooking('That stay has already started. Please speak to the property.', 'ALREADY_STARTED');
     }
     const at = now.toISOString();
+    if (!endInquiryBookingOf(db, reservationId, { by: 'traveller', at })) {
+      throw new InvalidBooking('You have confirmed this stay. Please speak to the property.', 'ALREADY_STARTED');
+    }
     db.prepare(`UPDATE accommodation_reservations SET status='cancelled',cancelled_at=?,cancelled_by=?,
       cancelled_by_role='traveller',cancelled_reason=?,updated_at=? WHERE id=?`)
       .run(at, userId, text(reason, 300), at, reservationId);

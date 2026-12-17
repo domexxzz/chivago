@@ -117,7 +117,7 @@ import {
 } from './repo.ts';
 import { ensureWallet, getWallet, grantOpeningBalance, spendOnVoucher } from './wallet-service.ts';
 import {
-  InvalidInquiry, cancelBooking, confirmStay, listingCards, sendInquiry, travellerInquiries,
+  InvalidInquiry, StayAlreadyStarted, cancelBooking, confirmStay, listingCards, sendInquiry, travellerInquiries,
   withdrawInquiry,
 } from './inquiry-service.ts';
 import {
@@ -3687,6 +3687,7 @@ app.post('/inquiries/:id/booking/cancel', (c) => {
       inquiryId: c.req.param('id'), by: 'traveller', actorId: userId(c),
     }));
   } catch (err) {
+    if (err instanceof StayAlreadyStarted) return fail(c, 'ALREADY_STARTED', err.message, 400);
     if (err instanceof InvalidInquiry) return fail(c, 'INVALID_INQUIRY', err.message, 400);
     throw err;
   }
