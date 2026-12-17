@@ -124,6 +124,10 @@ import {
   AccommodationNotFound, InvalidAccommodation, publicAccommodationCatalogByShop, publicAccommodationDetail,
   readAccommodationPhoto,
 } from './accommodation-service.ts';
+import {
+  InvalidBooking, cancelTravellerBooking, holdStay, openHolds, quoteStay, settlePayment,
+  startPayment, travellerBookings,
+} from './accommodation-booking.ts';
 import { readListingPhoto } from './listing-details.ts';
 import { checkedInToday, checkIn } from './checkin-service.ts';
 import { exploredFor, recordSelfVisit, selfReportedProvincesFor, selfVisitsFor } from './visit-service.ts';
@@ -3685,6 +3689,88 @@ app.post('/inquiries/:id/booking/cancel', (c) => {
     if (err instanceof InvalidInquiry) return fail(c, 'INVALID_INQUIRY', err.message, 400);
     throw err;
   }
+});
+
+/* ------------------------------------------------- booking a room -- */
+/*
+  THE TRAVELLER'S SIDE OF A STAY: price it, hold it, pay for it, cancel it.
+
+  Read accommodation-booking.ts before changing anything here. The short
+  version is that NO MONEY MOVES: every payment is marked demo, and the settle
+  endpoint is reachable from the traveller's own session, which is only
+  acceptable because of that. A real payment rail moves settlement behind a
+  provider webhook; until then this is the pretend-money surface and it is
+  deliberately the only one.
+*/
+
+/** SOLD_OUT is a 409: the request was well formed and the world moved. */
+const bookingFailure = (c: Context<AppEnv>, err: unknown): Response => {
+  if (err instanceof InvalidBooking) {
+    return fail(c, err.code, err.message, err.code === 'SOLD_OUT' ? 409 : 400);
+  }
+  throw err;
+};
+
+/** What a stay would cost and whether it can be had. Claims nothing. */
+app.post('/accommodation/quote', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as Record<string, unknown>;
+  try {
+    return ok(c, quoteStay(db, body as never));
+  } catch (err) { return bookingFailure(c, err); }
+});
+
+/*
+  Claim the rooms while the traveller pays.
+
+  The price is NOT taken from the body: quoteStay recomputes it from the rates
+  inside the same transaction that writes the hold. A total that arrives in a
+  request is a total the client chose.
+*/
+app.post('/accommodation/holds', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as Record<string, unknown>;
+  try {
+    return ok(c, holdStay(db, userId(c), body as never));
+  } catch (err) { return bookingFailure(c, err); }
+});
+
+/** A traveller's unfinished bookings, so one can be picked back up. */
+app.get('/accommodation/holds', (c) => {
+  const holds = openHolds(db, userId(c));
+  return ok(c, holds, { total: holds.length });
+});
+
+app.post('/accommodation/holds/:id/payment', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as { method?: unknown };
+  try {
+    return ok(c, startPayment(db, userId(c), c.req.param('id'), body.method));
+  } catch (err) { return bookingFailure(c, err); }
+});
+
+/*
+  Settle the payment and write the booking.
+
+  An outcome of 'failed' is here so the unhappy path can be walked
+  deliberately rather than only by accident: a demo of a declined card, and
+  the tests for what a decline leaves behind.
+*/
+app.post('/accommodation/payments/:id/settle', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as { outcome?: unknown };
+  const outcome = body.outcome === 'failed' ? 'failed' : 'paid';
+  try {
+    return ok(c, settlePayment(db, userId(c), c.req.param('id'), outcome));
+  } catch (err) { return bookingFailure(c, err); }
+});
+
+app.get('/accommodation/bookings', (c) => {
+  const bookings = travellerBookings(db, userId(c));
+  return ok(c, bookings, { total: bookings.length });
+});
+
+app.post('/accommodation/bookings/:id/cancel', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as { reason?: unknown };
+  try {
+    return ok(c, cancelTravellerBooking(db, userId(c), c.req.param('id'), String(body.reason ?? '')));
+  } catch (err) { return bookingFailure(c, err); }
 });
 
 /**

@@ -52,10 +52,18 @@ function ShopPhoto({ url, height, hero = false, guide = false }: { url: string |
     : <View style={{ width: '100%', height, backgroundColor: guide ? '#D8F1F4' : '#DDF4FA', borderRadius: hero ? 0 : 16, marginBottom: hero ? 0 : 12, alignItems: 'center', justifyContent: 'center' }}>{guide ? <UserRound size={64} color={blue} /> : <Store size={54} color={blue} />}</View>;
 }
 
-export function ShopProfileScreen({ shopId, guest = false, onSignIn, onBack, onEdit, onNavigate, scrollState, initialStay }: {
+export function ShopProfileScreen({ shopId, guest = false, onSignIn, onBack, onEdit, onNavigate, onBook, scrollState, initialStay }: {
   scrollState?: DetailScrollState; shopId: string; guest?: boolean; onSignIn?: () => void;
   onBack: () => void; onEdit: () => void;
   initialStay?: { checkIn:string;checkOut:string;adults:number };
+  /**
+   * Start a booking for a room on this shop's accommodation page.
+   *
+   * Optional: a shop screen rendered where no booking flow can be pushed
+   * simply shows the rooms without a Book button, rather than a button that
+   * goes nowhere.
+   */
+  onBook?: (stay:{roomTypeId:string;ratePlanId:string;checkIn:string;checkOut:string;rooms:number;adults:number;children:number}, names:{property:string;room:string}) => void;
   /**
    * Take the traveller to this business on the app's own map.
    *
@@ -167,6 +175,7 @@ export function ShopProfileScreen({ shopId, guest = false, onSignIn, onBack, onE
     return <AccommodationDetailScreen
       shopId={shopId}
       onBack={onBack}
+      onBook={onBook}
       initialStay={initialStay}
       shopSummary={{
         rating:shop.data.rating,reviewCount:shop.data.reviewCount,

@@ -149,7 +149,7 @@ export interface AccommodationPublicRate {
   totalPriceTHB: number | null;
   availableRooms: number | null;
   available: boolean | null;
-  unavailableReason: 'choose_dates' | 'no_inventory' | 'sold_out' | 'stay_restriction' | null;
+  unavailableReason: 'choose_dates' | 'no_inventory' | 'sold_out' | 'stay_restriction' | 'not_published' | null;
 }
 
 export interface AccommodationPublicRoomType extends Omit<AccommodationRoomType, 'propertyId' | 'internalName' | 'externalCode' | 'photoCount'> {

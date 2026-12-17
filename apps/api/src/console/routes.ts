@@ -625,9 +625,17 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
   const OPERATOR_PATHS = [
     /^\/inquiries$/, /^\/inquiries\/waiting$/, /^\/inquiries\/[^/]+\/(answer|decline)$/,
     /^\/listings$/, /^\/listings\/[^/]+\/(active|details)$/, /^\/logout$/,
-    /^\/accommodations$/, /^\/accommodations\/[^/]+\/(info|location|facilities|room-types|rate-plans|availability|policies|publish|guest-book)$/,
+    /^\/accommodations$/, /^\/accommodations\/[^/]+\/(info|location|facilities|room-types|rate-plans|policies|publish|guest-book)$/,
     /^\/accommodations\/[^/]+\/room-types\/[^/]+\/(confirm-count|basic)$/,
     /^\/accommodations\/[^/]+\/reservations$/, /^\/accommodations\/reservations\/[^/]+\/cancel$/,
+    /^\/accommodations\/reservations\/[^/]+\/(check-in|check-out|undo-check-in|edit)$/,
+    /* The rest of the desk: the booking's states, its real rooms, and its money. */
+    /^\/accommodations\/reservations\/[^/]+\/(confirm|no-show|assign|unassign|payment|refund)$/,
+    /^\/accommodations\/[^/]+\/desk$/,
+    /^\/accommodations\/[^/]+\/(unpublish|stop-sell)$/,
+    /^\/accommodations\/[^/]+\/(rate-plans|room-types|photos)\/[^/]+\/remove$/,
+    /^\/accommodations\/[^/]+\/(rooms|open-for-sale)$/,
+    /^\/accommodations\/[^/]+\/rooms\/[^/]+\/(status|remove|housekeeping)$/,
   ];
 
   app.use('*', async (c, next) => {

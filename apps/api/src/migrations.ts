@@ -4152,6 +4152,456 @@ export function migrate(db: DB): string[] {
       WHERE state IN ('creating','processing','publishing');
   `);
 
+  /*
+    ONE RESERVATION ROW FOR EVERY WAY A ROOM IS TAKEN.
+    ---------------------------------------------------
+    Before this, a stay confirmed through an inquiry lived in `bookings` and
+    never touched this table, while the public availability query counted only
+    `accommodation_inventory.rooms_booked` and so never saw the rows an
+    operator typed at the desk. Both halves of the same mistake: a room could
+    be sold twice and nothing in the system could tell.
+
+    The rebuild is for the CHECK constraints, which SQLite cannot alter:
+
+      source  gains 'traveller' - a booking made in the app, which is the
+              whole point of the change.
+      status  gains 'checked_in' and 'checked_out', so the front desk has a
+              queue rather than a list that only knows "confirmed".
+      cancelled_by  STOPS REFERENCING hosts(id). A traveller cancelling their
+              own booking is not a host, and that foreign key made the one
+              cancellation a guest is entitled to impossible to record. Who
+              cancelled is now carried in `cancelled_by_role` beside the id.
+
+    `reference` is what a guest reads out at the desk. Existing rows get one
+    derived from the id rather than a new random value, so a reference printed
+    before this migration still resolves afterwards.
+  */
+  if (hasTable(db, 'accommodation_reservations') && !(
+    (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='accommodation_reservations'")
+      .get() as { sql?: string } | undefined)?.sql ?? ''
+  ).includes('traveller')) {
+    db.exec('PRAGMA foreign_keys = OFF');
+    db.exec(`
+      BEGIN;
+      CREATE TABLE accommodation_reservations_rebuilt (
+        id TEXT PRIMARY KEY,
+        property_id TEXT NOT NULL REFERENCES accommodation_properties(id) ON DELETE CASCADE,
+        room_type_id TEXT NOT NULL REFERENCES accommodation_room_types(id),
+        rate_plan_id TEXT REFERENCES accommodation_rate_plans(id),
+        user_id TEXT,
+        inquiry_id TEXT,
+        reference TEXT NOT NULL,
+        guest_name TEXT NOT NULL,
+        guest_phone TEXT NOT NULL DEFAULT '',
+        guest_email TEXT NOT NULL DEFAULT '',
+        room_number TEXT NOT NULL DEFAULT '',
+        check_in_date TEXT NOT NULL,
+        check_out_date TEXT NOT NULL,
+        adults INTEGER NOT NULL CHECK (adults > 0),
+        children INTEGER NOT NULL DEFAULT 0 CHECK (children >= 0),
+        rooms INTEGER NOT NULL DEFAULT 1 CHECK (rooms > 0),
+        total_thb INTEGER CHECK (total_thb IS NULL OR total_thb >= 0),
+        status TEXT NOT NULL DEFAULT 'confirmed'
+          CHECK (status IN ('confirmed','checked_in','checked_out','cancelled')),
+        source TEXT NOT NULL DEFAULT 'manual'
+          CHECK (source IN ('manual','inquiry','traveller')),
+        note TEXT NOT NULL DEFAULT '',
+        cancelled_reason TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        checked_in_at TEXT,
+        checked_out_at TEXT,
+        cancelled_at TEXT,
+        cancelled_by TEXT,
+        cancelled_by_role TEXT CHECK (cancelled_by_role IN ('operator','traveller','system')),
+        CHECK (check_out_date > check_in_date),
+        -- Cancelled and only cancelled carries a cancellation.
+        CHECK ((status = 'cancelled') = (cancelled_at IS NOT NULL)),
+        CHECK ((status = 'cancelled') = (cancelled_by_role IS NOT NULL)),
+        -- A stay cannot be checked out without having been checked in, and
+        -- neither timestamp may appear on a status that has not reached it.
+        CHECK ((checked_in_at IS NOT NULL) OR status NOT IN ('checked_in','checked_out')),
+        CHECK ((checked_out_at IS NOT NULL) = (status = 'checked_out'))
+      );
+      INSERT INTO accommodation_reservations_rebuilt
+        (id, property_id, room_type_id, reference, guest_name, guest_phone, room_number,
+         check_in_date, check_out_date, adults, children, rooms, status, source, note,
+         created_at, updated_at, cancelled_at, cancelled_by, cancelled_by_role)
+        SELECT id, property_id, room_type_id,
+               'CHV-' || UPPER(SUBSTR(REPLACE(id, '-', ''), 1, 6)),
+               guest_name, guest_phone, room_number,
+               check_in_date, check_out_date, adults, children, rooms, status, source, note,
+               created_at, updated_at, cancelled_at, cancelled_by,
+               CASE WHEN status = 'cancelled' THEN 'operator' ELSE NULL END
+        FROM accommodation_reservations;
+      DROP TABLE accommodation_reservations;
+      ALTER TABLE accommodation_reservations_rebuilt RENAME TO accommodation_reservations;
+      CREATE INDEX IF NOT EXISTS idx_accommodation_reservations_property_dates
+        ON accommodation_reservations(property_id, check_in_date, check_out_date, status);
+      CREATE INDEX IF NOT EXISTS idx_accommodation_reservations_room_dates
+        ON accommodation_reservations(room_type_id, check_in_date, check_out_date, status);
+      CREATE INDEX IF NOT EXISTS idx_accommodation_reservations_user
+        ON accommodation_reservations(user_id, created_at DESC);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_accommodation_reservations_reference
+        ON accommodation_reservations(reference);
+      COMMIT;
+    `);
+    db.exec('PRAGMA foreign_keys = ON');
+    applied.push('accommodation_reservations.traveller_bookings');
+  }
+
+  /*
+    THE HOLD, AND WHY A BOOKING IS NOT WRITTEN THE MOMENT SOMEBODY ASKS FOR IT.
+
+    Between choosing a room and finishing payment there is a window in which
+    the room must not be sold to anybody else, and must not yet count as sold
+    to this traveller either - they may never pay. A hold is that window. It
+    expires on a timestamp rather than being swept by a job, so a database
+    that nobody has touched for a week still answers correctly: every query
+    that counts holds counts only those with `expires_at` in the future.
+
+    `status` outlives the window on purpose. An expired hold is kept, not
+    deleted, because "they tried to book and the payment never landed" is a
+    thing an operator will ask about.
+  */
+  if (hasTable(db, 'accommodation_properties') && !hasTable(db, 'accommodation_booking_holds')) {
+    db.exec(`
+      CREATE TABLE accommodation_booking_holds (
+        id TEXT PRIMARY KEY,
+        property_id TEXT NOT NULL REFERENCES accommodation_properties(id) ON DELETE CASCADE,
+        room_type_id TEXT NOT NULL REFERENCES accommodation_room_types(id),
+        rate_plan_id TEXT NOT NULL REFERENCES accommodation_rate_plans(id),
+        user_id TEXT NOT NULL,
+        guest_name TEXT NOT NULL,
+        guest_phone TEXT NOT NULL DEFAULT '',
+        guest_email TEXT NOT NULL DEFAULT '',
+        check_in_date TEXT NOT NULL,
+        check_out_date TEXT NOT NULL,
+        adults INTEGER NOT NULL CHECK (adults > 0),
+        children INTEGER NOT NULL DEFAULT 0 CHECK (children >= 0),
+        rooms INTEGER NOT NULL DEFAULT 1 CHECK (rooms > 0),
+        total_thb INTEGER NOT NULL CHECK (total_thb >= 0),
+        note TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('pending','paid','expired','abandoned')),
+        reservation_id TEXT REFERENCES accommodation_reservations(id),
+        expires_at TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        CHECK (check_out_date > check_in_date),
+        CHECK ((status = 'paid') = (reservation_id IS NOT NULL))
+      );
+      CREATE INDEX idx_accommodation_holds_room
+        ON accommodation_booking_holds(room_type_id, status, expires_at);
+      CREATE INDEX idx_accommodation_holds_user
+        ON accommodation_booking_holds(user_id, created_at DESC);
+    `);
+    applied.push('accommodation_booking_holds');
+  }
+
+  /*
+    PAYMENTS, AND THE COLUMN THAT SAYS THIS ONE WAS NOT REAL.
+
+    `demo` defaults to 1 and every payment this build can create sets it. No
+    card number, bank credential or provider token is accepted anywhere in
+    this codebase, and `accommodation-payment.ts` holds the one function that
+    settles a payment - so the whole pretend-money surface is one file and one
+    column, and a real provider would have to be added deliberately rather
+    than arrived at by accident.
+
+    The amount is stored on the payment as well as on the hold. A refund has
+    to say what was actually taken, and the hold's total can be recalculated
+    from rates that have since changed.
+  */
+  if (hasTable(db, 'accommodation_booking_holds') && !hasTable(db, 'accommodation_payments')) {
+    db.exec(`
+      CREATE TABLE accommodation_payments (
+        id TEXT PRIMARY KEY,
+        hold_id TEXT NOT NULL REFERENCES accommodation_booking_holds(id) ON DELETE CASCADE,
+        method TEXT NOT NULL CHECK (method IN ('promptpay','card','cash_on_arrival')),
+        amount_thb INTEGER NOT NULL CHECK (amount_thb >= 0),
+        status TEXT NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('pending','paid','failed','refunded')),
+        reference TEXT NOT NULL,
+        demo INTEGER NOT NULL DEFAULT 1 CHECK (demo IN (0,1)),
+        failure_reason TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        paid_at TEXT,
+        refunded_at TEXT,
+        CHECK ((status = 'paid') = (paid_at IS NOT NULL)),
+        CHECK (refunded_at IS NULL OR status = 'refunded')
+      );
+      CREATE INDEX idx_accommodation_payments_hold ON accommodation_payments(hold_id, created_at);
+      CREATE UNIQUE INDEX idx_accommodation_payments_reference ON accommodation_payments(reference);
+    `);
+    applied.push('accommodation_payments');
+  }
+
+  /* A confirmed inquiry now allocates a real room; this is the link back. */
+  if (hasTable(db, 'bookings')) {
+    if (addColumn(db, 'bookings', 'reservation_id', 'TEXT')) {
+      applied.push('bookings.reservation_id');
+    }
+  }
+
+
+  /*
+    THE ROOMS THEMSELVES, NOT THE TYPE.
+
+    Up to here a room type carried only `total_rooms`, a count. That is all
+    availability needs - selling the fourth of ten Deluxe rooms does not care
+    which four - but it is not what a front desk works with. A desk says "301",
+    and until now the only place a room number existed was a free-text box
+    typed at check-in, which meant a hotel could not answer "which rooms do I
+    have" from its own console.
+
+    A unit is therefore optional detail, not a new requirement: a property that
+    never lists one keeps working exactly as before, and availability still
+    counts against `total_rooms`. What listing them buys is a desk that can
+    pick a real room, and a number that can be taken out of service for a
+    week without pretending the room does not exist.
+  */
+  if (!hasTable(db, 'accommodation_room_units')) {
+    db.exec(`
+      CREATE TABLE accommodation_room_units (
+        id TEXT PRIMARY KEY,
+        property_id TEXT NOT NULL REFERENCES accommodation_properties(id) ON DELETE CASCADE,
+        room_type_id TEXT NOT NULL REFERENCES accommodation_room_types(id) ON DELETE CASCADE,
+        /* What the desk and the guest both call it: 301, A-12, Villa 4. */
+        room_number TEXT NOT NULL,
+        floor TEXT NOT NULL DEFAULT '',
+        /*
+          out_of_service is a room that exists and cannot be slept in. It is
+          deliberately NOT a deletion: a number that comes back after the
+          plumbing is fixed should come back with its history, and a number
+          that was deleted and retyped is a different room to anything that
+          referenced it.
+        */
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','out_of_service')),
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+      /* One 301 per property. Two room types cannot both claim it. */
+      CREATE UNIQUE INDEX accommodation_room_units_number
+        ON accommodation_room_units(property_id, room_number);
+      CREATE INDEX accommodation_room_units_type
+        ON accommodation_room_units(room_type_id, status);
+    `);
+    applied.push('accommodation_room_units');
+  }
+
+  /*
+    THE ROOM A GUEST IS ACTUALLY IN.
+
+    `room_number` on a reservation is free text somebody types at the desk. It
+    was never checked against the rooms the property listed, so 301 could be
+    handed to two guests on the same night and nothing objected; the calendar
+    could only ever say "three Standards left", never which three.
+
+    These rows are the assignment proper: a reservation holds real units for
+    its nights, and the code that writes them refuses an overlap. A ROW PER
+    ROOM rather than a column on the reservation, because a booking of three
+    rooms is one reservation holding three units.
+
+    Assignment stays optional. A property that never lists a room number books
+    exactly as before, against the room-type count; what listing them buys is
+    a desk that can say Khun A is in 101 and have the system agree.
+  */
+  if (!hasTable(db, 'accommodation_reservation_rooms')) {
+    db.exec(`
+      CREATE TABLE accommodation_reservation_rooms (
+        id TEXT PRIMARY KEY,
+        reservation_id TEXT NOT NULL REFERENCES accommodation_reservations(id) ON DELETE CASCADE,
+        room_unit_id TEXT NOT NULL REFERENCES accommodation_room_units(id) ON DELETE CASCADE,
+        assigned_at TEXT NOT NULL
+      );
+      /* The same room cannot be put on the same booking twice. */
+      CREATE UNIQUE INDEX accommodation_reservation_rooms_pair
+        ON accommodation_reservation_rooms(reservation_id, room_unit_id);
+      CREATE INDEX accommodation_reservation_rooms_unit
+        ON accommodation_reservation_rooms(room_unit_id);
+    `);
+    applied.push('accommodation_reservation_rooms');
+  }
+
+  /*
+    CLEAN OR DIRTY IS NOT THE SAME QUESTION AS IN SERVICE OR NOT.
+
+    A room under repair is out for a week by somebody's decision. A room
+    waiting for housekeeping is dirty for an hour by arithmetic - a guest
+    checked out of it this morning. Folding both into one status would mean a
+    checkout overwriting a maintenance flag, and the plumbing being forgotten.
+
+    Dirty does not stop a room being SOLD, only handed over: tonight's arrival
+    will find it made up. That is why this is not counted in availability.
+  */
+  if (hasTable(db, 'accommodation_room_units')
+    && !hasColumn(db, 'accommodation_room_units', 'housekeeping')) {
+    db.exec(`ALTER TABLE accommodation_room_units ADD COLUMN housekeeping TEXT NOT NULL
+      DEFAULT 'ready' CHECK (housekeeping IN ('ready','cleaning'))`);
+    applied.push('accommodation_room_units.housekeeping');
+  }
+
+  /*
+    TWO STATUSES A FRONT DESK HAS AND THIS TABLE DID NOT.
+
+    `pending` is a booking taken but not yet confirmed - a phone call holding a
+    room until a transfer lands. It was previously written as `confirmed`,
+    which told the desk a room was sold when it was only promised.
+
+    `no_show` is the guest who never came. It was previously `cancelled`, which
+    is wrong in the way that matters: a cancellation usually refunds and a
+    no-show usually does not, and a month later nobody could tell the two
+    apart. It occupies its nights exactly like a stay, because the room was
+    held empty and the hotel lost it.
+  */
+  if (hasTable(db, 'accommodation_reservations') && !(
+    (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='accommodation_reservations'")
+      .get() as { sql?: string } | undefined)?.sql ?? ''
+  ).includes('no_show')) {
+    db.exec('PRAGMA foreign_keys = OFF');
+    db.exec(`
+      BEGIN;
+      CREATE TABLE accommodation_reservations_rebuilt (
+        id TEXT PRIMARY KEY,
+        property_id TEXT NOT NULL REFERENCES accommodation_properties(id) ON DELETE CASCADE,
+        room_type_id TEXT NOT NULL REFERENCES accommodation_room_types(id),
+        rate_plan_id TEXT REFERENCES accommodation_rate_plans(id),
+        user_id TEXT,
+        inquiry_id TEXT,
+        reference TEXT NOT NULL,
+        guest_name TEXT NOT NULL,
+        guest_phone TEXT NOT NULL DEFAULT '',
+        guest_email TEXT NOT NULL DEFAULT '',
+        room_number TEXT NOT NULL DEFAULT '',
+        check_in_date TEXT NOT NULL,
+        check_out_date TEXT NOT NULL,
+        adults INTEGER NOT NULL CHECK (adults > 0),
+        children INTEGER NOT NULL DEFAULT 0 CHECK (children >= 0),
+        rooms INTEGER NOT NULL DEFAULT 1 CHECK (rooms > 0),
+        total_thb INTEGER CHECK (total_thb IS NULL OR total_thb >= 0),
+        status TEXT NOT NULL DEFAULT 'confirmed'
+          CHECK (status IN ('pending','confirmed','checked_in','checked_out','cancelled','no_show')),
+        source TEXT NOT NULL DEFAULT 'manual'
+          CHECK (source IN ('manual','inquiry','traveller')),
+        note TEXT NOT NULL DEFAULT '',
+        cancelled_reason TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        confirmed_at TEXT,
+        checked_in_at TEXT,
+        checked_out_at TEXT,
+        no_show_at TEXT,
+        cancelled_at TEXT,
+        cancelled_by TEXT,
+        cancelled_by_role TEXT CHECK (cancelled_by_role IN ('operator','traveller','system')),
+        CHECK (check_out_date > check_in_date),
+        -- Cancelled and only cancelled carries a cancellation.
+        CHECK ((status = 'cancelled') = (cancelled_at IS NOT NULL)),
+        CHECK ((status = 'cancelled') = (cancelled_by_role IS NOT NULL)),
+        -- A stay cannot be checked out without having been checked in, and
+        -- neither timestamp may appear on a status that has not reached it.
+        CHECK ((checked_in_at IS NOT NULL) OR status NOT IN ('checked_in','checked_out')),
+        CHECK ((checked_out_at IS NOT NULL) = (status = 'checked_out')),
+        -- A no-show is marked once, and only a no-show carries the mark.
+        CHECK ((status = 'no_show') = (no_show_at IS NOT NULL))
+      );
+      INSERT INTO accommodation_reservations_rebuilt
+        (id, property_id, room_type_id, rate_plan_id, user_id, inquiry_id, reference,
+         guest_name, guest_phone, guest_email, room_number, check_in_date, check_out_date,
+         adults, children, rooms, total_thb, status, source, note, cancelled_reason,
+         created_at, updated_at, confirmed_at, checked_in_at, checked_out_at,
+         cancelled_at, cancelled_by, cancelled_by_role)
+        SELECT id, property_id, room_type_id, rate_plan_id, user_id, inquiry_id, reference,
+               guest_name, guest_phone, guest_email, room_number, check_in_date, check_out_date,
+               adults, children, rooms, total_thb, status, source, note, cancelled_reason,
+               created_at, updated_at,
+               /* Everything already in the table was confirmed when it was written. */
+               CASE WHEN status = 'cancelled' THEN NULL ELSE created_at END,
+               checked_in_at, checked_out_at,
+               cancelled_at, cancelled_by, cancelled_by_role
+        FROM accommodation_reservations;
+      DROP TABLE accommodation_reservations;
+      ALTER TABLE accommodation_reservations_rebuilt RENAME TO accommodation_reservations;
+      CREATE INDEX IF NOT EXISTS idx_accommodation_reservations_property_dates
+        ON accommodation_reservations(property_id, check_in_date, check_out_date, status);
+      CREATE INDEX IF NOT EXISTS idx_accommodation_reservations_room_dates
+        ON accommodation_reservations(room_type_id, check_in_date, check_out_date, status);
+      CREATE INDEX IF NOT EXISTS idx_accommodation_reservations_user
+        ON accommodation_reservations(user_id, created_at DESC);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_accommodation_reservations_reference
+        ON accommodation_reservations(reference);
+      COMMIT;
+    `);
+    db.exec('PRAGMA foreign_keys = ON');
+    applied.push('accommodation_reservations.pending_and_no_show');
+  }
+
+  /*
+    A PAYMENT THAT IS NOT PART OF CHECKING OUT ONLINE.
+
+    Every payment row used to hang off a booking hold, which only exists for
+    the fifteen minutes somebody is paying in the app. A deposit taken over
+    the phone, a balance settled in cash at departure and a refund issued a
+    week later have no hold and never will, so they could not be recorded at
+    all - which is why "partially paid" did not exist as a state.
+
+    It is still derived rather than stored: what is paid is the sum of the
+    paid rows, and comparing that to the total is the whole of it. A stored
+    flag would be a second answer to a question the rows already answer, and
+    the two would drift the first time a refund was recorded.
+  */
+  if (hasTable(db, 'accommodation_payments')
+    && !hasColumn(db, 'accommodation_payments', 'reservation_id')) {
+    db.exec('PRAGMA foreign_keys = OFF');
+    db.exec(`
+      BEGIN;
+      CREATE TABLE accommodation_payments_rebuilt (
+        id TEXT PRIMARY KEY,
+        /* Null for anything taken at the desk: there was no online checkout. */
+        hold_id TEXT REFERENCES accommodation_booking_holds(id) ON DELETE CASCADE,
+        /* Null only while an online payment is still in flight. */
+        reservation_id TEXT REFERENCES accommodation_reservations(id) ON DELETE CASCADE,
+        method TEXT NOT NULL
+          CHECK (method IN ('promptpay','card','cash_on_arrival','bank_transfer')),
+        amount_thb INTEGER NOT NULL CHECK (amount_thb >= 0),
+        status TEXT NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('pending','paid','failed','refunded')),
+        reference TEXT NOT NULL,
+        demo INTEGER NOT NULL DEFAULT 1 CHECK (demo IN (0,1)),
+        /* A deposit is part of the price; a refund is money going back out. */
+        kind TEXT NOT NULL DEFAULT 'balance'
+          CHECK (kind IN ('deposit','balance','refund')),
+        failure_reason TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        paid_at TEXT,
+        refunded_at TEXT,
+        /* A payment belongs to something. */
+        CHECK (hold_id IS NOT NULL OR reservation_id IS NOT NULL),
+        CHECK ((status = 'paid') = (paid_at IS NOT NULL)),
+        CHECK (refunded_at IS NULL OR status = 'refunded')
+      );
+      INSERT INTO accommodation_payments_rebuilt
+        (id, hold_id, reservation_id, method, amount_thb, status, reference, demo,
+         failure_reason, created_at, paid_at, refunded_at)
+        SELECT p.id, p.hold_id, h.reservation_id, p.method, p.amount_thb, p.status,
+               p.reference, p.demo, p.failure_reason, p.created_at, p.paid_at, p.refunded_at
+        FROM accommodation_payments p
+        LEFT JOIN accommodation_booking_holds h ON h.id = p.hold_id;
+      DROP TABLE accommodation_payments;
+      ALTER TABLE accommodation_payments_rebuilt RENAME TO accommodation_payments;
+      CREATE INDEX IF NOT EXISTS idx_accommodation_payments_hold
+        ON accommodation_payments(hold_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_accommodation_payments_reservation
+        ON accommodation_payments(reservation_id, created_at);
+      COMMIT;
+    `);
+    db.exec('PRAGMA foreign_keys = ON');
+    applied.push('accommodation_payments.desk_payments');
+  }
+
+
   return applied;
 }
 

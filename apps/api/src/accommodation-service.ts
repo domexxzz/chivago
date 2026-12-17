@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import {
-  PROPERTY_AMENITIES, ROOM_AMENITIES, isCalendarDate, isPropertyType,
+  PROPERTY_AMENITIES, ROOM_AMENITIES, isCalendarDate, isPropertyType, islandDateKey,
   type AccommodationPolicies, type AccommodationProperty, type AccommodationRatePlan,
   type AccommodationRoomType, type AccommodationPublicDetail, type AccommodationPublicPhoto,
   type AccommodationPublicRate, type PropertyAmenity, type RoomAmenity,
 } from '@chivago/core';
 import { row, rows, transact, type DB } from './db.ts';
 import { blobStore, type BlobStore } from './blob-store.ts';
+import { availabilityFor, sellableAcross, stayRestriction } from './accommodation-availability.ts';
+import { bookingReference } from './accommodation-reference.ts';
 import { sniff } from './uploads.ts';
 
 export class InvalidAccommodation extends Error {}
@@ -69,12 +71,18 @@ export interface AccommodationGalleryPhoto {
 export interface AccommodationReservation {
   id:string;propertyId:string;roomTypeId:string;roomTypeName:string;guestName:string;guestPhone:string;
   roomNumber:string;checkInDate:string;checkOutDate:string;adults:number;children:number;rooms:number;
-  status:'confirmed'|'cancelled';source:'manual'|'inquiry';note:string;
+  status:'confirmed'|'checked_in'|'checked_out'|'cancelled';
+  source:'manual'|'inquiry'|'traveller';note:string;
+  /** The code the guest reads out at the desk. */
+  reference:string;
+  /** What the stay is worth, when anything priced it. A walk-in may not be. */
+  totalTHB:number|null;
+  cancelledReason:string;
   createdAt:string;updatedAt:string;cancelledAt:string|null;
 }
 
 export interface AccommodationCalendarCell {
-  date:string;totalRooms:number;manualBooked:number;channelBooked:number;roomsClosed:number;
+  date:string;totalRooms:number;manualBooked:number;channelBooked:number;roomsClosed:number;held:number;
   available:number|null;stopSell:boolean;verified:boolean;
   state:'available'|'low'|'full'|'closed'|'unverified';
 }
@@ -280,7 +288,9 @@ export function roomTypesOf(db: DB, operatorId: string, propertyId: string): Acc
 interface ReservationRow {
   id:string;property_id:string;room_type_id:string;room_type_name:string;guest_name:string;guest_phone:string;
   room_number:string;check_in_date:string;check_out_date:string;adults:number;children:number;rooms:number;
-  status:'confirmed'|'cancelled';source:'manual'|'inquiry';note:string;created_at:string;updated_at:string;cancelled_at:string|null;
+  status:'confirmed'|'checked_in'|'checked_out'|'cancelled';
+  source:'manual'|'inquiry'|'traveller';note:string;reference:string;total_thb:number|null;
+  cancelled_reason:string;created_at:string;updated_at:string;cancelled_at:string|null;
 }
 
 const reservationFrom=(r:ReservationRow):AccommodationReservation=>({
@@ -288,6 +298,7 @@ const reservationFrom=(r:ReservationRow):AccommodationReservation=>({
   guestName:r.guest_name,guestPhone:r.guest_phone,roomNumber:r.room_number,
   checkInDate:r.check_in_date,checkOutDate:r.check_out_date,
   adults:r.adults,children:r.children,rooms:r.rooms,status:r.status,source:r.source,note:r.note,
+  reference:r.reference,totalTHB:r.total_thb,cancelledReason:r.cancelled_reason,
   createdAt:r.created_at,updatedAt:r.updated_at,cancelledAt:r.cancelled_at,
 });
 
@@ -297,7 +308,7 @@ export function reservationsOf(db:DB,operatorId:string,propertyId:string):Accomm
     FROM accommodation_reservations ar
     JOIN accommodation_room_types rt ON rt.id=ar.room_type_id
     WHERE ar.property_id=?
-    ORDER BY CASE ar.status WHEN 'confirmed' THEN 0 ELSE 1 END, ar.check_in_date, ar.created_at DESC`).all(propertyId)).map(reservationFrom);
+    ORDER BY CASE ar.status WHEN 'cancelled' THEN 1 ELSE 0 END, ar.check_in_date, ar.created_at DESC`).all(propertyId)).map(reservationFrom);
 }
 
 export function createReservation(
@@ -316,33 +327,44 @@ export function createReservation(
   const dates=dateRange(checkInDate,checkOutDate); if(dates.length>60) throw new InvalidAccommodation('A reservation may cover at most 60 nights.');
   const roomsRequested=whole(input.rooms,'Rooms',1),adults=whole(input.adults,'Adults',1),children=whole(input.children,'Children',0);
   if(roomsRequested>room.total_rooms) throw new InvalidAccommodation('Reserved rooms exceed the physical room count.');
-  for(const date of dates){
-    const manual=row<{n:number}>(db.prepare(`SELECT COALESCE(SUM(rooms),0) n FROM accommodation_reservations
-      WHERE room_type_id=? AND status='confirmed' AND check_in_date<=? AND check_out_date>?`).get(roomTypeId,date,date))?.n??0;
-    const inventory=row<{rooms_booked:number;rooms_closed:number}>(db.prepare(
-      'SELECT rooms_booked,rooms_closed FROM accommodation_inventory WHERE room_type_id=? AND stay_date=?',
-    ).get(roomTypeId,date));
-    if(manual+(inventory?.rooms_booked??0)+(inventory?.rooms_closed??0)+roomsRequested>room.total_rooms) {
-      throw new InvalidAccommodation(`Not enough physical rooms on ${date}.`);
-    }
+  /*
+    ONE AVAILABILITY ANSWER, from accommodation-availability.ts. This used to
+    count only this table and `rooms_booked`, so a room a traveller was in the
+    middle of paying for could still be given away at the desk.
+
+    Physical rather than sellable: the desk may write a walk-in into a night
+    that was never opened for online sale, which is most nights for most
+    small operators.
+  */
+  const nightly=availabilityFor(db,roomTypeId,checkInDate,checkOutDate,{now});
+  /*
+    NAME THE NIGHT THAT IS FULL, not just the shortfall. An operator looking
+    at a two-week booking needs to know which night to move, and "not enough
+    rooms" sends them to read the calendar themselves.
+  */
+  const full=nightly.find((day)=>day.physical<roomsRequested);
+  if(full) {
+    throw new InvalidAccommodation(
+      `Not enough physical rooms on ${full.date}. ${full.physical} free, ${roomsRequested} requested.`,
+    );
   }
   const id=randomUUID(),at=now.toISOString();
   db.prepare(`INSERT INTO accommodation_reservations
-    (id,property_id,room_type_id,guest_name,guest_phone,room_number,check_in_date,check_out_date,adults,children,rooms,status,source,note,created_at,updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,'confirmed','manual',?,?,?)`).run(
-      id,propertyId,roomTypeId,guestName,text(input.guestPhone,60),text(input.roomNumber,80),checkInDate,checkOutDate,adults,children,roomsRequested,
+    (id,property_id,room_type_id,reference,guest_name,guest_phone,room_number,check_in_date,check_out_date,adults,children,rooms,status,source,note,created_at,updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'confirmed','manual',?,?,?)`).run(
+      id,propertyId,roomTypeId,bookingReference(db),guestName,text(input.guestPhone,60),text(input.roomNumber,80),checkInDate,checkOutDate,adults,children,roomsRequested,
       text(input.note,1000),at,at,
     );
   return reservationsOf(db,operatorId,propertyId).find((item)=>item.id===id)!;
 }
 
-export function cancelReservation(db:DB,operatorId:string,reservationId:string,now=new Date()):void{
+export function cancelReservation(db:DB,operatorId:string,reservationId:string,now=new Date(),reason=''):void{
   const found=row<{id:string;status:string}>(db.prepare(`SELECT ar.id,ar.status FROM accommodation_reservations ar
     JOIN accommodation_properties p ON p.id=ar.property_id WHERE ar.id=? AND p.operator_id=?`).get(reservationId,operatorId));
   if(!found) throw new InvalidAccommodation('Reservation not found.');
   if(found.status==='cancelled') return;
-  db.prepare(`UPDATE accommodation_reservations SET status='cancelled',cancelled_at=?,cancelled_by=?,updated_at=? WHERE id=?`)
-    .run(now.toISOString(),operatorId,now.toISOString(),reservationId);
+  db.prepare(`UPDATE accommodation_reservations SET status='cancelled',cancelled_at=?,cancelled_by=?,cancelled_by_role='operator',cancelled_reason=?,updated_at=? WHERE id=?`)
+    .run(now.toISOString(),operatorId,reason.slice(0,300),now.toISOString(),reservationId);
 }
 
 export function accommodationCalendar(
@@ -353,31 +375,32 @@ export function accommodationCalendar(
   const span=Math.min(31,Math.max(1,Math.trunc(days)||14));
   const to=new Date(Date.parse(`${from}T00:00:00Z`)+span*86_400_000).toISOString().slice(0,10);
   const dates=dateRange(from,to),roomTypes=roomTypesOf(db,operatorId,propertyId);
-  const reservationRows=rows<{room_type_id:string;check_in_date:string;check_out_date:string;rooms:number}>(db.prepare(`SELECT room_type_id,check_in_date,check_out_date,rooms
-    FROM accommodation_reservations WHERE property_id=? AND status='confirmed' AND check_in_date<? AND check_out_date>?`).all(propertyId,to,from));
-  const inventoryRows=rows<{room_type_id:string;stay_date:string;rooms_booked:number;rooms_closed:number;stop_sell:number}>(db.prepare(`SELECT i.room_type_id,i.stay_date,i.rooms_booked,i.rooms_closed,i.stop_sell
-    FROM accommodation_inventory i JOIN accommodation_room_types rt ON rt.id=i.room_type_id
-    WHERE rt.property_id=? AND i.stay_date>=? AND i.stay_date<?`).all(propertyId,from,to));
-  const inventory=new Map(inventoryRows.map((item)=>[`${item.room_type_id}:${item.stay_date}`,item]));
+  /*
+    Availability comes from accommodation-availability.ts, which is also what
+    the public room list and the booking path read. The two queries that used
+    to live here counted reservations and `rooms_booked` but never a hold, so
+    this calendar showed a room as free while a traveller was paying for it.
+  */
+  const nightly=new Map(roomTypes.map((room)=>[room.id,availabilityFor(db,room.id,from,to)]));
   const rooms:AccommodationCalendarRow[]=roomTypes.map((room)=>({
     roomTypeId:room.id,roomTypeName:room.name,verified:room.roomCountVerified,
-    days:dates.map((date)=>{
-      const manualBooked=reservationRows.filter((item)=>item.room_type_id===room.id&&item.check_in_date<=date&&item.check_out_date>date).reduce((sum,item)=>sum+item.rooms,0);
-      const live=inventory.get(`${room.id}:${date}`),channelBooked=live?.rooms_booked??0,roomsClosed=live?.rooms_closed??0;
-      const available=room.roomCountVerified?Math.max(0,room.totalRooms-manualBooked-channelBooked-roomsClosed):null;
-      const stopSell=Boolean(live?.stop_sell);
-      const state:AccommodationCalendarCell['state']=!room.roomCountVerified?'unverified':stopSell?'closed':available===0?'full':available!==null&&available<=2?'low':'available';
-      return {date,totalRooms:room.totalRooms,manualBooked,channelBooked,roomsClosed,available,stopSell,verified:room.roomCountVerified,state};
+    days:nightly.get(room.id)!.map((day)=>{
+      const available=room.roomCountVerified?day.physical:null;
+      const state:AccommodationCalendarCell['state']=!room.roomCountVerified?'unverified'
+        :day.stopSell?'closed':available===0?'full':available!==null&&available<=2?'low':'available';
+      return {date:day.date,totalRooms:day.totalRooms,manualBooked:day.reserved,channelBooked:day.channelBooked,
+        roomsClosed:day.closed,held:day.held,available,stopSell:day.stopSell,verified:room.roomCountVerified,state};
     }),
   }));
   const totalDays=dates.map((date,index)=>{
     const cells=rooms.map((room)=>room.days[index]!),verified=cells.every((cell)=>cell.verified);
     const totalRooms=cells.reduce((sum,cell)=>sum+cell.totalRooms,0),manualBooked=cells.reduce((sum,cell)=>sum+cell.manualBooked,0);
     const channelBooked=cells.reduce((sum,cell)=>sum+cell.channelBooked,0),roomsClosed=cells.reduce((sum,cell)=>sum+cell.roomsClosed,0);
+    const held=cells.reduce((sum,cell)=>sum+cell.held,0);
     const available=verified?cells.reduce((sum,cell)=>sum+(cell.available??0),0):null;
     const stopSell=cells.length>0&&cells.every((cell)=>cell.stopSell);
     const state:AccommodationCalendarCell['state']=!verified?'unverified':stopSell?'closed':available===0?'full':available!==null&&available<=Math.max(2,cells.length)?'low':'available';
-    return {date,totalRooms,manualBooked,channelBooked,roomsClosed,available,stopSell,verified,state};
+    return {date,totalRooms,manualBooked,channelBooked,roomsClosed,held,available,stopSell,verified,state};
   });
   return {propertyId,from,to,dates,total:{roomTypeId:null,roomTypeName:'All room types',verified:totalDays.every((cell)=>cell.verified),days:totalDays},rooms};
 }
@@ -574,23 +597,47 @@ export function savePolicies(db:DB,operatorId:string,propertyId:string,input:Rec
     VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(property_id) DO UPDATE SET cancellation=excluded.cancellation,payment=excluded.payment,children=excluded.children,extra_bed=excluded.extra_bed,pets=excluded.pets,smoking=excluded.smoking,deposit=excluded.deposit,updated_at=excluded.updated_at`).run(propertyId,...values,now.toISOString());
 }
 
-export function publishProblems(db:DB,operatorId:string,propertyId:string):string[]{
-  const p=propertyOf(db,operatorId,propertyId), rooms=roomTypesOf(db,operatorId,propertyId), rates=ratePlansOf(db,operatorId,propertyId), problems:string[]=[];
-  if(!p.descriptionTh||!p.descriptionEn) problems.push('Add the property description in Thai and English.');
-  if(!p.addressLine||!p.province||p.lat===null||p.lng===null||(!p.phone&&!p.email)) problems.push('Complete the address, map coordinates and contact details.');
-  if(p.photoCount<1) problems.push('Add at least one property photo URL.');
-  if(rooms.length<1) problems.push('Add at least one room type.');
-  if(rooms.some((r)=>!r.roomCountVerified)) problems.push('Confirm the physical room count for every room type.');
-  if(rooms.some((r)=>r.photoCount<1)) problems.push('Every room type needs at least one photo URL.');
-  if(rooms.some((r)=>!rates.some((plan)=>plan.roomTypeId===r.id))) problems.push('Every room type needs a rate plan.');
-  if(p.inventoryDayCount<1) problems.push('Open availability for at least one date.');
+/**
+ * What is still missing before a property may be published.
+ *
+ * CODES, NOT SENTENCES. These used to be English sentences, which meant a
+ * Thai console told a Thai operator "Every room type needs a rate plan." on
+ * an otherwise Thai page - and an operator who cannot read the blocker
+ * cannot clear it. The wording now lives next to the rest of the console's
+ * wording, in the language the operator chose; this says only what is wrong.
+ *
+ * Each code also names the step that fixes it, so the panel can offer a way
+ * there rather than leaving somebody to guess which of six steps it was.
+ */
+export type PublishBlocker =
+  | 'description' | 'location' | 'property_photo' | 'no_room_type' | 'room_count'
+  | 'room_photo' | 'rate_plan' | 'no_availability' | 'room_availability'
+  | 'rate_price' | 'policies';
+
+/** Which of the six steps clears each blocker. */
+export const BLOCKER_STEP: Record<PublishBlocker, number> = {
+  description: 1, location: 2, property_photo: 1, no_room_type: 4, room_count: 4,
+  room_photo: 4, rate_plan: 5, no_availability: 5, room_availability: 5,
+  rate_price: 5, policies: 6,
+};
+
+export function publishProblems(db:DB,operatorId:string,propertyId:string):PublishBlocker[]{
+  const p=propertyOf(db,operatorId,propertyId), rooms=roomTypesOf(db,operatorId,propertyId), rates=ratePlansOf(db,operatorId,propertyId), problems:PublishBlocker[]=[];
+  if(!p.descriptionTh||!p.descriptionEn) problems.push('description');
+  if(!p.addressLine||!p.province||p.lat===null||p.lng===null||(!p.phone&&!p.email)) problems.push('location');
+  if(p.photoCount<1) problems.push('property_photo');
+  if(rooms.length<1) problems.push('no_room_type');
+  if(rooms.some((r)=>!r.roomCountVerified)) problems.push('room_count');
+  if(rooms.some((r)=>r.photoCount<1)) problems.push('room_photo');
+  if(rooms.some((r)=>!rates.some((plan)=>plan.roomTypeId===r.id))) problems.push('rate_plan');
+  if(p.inventoryDayCount<1) problems.push('no_availability');
   else if(rooms.some((room)=>!row(db.prepare(
     'SELECT 1 FROM accommodation_inventory WHERE room_type_id=? LIMIT 1',
-  ).get(room.id)))) problems.push('Every room type needs dated availability.');
+  ).get(room.id)))) problems.push('room_availability');
   if(rates.some((rate)=>!row(db.prepare(
     'SELECT 1 FROM accommodation_room_rates WHERE rate_plan_id=? LIMIT 1',
-  ).get(rate.id)))) problems.push('Every rate plan needs a dated price.');
-  if(!policiesOf(db,operatorId,propertyId)) problems.push('Complete the property policies.');
+  ).get(rate.id)))) problems.push('rate_price');
+  if(!policiesOf(db,operatorId,propertyId)) problems.push('policies');
   return problems;
 }
 
@@ -692,28 +739,48 @@ function accommodationDetail(
         includedGuests: plan.included_guests, cancellationPolicy: plan.cancellation_policy,
         paymentPolicy: plan.payment_policy, fromTHB,
       };
+      /*
+        A DRAFT PROPERTY CANNOT BE BOOKED, AND MUST NOT OFFER TO BE.
+
+        This card is reachable before the property is published - through the
+        shop catalogue - so an operator can see their own work in the app.
+        `quoteStay` refuses anything unpublished, which is right: an unfinished
+        listing has no policies and nobody has agreed to sell anything. But
+        this block never said so, so a room with a rate and open nights drew a
+        Book button that answered 400 the moment it was pressed.
+
+        The traveller-facing rule is one rule: a rate is available only where
+        the booking code would accept it.
+      */
+      if (property.status !== 'published') return {
+        ...base, nightlyPriceTHB: null, totalPriceTHB: null, availableRooms: null,
+        available: false, unavailableReason: 'not_published' as const,
+      };
       if (!stay) return {
         ...base, nightlyPriceTHB: null, totalPriceTHB: null, availableRooms: null,
         available: null, unavailableReason: 'choose_dates' as const,
       };
-      const inventory = rows<{stay_date:string;rooms_for_sale:number;rooms_booked:number;rooms_closed:number;stop_sell:number;min_stay:number;max_stay:number|null;closed_to_arrival:number}>(db.prepare(`SELECT stay_date,rooms_for_sale,rooms_booked,rooms_closed,stop_sell,min_stay,max_stay,closed_to_arrival
-        FROM accommodation_inventory WHERE room_type_id=? AND stay_date>=? AND stay_date<? ORDER BY stay_date`).all(
-        room.id, stay.checkIn, stay.checkOut,
-      ));
+      /*
+        THE SAME AVAILABILITY THE OPERATOR SEES. This block used to subtract
+        only `rooms_booked`, so every stay an operator wrote at the desk was
+        invisible here and the room stayed on sale after it was taken.
+      */
+      const nightly = availabilityFor(db, room.id, stay.checkIn, stay.checkOut);
       const priceRows = rows<{stay_date:string;price_thb:number}>(db.prepare(`SELECT stay_date,price_thb
         FROM accommodation_room_rates WHERE rate_plan_id=? AND stay_date>=? AND stay_date<? ORDER BY stay_date`).all(
         plan.id, stay.checkIn, stay.checkOut,
       ));
-      if (inventory.length !== dates.length || priceRows.length !== dates.length
-        || inventory.some((day, index) => day.stay_date !== dates[index])
+      // A night with no price is not sellable even when a room is free: we
+      // would have to invent what to charge for it.
+      if (priceRows.length !== dates.length
         || priceRows.some((day, index) => day.stay_date !== dates[index])) {
         return { ...base, nightlyPriceTHB:null,totalPriceTHB:null,availableRooms:null,available:false,unavailableReason:'no_inventory' as const };
       }
-      const restricted = inventory[0]!.closed_to_arrival || inventory.some((day) =>
-        day.min_stay > stay!.nights || (day.max_stay !== null && day.max_stay < stay!.nights));
-      if (restricted) return { ...base,nightlyPriceTHB:null,totalPriceTHB:null,availableRooms:null,available:false,unavailableReason:'stay_restriction' as const };
-      const availableRooms = Math.min(...inventory.map((day) => day.stop_sell
-        ? 0 : Math.max(0, day.rooms_for_sale - day.rooms_booked - day.rooms_closed)));
+      const reason = stayRestriction(nightly);
+      if (reason && reason !== 'sold_out') {
+        return { ...base,nightlyPriceTHB:null,totalPriceTHB:null,availableRooms:null,available:false,unavailableReason:reason };
+      }
+      const availableRooms = sellableAcross(nightly);
       const totalPriceTHB = priceRows.reduce((sum, day) => sum + day.price_thb, 0);
       return {
         ...base, nightlyPriceTHB: priceRows[0]!.price_thb, totalPriceTHB,
@@ -770,4 +837,548 @@ export function publicAccommodationCatalogByShop(
   range?: { checkIn?: string; checkOut?: string },
 ): AccommodationPublicDetail {
   return accommodationDetail(db, null, range, shopId);
+}
+
+/* ------------------------------------------------- taking things away -- */
+/*
+  UNDOING A CATALOGUE MISTAKE.
+
+  None of this existed: a rate plan added by accident was permanent, a room
+  type typed twice stayed twice, and a property published early could not be
+  taken back. Everything below RETIRES rather than erases wherever a booking
+  can point at the thing, because a guest arriving with a reference to a rate
+  that no longer exists is a worse problem than a tidy catalogue is a benefit.
+*/
+
+/** Whether any reservation - live or cancelled - points at this rate plan. */
+const ratePlanInUse = (db: DB, ratePlanId: string): boolean => Boolean(row(db.prepare(
+  'SELECT 1 FROM accommodation_reservations WHERE rate_plan_id=? LIMIT 1',
+).get(ratePlanId)) || row(db.prepare(
+  "SELECT 1 FROM accommodation_booking_holds WHERE rate_plan_id=? AND status IN ('pending','paid') LIMIT 1",
+).get(ratePlanId)));
+
+const roomTypeInUse = (db: DB, roomTypeId: string): boolean => Boolean(row(db.prepare(
+  'SELECT 1 FROM accommodation_reservations WHERE room_type_id=? LIMIT 1',
+).get(roomTypeId)) || row(db.prepare(
+  "SELECT 1 FROM accommodation_booking_holds WHERE room_type_id=? AND status IN ('pending','paid') LIMIT 1",
+).get(roomTypeId)));
+
+/**
+ * Stop offering a rate.
+ *
+ * Deleted outright when nothing has ever been booked on it - the common case,
+ * which is somebody adding the wrong plan a minute ago. Otherwise deactivated,
+ * which takes it off sale while the bookings that used it keep resolving.
+ */
+export function removeRatePlan(
+  db: DB, operatorId: string, propertyId: string, ratePlanId: string,
+): 'deleted' | 'retired' {
+  propertyOf(db, operatorId, propertyId);
+  const plan = row<{ id: string }>(db.prepare(
+    'SELECT id FROM accommodation_rate_plans WHERE id=? AND property_id=?',
+  ).get(ratePlanId, propertyId));
+  if (!plan) throw new InvalidAccommodation('Rate plan not found.');
+  if (ratePlanInUse(db, ratePlanId)) {
+    db.prepare('UPDATE accommodation_rate_plans SET active=0 WHERE id=?').run(ratePlanId);
+    return 'retired';
+  }
+  return transact(db, () => {
+    db.prepare('DELETE FROM accommodation_room_rates WHERE rate_plan_id=?').run(ratePlanId);
+    db.prepare('DELETE FROM accommodation_rate_plans WHERE id=?').run(ratePlanId);
+    return 'deleted' as const;
+  });
+}
+
+/**
+ * Stop offering a room type.
+ *
+ * Refused outright while it is the property's only active room, because a
+ * published property with no rooms is a listing that cannot be booked and
+ * says nothing about why.
+ */
+export function removeRoomType(
+  db: DB, operatorId: string, propertyId: string, roomTypeId: string,
+): 'deleted' | 'retired' {
+  propertyOf(db, operatorId, propertyId);
+  const roomType = row<{ id: string }>(db.prepare(
+    'SELECT id FROM accommodation_room_types WHERE id=? AND property_id=?',
+  ).get(roomTypeId, propertyId));
+  if (!roomType) throw new InvalidAccommodation('Room type not found.');
+  const activeCount = row<{ n: number }>(db.prepare(
+    'SELECT COUNT(*) n FROM accommodation_room_types WHERE property_id=? AND active=1',
+  ).get(propertyId))?.n ?? 0;
+  const isActive = Boolean(row(db.prepare(
+    'SELECT 1 FROM accommodation_room_types WHERE id=? AND active=1',
+  ).get(roomTypeId)));
+  const published = row<{ status: string }>(db.prepare(
+    'SELECT status FROM accommodation_properties WHERE id=?',
+  ).get(propertyId))?.status === 'published';
+  if (published && isActive && activeCount <= 1) {
+    throw new InvalidAccommodation('A published property needs at least one room type. Unpublish it first.');
+  }
+  if (roomTypeInUse(db, roomTypeId)) {
+    db.prepare('UPDATE accommodation_room_types SET active=0 WHERE id=?').run(roomTypeId);
+    db.prepare('UPDATE accommodation_rate_plans SET active=0 WHERE room_type_id=?').run(roomTypeId);
+    return 'retired';
+  }
+  return transact(db, () => {
+    db.prepare(`DELETE FROM accommodation_room_rates WHERE rate_plan_id IN
+      (SELECT id FROM accommodation_rate_plans WHERE room_type_id=?)`).run(roomTypeId);
+    db.prepare('DELETE FROM accommodation_rate_plans WHERE room_type_id=?').run(roomTypeId);
+    db.prepare('DELETE FROM accommodation_inventory WHERE room_type_id=?').run(roomTypeId);
+    db.prepare('DELETE FROM accommodation_room_types WHERE id=?').run(roomTypeId);
+    return 'deleted' as const;
+  });
+}
+
+/**
+ * Take a property back off the marketplace.
+ *
+ * The listing is deactivated rather than deleted and the property returns to
+ * 'draft', so publishing again is the same button it was the first time. Live
+ * bookings are NOT cancelled: the guests who hold them are still coming, and
+ * withdrawing a listing is a sales decision, not a cancellation.
+ */
+export function unpublishProperty(
+  db: DB, operatorId: string, propertyId: string, now = new Date(),
+): AccommodationProperty {
+  const property = propertyOf(db, operatorId, propertyId);
+  if (property.status !== 'published') return property;
+  transact(db, () => {
+    if (property.listingId) {
+      db.prepare('UPDATE listings SET active=0 WHERE id=? AND operator_id=?')
+        .run(property.listingId, operatorId);
+    }
+    db.prepare("UPDATE accommodation_properties SET status='draft',updated_at=? WHERE id=? AND operator_id=?")
+      .run(now.toISOString(), propertyId, operatorId);
+  });
+  return propertyOf(db, operatorId, propertyId);
+}
+
+/** Remove one photograph from a property or one of its rooms. */
+export function removePhoto(
+  db: DB, operatorId: string, propertyId: string, scope: 'property' | 'room', photoId: string,
+): void {
+  propertyOf(db, operatorId, propertyId);
+  const result = scope === 'property'
+    ? db.prepare('DELETE FROM accommodation_property_photos WHERE id=? AND property_id=?')
+      .run(photoId, propertyId)
+    : db.prepare(`DELETE FROM accommodation_room_photos WHERE id=? AND room_type_id IN
+        (SELECT id FROM accommodation_room_types WHERE property_id=?)`).run(photoId, propertyId);
+  if (!Number(result.changes ?? 0)) throw new InvalidAccommodation('Photo not found.');
+}
+
+/**
+ * Close or reopen nights without touching their prices.
+ *
+ * `setRateAndAvailability` writes a price and an allocation together, which is
+ * right when opening a season and wrong when the answer is simply "not this
+ * weekend". Stop-sell is the switch an operator reaches for most often and it
+ * had no control of its own.
+ */
+export function setStopSell(
+  db: DB, operatorId: string, propertyId: string, input: Record<string, unknown>,
+): number {
+  propertyOf(db, operatorId, propertyId);
+  const roomTypeId = text(input.roomTypeId, 80);
+  if (!row(db.prepare('SELECT 1 FROM accommodation_room_types WHERE id=? AND property_id=?')
+    .get(roomTypeId, propertyId))) {
+    throw new InvalidAccommodation('Choose a room type from this property.');
+  }
+  const start = text(input.startDate, 10);
+  const end = text(input.endDate, 10);
+  if (!isCalendarDate(start) || !isCalendarDate(end) || end < start) {
+    throw new InvalidAccommodation('Choose a valid start and end date.');
+  }
+  const days = Math.floor((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1;
+  if (days > 366) throw new InvalidAccommodation('Update at most 366 days at a time.');
+  const closed = input.stopSell ? 1 : 0;
+  // Only nights that already exist are touched: closing a night that was never
+  // opened would invent an allocation of zero rooms and call it a decision.
+  const result = db.prepare(`UPDATE accommodation_inventory SET stop_sell=?
+    WHERE room_type_id=? AND stay_date>=? AND stay_date<=?`).run(closed, roomTypeId, start, end);
+  return Number(result.changes ?? 0);
+}
+
+/* ------------------------------------------- can this room be sold? -- */
+/*
+  WHY A ROOM WITH A PRICE ON IT STILL CANNOT BE BOOKED.
+
+  `min_rate_thb` is a figure the operator types while describing a room. It
+  is not a rate: a bookable night needs a rate plan AND a dated row in
+  `accommodation_inventory` with rooms for sale. An operator who fills in the
+  description, sees a price appear on the public page, and is then told by a
+  guest that the Book button is missing has no way of knowing which of those
+  two things they skipped - the console used to show them the price they
+  typed and nothing else.
+
+  So this answers the operator's actual question, per room: can it be sold,
+  and if not, what is missing.
+*/
+
+export interface RoomSaleReadiness {
+  roomTypeId: string;
+  sellable: boolean;
+  /** No rate plan at all: nothing to attach a price to. */
+  needsRatePlan: boolean;
+  /** A plan, but no dated nights on sale from today onwards. */
+  needsOpenNights: boolean;
+  /*
+    The last gate, and the one that caught everybody out: a room can have a
+    rate and a full calendar and still refuse every booking, because the
+    property itself was never published. `quoteStay` enforces that; this is
+    how the console says so before a traveller finds out by tapping Book.
+  */
+  needsPublish: boolean;
+  /** How many nights from today are open, and how far ahead they run. */
+  openNights: number;
+  openUntil: string | null;
+}
+
+export function roomSaleReadiness(
+  db: DB, operatorId: string, propertyId: string, from = islandDateKey(new Date()),
+): RoomSaleReadiness[] {
+  const published = propertyOf(db, operatorId, propertyId).status === 'published';
+  return roomTypesOf(db, operatorId, propertyId).map((room) => {
+    const plans = rows<{ id: string }>(db.prepare(
+      'SELECT id FROM accommodation_rate_plans WHERE room_type_id=? AND active=1',
+    ).all(room.id));
+    /*
+      Counted against the same columns availabilityFor reads, so a room this
+      calls sellable is one a traveller can actually reach - rooms_for_sale
+      above zero and the night not stopped.
+    */
+    const open = row<{ n: number; last: string | null }>(db.prepare(`
+      SELECT COUNT(*) n, MAX(stay_date) last FROM accommodation_inventory
+      WHERE room_type_id=? AND stay_date>=? AND rooms_for_sale>0 AND stop_sell=0
+    `).get(room.id, from)) ?? { n: 0, last: null };
+    const priced = plans.length > 0 && open.n > 0;
+    return {
+      roomTypeId: room.id,
+      sellable: priced && published,
+      needsRatePlan: plans.length === 0,
+      needsOpenNights: plans.length > 0 && open.n === 0,
+      needsPublish: priced && !published,
+      openNights: open.n,
+      openUntil: open.last,
+    };
+  });
+}
+
+/* ------------------------------------------------- the rooms themselves -- */
+/*
+  LISTING ROOM NUMBERS, AND OPENING A ROOM FOR SALE IN ONE STEP.
+
+  Two things an operator could not do from the console: say which rooms they
+  actually have, and get a room on sale without crossing three forms in the
+  right order. Both are below, and both are additions - nothing here is
+  required, and a property that ignores all of it sells exactly as before.
+*/
+
+export interface AccommodationRoomUnit {
+  id: string;
+  roomTypeId: string;
+  roomNumber: string;
+  floor: string;
+  status: 'active' | 'out_of_service';
+  note: string;
+}
+
+interface UnitRow {
+  id: string; room_type_id: string; room_number: string; floor: string;
+  status: 'active' | 'out_of_service'; note: string;
+}
+
+/**
+ * Natural order, so 9 comes before 10 and A-2 before A-10.
+ *
+ * Plain string sort puts "301" next to "30" and a hotel's room list stops
+ * being readable at the first two-digit floor.
+ */
+const byRoomNumber = (a: string, b: string): number =>
+  a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' });
+
+export function roomUnits(db: DB, operatorId: string, propertyId: string): AccommodationRoomUnit[] {
+  propertyOf(db, operatorId, propertyId);
+  return rows<UnitRow>(db.prepare(
+    'SELECT * FROM accommodation_room_units WHERE property_id=?',
+  ).all(propertyId))
+    .map((r) => ({
+      id: r.id, roomTypeId: r.room_type_id, roomNumber: r.room_number,
+      floor: r.floor, status: r.status, note: r.note,
+    }))
+    .sort((a, b) => byRoomNumber(a.roomNumber, b.roomNumber));
+}
+
+/** How many rooms of each type are listed, and how many can be slept in. */
+export function roomUnitCounts(
+  db: DB, operatorId: string, propertyId: string,
+): Record<string, { listed: number; active: number }> {
+  const counts: Record<string, { listed: number; active: number }> = {};
+  for (const unit of roomUnits(db, operatorId, propertyId)) {
+    const entry = counts[unit.roomTypeId] ?? { listed: 0, active: 0 };
+    entry.listed += 1;
+    if (unit.status === 'active') entry.active += 1;
+    counts[unit.roomTypeId] = entry;
+  }
+  return counts;
+}
+
+/**
+ * The numbers a pattern would produce, without writing anything.
+ *
+ * Separated from the write so the console can show an operator the first and
+ * last room it is about to create before they commit to a hundred of them.
+ * A hotel that discovers it has just made 1101..1150 by mistake has a tedious
+ * afternoon ahead; showing the list first costs nothing.
+ */
+export function previewRoomNumbers(input: Record<string, unknown>): string[] {
+  const listed = String(input.numbers ?? '').split(/[,\s]+/).map((s) => s.trim()).filter(Boolean);
+  if (listed.length) return [...new Set(listed)];
+
+  const floors = Math.trunc(Number(input.floors ?? 1));
+  const perFloor = Math.trunc(Number(input.perFloor ?? 0));
+  const firstFloor = Math.trunc(Number(input.firstFloor ?? 1));
+  const prefix = String(input.prefix ?? '');
+  if (!Number.isFinite(floors) || floors < 1) throw new InvalidAccommodation('Floors must be at least 1.');
+  if (!Number.isFinite(perFloor) || perFloor < 1) {
+    throw new InvalidAccommodation('Enter how many rooms are on each floor, or list the room numbers.');
+  }
+  if (floors * perFloor > 2000) {
+    throw new InvalidAccommodation('That is more than 2,000 rooms. Add them a block at a time.');
+  }
+  /*
+    101, 102 ... 201, 202: the near-universal hotel convention, floor then a
+    two-digit room. Anything that is not this - villas, wings, a building that
+    numbers straight through - is the `numbers` list above, which is why that
+    is checked first rather than treated as the exotic case.
+  */
+  const made: string[] = [];
+  for (let floor = firstFloor; floor < firstFloor + floors; floor += 1) {
+    for (let room = 1; room <= perFloor; room += 1) {
+      made.push(`${prefix}${floor}${String(room).padStart(2, '0')}`);
+    }
+  }
+  return made;
+}
+
+export interface RoomNumbersAdded {
+  added: string[];
+  /** Numbers the property already had. Skipped, not an error. */
+  skipped: string[];
+  totalRooms: number;
+}
+
+/**
+ * Create the room numbers, and make `total_rooms` agree with them.
+ *
+ * `room_count_verified` exists so ChivarGo never guesses how many rooms a
+ * property has. Enumerating them one by one is not a guess - it is the
+ * operator stating it in the most explicit form there is - so listing units
+ * sets the count and marks it confirmed. Availability still reads
+ * `total_rooms`; the units are what make that number answerable.
+ */
+export function addRoomNumbers(
+  db: DB, operatorId: string, propertyId: string, input: Record<string, unknown>, now = new Date(),
+): RoomNumbersAdded {
+  propertyOf(db, operatorId, propertyId);
+  const roomTypeId = String(input.roomTypeId ?? '');
+  const room = row<{ id: string }>(db.prepare(
+    'SELECT id FROM accommodation_room_types WHERE id=? AND property_id=? AND active=1',
+  ).get(roomTypeId, propertyId));
+  if (!room) throw new InvalidAccommodation('Choose a room type for these rooms.');
+
+  const wanted = previewRoomNumbers(input);
+  if (!wanted.length) throw new InvalidAccommodation('No room numbers to add.');
+
+  return transact(db, () => {
+    const taken = new Set(rows<{ room_number: string }>(db.prepare(
+      'SELECT room_number FROM accommodation_room_units WHERE property_id=?',
+    ).all(propertyId)).map((r) => r.room_number));
+    const added: string[] = [];
+    const skipped: string[] = [];
+    const insert = db.prepare(`INSERT INTO accommodation_room_units
+      (id,property_id,room_type_id,room_number,floor,status,note,created_at)
+      VALUES (?,?,?,?,?,'active','',?)`);
+    for (const number of wanted) {
+      if (taken.has(number)) { skipped.push(number); continue; }
+      insert.run(randomUUID(), propertyId, roomTypeId, number, String(input.prefix ?? '') ? '' : number.slice(0, -2), now.toISOString());
+      taken.add(number);
+      added.push(number);
+    }
+    const active = row<{ n: number }>(db.prepare(
+      "SELECT COUNT(*) n FROM accommodation_room_units WHERE room_type_id=? AND status='active'",
+    ).get(roomTypeId))?.n ?? 0;
+    if (active > 0) {
+      db.prepare('UPDATE accommodation_room_types SET total_rooms=?, room_count_verified=1 WHERE id=?')
+        .run(active, roomTypeId);
+    }
+    return { added, skipped, totalRooms: active };
+  });
+}
+
+/** A room that exists and cannot be slept in, or one that is back. */
+export function setRoomUnitStatus(
+  db: DB, operatorId: string, propertyId: string, unitId: string,
+  status: 'active' | 'out_of_service', note = '', now = new Date(),
+): AccommodationRoomUnit {
+  propertyOf(db, operatorId, propertyId);
+  const unit = row<UnitRow>(db.prepare(
+    'SELECT * FROM accommodation_room_units WHERE id=? AND property_id=?',
+  ).get(unitId, propertyId));
+  if (!unit) throw new InvalidAccommodation('That room is not on this property.');
+  return transact(db, () => {
+    db.prepare('UPDATE accommodation_room_units SET status=?, note=? WHERE id=?')
+      .run(status, note, unitId);
+    /*
+      Taking a room out of service lowers what can be sold, because a room
+      under repair that is still in `total_rooms` is a room the system will
+      happily sell and the desk cannot hand over.
+    */
+    const active = row<{ n: number }>(db.prepare(
+      "SELECT COUNT(*) n FROM accommodation_room_units WHERE room_type_id=? AND status='active'",
+    ).get(unit.room_type_id))?.n ?? 0;
+    if (active > 0) {
+      db.prepare('UPDATE accommodation_room_types SET total_rooms=? WHERE id=?')
+        .run(active, unit.room_type_id);
+    }
+    return {
+      id: unit.id, roomTypeId: unit.room_type_id, roomNumber: unit.room_number,
+      floor: unit.floor, status, note,
+    };
+  });
+}
+
+/** A number typed by mistake, before anybody slept in it. */
+export function removeRoomUnit(
+  db: DB, operatorId: string, propertyId: string, unitId: string, now = new Date(),
+): void {
+  propertyOf(db, operatorId, propertyId);
+  const unit = row<UnitRow>(db.prepare(
+    'SELECT * FROM accommodation_room_units WHERE id=? AND property_id=?',
+  ).get(unitId, propertyId));
+  if (!unit) throw new InvalidAccommodation('That room is not on this property.');
+  transact(db, () => {
+    db.prepare('DELETE FROM accommodation_room_units WHERE id=?').run(unitId);
+    const active = row<{ n: number }>(db.prepare(
+      "SELECT COUNT(*) n FROM accommodation_room_units WHERE room_type_id=? AND status='active'",
+    ).get(unit.room_type_id))?.n ?? 0;
+    if (active > 0) {
+      db.prepare('UPDATE accommodation_room_types SET total_rooms=? WHERE id=?')
+        .run(active, unit.room_type_id);
+    }
+  });
+}
+
+export interface OpenedForSale {
+  roomTypeId: string;
+  ratePlanId: string;
+  /** True when this call had to create the plan, so the page can say so. */
+  ratePlanCreated: boolean;
+  nights: number;
+  from: string;
+  toInclusive: string;
+  priceTHB: number;
+  roomsForSale: number;
+}
+
+/**
+ * ONE FORM INSTEAD OF THREE: put a room on sale from today.
+ *
+ * The long way round - a rate plan here, a date range there, each with ten
+ * fields - is still the way to run a hotel with four seasons and a corporate
+ * rate. It is a bad way to answer "I made a room, now what", which is where
+ * every operator starts. This does the whole thing from a price and a number
+ * of days, reusing the room's existing plan when it has one so a second call
+ * extends the calendar rather than growing a second plan.
+ *
+ * It is deliberately a convenience over the same functions the long way uses,
+ * not a second path into the data: whatever it writes, the detailed forms can
+ * edit afterwards.
+ */
+export function openForSale(
+  db: DB, operatorId: string, propertyId: string, input: Record<string, unknown>, now = new Date(),
+): OpenedForSale {
+  propertyOf(db, operatorId, propertyId);
+  const roomTypeId = String(input.roomTypeId ?? '');
+  const room = row<{ id: string; total_rooms: number; name: string; min_rate_thb: number | null }>(
+    db.prepare('SELECT id,total_rooms,name,min_rate_thb FROM accommodation_room_types WHERE id=? AND property_id=? AND active=1')
+      .get(roomTypeId, propertyId));
+  if (!room) throw new InvalidAccommodation('Choose a room type to open for sale.');
+
+  /*
+    ONE PRICE, NOT TWO.
+
+    `min_rate_thb` started life as a description figure - what a room costs,
+    roughly, for a traveller reading the card - while the price that is
+    actually sold lives per night in `accommodation_inventory`. The data model
+    is right about that: a nightly price moves with the season and a
+    description does not.
+
+    An operator does not see two concepts. They see the price box they filled
+    in on the room, and then this form asking for the price again, and they
+    reasonably ask why. So this takes the room's own figure as the price to
+    open at, and only an explicit `priceTHB` overrides it. The seasonal case
+    is not lost - it is the dated form further down the page, which is where
+    it belonged all along.
+
+    What this gives up: changing the figure on the room card does not reprice
+    nights that are already open. It cannot, because those nights are dated
+    rows that may have been edited one by one since. Pressing the button again
+    rewrites the span, which is the honest way to say "use the new price".
+  */
+  const wanted = input.priceTHB === undefined || input.priceTHB === ''
+    ? room.min_rate_thb : Math.trunc(Number(input.priceTHB));
+  const priceTHB = Number(wanted);
+  if (!Number.isFinite(priceTHB) || priceTHB < 1) {
+    throw new InvalidAccommodation(
+      `${room.name} has no nightly price yet. Fill in the price on the room itself, then open it for sale.`,
+    );
+  }
+  const days = Math.trunc(Number(input.days ?? 90));
+  if (!Number.isFinite(days) || days < 1 || days > 730) {
+    throw new InvalidAccommodation('Open between 1 and 730 nights at a time.');
+  }
+  const requested = input.roomsForSale === undefined || input.roomsForSale === ''
+    ? room.total_rooms : Math.trunc(Number(input.roomsForSale));
+  if (!Number.isFinite(requested) || requested < 1) {
+    throw new InvalidAccommodation('Enter how many rooms to put on sale.');
+  }
+  if (requested > room.total_rooms) {
+    throw new InvalidAccommodation(
+      `${room.name} has ${room.total_rooms} rooms, so ${requested} cannot go on sale.`,
+    );
+  }
+
+  const asked = String(input.from ?? '');
+  const from = isCalendarDate(asked) ? asked : islandDateKey(now);
+  const toInclusive = new Date(Date.parse(`${from}T00:00:00Z`) + (days - 1) * 86_400_000)
+    .toISOString().slice(0, 10);
+
+  return transact(db, () => {
+    const existing = row<{ id: string }>(db.prepare(
+      'SELECT id FROM accommodation_rate_plans WHERE room_type_id=? AND active=1 ORDER BY created_at LIMIT 1',
+    ).get(roomTypeId));
+    const ratePlanId = existing?.id ?? addRatePlan(db, operatorId, propertyId, {
+      roomTypeId,
+      name: String(input.ratePlanName ?? '') || 'Standard rate',
+      breakfastIncluded: input.breakfastIncluded ? '1' : '',
+      includedGuests: 2,
+      cancellationPolicy: String(input.cancellationPolicy ?? '')
+        || 'Free cancellation until 3 days before arrival.',
+      paymentPolicy: String(input.paymentPolicy ?? '') || 'Pay at the property on arrival.',
+      minAdvanceDays: 0,
+      minNights: 1,
+    }, now);
+
+    setRateAndAvailability(db, operatorId, propertyId, {
+      roomTypeId, ratePlanId, startDate: from, endDate: toInclusive,
+      roomsForSale: requested, priceTHB, minStay: 1,
+    });
+
+    return {
+      roomTypeId, ratePlanId, ratePlanCreated: !existing,
+      nights: days, from, toInclusive, priceTHB, roomsForSale: requested,
+    };
+  });
 }

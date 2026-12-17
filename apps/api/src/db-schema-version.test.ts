@@ -32,7 +32,7 @@ import { test } from 'node:test';
 import { SCHEMA, SCHEMA_2, SCHEMA_VERSION } from './db.ts';
 
 /** The digest of the schema as it stood when `SCHEMA_VERSION` was last bumped. */
-const PINNED = '04ec682eae641563c77d3f2ea7527b9273ac5854afd793b1fd388e1a89715e9a';
+const PINNED = '2df8ba7ec6408ec56bffd80b6f5ab88911201115e19a2672b0f8addf004c8a4f';
 
 /**
  * Strip what a reader needs and SQLite does not: line comments, block
