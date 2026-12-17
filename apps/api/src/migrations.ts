@@ -4601,6 +4601,22 @@ export function migrate(db: DB): string[] {
     applied.push('accommodation_payments.desk_payments');
   }
 
+  /*
+    When the property last said it had seen what travellers booked and
+    cancelled. The index holds only those rows, so an open console page can ask
+    every minute without reading the hotel's whole history. Its condition is
+    repeated word for word in accommodation-news.ts, or SQLite will not use it.
+  */
+  if (hasTable(db, 'accommodation_properties')) {
+    if (addColumn(db, 'accommodation_properties', 'booking_news_seen_at', 'TEXT')) {
+      applied.push('accommodation_properties.booking_news_seen_at');
+    }
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_accommodation_reservations_news
+        ON accommodation_reservations(property_id, updated_at)
+        WHERE source='traveller' OR cancelled_by_role='traveller';
+    `);
+  }
 
   return applied;
 }

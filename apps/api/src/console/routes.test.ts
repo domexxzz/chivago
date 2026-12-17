@@ -235,7 +235,7 @@ describe('the count the badge polls', () => {
     const res = await app.request('/pending', { headers: withCookie(cookie) });
     assert.equal(res.status, 200);
     assert.equal(res.headers.get('cache-control'), 'no-store');
-    assert.deepEqual(await res.json(), { pending: 1 }, 'the municipality has one, the lab\'s is not counted');
+    assert.deepEqual(await res.json(), { pending: 1, stays: 0, staysAt: '' }, 'the municipality has one, the lab\'s is not counted');
   });
 
   test('is behind the session like every other page', async () => {
@@ -3103,12 +3103,12 @@ describe('an operator account (docs/62)', () => {
 
     const waiting = async () =>
       (await (await app.request('/inquiries/waiting', { headers: withCookie(op) })).json()) as { pending: number };
-    assert.deepEqual(await waiting(), { pending: 0 });
+    assert.deepEqual(await waiting(), { pending: 0, stays: 0, staysAt: '' });
     sendInquiry(db, {
       listingId: listing.id, userId: 'u1', partySize: 2, message: 'Two of us, Saturday?',
       forDate: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10),
     });
-    assert.deepEqual(await waiting(), { pending: 1 });
+    assert.deepEqual(await waiting(), { pending: 1, stays: 0, staysAt: '' });
   });
 
   test('A HOST THAT IS NOT AN OPERATOR KEEPS THE WHOLE CONSOLE', async () => {

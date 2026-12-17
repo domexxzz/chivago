@@ -399,7 +399,8 @@ CREATE TABLE IF NOT EXISTS camera_incident_evidence (
 // 39: a connected Instagram account, and the Sparks sent to its story.
 // 40: real rooms a booking is assigned to, housekeeping state, the booking
 //     statuses a front desk actually uses, and payments tied to a booking.
-export const SCHEMA_VERSION = 40;
+// 41: when a property last looked at what travellers booked and cancelled.
+export const SCHEMA_VERSION = 41;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and

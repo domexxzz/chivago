@@ -270,7 +270,7 @@ export function layout(options: LayoutOptions, body: Raw | string): string {
     .actions form { width:100%; }
     button { min-height:44px; }
   }
-  #pending-badge:empty { display:none; }
+  #pending-badge:empty, #stay-badge:empty { display:none; }
 </style>
 </head>
 <body>
@@ -289,7 +289,7 @@ export function layout(options: LayoutOptions, body: Raw | string): string {
              <a href="/console/inquiries" class="${activeNav === 'inquiries' ? 'on' : ''}">${locale === 'en' ? 'Dashboard' : locale === 'zh' ? '控制台' : 'ภาพรวม'}<span id="pending-badge">${
                pendingCount ? ` · ${pendingCount}` : ''
              }</span></a>
-             <a href="/console/accommodations" class="${activeNav === 'accommodations' ? 'on' : ''}">${locale === 'en' ? 'Accommodation' : locale === 'zh' ? '住宿' : 'ที่พัก'}</a>
+             <a href="/console/accommodations" class="${activeNav === 'accommodations' ? 'on' : ''}">${locale === 'en' ? 'Accommodation' : locale === 'zh' ? '住宿' : 'ที่พัก'}<span id="stay-badge"></span></a>
              <a href="/console/listings" class="${activeNav === 'listings' ? 'on' : ''}">${locale === 'en' ? 'Tours & activities' : locale === 'zh' ? '旅游团与活动' : 'ทัวร์และกิจกรรม'}</a>
              <a href="/console/logout">${tr('signOut')}</a>
            </nav>`
@@ -315,7 +315,7 @@ export function layout(options: LayoutOptions, body: Raw | string): string {
              <a href="/console/statement" class="${activeNav === 'statement' ? 'on' : ''}">${tr('statement')}</a>
              <a href="/console/stories" class="${activeNav === 'stories' ? 'on' : ''}">${tr('stories')}</a>
              <a href="/console/inquiries" class="${activeNav === 'inquiries' ? 'on' : ''}">${tr('inquiries')}</a>
-             <a href="/console/accommodations" class="${activeNav === 'accommodations' ? 'on' : ''}">${locale === 'en' ? 'Accommodation' : locale === 'zh' ? '住宿' : 'ที่พัก'}</a>
+             <a href="/console/accommodations" class="${activeNav === 'accommodations' ? 'on' : ''}">${locale === 'en' ? 'Accommodation' : locale === 'zh' ? '住宿' : 'ที่พัก'}<span id="stay-badge"></span></a>
              <a href="/console/listings" class="${activeNav === 'listings' ? 'on' : ''}">${locale === 'en' ? 'Tours & activities' : locale === 'zh' ? '旅游团与活动' : 'ทัวร์และกิจกรรม'}</a>
              <a href="/console/sos" style="border-color:var(--color-accent);color:var(--color-accent-700)">SOS</a>
              <a href="/console/logout">${tr('signOut')}</a>
@@ -341,26 +341,46 @@ ${signedIn ? `<script>
   // a second "(1) " in front of the title.
   var base = document.title.replace(/^\\(\\d+\\) /, '');
   var last = ${Number(pendingCount ?? 0)};
-  var badge = document.getElementById('pending-badge');
-  function show(n){
-    document.title = (n ? '(' + n + ') ' : '') + base;
+  // The first answer fills the numbers in and announces nothing: what was
+  // already waiting is not news, and every page opened would say it again.
+  var first = true;
+  // When the newest booking or cancellation was. The number alone would miss a
+  // guest who cancels a booking nobody has seen yet: one line before and after.
+  var newestStay = '';
+  function mark(id, n){
+    var badge = document.getElementById(id);
     if (badge) badge.textContent = n ? ' · ' + n : '';
+  }
+  function show(pending, stays){
+    var n = pending + stays;
+    document.title = (n ? '(' + n + ') ' : '') + base;
+    mark('pending-badge', pending);
+    mark('stay-badge', stays);
+  }
+  // Chrome on Android has Notification and throws when a page makes one, so
+  // there the button is hidden. The catch is for any other browser that does
+  // the same: a pop-up that fails must not stop the numbers from moving.
+  var canTell = 'Notification' in window && !/Android/i.test(navigator.userAgent);
+  function tell(body, tag){
+    if (first || !canTell || Notification.permission !== 'granted') return;
+    try { new Notification('ChivarGo', { body: body, tag: tag }); } catch (e) { canTell = false; }
   }
   function poll(){
     fetch(${JSON.stringify(marketplaceOnly ? '/console/inquiries/waiting' : '/console/pending')}, { credentials: 'same-origin', cache: 'no-store' })
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(j){
         if (!j) return;
-        if (j.pending > last && 'Notification' in window && Notification.permission === 'granted') {
-          new Notification('ChivarGo', { body: ${JSON.stringify(tr(marketplaceOnly ? 'newQuestionWaiting' : 'newProofWaiting'))}, tag: 'chivago-pending' });
-        }
-        last = j.pending; show(j.pending);
+        var staysAt = j.staysAt || '';
+        if (j.pending > last) tell(${JSON.stringify(tr(marketplaceOnly ? 'newQuestionWaiting' : 'newProofWaiting'))}, 'chivago-pending');
+        if (staysAt > newestStay) { tell(${JSON.stringify(tr('newStayNews'))}, 'chivago-stays'); newestStay = staysAt; }
+        last = j.pending; first = false; show(j.pending, j.stays || 0);
       }).catch(function(){});
   }
+  poll();
   setInterval(poll, 60000);
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) poll(); });
   var ask = document.getElementById('notify-me');
-  if (ask && 'Notification' in window) {
+  if (ask && canTell) {
     if (Notification.permission === 'granted') ask.textContent = ${JSON.stringify(tr('notifyOn'))};
     ask.addEventListener('click', function(){
       Notification.requestPermission().then(function(p){ if (p === 'granted') ask.textContent = ${JSON.stringify(tr('notifyOn'))}; });
