@@ -19,13 +19,17 @@ import { SheetRow } from './SheetRow.tsx';
 
 interface Sharing {
   clip: CommunityPost;
+  /** It went up a moment ago and nobody has pressed Share, so the panel says why it is here. */
+  justPosted?: boolean;
+  /** The clip's own file, when it is still in hand from posting it. */
+  file?: Blob | null;
   /** It left the app, so it is counted. */
   onShared: () => void;
   onToast: (message: string) => void;
   onClose: () => void;
 }
 
-export function ShareSheet({ clip, onShared, onToast, onClose }: Sharing) {
+export function ShareSheet({ clip, justPosted = false, file = null, onShared, onToast, onClose }: Sharing) {
   const finish = () => { onShared(); onClose(); };
   // Closed before anything is said: a toast is drawn on the page, under this panel.
   const sayAndClose = (message: string) => { onClose(); onToast(message); };
@@ -50,9 +54,9 @@ export function ShareSheet({ clip, onShared, onToast, onClose }: Sharing) {
     Linking.openURL(facebookLink(clip.id)).then(finish, () => sayAndClose(t({ en: 'Facebook did not open.', th: 'เปิด Facebook ไม่ได้', zh: '无法打开 Facebook。' })));
   };
   return (
-    <Sheet title={t({ en: 'Share', th: 'แชร์', zh: '分享' })} onClose={onClose}>
+    <Sheet title={t(justPosted ? { en: 'Posted. Share it too?', th: 'ลงแล้ว แชร์ต่อเลยไหม', zh: '已发布，要分享吗？' } : { en: 'Share', th: 'แชร์', zh: '分享' })} onClose={onClose}>
       <View style={{ paddingBottom: 22 }}>
-        {canMakeStory() ? <ToStory clip={clip} onSent={finish} onSaved={sayWhereNext} /> : null}
+        {canMakeStory() ? <ToStory clip={clip} file={file} onSent={finish} onSaved={sayWhereNext} /> : null}
         {song ? (
           <View style={{ borderTopWidth: canMakeStory() ? 1 : 0, borderTopColor: color.neutral200, paddingVertical: 6 }}>
             <SheetRow
@@ -87,8 +91,8 @@ const WHAT = {
   card: { en: 'A picture card with their name and where to watch.', th: 'ส่งเป็นการ์ดรูป มีชื่อเจ้าของคลิปและที่ดูคลิปเต็ม', zh: '以图片卡片发送，附作者名字与观看地址。' },
 } as const;
 
-function ToStory({ clip, onSent, onSaved }: { clip: CommunityPost; onSent: () => void; onSaved: () => void }) {
-  const { story, picture, failed, retry } = useStory(clip);
+function ToStory({ clip, file, onSent, onSaved }: { clip: CommunityPost; file: Blob | null; onSent: () => void; onSaved: () => void }) {
+  const { story, picture, failed, retry } = useStory(clip, file);
   const [refused, setRefused] = React.useState(false);
   const way = story && !refused ? storyWay(story.file) : 'save';
 

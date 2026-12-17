@@ -14,6 +14,7 @@ import { songOf, type Bilingual, type Song } from '@chivago/core';
 import { api, type ClipTab, type CommunityPost } from '../api/client.ts';
 import { POST_A_SPARK } from '../clips/names.ts';
 import { copyClipLink } from '../clips/share.ts';
+import { canHandOver, type JustPosted } from '../clips/story.ts';
 import { useClipFeed, type ClipFeed, type ClipList } from '../clips/use-clip-feed.ts';
 import { useClipKeys } from '../clips/use-clip-keys.ts';
 import { Button } from '../components/Button.tsx';
@@ -52,7 +53,11 @@ const EMPTY: Record<ClipTab, { title: Bilingual; body: Bilingual }> = {
   },
 };
 
-type Open = { sheet: 'comments' | 'menu' | 'share' | 'song'; clipId: string } | { sheet: 'author'; authorId: string } | null;
+type Open =
+  | { sheet: 'comments' | 'menu' | 'song'; clipId: string }
+  | { sheet: 'share'; clipId: string; justPosted?: boolean }
+  | { sheet: 'author'; authorId: string }
+  | null;
 
 /** Sound stays the way it was left for as long as the app is open. Silent to begin with, as a phone on a ferry should be. */
 let soundWanted = false;
@@ -71,10 +76,14 @@ export const pageWidth = ({ width, height }: { width: number; height: number }):
   (width >= WIDE_FROM && height >= LOW_PAGE ? Math.min(width, Math.round((height * 9) / 16)) : width);
 
 export function ClipsScreen({
-  startId = null, footUnder = 0, footClear = 0, onBack, onCreate, onToast, onOpenPlace, onUseSong,
+  startId = null, justPosted = null, onOffered, footUnder = 0, footClear = 0, onBack, onCreate, onToast, onOpenPlace, onUseSong,
 }: {
   /** The clip to open on: one just posted, or one in a shared link. */
   startId?: string | null;
+  /** The clip somebody has come here from posting. Its way into a story opens by itself, once. */
+  justPosted?: JustPosted | null;
+  /** That has been seen to, so coming back to this page must not bring it up again. */
+  onOffered?: () => void;
   /** How much of the page's foot runs on under the bar. The clips end above it, and the dark shows in the bar's dip. */
   footUnder?: number;
   /** How far over the bar's edge the round button stands. */
@@ -88,7 +97,10 @@ export function ClipsScreen({
 }) {
   const [list, setList] = React.useState<ClipList>({ tab: 'latest' });
   const [first, setFirst] = React.useState(startId);
-  const [open, setOpen] = React.useState<Open>(null);
+  const [fresh] = React.useState(justPosted);
+  // Waits for the clip to load. Where the phone has no sheet to open, all there would be is a file to save, and nobody asked for one.
+  const [open, setOpen] = React.useState<Open>(() => (fresh && canHandOver() ? { sheet: 'share', clipId: fresh.id, justPosted: true } : null));
+  React.useEffect(() => { if (fresh) onOffered?.(); }, []);
   const [sound, setSoundState] = React.useState(soundWanted);
   const setSound = React.useCallback((on: boolean) => { soundWanted = on; setSoundState(on); }, []);
   const feed = useClipFeed(list, first, onToast, () => onToast(t({ en: 'That Spark is no longer here.', th: 'Spark นั้นถูกลบไปแล้ว', zh: '该 Spark 已不存在。' })));
@@ -101,7 +113,7 @@ export function ClipsScreen({
       {feed.clips.length > 0 ? (
         <Reel
           key={`${'tab' in list ? list.tab : list.author}:${first ?? ''}`}
-          feed={feed} footClear={footClear} sound={sound} setSound={setSound} covered={open !== null}
+          feed={feed} footClear={footClear} sound={sound} setSound={setSound} covered={opened !== undefined || open?.sheet === 'author'}
           onOpen={setOpen} onOpenPlace={onOpenPlace} onUseSong={onUseSong}
         />
       ) : (
@@ -119,7 +131,10 @@ export function ClipsScreen({
         <MenuSheet clip={opened} onClose={() => setOpen(null)} {...menuActions(opened, feed, onToast, () => setOpen(null))} />
       ) : null}
       {open?.sheet === 'share' && opened ? (
-        <ShareSheet clip={opened} onShared={() => feed.shared(opened)} onToast={onToast} onClose={() => setOpen(null)} />
+        <ShareSheet
+          clip={opened} justPosted={open.justPosted} file={fresh?.id === opened.id ? fresh.file : null}
+          onShared={() => feed.shared(opened)} onToast={onToast} onClose={() => setOpen(null)}
+        />
       ) : null}
       {song && opened ? <SongSheet song={song} onUse={onUseSong && (() => onUseSong(song, opened.id))} onToast={onToast} onClose={() => setOpen(null)} /> : null}
       {open?.sheet === 'author' ? (

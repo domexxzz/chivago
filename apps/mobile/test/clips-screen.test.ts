@@ -12,7 +12,8 @@ import { mount, mountScreen, offline, refuses, server, settle } from './interact
 import { clip } from './clip-fixtures.ts';
 
 let restore: (() => void) | null = null;
-afterEach(() => { restore?.(); restore = null; __setLocaleForTests('en'); });
+let undoPhone: (() => void) | null = null;
+afterEach(() => { restore?.(); restore = null; undoPhone?.(); undoPhone = null; __setLocaleForTests('en'); });
 
 const open = async (routes: Record<string, unknown>, props: Partial<Parameters<typeof ClipsScreen>[0]> = {}) => {
   const net = server(routes);
@@ -28,6 +29,76 @@ const open = async (routes: Record<string, unknown>, props: Partial<Parameters<t
 
 const one = clip({ id: 'one', body: 'Sunrise #kohsichang', place: { id: 'pier', name: { en: 'Pier', th: 'ท่าเรือ', zh: '码头' } } });
 const two = clip({ id: 'two', body: 'Squid lunch', author: { id: 'bo', displayName: 'Bo', accountType: 'traveller', profilePhotoUrl: null } });
+
+/** A phone whose share sheet takes a file, and what it was given. */
+function lendPhone(): File[] {
+  const given: File[] = [];
+  const lent = { canShare: () => true, share: async ({ files }: { files: File[] }) => { given.push(...files); } };
+  const had = Object.keys(lent).map((name) => [name, Object.getOwnPropertyDescriptor(navigator, name)] as const);
+  for (const [name, value] of Object.entries(lent)) Object.defineProperty(navigator, name, { configurable: true, value });
+  undoPhone = () => {
+    for (const [name, was] of had) { if (was) Object.defineProperty(navigator, name, was); else delete (navigator as never as Record<string, unknown>)[name]; }
+  };
+  return given;
+}
+
+describe('a clip that has just been posted', () => {
+  const mine = clip({ id: 'new', mine: true, body: 'Squid boats' });
+  const routes = {
+    'GET /community/clips': { clips: [one], next: null },
+    'GET /community/clips/new': mine,
+    'POST /community/posts/new/share': { shareCount: 1 },
+  };
+  const film = () => new Blob(['film'], { type: 'video/mp4' });
+  const posted = async (over: Partial<Parameters<typeof ClipsScreen>[0]> = {}) => {
+    const offered: string[] = [];
+    const page = await open(routes, { startId: 'new', justPosted: { id: 'new', file: film() }, onOffered: () => offered.push('offered'), ...over });
+    await settle();
+    return { ...page, offered };
+  };
+
+  test('the way into a story opens by itself, with the file already in hand', async () => {
+    const given = lendPhone();
+    const { ui, net, offered } = await posted();
+    assert.match(ui.text(), /Posted\. Share it too\?/);
+    await ui.press('Share to your story');
+    assert.equal(await given[0]!.text(), 'film');
+    assert.equal(ui.find('Share to your story'), undefined, 'the panel should close once the clip has been sent');
+    assert.ok(net.calls.some((c) => c.path.endsWith('/new/share')));
+    assert.deepEqual(net.missing, [], 'the clip was fetched again');
+    assert.deepEqual(offered, ['offered'], 'the app has to know, or Back from a place would open it again');
+    ui.unmount();
+  });
+
+  test('closed, it stays closed, and Share opens the panel it always did', async () => {
+    const given = lendPhone();
+    const { ui } = await posted();
+    await ui.press('Close');
+    assert.equal(ui.find('Share to your story'), undefined);
+    await ui.press('Share 0');
+    assert.doesNotMatch(ui.text(), /Posted/);
+    await settle();
+    await ui.press('Share to your story');
+    assert.equal(given.length, 1);
+    ui.unmount();
+  });
+
+  test('where the phone has no sheet to open, the clip is simply shown', async () => {
+    const { ui, offered } = await posted();
+    assert.match(ui.text(), /Squid boats/);
+    assert.equal(ui.find('Save the file'), undefined, 'a computer was asked to save a file nobody wanted');
+    assert.deepEqual(offered, ['offered']);
+    ui.unmount();
+  });
+
+  test('a clip opened from a link is shown without it', async () => {
+    lendPhone();
+    const { ui } = await posted({ justPosted: null });
+    assert.match(ui.text(), /Squid boats/);
+    assert.equal(ui.find('Share to your story'), undefined);
+    ui.unmount();
+  });
+});
 
 describe('watching clips', () => {
   test('a clip shows who made it, what they said and where, and its place is a door', async () => {

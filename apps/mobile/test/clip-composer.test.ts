@@ -61,6 +61,28 @@ describe('posting a clip', () => {
     ui.unmount();
   });
 
+  test('what goes on to a story is the photo made here, and never the one the phone took', async () => {
+    const handed: (Blob | null)[] = [];
+    const post = async () => {
+      control.camera = asset({ type: 'image', mimeType: 'image/jpeg', fileName: 'pier.jpg', duration: null, file: new File(['taken at 13.15, 100.81'], 'pier.jpg', { type: 'image/jpeg' }) }) as never;
+      const { ui } = await open({ 'POST /community/posts': clip({ id: 'new-1' }) }, { onPosted: (_post, file) => handed.push(file) });
+      await ui.press('Choose a clip or photo');
+      await settle();
+      await ui.pressText(/^Post$/);
+      await settle();
+      ui.unmount();
+      restore?.();
+    };
+    const page = globalThis as unknown as Record<string, unknown>;
+    const had = { document: page.document, createImageBitmap: page.createImageBitmap };
+    page.createImageBitmap = async () => ({ width: 1080, height: 1920, close: () => {} });
+    page.document = { addEventListener: () => {}, removeEventListener: () => {}, ...(had.document as object | undefined), createElement: () => ({ getContext: () => ({ drawImage: () => {} }), toBlob: (done: (made: Blob) => void) => done(new Blob(['drawn again'], { type: 'image/jpeg' })) }) };
+    try { await post(); } finally { Object.assign(page, had); }
+    await post();
+    assert.equal(await handed[0]!.text(), 'drawn again');
+    assert.equal(handed[1], null);
+  });
+
   test('a refusal keeps everything that was written', async () => {
     control.camera = asset() as never;
     const { ui, said, went } = await open({ 'POST /community/posts': refuses('COMMUNITY_QUOTA', 'limit') }, { initialCaption: 'Beach clean-up #brief' });
@@ -171,6 +193,7 @@ describe('what is sent', () => {
     const made = await preparePost(work({ source: source({ make: async () => ({ file: new Blob(['made']), soundLost: true }) }) }));
     assert.ok('media' in made);
     assert.equal(await (made.media.file as Blob).text(), 'made');
+    assert.equal(made.ours, made.media.file, 'the file made here can go on to a story');
     assert.equal(made.cover?.type, 'image/jpeg');
     assert.equal(made.soundLost, true);
   });
@@ -192,6 +215,7 @@ describe('what is sent', () => {
     const made = await preparePost(work({ source: breaks }));
     assert.ok('media' in made);
     assert.equal(made.media.name, 'beach.mp4');
+    assert.equal(made.ours, null, "a phone's own file says where it was filmed, so it is not passed on");
   });
 
   test('cancelling is not a failure', async () => {

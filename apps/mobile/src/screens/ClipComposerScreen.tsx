@@ -50,7 +50,8 @@ export function ClipComposerScreen({
   /** A camera to use in place of the browser's: for a test. */
   tools?: StudioTools;
   onBack: () => void;
-  onPosted: (post: CommunityPost) => void;
+  /** With its file, when that was made here. */
+  onPosted: (post: CommunityPost, file: Blob | null) => void;
   onToast: (message: string) => void;
   onWatch: () => void;
   /** The creator space, for somebody with a phone in their hand and nothing in mind. */
@@ -134,7 +135,7 @@ function Editing({
   unnamed: string | null; onNameSettled: () => void;
   caption: string; onCaption: (caption: string) => void;
   place: TaggedPlace | null; onPlace: (place: TaggedPlace | null) => void;
-  onBack: () => void; onPosted: (post: CommunityPost) => void; onToast: (message: string) => void;
+  onBack: () => void; onPosted: (post: CommunityPost, file: Blob | null) => void; onToast: (message: string) => void;
 }) {
   const wide = useWindowDimensions().width >= WIDE_FROM;
   const { source, opening, film } = useClipSource(picked);
@@ -162,7 +163,7 @@ function Editing({
   const refused = !asIs ? null : unplayable ? 'unopened' : tooMuch({ duration: length, size: picked.size });
   const ready = picked.kind === 'image' || (opening !== 'opening' && !refused);
 
-  const send = async ({ media, cover: picture, soundLost }: ReadyPost) => {
+  const send = async ({ media, cover: picture, soundLost, ours }: ReadyPost) => {
     setPhase({ is: 'sending' });
     // A clip posted without its sound has no song in it to name.
     const sound = muted || soundLost ? null : picked.song;
@@ -170,7 +171,7 @@ function Editing({
     if (result.ok) {
       onToast(t({ en: 'Posted.', th: 'ลงแล้ว', zh: '已发布。' }));
       // Somebody who left while it went up is told, and stays where they went.
-      if (here.current) onPosted(result.data);
+      if (here.current) onPosted(result.data, ours);
       return;
     }
     setPhase({ is: 'editing' });
