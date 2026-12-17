@@ -109,6 +109,8 @@ const EXACT: Readonly<Record<string, Localised>> = {
   INVALID_PHOTO: message('Choose a valid photo.', 'กรุณาเลือกรูปภาพที่ถูกต้อง', '请选择有效照片。'),
   INVALID_COMMUNITY_MEDIA: message('Choose a valid photo or video up to 25 MB.', 'เลือกรูปหรือวิดีโอที่ถูกต้อง ขนาดไม่เกิน 25 MB', '请选择不超过 25 MB 的有效照片或视频。'),
   COMMUNITY_QUOTA: message('That is 20 photos and clips in a day. You can post more tomorrow.', 'วันนี้ลงรูปและคลิปครบ 20 ชิ้นแล้ว ลงเพิ่มได้พรุ่งนี้', '今天已发布 20 个照片和短片，明天可以继续。'),
+  INSTAGRAM_FILE: message('Instagram stories take an MP4 clip or a JPEG photo. This post is neither.', 'สตอรี่ Instagram รับคลิป MP4 หรือรูป JPEG เท่านั้น โพสต์นี้ใช้ไม่ได้', 'Instagram 快拍只接受 MP4 短片或 JPEG 照片，此内容无法使用。'),
+  INSTAGRAM_NOT_CONNECTED: message('Connect an Instagram account first.', 'เชื่อมบัญชี Instagram ก่อน', '请先连接 Instagram 账户。'),
   INVALID_COMMUNITY_POST: message('Write something or attach a photo or video.', 'เขียนข้อความหรือแนบรูปหรือวิดีโอก่อนโพสต์', '请输入内容或添加照片或视频。'),
   INVALID_PROFILE: message('Check your profile information.', 'ตรวจสอบข้อมูลโปรไฟล์', '请检查个人资料。'),
   INVALID_PUSH_TOKEN: message('Notifications could not be registered on this device.', 'ไม่สามารถลงทะเบียนการแจ้งเตือนบนอุปกรณ์นี้', '无法在此设备上注册通知。'),

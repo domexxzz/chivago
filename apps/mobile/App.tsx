@@ -98,6 +98,7 @@ import { GuestActionProvider } from './src/components/GuestActionGate.tsx';
 import { setGuestSandboxActive } from './src/demo/mode.ts';
 import { useServerConfig } from './src/state/server-config.ts';
 import { promoScreen } from './src/navigation/promo-link.ts';
+import { takeInstagramLink, type InstagramLink } from './src/api/instagram.ts';
 import { UnfencedBand } from './src/components/UnfencedBand.tsx';
 import { ErrorBoundary } from './src/components/ErrorBoundary.tsx';
 
@@ -405,6 +406,20 @@ export default function App() {
     if (!promoOpened.current) { promoOpened.current = true; open(); }
     window.addEventListener('popstate', open);
     return () => window.removeEventListener('popstate', open);
+  }, [profileLoaded, authReady, localeReady, loggedIn, guest, nav.screen, nav.push]);
+
+  // The team's link for connecting Instagram, and the way back from it. Kept in the address until
+  // somebody is signed in, because the account it adds to is theirs.
+  const [instagramLink, setInstagramLink] = React.useState<InstagramLink | null>(null);
+  // Said once: settings opened again later are the ordinary settings.
+  React.useEffect(() => { if (nav.screen !== 'account') setInstagramLink(null); }, [nav.screen]);
+  React.useEffect(() => {
+    if (!profileLoaded || !authReady || !localeReady || !loggedIn || guest) return;
+    if (['login', 'register', 'onboarding'].includes(nav.screen)) return;
+    const link = takeInstagramLink();
+    if (!link) return;
+    setInstagramLink(link);
+    nav.push('account');
   }, [profileLoaded, authReady, localeReady, loggedIn, guest, nav.screen, nav.push]);
 
   /*
@@ -881,6 +896,7 @@ export default function App() {
             onBack={nav.pop}
             onToast={toast.show}
             onOpenLogin={() => nav.push('login')}
+            instagramLink={instagramLink}
           />
         );
 

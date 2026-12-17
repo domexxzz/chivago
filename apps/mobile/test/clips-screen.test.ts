@@ -48,6 +48,7 @@ describe('a clip that has just been posted', () => {
     'GET /community/clips': { clips: [one], next: null },
     'GET /community/clips/new': mine,
     'POST /community/posts/new/share': { shareCount: 1 },
+    'GET /community/posts/new/instagram-story': { account: null, story: null },
   };
   const film = () => new Blob(['film'], { type: 'video/mp4' });
   const posted = async (over: Partial<Parameters<typeof ClipsScreen>[0]> = {}) => {
@@ -61,9 +62,9 @@ describe('a clip that has just been posted', () => {
     const given = lendPhone();
     const { ui, net, offered } = await posted();
     assert.match(ui.text(), /Posted\. Share it too\?/);
-    await ui.press('Share to your story');
+    await ui.press('Share the clip');
     assert.equal(await given[0]!.text(), 'film');
-    assert.equal(ui.find('Share to your story'), undefined, 'the panel should close once the clip has been sent');
+    assert.equal(ui.find('Share the clip'), undefined, 'the panel should close once the clip has been sent');
     assert.ok(net.calls.some((c) => c.path.endsWith('/new/share')));
     assert.deepEqual(net.missing, [], 'the clip was fetched again');
     assert.deepEqual(offered, ['offered'], 'the app has to know, or Back from a place would open it again');
@@ -74,11 +75,11 @@ describe('a clip that has just been posted', () => {
     const given = lendPhone();
     const { ui } = await posted();
     await ui.press('Close');
-    assert.equal(ui.find('Share to your story'), undefined);
+    assert.equal(ui.find('Share the clip'), undefined);
     await ui.press('Share 0');
     assert.doesNotMatch(ui.text(), /Posted/);
     await settle();
-    await ui.press('Share to your story');
+    await ui.press('Share the clip');
     assert.equal(given.length, 1);
     ui.unmount();
   });
@@ -95,7 +96,7 @@ describe('a clip that has just been posted', () => {
     lendPhone();
     const { ui } = await posted({ justPosted: null });
     assert.match(ui.text(), /Squid boats/);
-    assert.equal(ui.find('Share to your story'), undefined);
+    assert.equal(ui.find('Share the clip'), undefined);
     ui.unmount();
   });
 });

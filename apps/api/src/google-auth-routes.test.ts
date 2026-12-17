@@ -65,7 +65,7 @@ test('set up: the browser goes to Google with a state cookie scoped to these two
 
 test('an off-site next is refused: an open redirect on a login route is a phishing kit', async () => {
   configure();
-  for (const next of ['//evil.example', 'https://evil.example']) {
+  for (const next of ['//evil.example', 'https://evil.example', '/\\evil.example', '/.//evil.example']) {
     const res = await app.request(`/auth/google?next=${encodeURIComponent(next)}`);
     const cookie = decodeURIComponent((res.headers.get('set-cookie') ?? '').split(';')[0]!.split('=').slice(1).join('='));
     assert.equal(cookie.split('|')[2], '/', next);

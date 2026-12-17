@@ -32,6 +32,8 @@ import { sweepOverdue } from './sla-service.ts';
 import { staleAssists } from './assist-service.ts';
 import { nothingToEscalate, sweep as escalationSweep } from './escalation-service.ts';
 import { drainMediaDeletions, migrateLegacyMedia } from './media-store.ts';
+import { instagramConfig } from './instagram-auth.ts';
+import { advanceOpenStories } from './instagram-story.ts';
 
 /** One scheduled job. */
 export interface Sweep {
@@ -256,6 +258,24 @@ export function buildSweeps(deps: SweepDeps): Sweep[] {
         } catch (err) {
           console.error('[chivago] media sweep failed', err);
         }
+      },
+    },
+    {
+      /*
+        Sparks on their way to an Instagram story. Instagram takes up to a
+        minute or so over a clip, and the traveller has usually closed the app
+        by then. Nothing is asked of Instagram while no story is on its way.
+
+        NOT WAITED FOR. One alarm runs these in turn and books the next when
+        all are done, and the first of them is the SOS escalation: a slow day
+        at Instagram must not hold that up. Every step of a story is claimed
+        in the database, so a pass that is cut short is picked up by the next.
+      */
+      name: 'instagram',
+      everyMs: 60_000,
+      run: () => {
+        const cfg = instagramConfig();
+        if (cfg) void advanceOpenStories(db, cfg).catch((err) => console.error('[chivago] instagram sweep failed', err));
       },
     },
   ];

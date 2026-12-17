@@ -149,7 +149,7 @@ describe('the share sheet', () => {
     lend('share', async (data: { files: File[] }) => { sent.push(data); });
     const { ui, went } = await open({ mine: true });
     await settle();
-    await ui.press('Share to your story');
+    await ui.press('Share the clip');
     assert.equal(sent[0]!.files[0]!.type, 'video/mp4');
     assert.deepEqual(went, ['counted', 'closed']);
     ui.unmount();
@@ -161,7 +161,7 @@ describe('the share sheet', () => {
     lend('share', async () => { throw Object.assign(new Error('no'), { name: 'NotAllowedError' }); });
     const { ui, went } = await open({ mine: true });
     await settle();
-    await ui.press('Share to your story');
+    await ui.press('Share the clip');
     assert.ok(ui.find('Save the file'));
     assert.deepEqual(went, []);
     ui.unmount();
@@ -175,8 +175,8 @@ describe('the share sheet', () => {
     lend('share', () => { asked += 1; return new Promise<void>((done) => { finish = done; }); });
     const { ui, went } = await open({ mine: true });
     await settle();
-    await ui.press('Share to your story');
-    await ui.press('Share to your story');
+    await ui.press('Share the clip');
+    await ui.press('Share the clip');
     assert.equal(asked, 1);
     assert.equal(ui.find('Save the file'), undefined);
     finish();

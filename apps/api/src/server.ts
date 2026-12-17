@@ -45,6 +45,8 @@ import {
 import { resolveLineSignIn } from './line-identity.ts';
 import { GOOGLE_OAUTH_COOKIE, googleAuthorizeUrl, googleConfig, googleSubFor } from './google-auth.ts';
 import { resolveGoogleSignIn } from './google-identity.ts';
+import { instagramRoutes } from './instagram-routes.ts';
+import { nextFrom } from './next-path.ts';
 import {
   ShopError, deleteReview as deleteShopReview, deleteShop, getShop, listReviews as listShopReviews,
   listShops, ownReview, ownedShop, recordShopEvent, recordShopTap, replyReview, reportShopReview,
@@ -1478,9 +1480,7 @@ app.get('/auth/line', (c) => {
   if (!cfg) return fail(c, 'NOT_FOUND', 'LINE sign-in is not set up on this server', 404);
   // Only ever back to this app. An open redirect on a login route hands a
   // phisher a link that starts on the real domain.
-  const raw = c.req.query('next') ?? '/';
-  const next = raw.startsWith('/') && !raw.startsWith('//') ? raw : '/';
-  const round = startRound(next);
+  const round = startRound(nextFrom(c.req.query('next')));
   c.header('set-cookie', [
     `${LINE_OAUTH_COOKIE}=${encodeURIComponent(packRound(round))}`,
     'Path=/auth/line', 'HttpOnly', 'SameSite=Lax', 'Secure',
@@ -1541,9 +1541,6 @@ app.get('/auth/line/callback', async (c) => {
   would land on a page of JSON. The callback still 404s: nobody reaches it
   without having been sent to Google first.
 */
-const nextFrom = (raw: string | undefined): string =>
-  raw && raw.startsWith('/') && !raw.startsWith('//') ? raw : '/';
-
 app.get('/auth/google', (c) => {
   const next = nextFrom(c.req.query('next'));
   const cfg = googleConfig();
@@ -1594,6 +1591,9 @@ app.get('/auth/google/callback', async (c) => {
 
   return back(`ok.${issueLinkCode(db, seen.userId)}.${seen.outcome}`);
 });
+
+/** Connecting an Instagram account, and sending a Spark to its story. Not a sign-in: see instagram-auth.ts. */
+instagramRoutes(app, () => db);
 
 app.post('/auth/register', async (c) => {
   if (!allowRegistration(clientAddress(c))) {

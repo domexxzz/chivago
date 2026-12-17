@@ -396,7 +396,8 @@ CREATE TABLE IF NOT EXISTS camera_incident_evidence (
 // 36: proofs.whole_items - a count beside the weight, for buyers who price by the piece.
 // 37: clips - a cover and a place on community posts, and who saved, followed and reported.
 // 38: community_posts.sound_key - the song a clip was filmed to, so its composer is named beside it.
-export const SCHEMA_VERSION = 38;
+// 39: a connected Instagram account, and the Sparks sent to its story.
+export const SCHEMA_VERSION = 39;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and

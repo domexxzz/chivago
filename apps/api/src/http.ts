@@ -31,6 +31,7 @@ import {
 import {
   CommunityPostNotFound, CommunityQuotaReached, InvalidCommunityMedia, InvalidCommunityPost,
 } from './community-service.ts';
+import { StoryRefused } from './instagram-story.ts';
 
 /**
  * What the auth middleware puts on the context.
@@ -203,6 +204,7 @@ export function handleError(c: Context, err: unknown) {
   if (err instanceof InvalidCommunityPost) return fail(c, 'INVALID_COMMUNITY_POST', err.message, 400);
   if (err instanceof CommunityQuotaReached) return fail(c, 'COMMUNITY_QUOTA', err.message, 429);
   if (err instanceof CommunityPostNotFound) return fail(c, 'NOT_FOUND', err.message, 404);
+  if (err instanceof StoryRefused) return fail(c, err.code, err.message, 409);
   if (err instanceof UnknownPlace) return fail(c, 'NOT_FOUND', err.message, 404);
   if (err instanceof StoryNotFound) return fail(c, 'NOT_FOUND', err.message, 404);
   if (err instanceof SelfVisitQuotaReached) {
