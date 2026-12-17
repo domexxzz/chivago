@@ -85,7 +85,7 @@ const bookOne = (user: string, overrides: Record<string, unknown> = {}, now = NO
   const hold = holdStay(db, user, stay(overrides) as never, now);
   const payment = startPayment(db, user, hold.id, 'promptpay', now);
   const settled = settlePayment(db, user, payment.id, 'paid', now);
-  assert.ok('reservationId' in settled, 'a paid paymentshould return the booking');
+  assert.ok('reservationId' in settled, 'a paid payment should return the booking');
   return settled as BookingView;
 };
 
@@ -219,8 +219,13 @@ describe('paying', () => {
   test('a failed payment keeps the hold so another method can be tried', () => {
     const hold = holdStay(db, 'traveller-a', stay() as never, NOW);
     const first = startPayment(db, 'traveller-a', hold.id, 'card', NOW);
-    const failed = settlePayment(db, 'traveller-a', first.id, 'failed', NOW);
-    assert.equal((failed as { status: string }).status, 'failed');
+    // Refused out loud: the app once read a declined payment as a booking.
+    assert.throws(
+      () => settlePayment(db, 'traveller-a', first.id, 'failed', NOW),
+      (error: InvalidBooking) => error.code === 'PAYMENT_DECLINED',
+    );
+    assert.equal((db.prepare('SELECT status FROM accommodation_payments WHERE id=?')
+      .get(first.id) as { status: string }).status, 'failed', 'the refusal must not undo the note of it');
     assert.equal((db.prepare('SELECT COUNT(*) n FROM accommodation_reservations').get() as { n: number }).n, 0);
     const second = startPayment(db, 'traveller-a', hold.id, 'promptpay', NOW);
     const booking = settlePayment(db, 'traveller-a', second.id, 'paid', NOW) as BookingView;

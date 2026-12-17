@@ -9,6 +9,7 @@ import { reservationLedger } from '../accommodation-desk.ts';
 import { roomBoard, roomsOf } from '../accommodation-rooms.ts';
 import { paymentSummary } from '../accommodation-payments.ts';
 import { OPS_VIEWS } from './accommodation-ops.ts';
+import { hotelFixture } from '../accommodation-fixture.ts';
 
 /*
   THE OPERATIONS SCREENS OVER THE WIRE.
@@ -195,6 +196,49 @@ describe('the console says whether the property can be booked', () => {
       'the gate that caught everybody out must be named, not implied');
   });
 
+  test('a room ready to sell does not say it is taking bookings while booking is off', async () => {
+    const published = hotelFixture();
+    const here = consoleRoutes(published.db);
+    const page = async () => {
+      published.db.prepare('UPDATE hosts SET api_key_hash=? WHERE id=?').run(hashApiKey(KEY), published.operatorId);
+      const login = await here.request('/login', {
+        method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ key: KEY, reviewer: 'Desk' }),
+      });
+      const session = /chivago_host=([^;]+)/.exec(login.headers.get('set-cookie') ?? '')?.[1] ?? '';
+      const res = await here.request(`/accommodations?id=${published.propertyId}&step=1`, {
+        headers: { cookie: `${SESSION_COOKIE}=${session}` },
+      });
+      return res.text();
+    };
+    published.db.prepare('UPDATE accommodation_inventory SET stay_date=date(stay_date,?)').run('+400 days');
+    published.db.prepare('UPDATE accommodation_room_rates SET stay_date=date(stay_date,?)').run('+400 days');
+    const before = process.env.CHIVAGO_STAY_BOOKING;
+    try {
+      delete process.env.CHIVAGO_STAY_BOOKING;
+      assert.match(await page(), /รอเปิดระบบจองในแอป/);
+      process.env.CHIVAGO_STAY_BOOKING = '1';
+      assert.doesNotMatch(await page(), /รอเปิดระบบจองในแอป/);
+    } finally {
+      if (before === undefined) delete process.env.CHIVAGO_STAY_BOOKING;
+      else process.env.CHIVAGO_STAY_BOOKING = before;
+    }
+  });
+
+  test('a night can be closed from the page and opened again', async () => {
+    await openOne();
+    const closed = () => (db.prepare('SELECT COUNT(*) n FROM accommodation_inventory WHERE stop_sell=1')
+      .get() as { n: number }).n;
+    const set = (stopSell: string) => post(`/accommodations/${propertyId}/stop-sell`,
+      { csrf, roomTypeId: roomId, startDate: ahead(5), endDate: ahead(6), stopSell });
+    assert.equal((await set('1')).status, 303);
+    assert.equal(closed(), 2);
+    assert.equal((await set('')).status, 303);
+    assert.equal(closed(), 0);
+    assert.equal((await post(`/accommodations/${propertyId}/stop-sell`, { roomTypeId: roomId })).status, 403,
+      'a forged post closed a night');
+  });
+
   test('THE BLOCKERS ARE IN THAI, WITH A LINK TO THE STEP THAT CLEARS EACH', async () => {
     const page = await (await get(`/accommodations?id=${propertyId}&step=1`)).text();
     assert.ok(page.includes('กรอกนโยบายที่พักให้ครบ'), 'a Thai console must say it in Thai');
@@ -293,6 +337,31 @@ describe('every button on those screens is reachable', () => {
     assert.equal((await post(`/accommodations/reservations/${made.id}/refund`,
       { csrf, propertyId, view: 'desk', amountTHB: '400' })).status, 303);
     assert.equal(paymentSummary(db, 'op-stay', made.id).paidTHB, 600);
+  });
+
+  test('a payment the app pretended is named as pretend, beside what is really owed', async () => {
+    const made = priced(3600);
+    const payment = db.prepare(`INSERT INTO accommodation_payments
+      (id,reservation_id,method,amount_thb,status,reference,demo,created_at,paid_at)
+      VALUES ('demo-1',?,'promptpay',3600,'paid','DEMO-1',1,?,?)`);
+    const at = new Date().toISOString();
+    payment.run(made.id, at, at);
+    const page = await (await get(`/accommodations?id=${propertyId}&view=desk&opsDate=${ahead(0)}`)).text();
+    assert.match(page, /แอปจำลองการจ่าย ฿3,600 ยังไม่ได้รับเงินจริง/);
+    assert.match(page, /class="ops-pay due"/);
+    assert.doesNotMatch(page, /class="ops-pay ok"/);
+  });
+
+  test('shutting a room on a full night says which night is now short', async () => {
+    const stay = { roomTypeId: roomId, guestName: 'Pim', guestPhone: '0811112222', rooms: '3', adults: '3', children: '0',
+      checkInDate: ahead(2), checkOutDate: ahead(3) };
+    svc.createReservation(db, 'op-stay', propertyId, stay);
+    const step = async () => (await get(`/accommodations?id=${propertyId}&step=4`)).text();
+    assert.doesNotMatch(await step(), /class="stay-unit-short"/);
+    const unitId = units()[0]!.id;
+    assert.equal((await post(`/accommodations/${propertyId}/rooms/${unitId}/status`,
+      { csrf, status: 'out_of_service' })).status, 303);
+    assert.match(await step(), new RegExp(`${ahead(2)} มีคนจองไว้ 3 ห้อง แต่ใช้ได้ 2 ห้อง`));
   });
 
   test('marking a room clean', async () => {

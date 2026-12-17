@@ -15,12 +15,16 @@ import { formatInteger } from '../i18n/format.ts';
   BOOKING A ROOM, IN FOUR SCREENS: review, who is coming, how they will pay,
   and what they ended up with.
 
-  NO MONEY MOVES HERE AND NONE IS ASKED FOR. The payment step is the shape of
-  a real one - a method, an amount, a reference, an instruction - and it
-  settles on a tap, because the server marks every payment of this build as a
-  demo. That is also why no card number field exists anywhere in this file and
-  why none should be added: a field that takes a card is a promise that
-  something on the other end is entitled to charge it, and nothing here is.
+  NO MONEY MOVES HERE AND NONE IS ASKED FOR. The online methods are the shape
+  of a real payment - an amount, a reference, an instruction - and settle on a
+  tap, because the server marks them as a demo. So every screen that mentions
+  one also says what is still owed at the property, which is all of it. That is
+  also why no card number field exists anywhere in this file and why none
+  should be added: a field that takes a card is a promise that something on the
+  other end is entitled to charge it, and nothing here is.
+
+  "BOOKED" NEEDS A RESERVATION. This screen once showed it for any answer that
+  was not an error, and a declined payment was one of those.
 
   The price is never sent up. Every step asks the server what the stay costs,
   so the number on screen is the server's number or the step fails.
@@ -60,13 +64,26 @@ const copy = {
   promptpay: { en: 'PromptPay', th: 'พร้อมเพย์', zh: 'PromptPay' },
   card: { en: 'Card', th: 'บัตรเครดิต/เดบิต', zh: '银行卡' },
   cash: { en: 'Pay at the property', th: 'ชำระที่ที่พัก', zh: '到店付款' },
-  demoBanner: {
-    en: 'Demo payment. No money moves and no card details are taken. The booking it writes is real: the room leaves the calendar.',
-    th: 'เป็นการชำระเงินจำลอง ไม่มีการตัดเงินและไม่รับข้อมูลบัตร แต่การจองเป็นจริง ห้องจะถูกตัดออกจากปฏิทิน',
-    zh: '演示付款。不会扣款，也不收集银行卡信息。但预订是真实的：房间会从日历中扣除。',
+  demoBanner: (amount: string) => ({
+    en: `This payment is a demo: nothing is taken and no card details are asked for. The booking is real, and you still pay ฿${amount} at the property.`,
+    th: `การชำระเงินนี้เป็นการจำลอง ไม่มีการตัดเงินและไม่ขอข้อมูลบัตร แต่การจองเป็นจริง และคุณยังต้องจ่าย ฿${amount} ที่ที่พัก`,
+    zh: `此付款仅为演示：不会扣款，也不会索取银行卡信息。但预订是真实的，您仍需到店支付 ฿${amount}。`,
+  }),
+  cashBanner: (amount: string) => ({
+    en: `Nothing to pay now. Pay ฿${amount} at the property when you arrive. The booking is real, so please cancel it if your plans change.`,
+    th: `ยังไม่ต้องจ่ายตอนนี้ จ่าย ฿${amount} ที่ที่พักตอนไปถึง การจองเป็นจริง หากเปลี่ยนแผนกรุณายกเลิก`,
+    zh: `现在无需付款，到店时支付 ฿${amount}。预订是真实的，如行程有变请取消。`,
+  }),
+  shared: {
+    en: 'The property receives this name, phone number and email with your dates, so it can prepare the room.',
+    th: 'ที่พักจะได้รับชื่อ เบอร์โทร อีเมล และวันที่เข้าพักของคุณ เพื่อเตรียมห้องให้',
+    zh: '住宿方会收到您的姓名、电话、邮箱及入住日期，以便准备房间。',
   },
+  bookCash: { en: 'Confirm, pay at the property', th: 'ยืนยันการจอง จ่ายที่ที่พัก', zh: '确认预订，到店付款' },
   payNow: { en: 'Complete demo payment', th: 'ยืนยันการชำระเงินจำลอง', zh: '完成演示付款' },
   payFail: { en: 'Simulate a declined payment', th: 'จำลองการชำระเงินไม่สำเร็จ', zh: '模拟付款失败' },
+  notBooked: { en: 'The room was not booked. Please try again.', th: 'ยังไม่ได้จองห้อง กรุณาลองอีกครั้ง', zh: '房间尚未预订，请重试。' },
+  due: (amount: string) => ({ en: `฿${amount} to pay at the property`, th: `จ่ายที่ที่พัก ฿${amount}`, zh: `到店支付 ฿${amount}` }),
   reference: { en: 'Booking reference', th: 'รหัสการจอง', zh: '预订编号' },
   showAtDesk: { en: 'Show this code at the front desk.', th: 'แสดงรหัสนี้ที่เคาน์เตอร์เช็กอิน', zh: '请在前台出示此编号。' },
   myStays: { en: 'See my bookings', th: 'ดูการจองของฉัน', zh: '查看我的预订' },
@@ -74,11 +91,18 @@ const copy = {
   working: { en: 'Working…', th: 'กำลังดำเนินการ…', zh: '处理中…' },
 };
 
+/** Paying at the property comes first: it is the only one that is not a demo. */
 const METHODS: { key: PaymentMethod; label: typeof copy.card; icon: React.ReactNode }[] = [
+  { key: 'cash_on_arrival', label: copy.cash, icon: <Banknote size={20} color={color.brand} /> },
   { key: 'promptpay', label: copy.promptpay, icon: <QrCode size={20} color={color.brand} /> },
   { key: 'card', label: copy.card, icon: <CreditCard size={20} color={color.brand} /> },
-  { key: 'cash_on_arrival', label: copy.cash, icon: <Banknote size={20} color={color.brand} /> },
 ];
+
+/** Refusals after which the room is no longer being kept for this person. */
+const HOLD_IS_GONE = new Set(['HOLD_EXPIRED', 'HOLD_CLOSED', 'HOLD_NOT_FOUND', 'SOLD_OUT', 'BOOKING_CLOSED']);
+
+/** The declined-card button is for whoever is building this, not for a guest. */
+const isDevelopment = typeof __DEV__ !== 'undefined' && __DEV__;
 
 const card = {
   padding: 16, borderRadius: radius.md, backgroundColor: color.surface,
@@ -133,12 +157,14 @@ export function StayBookingScreen({ stay, propertyName, roomName, onBack, onDone
   const [quote, setQuote] = React.useState<StayQuote | null>(null);
   const [hold, setHold] = React.useState<StayHold | null>(null);
   const [booking, setBooking] = React.useState<StayBooking | null>(null);
-  const [method, setMethod] = React.useState<PaymentMethod>('promptpay');
+  const [method, setMethod] = React.useState<PaymentMethod>('cash_on_arrival');
   const [guestName, setGuestName] = React.useState('');
   const [guestPhone, setGuestPhone] = React.useState('');
   const [guestEmail, setGuestEmail] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [problem, setProblem] = React.useState('');
+  /* Counted up to ask for the price again once a hold is lost. */
+  const [attempt, setAttempt] = React.useState(0);
   const countdown = useCountdown(step === 'pay' && hold ? hold.expiresAt : null);
 
   React.useEffect(() => {
@@ -148,7 +174,16 @@ export function StayBookingScreen({ stay, propertyName, roomName, onBack, onDone
       if (res.ok) setQuote(res.data); else setProblem(res.error);
     });
     return () => { live = false; };
-  }, [stay]);
+  }, [stay, attempt]);
+
+  /** Back to the room, with the reason on screen and today's price under it. */
+  const startOver = React.useCallback((reason: string) => {
+    setHold(null);
+    setQuote(null);
+    setProblem(reason);
+    setStep('review');
+    setAttempt((count) => count + 1);
+  }, []);
 
   /*
     A hold that runs out is not a failure to report: the room went back on
@@ -156,12 +191,8 @@ export function StayBookingScreen({ stay, propertyName, roomName, onBack, onDone
     room, rather than let them pay for a night somebody else now has.
   */
   React.useEffect(() => {
-    if (step === 'pay' && countdown.expired) {
-      setProblem(t(copy.expired));
-      setStep('review');
-      setHold(null);
-    }
-  }, [step, countdown.expired]);
+    if (step === 'pay' && countdown.expired && !busy) startOver(t(copy.expired));
+  }, [step, countdown.expired, busy, startOver]);
 
   const hold_ = async () => {
     if (!guestName.trim()) { setProblem(t(copy.nameNeeded)); return; }
@@ -175,15 +206,25 @@ export function StayBookingScreen({ stay, propertyName, roomName, onBack, onDone
     setStep('pay');
   };
 
+  const refuse = (code: string, reason: string) => {
+    if (HOLD_IS_GONE.has(code)) { startOver(reason); return; }
+    setProblem(reason);
+  };
+
   const settle = async (outcome: 'paid' | 'failed') => {
-    if (!hold) return;
+    if (!hold || busy) return;
     setBusy(true);
-    const started = await api.startStayPayment(hold.id, method);
-    if (!started.ok) { setBusy(false); setProblem(started.error); return; }
-    const settled = await api.settleStayPayment(started.data.id, outcome);
-    setBusy(false);
-    if (!settled.ok) { setProblem(settled.error); onToast(settled.error); return; }
     setProblem('');
+    const started = await api.startStayPayment(hold.id, method);
+    const settled = started.ok ? await api.settleStayPayment(started.data.id, outcome) : started;
+    setBusy(false);
+    if (!settled.ok) {
+      // The first tap went through and its answer was lost on the way back.
+      if (settled.code === 'ALREADY_PAID') { onToast(settled.error); onDone(); return; }
+      refuse(settled.code, settled.error);
+      return;
+    }
+    if (!settled.data.reservationId) { setProblem(t(copy.notBooked)); return; }
     setBooking(settled.data);
     setStep('done');
   };
@@ -210,7 +251,7 @@ export function StayBookingScreen({ stay, propertyName, roomName, onBack, onDone
           <Row left={t(copy.roomsWord(quote.rooms))} right={`฿${formatInteger(quote.nightlyTHB[0]?.priceTHB ?? 0)} ${t(copy.perNight)}`} />
           <View style={{ height: 1, backgroundColor: '#E6F0F4', marginTop: 12 }} />
           <Row left={t(copy.total)} right={`฿${formatInteger(quote.totalTHB)}`} strong />
-          {quote.availableRooms > 0 && quote.availableRooms <= 3
+          {(step === 'review' || step === 'guest') && quote.availableRooms > 0 && quote.availableRooms <= 3
             ? <View style={{ alignSelf: 'flex-start', marginTop: 12, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: '#FFF1E8' }}>
               <Label size={10} colour="#B4471C">{t(copy.roomsLeft(quote.availableRooms))}</Label>
             </View> : null}
@@ -229,6 +270,7 @@ export function StayBookingScreen({ stay, propertyName, roomName, onBack, onDone
           <Field label={t(copy.name)} value={guestName} onChange={setGuestName} />
           <Field label={t(copy.phone)} value={guestPhone} onChange={setGuestPhone} keyboard="phone-pad" />
           <Field label={t(copy.email)} value={guestEmail} onChange={setGuestEmail} keyboard="email-address" />
+          <Notice tone="info">{t(copy.shared)}</Notice>
           <Notice tone="info">{t(copy.held)}</Notice>
           <Button
             label={busy ? t(copy.working) : t(copy.holdRoom)} height={48} disabled={busy}
@@ -254,15 +296,17 @@ export function StayBookingScreen({ stay, propertyName, roomName, onBack, onDone
               }}
             >{entry.icon}<Body size={14} style={{ flex: 1 }}>{t(entry.label)}</Body></Pressable>;
           })}
-          <Notice tone="warn">{t(copy.demoBanner)}</Notice>
+          {method === 'cash_on_arrival'
+            ? <Notice tone="info">{t(copy.cashBanner(formatInteger(hold.quote.totalTHB)))}</Notice>
+            : <Notice tone="warn">{t(copy.demoBanner(formatInteger(hold.quote.totalTHB)))}</Notice>}
           <Button
-            label={busy ? t(copy.working) : t(copy.payNow)} height={48} disabled={busy}
+            label={t(busy ? copy.working : method === 'cash_on_arrival' ? copy.bookCash : copy.payNow)} height={48} disabled={busy}
             style={{ marginTop: 14 }} onPress={() => void settle('paid')}
           />
-          <Button
+          {isDevelopment && method !== 'cash_on_arrival' ? <Button
             label={t(copy.payFail)} variant="secondary" height={44} disabled={busy}
             style={{ marginTop: 10 }} onPress={() => void settle('failed')}
-          />
+          /> : null}
         </View> : null}
 
         {step === 'done' && booking ? <View style={[shadow.card, card, { alignItems: 'center', paddingVertical: 24 }]}>
@@ -270,6 +314,7 @@ export function StayBookingScreen({ stay, propertyName, roomName, onBack, onDone
           <Label size={9} style={{ marginTop: 12 }}>{t(copy.reference)}</Label>
           <Heading size={28} style={{ marginTop: 4 }}>{booking.reference}</Heading>
           <Body size={13} colour={color.neutral700} style={{ marginTop: 6, textAlign: 'center' }}>{t(copy.showAtDesk)}</Body>
+          {booking.dueTHB ? <Heading size={17} style={{ marginTop: 12 }}>{t(copy.due(formatInteger(booking.dueTHB)))}</Heading> : null}
           <Button label={t(copy.myStays)} height={46} style={{ marginTop: 18, alignSelf: 'stretch' }} onPress={onDone} />
         </View> : null}
       </View>

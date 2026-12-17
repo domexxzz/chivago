@@ -615,7 +615,7 @@ export interface StayPayment {
   amountTHB: number;
   status: string;
   reference: string;
-  /** Always true in this build. No money moves. */
+  /** A pretend payment: nothing was charged and the whole price is still owed. */
   demo: boolean;
   instruction: string;
   createdAt: string;
@@ -637,7 +637,9 @@ export interface StayBooking {
   adults: number;
   children: number;
   totalTHB: number | null;
-  status: 'confirmed' | 'checked_in' | 'checked_out' | 'cancelled';
+  /** What is still to pay at the property. Null when no price was agreed. */
+  dueTHB: number | null;
+  status: 'pending' | 'confirmed' | 'checked_in' | 'checked_out' | 'cancelled' | 'no_show';
   source: string;
   payment: StayPayment | null;
   cancellationPolicy: string;

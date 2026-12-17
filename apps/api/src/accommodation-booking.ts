@@ -4,7 +4,8 @@
  * ────────────────────────────────────────────────────────────────────────
  *  NO MONEY MOVES IN THIS FILE, AND NO CREDENTIAL IS EVER ACCEPTED.
  *
- *  Every payment it writes carries `demo = 1`. There is no provider client,
+ *  Every online payment it writes carries `demo = 1`, and no figure a hotel
+ *  reads as money received counts those rows. There is no provider client,
  *  no card number field, no bank token and no webhook: `settlePayment` is
  *  called by the app itself, which means anybody who can reach the endpoint
  *  can mark their own booking paid. That is acceptable for a pilot where the
@@ -16,9 +17,10 @@
  *    2. `demo` becomes 0 only on rows that webhook wrote;
  *    3. `CHIVAGO_DEMO_PAYMENTS` stops defaulting to on.
  *
- *  Until all three are done, `paymentsAreDemo()` answers true and every
- *  surface that shows a payment says so to the guest. A booking a traveller
- *  believes is paid, that no money backs, is worse than no booking at all.
+ *  Until all three are done, every surface that shows a payment says it was
+ *  pretend. A booking a traveller believes is paid, that no money backs, is
+ *  worse than no booking at all - which is also why the whole flow is closed
+ *  unless `CHIVAGO_STAY_BOOKING` opens it (accommodation-booking-policy.ts).
  * ────────────────────────────────────────────────────────────────────────
  *
  * The shape of the flow is the ordinary one, and it is deliberately not
@@ -29,38 +31,21 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { isCalendarDate } from '@chivago/core';
+import { isCalendarDate, islandDateKey } from '@chivago/core';
 import { row, rows, transact, type DB } from './db.ts';
-import { availabilityFor, sellableAcross, stayRestriction } from './accommodation-availability.ts';
+import {
+  availabilityFor, closedToDepartureOn, MAX_STAY_NIGHTS, nightsBetween, sellableAcross, stayRestriction,
+} from './accommodation-availability.ts';
+import {
+  assertMayHold, HOLD_MINUTES, InvalidBooking, MAX_ROOMS_PER_BOOKING, paymentsAreDemo, releaseOpenHolds,
+} from './accommodation-booking-policy.ts';
+import { paymentSummaryOf } from './accommodation-ledger.ts';
 import { bookingReference } from './accommodation-reference.ts';
 
-export class InvalidBooking extends Error {
-  readonly code: string;
-  constructor(message: string, code = 'INVALID_BOOKING') {
-    super(message);
-    this.name = 'InvalidBooking';
-    this.code = code;
-  }
-}
-
-/** How long a traveller has to finish paying before the room goes back on sale. */
-export const HOLD_MINUTES = 15;
+export { HOLD_MINUTES, InvalidBooking, paymentsAreDemo } from './accommodation-booking-policy.ts';
 
 export type PaymentMethod = 'promptpay' | 'card' | 'cash_on_arrival';
 const METHODS: readonly PaymentMethod[] = ['promptpay', 'card', 'cash_on_arrival'];
-
-/**
- * Whether this deployment's payments are make-believe.
- *
- * Reads the environment so that a real deployment can be made to fail loudly
- * rather than quietly pretending; today nothing sets it to '0', and the one
- * caller that matters is the guest-facing booking payload.
- */
-export const paymentsAreDemo = (env: Record<string, string | undefined> = process.env): boolean =>
-  (env.CHIVAGO_DEMO_PAYMENTS ?? '1') !== '0';
-
-const nightsBetween = (checkIn: string, checkOut: string): number =>
-  Math.round((Date.parse(`${checkOut}T00:00:00Z`) - Date.parse(`${checkIn}T00:00:00Z`)) / 86_400_000);
 
 const whole = (value: unknown, label: string, min = 0): number => {
   const parsed = Number(value);
@@ -120,7 +105,9 @@ interface PlanRow {
  * from the client. A price that arrives in a request body is a price the
  * client chose.
  */
-export function quoteStay(db: DB, request: StayRequest, now = new Date()): StayQuote {
+export function quoteStay(
+  db: DB, request: StayRequest, now = new Date(), options: { ignoreHoldId?: string } = {},
+): StayQuote {
   const checkIn = text(request.checkIn, 10);
   const checkOut = text(request.checkOut, 10);
   if (!isCalendarDate(checkIn) || !isCalendarDate(checkOut)) {
@@ -128,12 +115,22 @@ export function quoteStay(db: DB, request: StayRequest, now = new Date()): StayQ
   }
   const nights = nightsBetween(checkIn, checkOut);
   if (nights < 1) throw new InvalidBooking('Check-out must be after check-in.', 'INVALID_DATES');
-  if (nights > 60) throw new InvalidBooking('A stay may cover at most 60 nights.', 'INVALID_DATES');
+  if (nights > MAX_STAY_NIGHTS) {
+    throw new InvalidBooking(`A stay may cover at most ${MAX_STAY_NIGHTS} nights.`, 'INVALID_DATES');
+  }
 
-  const today = now.toISOString().slice(0, 10);
+  // The island's date, not UTC's: until seven in the morning they differ, and
+  // the UTC one would sell a room for last night.
+  const today = islandDateKey(now);
   if (checkIn < today) throw new InvalidBooking('That check-in date has passed.', 'INVALID_DATES');
 
   const rooms = whole(request.rooms, 'Rooms', 1);
+  if (rooms > MAX_ROOMS_PER_BOOKING) {
+    throw new InvalidBooking(
+      `At most ${MAX_ROOMS_PER_BOOKING} rooms can be booked at once. Please contact the property for a larger group.`,
+      'TOO_MANY_ROOMS',
+    );
+  }
   const adults = whole(request.adults, 'Adults', 1);
   const children = whole(request.children, 'Children', 0);
 
@@ -177,8 +174,10 @@ export function quoteStay(db: DB, request: StayRequest, now = new Date()): StayQ
     throw new InvalidBooking(`This rate covers at most ${plan.max_nights} night(s).`, 'STAY_RULE');
   }
 
-  const nightly = availabilityFor(db, plan.room_type_id, checkIn, checkOut, { now });
-  const restriction = stayRestriction(nightly);
+  const nightly = availabilityFor(db, plan.room_type_id, checkIn, checkOut, {
+    now, ignoreHoldId: options.ignoreHoldId,
+  });
+  const restriction = stayRestriction(nightly, closedToDepartureOn(db, plan.room_type_id, checkOut));
   if (restriction === 'no_inventory') throw new InvalidBooking('Those dates are not open for booking.', 'NO_INVENTORY');
   if (restriction === 'stay_restriction') throw new InvalidBooking('Those dates do not meet this rate\'s stay rules.', 'STAY_RULE');
 
@@ -237,6 +236,10 @@ export interface HoldView {
  * The quote is recomputed inside the same transaction that writes the hold,
  * so two people reaching the last room at once cannot both succeed: the second
  * one's `availabilityFor` already counts the first one's hold.
+ *
+ * Their own earlier hold is let go first, in the same transaction, so going
+ * back to change the dates does not compete with themselves - and if the new
+ * stay cannot be had, the rollback leaves the old hold standing.
  */
 export function holdStay(
   db: DB,
@@ -249,6 +252,8 @@ export function holdStay(
   if (guestName.length < 2) throw new InvalidBooking('Enter the name the room is for.', 'INVALID_GUEST');
 
   return transact(db, () => {
+    assertMayHold(db, userId, now);
+    releaseOpenHolds(db, userId, now);
     const quote = quoteStay(db, request, now);
     const id = randomUUID();
     const at = now.toISOString();
@@ -338,15 +343,35 @@ const paymentFrom = (record: {
   payload would be worse: somebody would scan it.
 */
 function instructionFor(method: PaymentMethod, amountTHB: number, demo: boolean): string {
+  if (method === 'cash_on_arrival') return 'Nothing is taken now. Pay at the property when you arrive.';
   const prefix = demo ? 'DEMO - no money will be taken. ' : '';
-  if (method === 'cash_on_arrival') {
-    return `${prefix}Pay ${amountTHB > 0 ? `${amountTHB} THB ` : ''}at the property when you arrive.`;
-  }
   if (method === 'promptpay') {
     return `${prefix}In a live deployment a PromptPay QR for ${amountTHB} THB would appear here. Confirm to continue.`;
   }
   return `${prefix}In a live deployment a card form for ${amountTHB} THB would appear here. Confirm to continue.`;
 }
+
+interface PaymentRow {
+  id: string; hold_id: string; method: string; amount_thb: number; status: string;
+  reference: string; demo: number; created_at: string; paid_at: string | null;
+}
+
+const closeHold = (db: DB, holdId: string, status: 'expired' | 'abandoned', now: Date): void => {
+  db.prepare('UPDATE accommodation_booking_holds SET status=?,updated_at=? WHERE id=?')
+    .run(status, now.toISOString(), holdId);
+};
+
+const failPayment = (db: DB, paymentId: string, reason: string): void => {
+  db.prepare("UPDATE accommodation_payments SET status='failed',failure_reason=? WHERE id=?")
+    .run(reason, paymentId);
+};
+
+/** Online money is only ever pretend here, so without the pretence there is none to take. */
+const assertMethodIsOffered = (method: string): void => {
+  if (method !== 'cash_on_arrival' && !paymentsAreDemo()) {
+    throw new InvalidBooking('Online payment is not available. Choose to pay at the property.', 'PAYMENT_UNAVAILABLE');
+  }
+};
 
 /**
  * Begin paying for a hold.
@@ -354,34 +379,47 @@ function instructionFor(method: PaymentMethod, amountTHB: number, demo: boolean)
  * `cash_on_arrival` records an amount of zero because nothing is collected
  * online; what is owed stays on the reservation. The row exists so that
  * "they chose to pay at the desk" is a fact in the database rather than the
- * absence of one.
+ * absence of one. It is not a demo row: nothing about it is pretend.
+ *
+ * One payment is in flight at a time. Asking again for the same method hands
+ * back the one already there, and choosing another method retires it.
  */
 export function startPayment(
   db: DB, userId: string, holdId: string, method: unknown, now = new Date(),
 ): PaymentView {
   const chosen = String(method ?? '') as PaymentMethod;
   if (!METHODS.includes(chosen)) throw new InvalidBooking('Choose a payment method.', 'INVALID_METHOD');
+  assertMethodIsOffered(chosen);
   const hold = holdOf(db, holdId, userId);
   if (hold.status === 'paid') throw new InvalidBooking('That booking is already paid.', 'ALREADY_PAID');
-  if (hold.status !== 'pending') throw new InvalidBooking('That booking is no longer open.', 'HOLD_CLOSED');
-  if (hold.expires_at <= now.toISOString()) {
-    db.prepare("UPDATE accommodation_booking_holds SET status='expired',updated_at=? WHERE id=?")
-      .run(now.toISOString(), hold.id);
+  if (hold.status === 'pending' && hold.expires_at <= now.toISOString()) {
+    closeHold(db, hold.id, 'expired', now);
     throw new InvalidBooking('That booking ran out of time. Please choose your room again.', 'HOLD_EXPIRED');
   }
+  if (hold.status !== 'pending') throw new InvalidBooking('That booking is no longer open.', 'HOLD_CLOSED');
 
-  const amount = chosen === 'cash_on_arrival' ? 0 : hold.total_thb;
+  const waiting = row<PaymentRow>(db.prepare(`SELECT * FROM accommodation_payments
+    WHERE hold_id=? AND method=? AND status='pending' ORDER BY created_at DESC LIMIT 1`).get(hold.id, chosen));
+  if (waiting) return paymentFrom(waiting);
+
   const id = randomUUID();
-  const reference = `${paymentsAreDemo() ? 'DEMO' : 'PAY'}-${id.replace(/-/g, '').slice(0, 10).toUpperCase()}`;
-  db.prepare(`INSERT INTO accommodation_payments
-    (id,hold_id,method,amount_thb,status,reference,demo,created_at)
-    VALUES (?,?,?,?,'pending',?,?,?)`).run(
-    id, hold.id, chosen, amount, reference, paymentsAreDemo() ? 1 : 0, now.toISOString(),
-  );
-  return paymentFrom({
-    id, hold_id: hold.id, method: chosen, amount_thb: amount, status: 'pending',
-    reference, demo: paymentsAreDemo() ? 1 : 0, created_at: now.toISOString(), paid_at: null,
+  const demo = chosen === 'cash_on_arrival' ? 0 : 1;
+  const record: PaymentRow = {
+    id, hold_id: hold.id, method: chosen, status: 'pending', demo,
+    amount_thb: demo ? hold.total_thb : 0,
+    reference: `${demo ? 'DEMO' : 'PAY'}-${id.replace(/-/g, '').slice(0, 10).toUpperCase()}`,
+    created_at: now.toISOString(), paid_at: null,
+  };
+  transact(db, () => {
+    db.prepare(`UPDATE accommodation_payments SET status='failed',failure_reason='Another method was chosen.'
+      WHERE hold_id=? AND status='pending'`).run(hold.id);
+    db.prepare(`INSERT INTO accommodation_payments
+      (id,hold_id,method,amount_thb,status,reference,demo,created_at)
+      VALUES (?,?,?,?,'pending',?,?,?)`).run(
+      id, hold.id, chosen, record.amount_thb, record.reference, demo, record.created_at,
+    );
   });
+  return paymentFrom(record);
 }
 
 export interface BookingView {
@@ -399,6 +437,8 @@ export interface BookingView {
   adults: number;
   children: number;
   totalTHB: number | null;
+  /** What is still to be paid at the property. A demo payment never lowers it. */
+  dueTHB: number;
   status: string;
   source: string;
   payment: PaymentView | null;
@@ -407,77 +447,95 @@ export interface BookingView {
   createdAt: string;
 }
 
+type Settlement = { booking: BookingView } | { refused: InvalidBooking };
+
+const refuse = (message: string, code: string): Settlement => ({ refused: new InvalidBooking(message, code) });
+
+/** The reservation itself, and the payment and hold that now point at it. */
+const writeBooking = (db: DB, hold: HoldRow, paymentId: string, now: Date): BookingView => {
+  const reservationId = randomUUID();
+  const at = now.toISOString();
+  db.prepare(`INSERT INTO accommodation_reservations
+    (id,property_id,room_type_id,rate_plan_id,user_id,reference,guest_name,guest_phone,guest_email,
+     check_in_date,check_out_date,adults,children,rooms,total_thb,status,source,note,created_at,updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'confirmed','traveller',?,?,?)`).run(
+    reservationId, hold.property_id, hold.room_type_id, hold.rate_plan_id, hold.user_id,
+    bookingReference(db), hold.guest_name, hold.guest_phone, hold.guest_email,
+    hold.check_in_date, hold.check_out_date, hold.adults, hold.children, hold.rooms,
+    hold.total_thb, hold.note, at, at,
+  );
+  db.prepare("UPDATE accommodation_payments SET status='paid',paid_at=?,reservation_id=? WHERE id=?")
+    .run(at, reservationId, paymentId);
+  db.prepare("UPDATE accommodation_booking_holds SET status='paid',reservation_id=?,updated_at=? WHERE id=?")
+    .run(reservationId, at, hold.id);
+  return bookingById(db, reservationId);
+};
+
+const settleWithin = (
+  db: DB, userId: string, paymentId: string, outcome: 'paid' | 'failed', now: Date,
+): Settlement => {
+  const payment = row<PaymentRow>(db.prepare(`SELECT p.* FROM accommodation_payments p
+    JOIN accommodation_booking_holds h ON h.id=p.hold_id
+    WHERE p.id=? AND h.user_id=?`).get(paymentId, userId));
+  if (!payment) return refuse('No payment of yours has that id.', 'PAYMENT_NOT_FOUND');
+
+  const hold = holdOf(db, payment.hold_id, userId);
+  if (hold.status === 'paid' && hold.reservation_id) return { booking: bookingById(db, hold.reservation_id) };
+  if (hold.status === 'expired' || (hold.status === 'pending' && hold.expires_at <= now.toISOString())) {
+    failPayment(db, payment.id, 'The booking ran out of time.');
+    closeHold(db, hold.id, 'expired', now);
+    return refuse('That booking ran out of time before payment landed.', 'HOLD_EXPIRED');
+  }
+  if (hold.status !== 'pending') return refuse('That booking is no longer open.', 'HOLD_CLOSED');
+  if (payment.status !== 'pending') return refuse('That payment is closed. Start a new one.', 'PAYMENT_CLOSED');
+
+  if (outcome === 'failed') {
+    failPayment(db, payment.id, 'Declined in demo flow.');
+    return refuse('The payment was declined. Nothing was booked and nothing was taken.', 'PAYMENT_DECLINED');
+  }
+  assertMethodIsOffered(payment.method);
+
+  /*
+    THE LAST AVAILABILITY CHECK, and the one that matters.
+
+    The hold already claimed the rooms, so this should always pass - it is
+    here for the case it does not: an operator closing rooms, or shrinking
+    the physical room count, between the hold and the payment. Taking money
+    for a room that stopped existing is the one outcome worth a second query.
+    The hold itself is excluded, or it would count against its own booking.
+  */
+  const nightly = availabilityFor(db, hold.room_type_id, hold.check_in_date, hold.check_out_date, {
+    ignoreHoldId: hold.id, now,
+  });
+  if (sellableAcross(nightly) < hold.rooms) {
+    failPayment(db, payment.id, 'Rooms were withdrawn before payment completed.');
+    closeHold(db, hold.id, 'abandoned', now);
+    return refuse('Those rooms were withdrawn before your payment finished. Nothing was taken.', 'SOLD_OUT');
+  }
+  return { booking: writeBooking(db, hold, payment.id, now) };
+};
+
 /**
  * Settle a payment, and only then write the reservation.
  *
- * `outcome` exists so the unhappy path can be walked in a demo and in tests:
- * a failed payment leaves the hold pending, because the guest may try another
- * method inside the window they still have.
+ * ANSWERS WITH A BOOKING OR THROWS. It used to hand back the payment when one
+ * was declined, with a 200 around it, and the app read anything that was not
+ * an error as a booking: the guest saw "booked", with the payment's reference
+ * where the booking's should have been, for a room nobody had reserved.
+ *
+ * `outcome` exists so the unhappy path can be walked in a demo and in tests.
+ * A declined payment leaves the hold pending, because the guest may try
+ * another method inside the window they still have.
+ *
+ * The refusal is thrown OUTSIDE the transaction, on purpose: thrown inside, it
+ * would roll back the very marks that say why the payment failed.
  */
 export function settlePayment(
   db: DB, userId: string, paymentId: string, outcome: 'paid' | 'failed' = 'paid', now = new Date(),
-): BookingView | PaymentView {
-  return transact(db, () => {
-    const payment = row<{
-      id: string; hold_id: string; method: string; amount_thb: number; status: string;
-      reference: string; demo: number; created_at: string; paid_at: string | null;
-    }>(db.prepare(`SELECT p.* FROM accommodation_payments p
-      JOIN accommodation_booking_holds h ON h.id=p.hold_id
-      WHERE p.id=? AND h.user_id=?`).get(paymentId, userId));
-    if (!payment) throw new InvalidBooking('No payment of yours has that id.', 'PAYMENT_NOT_FOUND');
-
-    const hold = holdOf(db, payment.hold_id, userId);
-    if (hold.status === 'paid' && hold.reservation_id) return bookingById(db, hold.reservation_id);
-    if (payment.status === 'paid') return paymentFrom(payment);
-
-    if (outcome === 'failed') {
-      db.prepare("UPDATE accommodation_payments SET status='failed',failure_reason=? WHERE id=?")
-        .run('Declined in demo flow.', payment.id);
-      return paymentFrom({ ...payment, status: 'failed' });
-    }
-
-    if (hold.expires_at <= now.toISOString()) {
-      db.prepare("UPDATE accommodation_booking_holds SET status='expired',updated_at=? WHERE id=?")
-        .run(now.toISOString(), hold.id);
-      throw new InvalidBooking('That booking ran out of time before payment landed.', 'HOLD_EXPIRED');
-    }
-
-    /*
-      THE LAST AVAILABILITY CHECK, and the one that matters.
-
-      The hold already claimed the rooms, so this should always pass - it is
-      here for the case it does not: an operator closing rooms, or shrinking
-      the physical room count, between the hold and the payment. Taking money
-      for a room that stopped existing is the one outcome worth a second query.
-      The hold itself is excluded, or it would count against its own booking.
-    */
-    const nightly = availabilityFor(db, hold.room_type_id, hold.check_in_date, hold.check_out_date, {
-      ignoreHoldId: hold.id, now,
-    });
-    if (sellableAcross(nightly) < hold.rooms) {
-      db.prepare("UPDATE accommodation_payments SET status='failed',failure_reason=? WHERE id=?")
-        .run('Rooms were withdrawn before payment completed.', payment.id);
-      db.prepare("UPDATE accommodation_booking_holds SET status='abandoned',updated_at=? WHERE id=?")
-        .run(now.toISOString(), hold.id);
-      throw new InvalidBooking('Those rooms were withdrawn before your payment finished. Nothing was taken.', 'SOLD_OUT');
-    }
-
-    const reservationId = randomUUID();
-    const at = now.toISOString();
-    db.prepare(`INSERT INTO accommodation_reservations
-      (id,property_id,room_type_id,rate_plan_id,user_id,reference,guest_name,guest_phone,guest_email,
-       check_in_date,check_out_date,adults,children,rooms,total_thb,status,source,note,created_at,updated_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'confirmed','traveller',?,?,?)`).run(
-      reservationId, hold.property_id, hold.room_type_id, hold.rate_plan_id, userId,
-      bookingReference(db), hold.guest_name, hold.guest_phone, hold.guest_email,
-      hold.check_in_date, hold.check_out_date, hold.adults, hold.children, hold.rooms,
-      hold.total_thb, hold.note, at, at,
-    );
-    db.prepare("UPDATE accommodation_payments SET status='paid',paid_at=? WHERE id=?").run(at, payment.id);
-    db.prepare("UPDATE accommodation_booking_holds SET status='paid',reservation_id=?,updated_at=? WHERE id=?")
-      .run(reservationId, at, hold.id);
-    return bookingById(db, reservationId);
-  });
+): BookingView {
+  const settled = transact(db, () => settleWithin(db, userId, paymentId, outcome, now));
+  if ('refused' in settled) throw settled.refused;
+  return settled.booking;
 }
 
 interface ReservationRow {
@@ -497,12 +555,9 @@ const RESERVATION_SELECT = `SELECT r.*, p.name_th property_name_th, p.name_en pr
   LEFT JOIN accommodation_rate_plans rp ON rp.id=r.rate_plan_id`;
 
 const viewFrom = (db: DB, record: ReservationRow): BookingView => {
-  const payment = row<{
-    id: string; hold_id: string; method: string; amount_thb: number; status: string;
-    reference: string; demo: number; created_at: string; paid_at: string | null;
-  }>(db.prepare(`SELECT pay.* FROM accommodation_payments pay
+  const payment = row<PaymentRow>(db.prepare(`SELECT pay.* FROM accommodation_payments pay
     JOIN accommodation_booking_holds h ON h.id=pay.hold_id
-    WHERE h.reservation_id=? ORDER BY pay.created_at DESC LIMIT 1`).get(record.id));
+    WHERE h.reservation_id=? ORDER BY pay.status='paid' DESC, pay.created_at DESC LIMIT 1`).get(record.id));
   return {
     reservationId: record.id,
     reference: record.reference,
@@ -518,6 +573,7 @@ const viewFrom = (db: DB, record: ReservationRow): BookingView => {
     adults: record.adults,
     children: record.children,
     totalTHB: record.total_thb,
+    dueTHB: paymentSummaryOf(db, record.id, record.total_thb).dueTHB,
     status: record.status,
     source: record.source,
     payment: payment ? paymentFrom(payment) : null,
@@ -561,10 +617,9 @@ export function cancelTravellerBooking(
       .get(reservationId, userId));
     if (!found) throw new InvalidBooking('No booking of yours has that id.', 'NOT_FOUND');
     if (found.status === 'cancelled') return viewFrom(db, found);
-    if (found.status !== 'confirmed') {
-      throw new InvalidBooking('That stay has already started. Please speak to the property.', 'ALREADY_STARTED');
-    }
-    if (found.check_in_date < now.toISOString().slice(0, 10)) {
+    const started = !['pending', 'confirmed'].includes(found.status)
+      || found.check_in_date < islandDateKey(now);
+    if (started) {
       throw new InvalidBooking('That stay has already started. Please speak to the property.', 'ALREADY_STARTED');
     }
     const at = now.toISOString();
@@ -575,26 +630,47 @@ export function cancelTravellerBooking(
   });
 }
 
-/** A traveller's open holds, so a half-finished booking can be resumed. */
+/**
+ * A traveller's open holds, so a half-finished booking can be resumed.
+ *
+ * Each is priced WITHOUT COUNTING ITSELF. Counted, a hold on the last room
+ * reads as sold out to the one person holding it, and the list answered 500.
+ * One whose room really has gone - the rate withdrawn, the property taken
+ * offline - is left out, because it cannot be paid for either.
+ */
 export function openHolds(db: DB, userId: string, now = new Date()): HoldView[] {
   expireHolds(db, now);
   return rows<HoldRow>(db.prepare(
     "SELECT * FROM accommodation_booking_holds WHERE user_id=? AND status='pending' ORDER BY created_at DESC",
-  ).all(userId)).map((hold) => ({
-    id: hold.id,
-    status: hold.status,
-    expiresAt: hold.expires_at,
-    guestName: hold.guest_name,
-    guestPhone: hold.guest_phone,
-    guestEmail: hold.guest_email,
-    reservationId: hold.reservation_id,
-    quote: quoteStay(db, {
+  ).all(userId)).flatMap((hold) => {
+    const quote = quoteForHold(db, hold, now);
+    return quote ? [{
+      id: hold.id,
+      status: hold.status,
+      expiresAt: hold.expires_at,
+      guestName: hold.guest_name,
+      guestPhone: hold.guest_phone,
+      guestEmail: hold.guest_email,
+      reservationId: hold.reservation_id,
+      quote,
+    }] : [];
+  });
+}
+
+const quoteForHold = (db: DB, hold: HoldRow, now: Date): StayQuote | null => {
+  try {
+    const quote = quoteStay(db, {
       roomTypeId: hold.room_type_id, ratePlanId: hold.rate_plan_id,
       checkIn: hold.check_in_date, checkOut: hold.check_out_date,
       rooms: hold.rooms, adults: hold.adults, children: hold.children,
-    }, now),
-  }));
-}
+    }, now, { ignoreHoldId: hold.id });
+    // The price they agreed to is the one they will pay, whatever it is today.
+    return { ...quote, totalTHB: hold.total_thb };
+  } catch (err) {
+    if (err instanceof InvalidBooking) return null;
+    throw err;
+  }
+};
 
 /**
  * Give an inquiry that became a booking a real room.
@@ -625,6 +701,9 @@ export function allocateForInquiry(
   const checkOut = text(args.checkOutDate, 10);
   if (!isCalendarDate(checkIn) || !isCalendarDate(checkOut) || checkOut <= checkIn) {
     throw new InvalidBooking('Choose valid check-in and check-out dates for the stay.', 'INVALID_DATES');
+  }
+  if (nightsBetween(checkIn, checkOut) > MAX_STAY_NIGHTS) {
+    throw new InvalidBooking(`A stay may cover at most ${MAX_STAY_NIGHTS} nights.`, 'INVALID_DATES');
   }
   const rooms = whole(args.rooms ?? 1, 'Rooms', 1);
   const adults = whole(args.adults ?? 1, 'Adults', 1);

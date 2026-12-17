@@ -128,6 +128,7 @@ import {
   InvalidBooking, cancelTravellerBooking, holdStay, openHolds, quoteStay, settlePayment,
   startPayment, travellerBookings,
 } from './accommodation-booking.ts';
+import { stayBookingIsOpen } from './accommodation-booking-policy.ts';
 import { readListingPhoto } from './listing-details.ts';
 import { checkedInToday, checkIn } from './checkin-service.ts';
 import { exploredFor, recordSelfVisit, selfReportedProvincesFor, selfVisitsFor } from './visit-service.ts';
@@ -3701,18 +3702,32 @@ app.post('/inquiries/:id/booking/cancel', (c) => {
   acceptable because of that. A real payment rail moves settlement behind a
   provider webhook; until then this is the pretend-money surface and it is
   deliberately the only one.
+
+  OFF UNLESS `CHIVAGO_STAY_BOOKING=1`. Every step that leads to a new booking
+  asks `bookingClosed` first. Reading your own bookings and cancelling one do
+  not: switching booking off must not strand somebody who already has a room.
 */
 
-/** SOLD_OUT is a 409: the request was well formed and the world moved. */
+/** The refusals that are not simply a badly formed request. */
+const BOOKING_STATUS: Readonly<Record<string, 402 | 409 | 429>> = {
+  SOLD_OUT: 409, PAYMENT_DECLINED: 402, TOO_MANY_HOLDS: 429,
+};
+
 const bookingFailure = (c: Context<AppEnv>, err: unknown): Response => {
   if (err instanceof InvalidBooking) {
-    return fail(c, err.code, err.message, err.code === 'SOLD_OUT' ? 409 : 400);
+    return fail(c, err.code, err.message, BOOKING_STATUS[err.code] ?? 400);
   }
   throw err;
 };
 
+const bookingClosed = (c: Context<AppEnv>): Response | null => stayBookingIsOpen() ? null : fail(
+  c, 'BOOKING_CLOSED', 'Rooms cannot be booked in the app yet. You can ask the property a question instead.', 403,
+);
+
 /** What a stay would cost and whether it can be had. Claims nothing. */
 app.post('/accommodation/quote', async (c) => {
+  const closed = bookingClosed(c);
+  if (closed) return closed;
   const body = await c.req.json().catch(() => ({})) as Record<string, unknown>;
   try {
     return ok(c, quoteStay(db, body as never));
@@ -3727,6 +3742,8 @@ app.post('/accommodation/quote', async (c) => {
   request is a total the client chose.
 */
 app.post('/accommodation/holds', async (c) => {
+  const closed = bookingClosed(c);
+  if (closed) return closed;
   const body = await c.req.json().catch(() => ({})) as Record<string, unknown>;
   try {
     return ok(c, holdStay(db, userId(c), body as never));
@@ -3740,6 +3757,8 @@ app.get('/accommodation/holds', (c) => {
 });
 
 app.post('/accommodation/holds/:id/payment', async (c) => {
+  const closed = bookingClosed(c);
+  if (closed) return closed;
   const body = await c.req.json().catch(() => ({})) as { method?: unknown };
   try {
     return ok(c, startPayment(db, userId(c), c.req.param('id'), body.method));
@@ -3754,6 +3773,8 @@ app.post('/accommodation/holds/:id/payment', async (c) => {
   the tests for what a decline leaves behind.
 */
 app.post('/accommodation/payments/:id/settle', async (c) => {
+  const closed = bookingClosed(c);
+  if (closed) return closed;
   const body = await c.req.json().catch(() => ({})) as { outcome?: unknown };
   const outcome = body.outcome === 'failed' ? 'failed' : 'paid';
   try {

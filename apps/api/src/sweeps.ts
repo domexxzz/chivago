@@ -34,6 +34,7 @@ import { nothingToEscalate, sweep as escalationSweep } from './escalation-servic
 import { drainMediaDeletions, migrateLegacyMedia } from './media-store.ts';
 import { instagramConfig } from './instagram-auth.ts';
 import { advanceOpenStories } from './instagram-story.ts';
+import { purgeStaleHolds } from './accommodation-booking-policy.ts';
 
 /** One scheduled job. */
 export interface Sweep {
@@ -98,7 +99,7 @@ export interface SweepDeps {
 }
 
 /**
- * The six jobs, in the order they were declared in `server.ts`.
+ * The jobs. The first six are in the order they were declared in `server.ts`.
  *
  * Built rather than exported as a constant, because each closes over the
  * database handle and the transports, and on Workers those do not exist until
@@ -276,6 +277,19 @@ export function buildSweeps(deps: SweepDeps): Sweep[] {
       run: () => {
         const cfg = instagramConfig();
         if (cfg) void advanceOpenStories(db, cfg).catch((err) => console.error('[chivago] instagram sweep failed', err));
+      },
+    },
+    {
+      // A room booking nobody finished holds a name and a phone number. They
+      // go after a month; see `purgeStaleHolds`. Hourly; nobody is waiting.
+      name: 'stay-holds',
+      everyMs: 3_600_000,
+      run: () => {
+        try {
+          purgeStaleHolds(db);
+        } catch (err) {
+          console.error('[chivago] stay hold sweep failed', err);
+        }
       },
     },
   ];

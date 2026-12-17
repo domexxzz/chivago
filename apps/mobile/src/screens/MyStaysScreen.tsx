@@ -33,10 +33,12 @@ const copy = {
   nights: (n: number) => ({ en: n === 1 ? '1 night' : `${n} nights`, th: `${n} คืน`, zh: `${n} 晚` }),
   roomsWord: (n: number) => ({ en: n === 1 ? '1 room' : `${n} rooms`, th: `${n} ห้อง`, zh: `${n} 间` }),
   status: {
+    pending: { en: 'Waiting for the property', th: 'รอที่พักยืนยัน', zh: '等待住宿方确认' },
     confirmed: { en: 'Confirmed', th: 'ยืนยันแล้ว', zh: '已确认' },
     checked_in: { en: 'Checked in', th: 'เช็กอินแล้ว', zh: '已入住' },
     checked_out: { en: 'Stay finished', th: 'เข้าพักเสร็จสิ้น', zh: '已完成' },
     cancelled: { en: 'Cancelled', th: 'ยกเลิกแล้ว', zh: '已取消' },
+    no_show: { en: 'Did not arrive', th: 'ไม่ได้เข้าพัก', zh: '未入住' },
   },
   cancelPolicy: { en: 'Cancellation', th: 'การยกเลิก', zh: '取消政策' },
   cancel: { en: 'Cancel this booking', th: 'ยกเลิกการจองนี้', zh: '取消此预订' },
@@ -46,8 +48,21 @@ const copy = {
     th: 'ห้องจะกลับไปเปิดขายทันที ส่วนการคืนเงินเป็นไปตามนโยบายด้านบนและดำเนินการโดยที่พัก',
     zh: '房间将立即重新开放预订。退款依照上述政策，由住宿方办理。',
   },
-  demoPaid: { en: 'Paid in demo mode — no money changed hands.', th: 'ชำระเงินแบบจำลอง ไม่มีการตัดเงินจริง', zh: '演示付款 — 未实际扣款。' },
+  due: (amount: string) => ({ en: `฿${amount} to pay at the property`, th: `จ่ายที่ที่พัก ฿${amount}`, zh: `到店支付 ฿${amount}` }),
+  demoPaid: {
+    en: 'The payment made in the app was a demo. No money was taken.',
+    th: 'การชำระเงินในแอปเป็นการจำลอง ยังไม่มีการตัดเงิน',
+    zh: '在 App 内的付款仅为演示，并未扣款。',
+  },
 };
+
+/** The stays a guest can still turn up for, and so still has to pay for. */
+const isAhead = (booking: StayBooking): boolean =>
+  booking.status === 'pending' || booking.status === 'confirmed' || booking.status === 'checked_in';
+
+/** The property decides about a stay that has begun; before that the guest can. */
+const canCancel = (booking: StayBooking): boolean =>
+  booking.status === 'pending' || booking.status === 'confirmed';
 
 export function MyStaysScreen({ onBack, onToast }: { onBack: () => void; onToast: (message: string) => void }) {
   const mine = useAsync(() => api.myStays(), []);
@@ -74,7 +89,8 @@ export function MyStaysScreen({ onBack, onToast }: { onBack: () => void; onToast
           : mine.error ? <ErrorState message={mine.error} onRetry={mine.reload} />
             : !mine.data?.length ? <Body size={14} colour={color.neutral700} style={{ marginTop: 20 }}>{t(copy.empty)}</Body>
               : mine.data.map((booking) => {
-                const gone = booking.status === 'cancelled' || booking.status === 'checked_out';
+                const gone = !isAhead(booking);
+                const missed = booking.status === 'cancelled' || booking.status === 'no_show';
                 return <View key={booking.reservationId} style={[shadow.card, {
                   marginTop: 14, padding: 16, borderRadius: radius.md, borderWidth: 1,
                   borderColor: gone ? '#E2E8EC' : '#DCEFF5',
@@ -101,9 +117,9 @@ export function MyStaysScreen({ onBack, onToast }: { onBack: () => void; onToast
                     <View style={{ alignItems: 'flex-end' }}>
                       <View style={{
                         paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999,
-                        backgroundColor: booking.status === 'cancelled' ? '#F2E6E6' : '#E5F7EA',
+                        backgroundColor: missed ? '#F2E6E6' : '#E5F7EA',
                       }}>
-                        <Label size={9} colour={booking.status === 'cancelled' ? '#A33A2B' : '#087F3D'}>
+                        <Label size={9} colour={missed ? '#A33A2B' : '#087F3D'}>
                           {t(copy.status[booking.status])}
                         </Label>
                       </View>
@@ -113,11 +129,14 @@ export function MyStaysScreen({ onBack, onToast }: { onBack: () => void; onToast
                     </View>
                   </View>
 
-                  {booking.payment?.demo
-                    ? <Body size={13} colour="#744A00" style={{ marginTop: 10 }}>{t(copy.demoPaid)}</Body>
+                  {!gone && booking.dueTHB
+                    ? <Body size={14} style={{ marginTop: 10 }}>{t(copy.due(formatInteger(booking.dueTHB)))}</Body>
+                    : null}
+                  {!gone && booking.payment?.demo
+                    ? <Body size={13} colour="#744A00" style={{ marginTop: 4 }}>{t(copy.demoPaid)}</Body>
                     : null}
 
-                  {booking.status === 'confirmed' ? <>
+                  {canCancel(booking) ? <>
                     <View style={{ marginTop: 12 }}>
                       <Label size={9}>{t(copy.cancelPolicy)}</Label>
                       <Body size={13} colour={color.neutral700} style={{ marginTop: 2 }}>{booking.cancellationPolicy}</Body>

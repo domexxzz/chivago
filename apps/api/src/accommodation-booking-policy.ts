@@ -1,0 +1,113 @@
+/**
+ * Whether the app may take a room booking at all, and how much of a hotel one
+ * person may claim while it does.
+ *
+ * Kept apart from `accommodation-booking.ts`, which is the flow itself. These
+ * are the decisions somebody will want to change without reading the flow.
+ */
+
+import { islandDateKey } from '@chivago/core';
+import { row, type DB } from './db.ts';
+
+export class InvalidBooking extends Error {
+  readonly code: string;
+  constructor(message: string, code = 'INVALID_BOOKING') {
+    super(message);
+    this.name = 'InvalidBooking';
+    this.code = code;
+  }
+}
+
+type Env = Record<string, string | undefined>;
+
+/**
+ * Whether travellers may book a room in the app. OFF UNTIL SOMEBODY SAYS SO.
+ *
+ * A booking made here puts a real person at a real desk expecting a room, and
+ * on the day this shipped no property had agreed to honour one. So the switch
+ * is a decision (`CHIVAGO_STAY_BOOKING=1`), not a default, and a deployment
+ * that forgets to set it refuses bookings rather than inventing them.
+ *
+ * What stays open when it is off: reading rooms and prices, asking the
+ * property a question, and cancelling a booking somebody already has.
+ */
+export const stayBookingIsOpen = (env: Env = process.env): boolean =>
+  env.CHIVAGO_STAY_BOOKING === '1';
+
+/**
+ * Whether this deployment's online payments are make-believe.
+ *
+ * Today they always are: there is no provider. Setting `CHIVAGO_DEMO_PAYMENTS`
+ * to '0' does not switch a real one on, it switches the pretend one OFF, and
+ * the only method left is paying at the property.
+ */
+export const paymentsAreDemo = (env: Env = process.env): boolean =>
+  (env.CHIVAGO_DEMO_PAYMENTS ?? '1') !== '0';
+
+/** How long a traveller has to finish paying before the room goes back on sale. */
+export const HOLD_MINUTES = 15;
+/** A bigger group is a conversation with the property, not a tap. */
+export const MAX_ROOMS_PER_BOOKING = 4;
+/** Enough to change your mind a few times; too few to keep a hotel shut. */
+export const MAX_HOLDS_PER_HOUR = 6;
+/** Nothing is charged, so this is what stops one person booking out a season. */
+export const MAX_UPCOMING_BOOKINGS = 5;
+/** How long an unfinished booking keeps the name and phone typed into it. */
+export const STALE_HOLD_DAYS = 30;
+
+const HOUR_MS = 3_600_000;
+const DAY_MS = 86_400_000;
+
+/**
+ * Refuse a claim that is larger than one traveller's share.
+ *
+ * Counted from the rows rather than from memory, so a restart does not hand
+ * everybody a fresh allowance. It is per account, and an account is cheap, so
+ * this stops a person and slows a script. The ceiling on new accounts is
+ * `CHIVAGO_REGISTRATIONS_PER_HOUR`.
+ */
+export function assertMayHold(db: DB, userId: string, now: Date): void {
+  const recent = row<{ n: number }>(db.prepare(
+    'SELECT COUNT(*) n FROM accommodation_booking_holds WHERE user_id=? AND created_at>?',
+  ).get(userId, new Date(now.getTime() - HOUR_MS).toISOString()))?.n ?? 0;
+  if (recent >= MAX_HOLDS_PER_HOUR) {
+    throw new InvalidBooking('Too many rooms were held in the last hour. Please try again later.', 'TOO_MANY_HOLDS');
+  }
+  const upcoming = row<{ n: number }>(db.prepare(`SELECT COUNT(*) n FROM accommodation_reservations
+    WHERE user_id=? AND source='traveller' AND status IN ('pending','confirmed') AND check_out_date>?`)
+    .get(userId, islandDateKey(now)))?.n ?? 0;
+  if (upcoming >= MAX_UPCOMING_BOOKINGS) {
+    throw new InvalidBooking(
+      `You already have ${upcoming} upcoming bookings. Cancel one, or contact the property.`,
+      'TOO_MANY_BOOKINGS',
+    );
+  }
+}
+
+/**
+ * Let go of whatever this person was holding before.
+ *
+ * ONE LIVE HOLD EACH. Choosing another room is how somebody changes their
+ * mind, so the new claim replaces the old one instead of standing beside it.
+ * Without this one person could hold every room in the building, fifteen
+ * minutes at a time, and the property would read as sold out to everybody.
+ */
+export function releaseOpenHolds(db: DB, userId: string, now: Date): void {
+  db.prepare(`UPDATE accommodation_booking_holds SET status='abandoned',updated_at=?
+    WHERE user_id=? AND status='pending'`).run(now.toISOString(), userId);
+}
+
+/**
+ * Delete bookings nobody finished, once nobody will ask about them.
+ *
+ * Each one holds a name, a phone number and an email for a stay that never
+ * happened. A hold that became a booking is kept: it is what ties the booking
+ * to how it was paid.
+ */
+export function purgeStaleHolds(db: DB, now = new Date()): number {
+  const cutoff = new Date(now.getTime() - STALE_HOLD_DAYS * DAY_MS).toISOString();
+  const result = db.prepare(
+    'DELETE FROM accommodation_booking_holds WHERE reservation_id IS NULL AND expires_at<?',
+  ).run(cutoff);
+  return Number(result.changes ?? 0);
+}
