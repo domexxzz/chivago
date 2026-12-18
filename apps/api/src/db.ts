@@ -408,9 +408,11 @@ CREATE TABLE IF NOT EXISTS camera_incident_evidence (
 // 43: user_accounts.host_id - the operator who signed up in the app owns their
 //     property as a host, so the hotel desk can live in the app and not only
 //     on the staff console.
-// 44: organic_handovers - a premises' separated food waste, weighed daily by
+// 44: a clip can be reported for somebody else's song or film in it (community_reports.reason 'copyright').
+// 45: music from Epidemic Sound that somebody chose to film to (music_tracks), and each download asked for (music_downloads).
+// 46: organic_handovers - a premises' separated food waste, weighed daily by
 //     the kitchen and graded by somebody who is not the kitchen.
-export const SCHEMA_VERSION = 44;
+export const SCHEMA_VERSION = 46;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and

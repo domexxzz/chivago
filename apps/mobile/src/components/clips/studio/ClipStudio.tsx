@@ -101,7 +101,9 @@ export function ClipStudio({ settings: set, songs, onSet, guest, tools = BROWSER
     settings, wanted: tab === 'camera' && !card, songComing: songs.coming !== null, makeRig: tools.makeRig, onMade, onTrouble: (trouble) => say(TROUBLE[trouble]()),
   });
   React.useEffect(() => {
-    if (songs.lost) say(t({ en: 'The song did not load. Press Add sound to try again.', th: 'โหลดเพลงไม่สำเร็จ กด "เพิ่มเสียง" เพื่อลองอีกครั้ง', zh: '歌曲加载失败，请点“添加声音”重试。' }), LONG_HINT_MS);
+    if (songs.lost === 'failed') say(t({ en: 'The sound did not load. Press Add sound to try again.', th: 'โหลดเสียงไม่สำเร็จ กด "เพิ่มเสียง" เพื่อลองอีกครั้ง', zh: '声音加载失败，请点“添加声音”重试。' }), LONG_HINT_MS);
+    if (songs.lost === 'silent') say(t({ en: 'That Spark has no sound to film to. Press Add sound to choose another.', th: 'Spark นั้นไม่มีเสียงให้ใช้ถ่าย กด "เพิ่มเสียง" เพื่อเลือกเสียงอื่น', zh: '该 Spark 没有可用的声音，请点“添加声音”选择其他声音。' }), LONG_HINT_MS);
+    if (songs.lost === 'unavailable') say(t({ en: 'That music is not available right now. Press Add sound to choose another.', th: 'เพลงนี้ใช้ไม่ได้ในตอนนี้ กด "เพิ่มเสียง" เพื่อเลือกเสียงอื่น', zh: '这首音乐暂时无法使用，请点“添加声音”选择其他声音。' }), LONG_HINT_MS);
   }, [songs.lost, say]);
   const { camera, take, started } = studio;
   const plan = planPage(page);

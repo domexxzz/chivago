@@ -169,6 +169,13 @@
     // console. Each booking is a person arriving at a real desk: docs/105.
     "CHIVAGO_STAY_BOOKING": "0",
 
+    // MUSIC FROM EPIDEMIC SOUND IS OFF. "1" offers its music to film to, and
+    // works only once the owner has set the CHIVAGO_EPIDEMIC_KEY secret from
+    // their own Epidemic Sound account. Every track chosen costs credits, so
+    // no more than CHIVAGO_EPIDEMIC_DOWNLOADS_PER_DAY (20 when unset) are paid
+    // for in a day. docs/106; community-music.ts.
+    "CHIVAGO_EPIDEMIC": "0",
+
     /*
       A CEILING ON NEW KEYS, SET FOR A CROWD RATHER THAN FOR A SCRIPT.
 

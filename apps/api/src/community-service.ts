@@ -7,7 +7,9 @@ import { mediaBytes, mediaKey } from './media-store.ts';
 import { cleanMp4 } from './mp4-clean.ts';
 import { cleanPng } from './png-clean.ts';
 import { UnknownPlace } from './story-service.ts';
-import { songOf, type Bilingual } from '@chivago/core';
+import type { Bilingual } from '@chivago/core';
+import { musicConfig, type MusicTrack } from './community-music.ts';
+import { soundToKeep } from './community-sounds.ts';
 
 export const COMMUNITY_POST_MAX = 2_000;
 export const COMMUNITY_COMMENT_MAX = 500;
@@ -26,6 +28,8 @@ export const COMMUNITY_MEDIA_PER_DAY = 20;
 export type CommunityMediaKind = 'image' | 'video';
 
 export class InvalidCommunityPost extends Error {}
+/** The sound it was filmed to cannot go up with it: taken down, or never one that could. Its own code, so the app can say so. */
+export class SoundUnavailable extends Error {}
 export class CommunityPostNotFound extends Error {}
 export class InvalidCommunityMedia extends Error {}
 export class CommunityQuotaReached extends Error {
@@ -58,8 +62,15 @@ export interface CommunityPost {
   media: { kind: CommunityMediaKind; url: string; cover: string | null } | null;
   /** The place the author tagged. A label they chose, not proof that they were there. */
   place: { id: string; name: Bilingual } | null;
-  /** The key of the song of ours it was filmed to (`songs.ts` in core). Whoever made it has to be named beside the clip. */
+  /**
+   * What it was filmed to: the key of a song of ours (`songs.ts` in core), whose maker has to be named beside
+   * the clip, or `clip:<id>` for another clip's own sound (`clip-sounds.ts`). Null for its own sound, or none.
+   */
   sound: string | null;
+  /** The clip sound anybody may film to from here: its own, or the one it was filmed to. Null for a photo, a song of ours, or a sound taken down. */
+  originalSound: { clipId: string; by: string; media: string } | null;
+  /** The track of Epidemic Sound's it was filmed to (`es:<id>`), named, for anybody to film to in turn. */
+  music: MusicTrack | null;
   likeCount: number;
   commentCount: number;
   shareCount: number;
@@ -77,6 +88,8 @@ interface PostRow {
   profile_photo_url: string | null; like_count: number; comment_count: number; liked_by_me: number;
   has_cover: number; place_id: string | null; place_en: string | null; place_th: string | null;
   sound_key: string | null; saved_by_me: number; following_author: number;
+  origin_id: string | null; origin_name: string | null;
+  music_id: string | null; music_title: string | null; music_artist: string | null; music_cover: string | null; music_seconds: number | null;
 }
 
 interface CommentRow {
@@ -90,6 +103,18 @@ const authorOf = (r: { author_id: string; display_name: string; account_type: st
   accountType: r.account_type === 'operator' ? 'operator' : 'traveller',
   profilePhotoUrl: r.profile_photo_url,
 });
+
+/** A clip with its own sound offers it; one filmed to a clip sound offers that one, while it is up. */
+function originalSoundOf(p: PostRow): CommunityPost['originalSound'] {
+  if (!p.media_mime?.startsWith('video/')) return null;
+  const offered = (clipId: string, by: string) => ({ clipId, by, media: `/community/media/${clipId}` });
+  if (!p.sound_key) return offered(p.id, p.display_name);
+  return p.origin_id ? offered(p.origin_id, p.origin_name ?? '') : null;
+}
+
+const musicOf = (p: PostRow): MusicTrack | null => (p.music_id && p.media_mime?.startsWith('video/')
+  ? { id: p.music_id, title: p.music_title!, artist: p.music_artist!, cover: p.music_cover, seconds: Number(p.music_seconds) }
+  : null);
 
 const mediaKind = (mime: string): CommunityMediaKind => mime.startsWith('video/') ? 'video' : 'image';
 
@@ -167,6 +192,7 @@ export async function createCommunityPost(
   input: { body: string; media?: Buffer | null; cover?: Buffer | null; placeId?: string | null; sound?: string | null },
   now = new Date(),
   store: BlobStore = blobStore(),
+  musicOn = musicConfig() !== null,
 ): Promise<CommunityPost> {
   const body = clean(input.body, COMMUNITY_POST_MAX);
   const picked = input.media && input.media.length > 0 ? input.media : null;
@@ -179,8 +205,9 @@ export async function createCommunityPost(
     throw new UnknownPlace(placeId);
   }
   // Refused and not dropped: a clip that went up without the name could not be put right afterwards.
-  if (input.sound && !songOf(input.sound)) throw new InvalidCommunityPost('That song is not one of ours. Choose the sound again.');
-  const sound = mime?.startsWith('video/') ? input.sound || null : null;
+  const heard = soundToKeep(db, input.sound, musicOn);
+  if ('refused' in heard) throw new SoundUnavailable(heard.refused);
+  const sound = mime?.startsWith('video/') ? heard.key : null;
   const id = randomUUID();
   const at = now.toISOString();
 
@@ -235,6 +262,8 @@ export function selectPosts(
       p.cover_storage_key IS NOT NULL AS has_cover,
       pl.id AS place_id,pl.name_en AS place_en,pl.name_th AS place_th,
       u.id AS author_id,u.display_name,ua.account_type,pr.profile_photo_url,
+      o.id AS origin_id,ou.display_name AS origin_name,
+      mt.id AS music_id,mt.title AS music_title,mt.artist AS music_artist,mt.cover AS music_cover,mt.seconds AS music_seconds,
       (SELECT COUNT(*) FROM community_likes l WHERE l.post_id=p.id) AS like_count,
       (SELECT COUNT(*) FROM community_comments c WHERE c.post_id=p.id AND c.hidden_at IS NULL) AS comment_count,
       EXISTS(SELECT 1 FROM community_likes mine WHERE mine.post_id=p.id AND mine.user_id=?) AS liked_by_me,
@@ -245,6 +274,9 @@ export function selectPosts(
     LEFT JOIN user_accounts ua ON ua.id=u.id
     LEFT JOIN profiles pr ON pr.user_id=u.id
     LEFT JOIN places pl ON pl.id=p.place_id AND pl.admin_hidden_at IS NULL
+    LEFT JOIN community_posts o ON p.sound_key LIKE 'clip:%' AND o.id=substr(p.sound_key,6) AND o.hidden_at IS NULL
+    LEFT JOIN users ou ON ou.id=o.author_id
+    LEFT JOIN music_tracks mt ON p.sound_key LIKE 'es:%' AND mt.id=substr(p.sound_key,4)
     WHERE p.hidden_at IS NULL
       AND NOT EXISTS(SELECT 1 FROM community_reports r WHERE r.post_id=p.id AND r.user_id=?)
       ${where ? `AND ${where}` : ''}
@@ -278,6 +310,8 @@ export function selectPosts(
     } : null,
     place: p.place_id ? { id: p.place_id, name: { en: p.place_en!, th: p.place_th! } } : null,
     sound: p.sound_key,
+    originalSound: originalSoundOf(p),
+    music: musicOf(p),
     likeCount: Number(p.like_count),
     commentCount: Number(p.comment_count),
     shareCount: p.share_count,

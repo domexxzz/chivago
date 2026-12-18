@@ -256,6 +256,11 @@ export const KEPT_TABLES = [
   'quest_coupon_rewards', 'gacha_coupon_rewards',
   // An operator's listings are content, like a place (docs/61).
   'listings',
+  // Music from Epidemic Sound (docs/106) that was paid for, and the day's
+  // downloads: kept for the same reason as the provider quota above. A reset
+  // that cleared them would let the next demo spend the day's credits again.
+  // Neither names a person; a clip filmed to a track is cleared with the clips.
+  'music_tracks', 'music_downloads',
   // Accommodation setup is the operator's catalogue. A demo reset may clear
   // traveller inquiries and bookings, but it must not erase the property,
   // rooms, commercial policies or the availability the operator entered.

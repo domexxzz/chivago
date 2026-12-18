@@ -5,7 +5,7 @@ import { openTestDb, type DB } from './db-node.ts';
 import type { BlobStore } from './blob-store.ts';
 import {
   COMMUNITY_MEDIA_PER_DAY, CommunityPostNotFound, CommunityQuotaReached, InvalidCommunityMedia,
-  InvalidCommunityPost, createCommunityPost, listCommunityFeed, locateCommunityMedia,
+  InvalidCommunityPost, SoundUnavailable, createCommunityPost, listCommunityFeed, locateCommunityMedia,
 } from './community-service.ts';
 import {
   clipAuthor, clipById, deleteOwnPost, listClips, reportPost, toggleFollow, toggleSave,
@@ -88,7 +88,7 @@ describe('the clip feed', () => {
   });
 
   test('a song nobody has heard of is refused before anything is stored, and a photograph has none', async () => {
-    await assert.rejects(post('ana', 0, { sound: 'a-hit-of-the-summer' }), InvalidCommunityPost);
+    await assert.rejects(post('ana', 0, { sound: 'a-hit-of-the-summer' }), SoundUnavailable);
     assert.equal(objects.size, 0);
     assert.equal((await post('ana', 0, { media: jpeg(), sound: 'sneaky-snitch' })).sound, null);
   });

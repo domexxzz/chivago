@@ -12,7 +12,7 @@ import { Image, Linking, Platform, ScrollView, View } from 'react-native';
 import { Download, Facebook, Instagram, Link2, Music2, Share2 } from 'lucide-react-native';
 import { songCredit, songOf } from '@chivago/core';
 
-import type { CommunityPost } from '../../api/client.ts';
+import { api, type CommunityPost, type MusicExport } from '../../api/client.ts';
 import { copyClipLink, copyWords, facebookLink, hasAddress, shareClip } from '../../clips/share.ts';
 import { canMakeStory, saveStory, shareStory, storyWay, type Story } from '../../clips/story.ts';
 import { useStory } from '../../clips/use-story.ts';
@@ -54,6 +54,14 @@ export function ShareSheet({ clip, justPosted = false, file = null, onShared, on
   const sayWhereNext = () => sayAndClose(t({ en: 'The file is downloading. Add it to your story in Instagram or Facebook.', th: 'กำลังดาวน์โหลดไฟล์ เสร็จแล้วเปิด Instagram หรือ Facebook เพื่อลงสตอรี่', zh: '文件正在下载，完成后在 Instagram 或 Facebook 中添加到快拍。' }));
   // Theirs goes out as a picture card with no sound. Only a person's own film takes the song with it.
   const song = clip.mine ? songOf(clip.sound) : null;
+  // And a track of Epidemic Sound's with it, which Epidemic Sound counts as used. A link takes nothing with it.
+  const carriesMusic = clip.mine && clip.music !== null && clip.media?.kind === 'video';
+  const musicLeft = (platform: MusicExport) => {
+    if (!carriesMusic) return;
+    void api.reportMusicExport(clip.id, platform).then((answer) => {
+      if (!answer.ok) console.warn('[chivago] share: the music was not reported', answer.code);
+    });
+  };
   const copyCredit = async () => {
     if (song && await copyWords(songCredit(song)) === 'copied') sayAndClose(t({ en: 'Song credit copied. Paste it in your caption.', th: 'คัดลอกเครดิตเพลงแล้ว เอาไปแปะในแคปชันได้เลย', zh: '歌曲署名已复制，可粘贴到文案中。' }));
     else sayAndClose(t({ en: 'The credit could not be copied.', th: 'คัดลอกเครดิตไม่สำเร็จ', zh: '署名复制失败。' }));
@@ -64,8 +72,8 @@ export function ShareSheet({ clip, justPosted = false, file = null, onShared, on
   return (
     <Sheet title={t(justPosted ? { en: 'Posted. Share it too?', th: 'ลงแล้ว แชร์ต่อเลยไหม', zh: '已发布，要分享吗？' } : { en: 'Share', th: 'แชร์', zh: '分享' })} onClose={onClose}>
       <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingBottom: 22 }}>
-        <ToInstagram clip={clip} onSent={onShared} />
-        {canMakeStory() ? <ToStory clip={clip} file={file} onSent={finish} onSaved={sayWhereNext} /> : null}
+        <ToInstagram clip={clip} onSent={() => { musicLeft('INSTAGRAM'); onShared(); }} />
+        {canMakeStory() ? <ToStory clip={clip} file={file} onSent={finish} onSaved={sayWhereNext} onFileOut={musicLeft} /> : null}
         {song ? (
           <View style={{ borderTopWidth: canMakeStory() ? 1 : 0, borderTopColor: color.neutral200, paddingVertical: 6 }}>
             <SheetRow
@@ -112,7 +120,11 @@ const NO_STORY = {
   photo: { en: 'If the app you pick has no Story option, choose Save Image in the same list, then add it to your story inside that app.', th: 'ถ้าแอปที่เลือกไม่มีสตอรี่ให้กด ให้เลือกบันทึกภาพในรายการเดียวกัน แล้วไปเพิ่มลงสตอรี่ในแอปนั้น', zh: '如果所选应用没有快拍选项，请在同一列表中选择存储图像，再到该应用中添加到快拍。' },
 } as const;
 
-function ToStory({ clip, file, onSent, onSaved }: { clip: CommunityPost; file: Blob | null; onSent: () => void; onSaved: () => void }) {
+function ToStory({ clip, file, onSent, onSaved, onFileOut }: {
+  clip: CommunityPost; file: Blob | null; onSent: () => void; onSaved: () => void;
+  /** Their own clip left the app: handed to another app, or saved to the phone. */
+  onFileOut: (to: 'OTHER' | 'LOCAL') => void;
+}) {
   const { story, picture, failed, retry } = useStory(clip, file);
   const [refused, setRefused] = React.useState(false);
   const way = story && !refused ? storyWay(story.file) : 'save';
@@ -121,11 +133,12 @@ function ToStory({ clip, file, onSent, onSaved }: { clip: CommunityPost; file: B
   const asking = React.useRef(false);
 
   // Nothing is awaited before the sheet is asked for. See clips/story.ts.
-  const share = ({ file }: Story) => {
+  const share = ({ file, what }: Story) => {
     if (asking.current) return;
     asking.current = true;
     void shareStory(file).then((how) => {
       asking.current = false;
+      if (how === 'sent' && what === 'clip') onFileOut('OTHER');
       if (how === 'sent') onSent();
       if (how === 'failed') setRefused(true);
     });
@@ -167,7 +180,7 @@ function ToStory({ clip, file, onSent, onSaved }: { clip: CommunityPost; file: B
         <>
           <Button
             label="Save the file" thai="บันทึกไฟล์" chinese="保存文件" accessibilityLabel={t({ en: 'Save the file', th: 'บันทึกไฟล์', zh: '保存文件' })}
-            icon={<Download size={18} color="#FFFFFF" />} onPress={() => { saveStory(story.file); onSaved(); }}
+            icon={<Download size={18} color="#FFFFFF" />} onPress={() => { saveStory(story.file); if (story.what === 'clip') onFileOut('LOCAL'); onSaved(); }}
           />
           <Body size={13} colour={color.neutral700}>{t({ en: 'This browser cannot hand it to an app. Save it, then add it to your story in Instagram or Facebook.', th: 'เบราว์เซอร์นี้ส่งเข้าแอปให้ไม่ได้ บันทึกไฟล์ไว้ก่อน แล้วเลือกลงสตอรี่ในแอป Instagram หรือ Facebook', zh: '此浏览器无法直接发送到应用。请先保存，再在 Instagram 或 Facebook 中添加到快拍。' })}</Body>
         </>

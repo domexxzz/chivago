@@ -29,7 +29,7 @@ const film = (over: Partial<ClipSource> = {}): ClipSource => ({
 
 const beach: Picked = {
   kind: 'video', uri: 'blob:beach', name: 'beach.mp4', type: 'video/mp4',
-  file: new File([new Uint8Array(8)], 'beach.mp4', { type: 'video/mp4' }), duration: 12, size: 8, song: null,
+  file: new File([new Uint8Array(8)], 'beach.mp4', { type: 'video/mp4' }), duration: 12, size: 8, sound: null,
 };
 const pier: Picked = { ...beach, kind: 'image', uri: 'blob:pier', name: 'pier.jpg', type: 'image/jpeg', file: undefined, duration: null };
 

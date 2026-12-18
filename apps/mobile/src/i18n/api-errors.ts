@@ -111,6 +111,8 @@ const EXACT: Readonly<Record<string, Localised>> = {
   COMMUNITY_QUOTA: message('That is 20 photos and clips in a day. You can post more tomorrow.', 'วันนี้ลงรูปและคลิปครบ 20 ชิ้นแล้ว ลงเพิ่มได้พรุ่งนี้', '今天已发布 20 个照片和短片，明天可以继续。'),
   INSTAGRAM_FILE: message('Instagram stories take an MP4 clip or a JPEG photo. This post is neither.', 'สตอรี่ Instagram รับคลิป MP4 หรือรูป JPEG เท่านั้น โพสต์นี้ใช้ไม่ได้', 'Instagram 快拍只接受 MP4 短片或 JPEG 照片，此内容无法使用。'),
   INSTAGRAM_NOT_CONNECTED: message('Connect an Instagram account first.', 'เชื่อมบัญชี Instagram ก่อน', '请先连接 Instagram 账户。'),
+  SOUND_UNAVAILABLE: message('The sound in this clip has been taken down, so the clip cannot be posted.', 'เสียงที่ใช้ในคลิปนี้ถูกนำออกแล้ว จึงลงคลิปนี้ไม่ได้', '此短片使用的声音已被移除，无法发布。'),
+  MUSIC_UNAVAILABLE: message('This music is not available right now. Choose another sound.', 'เพลงนี้ใช้ไม่ได้ในตอนนี้ เลือกเสียงอื่น', '这首音乐暂时无法使用，请选择其他声音。'),
   INVALID_COMMUNITY_POST: message('Write something or attach a photo or video.', 'เขียนข้อความหรือแนบรูปหรือวิดีโอก่อนโพสต์', '请输入内容或添加照片或视频。'),
   INVALID_PROFILE: message('Check your profile information.', 'ตรวจสอบข้อมูลโปรไฟล์', '请检查个人资料。'),
   INVALID_PUSH_TOKEN: message('Notifications could not be registered on this device.', 'ไม่สามารถลงทะเบียนการแจ้งเตือนบนอุปกรณ์นี้', '无法在此设备上注册通知。'),

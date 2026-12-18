@@ -20,7 +20,8 @@ export const CLIP_TABS = ['latest', 'following', 'saved', 'mine'] as const;
 export type ClipTab = (typeof CLIP_TABS)[number];
 export const isClipTab = (value: string | undefined): value is ClipTab => CLIP_TABS.includes(value as ClipTab);
 
-export const REPORT_REASONS = ['danger', 'harassment', 'privacy', 'nudity', 'spam', 'other'] as const;
+/** `copyright`: somebody else's song or film in it. The law asks that a rights holder can say so (docs/106). */
+export const REPORT_REASONS = ['danger', 'harassment', 'privacy', 'nudity', 'copyright', 'spam', 'other'] as const;
 export type ReportReason = (typeof REPORT_REASONS)[number];
 const isReportReason = (value: string): value is ReportReason => REPORT_REASONS.includes(value as ReportReason);
 

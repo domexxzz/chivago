@@ -4129,7 +4129,7 @@ export function migrate(db: DB): string[] {
     CREATE TABLE IF NOT EXISTS community_reports (
       post_id    TEXT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
       user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      reason     TEXT NOT NULL CHECK (reason IN ('danger','harassment','privacy','nudity','spam','other')),
+      reason     TEXT NOT NULL CHECK (reason IN ('danger','harassment','privacy','nudity','copyright','spam','other')),
       created_at TEXT NOT NULL,
       PRIMARY KEY (post_id, user_id)
     );
@@ -4639,6 +4639,69 @@ export function migrate(db: DB): string[] {
       applied.push('accommodation_properties.takes_bookings_since');
     }
   }
+
+  /*
+    A CLIP CAN BE REPORTED FOR SOMEBODY ELSE'S SONG OR FILM IN IT.
+
+    Since clips can be filmed to other clips' sounds, a song somebody played
+    off their phone travels from clip to clip. Thailand's Copyright Act (No. 5)
+    B.E. 2565 asks a service that holds what its users post to give the owner
+    of a work a way to say so and to take it down (docs/106). The reasons are a
+    CHECK, which SQLite cannot alter, so the table is rebuilt once; a database
+    made since has the new reason from the CREATE above and skips this.
+  */
+  if (hasTable(db, 'community_reports') && !(
+    (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='community_reports'")
+      .get() as { sql?: string } | undefined)?.sql ?? ''
+  ).includes('copyright')) {
+    db.exec('PRAGMA foreign_keys = OFF');
+    db.exec(`
+      BEGIN;
+      CREATE TABLE community_reports_rebuilt (
+        post_id    TEXT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+        user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        reason     TEXT NOT NULL CHECK (reason IN ('danger','harassment','privacy','nudity','copyright','spam','other')),
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (post_id, user_id)
+      );
+      INSERT INTO community_reports_rebuilt (post_id, user_id, reason, created_at)
+        SELECT post_id, user_id, reason, created_at FROM community_reports;
+      DROP TABLE community_reports;
+      ALTER TABLE community_reports_rebuilt RENAME TO community_reports;
+      CREATE INDEX IF NOT EXISTS idx_community_reports_user ON community_reports(user_id);
+      COMMIT;
+    `);
+    db.exec('PRAGMA foreign_keys = ON');
+    applied.push('community_reports.copyright');
+  }
+
+  /*
+    Music from Epidemic Sound (community-music.ts, docs/106): every track
+    somebody chose to film to, with what it is called, so that a clip filmed to
+    it can say so, and the signed address its last download gave while that
+    lasts. `downloaded_at` is when it was last paid for.
+
+    `music_downloads` is one row per download asked for, written BEFORE it is
+    asked for: counting those in the last day is what keeps the credits spent
+    within the owner's limit, two presses at once included. It names no person.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS music_tracks (
+      id               TEXT PRIMARY KEY,
+      title            TEXT NOT NULL,
+      artist           TEXT NOT NULL,
+      cover            TEXT,
+      seconds          REAL NOT NULL,
+      audio_url        TEXT,
+      audio_expires_at TEXT,
+      downloaded_at    TEXT
+    );
+    CREATE TABLE IF NOT EXISTS music_downloads (
+      track_id TEXT NOT NULL,
+      at       TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_music_downloads_at ON music_downloads(at);
+  `);
 
   /*
     A PREMISES' SEPARATED FOOD WASTE, WEIGHED DAILY, GRADED BY SOMEBODY ELSE.

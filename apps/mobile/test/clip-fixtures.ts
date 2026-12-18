@@ -10,6 +10,8 @@ export const clip = (over: Partial<CommunityPost> = {}): CommunityPost => ({
   media: { kind: 'video', url: '/community/media/clip-1', cover: '/community/media/clip-1/cover' },
   place: null,
   sound: null,
+  originalSound: null,
+  music: null,
   likeCount: 4,
   commentCount: 0,
   shareCount: 0,

@@ -34,7 +34,7 @@ export function TopRow({
         <Pressable
           onPress={onSound} accessibilityRole="button"
           accessibilityLabel={spoken}
-          style={({ pressed }) => ({ height: 42, maxWidth: 190, borderRadius: 21, paddingHorizontal: 17, flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: pressed ? 'rgba(60,60,60,0.9)' : 'rgba(32,32,32,0.86)' })}
+          style={({ pressed }) => ({ height: 42, maxWidth: 230, borderRadius: 21, paddingHorizontal: 17, flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: pressed ? 'rgba(60,60,60,0.9)' : 'rgba(32,32,32,0.86)' })}
         >
           <Music2 size={17} color="#FFFFFF" fill="#FFFFFF" />
           <Heading size={15} colour="#FFFFFF" numberOfLines={1} style={{ flexShrink: 1 }}>{name}</Heading>

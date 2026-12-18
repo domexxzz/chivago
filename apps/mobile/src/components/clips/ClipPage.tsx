@@ -6,13 +6,15 @@
 import React from 'react';
 import { Animated, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { Bookmark, Ellipsis, Heart, MapPin, MessageCircle, Music2, Play, Send } from 'lucide-react-native';
+import { AudioLines, Bookmark, Disc3, Ellipsis, Heart, MapPin, MessageCircle, Music2, Play, Send } from 'lucide-react-native';
 import { songOf } from '@chivago/core';
 
 import { useAuthedImage } from '../../api/authed-image.ts';
 import type { CommunityAuthor, CommunityPost } from '../../api/client.ts';
 import { captionParts } from '../../clips/caption.ts';
 import { USE_SOUND } from '../../clips/names.ts';
+import { clipSoundName, musicSoundName } from '../../clips/studio/sound-pick.ts';
+import { ORIGINAL_SOUND } from './ClipSoundSheet.tsx';
 import { formatInteger } from '../../i18n/format.ts';
 import { t } from '../../i18n/locale.ts';
 import { useReduceMotion } from '../reduce-motion.ts';
@@ -37,9 +39,10 @@ export interface ClipActions {
   onFollow: () => void;
   onAuthor: () => void;
   onPlace: () => void;
+  /** The panel about the song or the clip sound in it. */
   onSong: () => void;
-  /** Film one of their own to the song in this one. Left out where the app cannot. */
-  onUseSong?: () => void;
+  /** Film one of their own to the song or the clip sound in this one. Left out where the app cannot. */
+  onUseSound?: () => void;
   onTogglePause: () => void;
 }
 
@@ -153,6 +156,9 @@ function HeartBurst() {
 function Words({ clip, actions, low, raised }: { clip: CommunityPost; actions: ClipActions; low: boolean; raised: number }) {
   const [open, setOpen] = React.useState(false);
   const song = songOf(clip.sound);
+  // A song of ours is named as the song, and a track of Epidemic Sound's as the track. Any other sound is named for whoever filmed it.
+  const original = song ? null : clip.originalSound;
+  const music = song ? null : clip.music;
   return (
     <View style={[THROUGH, { flex: low ? undefined : 1, minWidth: 0, gap: low ? 4 : 9, marginBottom: raised }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -198,7 +204,7 @@ function Words({ clip, actions, low, raised }: { clip: CommunityPost; actions: C
           </Body>
         </Pressable>
       ) : null}
-      {clip.place || song ? (
+      {clip.place || song || original || music ? (
         <View style={[THROUGH, { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }]}>
           {clip.place ? (
             <Tag
@@ -212,7 +218,25 @@ function Words({ clip, actions, low, raised }: { clip: CommunityPost; actions: C
                 Icon={Music2} words={song.title} under={song.artist} onPress={actions.onSong}
                 label={t({ en: `Song: ${song.title} by ${song.artist}`, th: `เพลง ${song.title} ของ ${song.artist}`, zh: `歌曲：${song.title}，作者 ${song.artist}` })}
               />
-              {actions.onUseSong ? <UseSong title={song.title} onPress={actions.onUseSong} /> : null}
+              {actions.onUseSound ? <UseSong title={song.title} onPress={actions.onUseSound} /> : null}
+            </View>
+          ) : null}
+          {original ? (
+            <View style={[THROUGH, { maxWidth: '100%', flexDirection: 'row', gap: 8 }]}>
+              <Tag
+                Icon={AudioLines} words={t(ORIGINAL_SOUND)} under={original.by} onPress={actions.onSong}
+                label={t({ en: `Original sound by ${original.by}`, th: `เสียงต้นฉบับของ ${original.by}`, zh: `${original.by} 的原声` })}
+              />
+              {actions.onUseSound ? <UseSong title={t(clipSoundName(original.by))} onPress={actions.onUseSound} /> : null}
+            </View>
+          ) : null}
+          {music ? (
+            <View style={[THROUGH, { maxWidth: '100%', flexDirection: 'row', gap: 8 }]}>
+              <Tag
+                Icon={Disc3} words={music.title} under={music.artist} onPress={actions.onSong}
+                label={t({ en: `Music: ${music.title} by ${music.artist}`, th: `เพลง ${music.title} ของ ${music.artist}`, zh: `音乐：${music.title}，作者 ${music.artist}` })}
+              />
+              {actions.onUseSound ? <UseSong title={t(musicSoundName(music))} onPress={actions.onUseSound} /> : null}
             </View>
           ) : null}
         </View>
@@ -221,7 +245,7 @@ function Words({ clip, actions, low, raised }: { clip: CommunityPost; actions: C
   );
 }
 
-/** Beside the song, because that is what it is about, and white, because it is the one thing here that begins something. */
+/** Beside the sound, because that is what it is about, and white, because it is the one thing here that begins something. */
 function UseSong({ title, onPress }: { title: string; onPress: () => void }) {
   const words = t(USE_SOUND);
   return (

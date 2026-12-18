@@ -18,7 +18,7 @@ import { IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono';
 
 import {
   emptyBalances, mapsDirectionsUrl, navigationProviderFor, strings,
-  type Balances, type ItineraryItem, type ScoredPlace, type Song,
+  type Balances, type ItineraryItem, type ScoredPlace,
 } from '@chivago/core';
 import { api, type CommunityPost, type OperatorBusinessType } from './src/api/client.ts';
 import { forgetKey } from './src/api/account.ts';
@@ -70,6 +70,7 @@ import { ConnectAppScreen } from './src/screens/ConnectAppScreen.tsx';
 import { raisesClipsDoor } from './src/components/ClipsDoor.tsx';
 import type { GameSection } from './src/components/GameSections.tsx';
 import { BROWSER_TOOLS } from './src/components/clips/studio/ClipStudio.tsx';
+import type { SoundPick } from './src/clips/studio/sound-pick.ts';
 import { ClipComposerScreen } from './src/screens/ClipComposerScreen.tsx';
 import { ClipUploadProvider } from './src/clips/uploads.tsx';
 import { UploadCorner } from './src/components/clips/UploadCorner.tsx';
@@ -323,8 +324,8 @@ export default function App() {
   const openCommunity = (draft = '') => { setCommunityDraft(draft); nav.push('community'); };
   // What the clip composer starts with, and which clip the viewer lands on.
   const [clipCaption, setClipCaption] = React.useState('');
-  const [clipSong, setClipSong] = React.useState<Song | null>(null);
-  const openComposer = (caption = '', song: Song | null = null) => { setClipCaption(caption); setClipSong(song); nav.push('clipNew'); };
+  const [clipSound, setClipSound] = React.useState<SoundPick | null>(null);
+  const openComposer = (caption = '', sound: SoundPick | null = null) => { setClipCaption(caption); setClipSound(sound); nav.push('clipNew'); };
   const [clipStart, setClipStart] = React.useState<string | null>(null);
   const [justPosted, setJustPosted] = React.useState<JustPosted | null>(null);
   // Bumped to open the clips page again on a new start while it is already the one showing.
@@ -845,14 +846,14 @@ export default function App() {
             onToast={toast.show}
             onOpenPlace={(id, fromClip) => { setClipStart(fromClip); nav.push('place', { placeId: id }); }}
             // Back from the camera finds the clip they were watching. A phone's own camera app cannot film to a song.
-            onUseSong={BROWSER_TOOLS.able ? (song, fromClip) => { setClipStart(fromClip); openComposer('', song); } : undefined}
+            onUseSound={BROWSER_TOOLS.able ? (sound, fromClip) => { setClipStart(fromClip); openComposer('', sound); } : undefined}
           />
         );
       case 'clipNew':
         return (
           <ClipComposerScreen
             initialCaption={clipCaption}
-            song={clipSong}
+            sound={clipSound}
             guest={guest}
             onBack={nav.pop}
             onToast={toast.show}

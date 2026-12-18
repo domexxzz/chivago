@@ -1,7 +1,8 @@
-/** A sound to film to: a tune of ours, a song, or a file off the phone. Browser only. */
+/** A sound to film to: a tune of ours, a song, the sound of a clip, a track of Epidemic Sound's, or a file off the phone. Browser only. */
 
-import type { Localised, Song } from '@chivago/core';
+import { clipSoundKey, musicSoundKey, type Localised, type Song } from '@chivago/core';
 import { playsAloud } from './aloud.ts';
+import { clipSoundName, musicSoundName, type ClipSound, type MusicTrack } from './sound-pick.ts';
 import { TUNE_RATE, TUNES, playTune, type TuneKey } from './tunes.ts';
 
 export interface Sound {
@@ -50,6 +51,55 @@ export async function songSound({ key, title }: Song, signal: AbortSignal): Prom
   if (!answer.ok) throw new Error(`the song ${key} answered ${answer.status}`);
   const heard = await theSpeaker().decodeAudioData(await answer.arrayBuffer());
   return { key, name: { en: title, th: title, zh: title }, heard, from: 0 };
+}
+
+/** Nothing in it is louder than this: a clip posted without its sound, or filmed with the microphone off. */
+const SILENT = 0.004;
+/** Enough of the samples to find a sound in, without reading every one of a minute's three million. */
+const STRIDE = 16;
+
+/** The clip has nothing in it to hear, so there is nothing to film to. */
+export class SilentSound extends Error {
+  constructor() { super('the clip has no sound in it'); this.name = 'SilentSound'; }
+}
+
+function isSilent(heard: AudioBuffer): boolean {
+  for (let channel = 0; channel < heard.numberOfChannels; channel += 1) {
+    const samples = heard.getChannelData(channel);
+    for (let i = 0; i < samples.length; i += STRIDE) if (Math.abs(samples[i]!) > SILENT) return false;
+  }
+  return true;
+}
+
+/**
+ * The sound of somebody's clip, out of the clip's own file: a phone decodes
+ * the sound of a video as it does a song's. Fetched when somebody asks for it,
+ * like a song. Throws `SilentSound` for a clip with nothing in it to hear.
+ * `address` is where its file is: the app's own server in front of `media`.
+ */
+export async function clipSound({ clipId, by }: ClipSound, address: string, signal: AbortSignal): Promise<Sound> {
+  const answer = await fetch(address, { signal });
+  if (!answer.ok) throw new Error(`the clip ${clipId} answered ${answer.status}`);
+  const bytes = await answer.arrayBuffer();
+  // A clip with no sound track at all, or one in a kind this phone cannot read, is no more use to film to than a silent one.
+  const heard = await theSpeaker().decodeAudioData(bytes).catch(() => { throw new SilentSound(); });
+  if (isSilent(heard)) throw new SilentSound();
+  return { key: clipSoundKey(clipId), name: clipSoundName(by), heard, from: 0 };
+}
+
+/** Music that cannot be had right now: switched off, or today's music already paid for. Not the connection's fault. */
+export class UnavailableSound extends Error {
+  constructor() { super('the music is not available right now'); this.name = 'UnavailableSound'; }
+}
+
+/**
+ * A track of Epidemic Sound's, from the bytes our server passes on (`bytes`,
+ * which throws `UnavailableSound` when it is refused). From its beginning: no
+ * part of it is marked as the part to film to, as our songs' are.
+ */
+export async function musicSound(track: MusicTrack, bytes: (signal: AbortSignal) => Promise<ArrayBuffer>, signal: AbortSignal): Promise<Sound> {
+  const heard = await theSpeaker().decodeAudioData(await bytes(signal));
+  return { key: musicSoundKey(track.id), name: musicSoundName(track), heard, from: 0 };
 }
 
 /** The phone's own file window. Null when they changed their mind. */
