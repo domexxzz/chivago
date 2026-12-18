@@ -4114,7 +4114,7 @@ export function migrate(db: DB): string[] {
     CREATE TABLE IF NOT EXISTS community_reports (
       post_id    TEXT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
       user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      reason     TEXT NOT NULL CHECK (reason IN ('danger','harassment','privacy','nudity','spam','other')),
+      reason     TEXT NOT NULL CHECK (reason IN ('danger','harassment','privacy','nudity','copyright','spam','other')),
       created_at TEXT NOT NULL,
       PRIMARY KEY (post_id, user_id)
     );
@@ -4623,6 +4623,41 @@ export function migrate(db: DB): string[] {
     if (addColumn(db, 'accommodation_properties', 'takes_bookings_since', 'TEXT')) {
       applied.push('accommodation_properties.takes_bookings_since');
     }
+  }
+
+  /*
+    A CLIP CAN BE REPORTED FOR SOMEBODY ELSE'S SONG OR FILM IN IT.
+
+    Since clips can be filmed to other clips' sounds, a song somebody played
+    off their phone travels from clip to clip. Thailand's Copyright Act (No. 5)
+    B.E. 2565 asks a service that holds what its users post to give the owner
+    of a work a way to say so and to take it down (docs/106). The reasons are a
+    CHECK, which SQLite cannot alter, so the table is rebuilt once; a database
+    made since has the new reason from the CREATE above and skips this.
+  */
+  if (hasTable(db, 'community_reports') && !(
+    (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='community_reports'")
+      .get() as { sql?: string } | undefined)?.sql ?? ''
+  ).includes('copyright')) {
+    db.exec('PRAGMA foreign_keys = OFF');
+    db.exec(`
+      BEGIN;
+      CREATE TABLE community_reports_rebuilt (
+        post_id    TEXT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+        user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        reason     TEXT NOT NULL CHECK (reason IN ('danger','harassment','privacy','nudity','copyright','spam','other')),
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (post_id, user_id)
+      );
+      INSERT INTO community_reports_rebuilt (post_id, user_id, reason, created_at)
+        SELECT post_id, user_id, reason, created_at FROM community_reports;
+      DROP TABLE community_reports;
+      ALTER TABLE community_reports_rebuilt RENAME TO community_reports;
+      CREATE INDEX IF NOT EXISTS idx_community_reports_user ON community_reports(user_id);
+      COMMIT;
+    `);
+    db.exec('PRAGMA foreign_keys = ON');
+    applied.push('community_reports.copyright');
   }
 
   return applied;

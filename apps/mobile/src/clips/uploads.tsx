@@ -117,7 +117,8 @@ export function ClipUploadProvider({ children, doneMs = DONE_MS }: { children?: 
       finish();
       return;
     }
-    show({ is: 'failed', why: result.error, again: true, thumb: current.thumb });
+    // Sent again, a sound that was taken down is refused again.
+    show({ is: 'failed', why: result.error, again: result.code !== 'SOUND_UNAVAILABLE', thumb: current.thumb });
   };
 
   const make = async (current: ClipJob): Promise<ReadyPost | null> => {

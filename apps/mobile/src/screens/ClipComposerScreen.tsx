@@ -9,11 +9,11 @@
 import React from 'react';
 import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Clapperboard } from 'lucide-react-native';
-import type { Song } from '@chivago/core';
 
 import { pick, tooMuch, type PickResult, type Picked } from '../clips/picked.ts';
 import { REFUSED } from '../clips/refused.ts';
 import { FIRST_SETTINGS, type Settings } from '../clips/studio/settings.ts';
+import type { SoundPick } from '../clips/studio/sound-pick.ts';
 import { useSongs } from '../clips/studio/use-songs.ts';
 import { firstTrim, type Trim } from '../clips/trim.ts';
 import { declineName, useUnnamed } from '../clips/unnamed.ts';
@@ -39,12 +39,12 @@ const WIDE_FROM = 820;
 type Phase = 'editing' | 'naming';
 
 export function ClipComposerScreen({
-  initialCaption = '', song = null, guest = false, tools, onBack, onSent, onToast, onWatch, onIdeas,
+  initialCaption = '', sound = null, guest = false, tools, onBack, onSent, onToast, onWatch, onIdeas,
 }: {
   /** Words to start with, from a creator's brief. */
   initialCaption?: string;
-  /** The song of a clip they were watching, to film their own to. */
-  song?: Song | null;
+  /** The song or the sound of a clip they were watching, to film their own to. */
+  sound?: SoundPick | null;
   guest?: boolean;
   /** A camera to use in place of the browser's: for a test. */
   tools?: StudioTools;
@@ -63,7 +63,7 @@ export function ClipComposerScreen({
   const [unnamed, settleName] = useUnnamed(guest);
   // Kept up here, so that coming back from the next page finds the camera as it was left.
   const [settings, setSettings] = React.useState<Settings>(FIRST_SETTINGS);
-  const songs = useSongs((sound) => setSettings((now) => ({ ...now, sound })), song);
+  const songs = useSongs((heard) => setSettings((now) => ({ ...now, sound: heard })), sound);
   const changeSettings = React.useCallback((change: Partial<Settings>) => setSettings((now) => ({ ...now, ...change })), []);
   const use = (film: Picked) => {
     // They went on without it, and need not be told again when they come back to the camera.
@@ -180,7 +180,7 @@ function Editing({
       body: caption.trim(),
       placeId: place?.id,
       // A clip posted without its sound has no song in it to name.
-      sound: muted ? null : picked.song ?? null,
+      sound: muted ? null : picked.sound ?? null,
       thumb: covers[cover]?.uri ?? film[0]?.uri ?? (picked.kind === 'image' ? picked.uri : null),
       release: () => kept?.close(),
     });

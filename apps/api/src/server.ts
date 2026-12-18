@@ -220,6 +220,7 @@ import {
 import {
   clipAuthor, clipById, deleteOwnPost, isClipTab, listClips, reportPost, toggleFollow, toggleSave,
 } from './community-clips.ts';
+import { popularSounds } from './community-sounds.ts';
 import { FFMPEG, transcoderAvailable } from './transcode.ts';
 import {
   collectionFor, fashionFor, forge, historyFor, pull, summonState, verifySummon,
@@ -1338,6 +1339,9 @@ app.get('/community/clips', (c) => {
 });
 
 app.get('/community/clips/:id', (c) => ok(c, clipById(db, userId(c), c.req.param('id'))));
+
+/** The clip sounds most filmed to lately, for the camera's sound panel. */
+app.get('/community/sounds', (c) => ok(c, { sounds: popularSounds(db, userId(c)) }));
 
 app.get('/community/authors/:id', (c) => ok(c, clipAuthor(db, userId(c), c.req.param('id'))));
 

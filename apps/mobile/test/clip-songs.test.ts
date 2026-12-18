@@ -101,13 +101,13 @@ describe('choosing a song', () => {
     songFiles((key) => new Promise((done) => { arrive = () => done(file(key)); }));
     const { ui, set } = await sheet();
     await ui.press(SONG.title);
-    assert.match(ui.text(), /Getting the song/);
+    assert.match(ui.text(), /Getting the sound/);
     assert.equal(set.now.sound, null);
     arrive();
     await settle();
     assert.equal(set.now.sound?.key, SONG.key);
     assert.deepEqual(playing, [SONG.key]);
-    assert.doesNotMatch(ui.text(), /Getting the song/);
+    assert.doesNotMatch(ui.text(), /Getting the sound/);
     ui.unmount();
     assert.deepEqual(playing, []);
   });
@@ -187,11 +187,11 @@ describe('choosing a song', () => {
       .flatMap((node) => node.findAll((inner) => typeof inner.props.children === 'string').map((inner) => inner.props.children as string)).join(' ');
     assert.equal(readOut(), '');
     await ui.press(SONG.title);
-    assert.match(readOut(), /Getting the song/);
+    assert.match(readOut(), /Getting the sound/);
     fail();
     await settle();
     assert.match(readOut(), /did not load/);
-    assert.doesNotMatch(readOut(), /Getting the song/);
+    assert.doesNotMatch(readOut(), /Getting the sound/);
     ui.unmount();
   });
 
@@ -202,7 +202,7 @@ describe('choosing a song', () => {
       const { ui, set } = await sheet();
       await ui.press(SONG.title);
       await settle();
-      assert.match(ui.text(), /The song did not load/);
+      assert.match(ui.text(), /The sound did not load/);
       assert.equal(set.now.sound, null);
       works = true;
       await ui.press(SONG.title);

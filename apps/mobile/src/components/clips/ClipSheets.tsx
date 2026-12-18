@@ -81,6 +81,7 @@ const REASONS: { key: ReportReason; label: Bilingual }[] = [
   { key: 'harassment', label: { en: 'Bullying or insulting somebody', th: 'กลั่นแกล้งหรือดูหมิ่นผู้อื่น', zh: '欺凌或侮辱他人' } },
   { key: 'privacy', label: { en: 'Shows somebody who did not agree to it', th: 'ถ่ายติดคนที่ไม่ได้ยินยอม', zh: '未经同意拍摄他人' } },
   { key: 'nudity', label: { en: 'Nudity or sexual content', th: 'ภาพโป๊เปลือยหรือเรื่องเพศ', zh: '裸露或色情内容' } },
+  { key: 'copyright', label: { en: "Somebody else's song or film, used without asking", th: 'ใช้เพลงหรือผลงานของคนอื่นโดยไม่ได้ขออนุญาต', zh: '未经许可使用他人的歌曲或影片' } },
   { key: 'spam', label: { en: 'Spam or a scam', th: 'สแปมหรือหลอกลวง', zh: '垃圾信息或诈骗' } },
   { key: 'other', label: { en: 'Something else', th: 'เรื่องอื่น', zh: '其他问题' } },
 ];

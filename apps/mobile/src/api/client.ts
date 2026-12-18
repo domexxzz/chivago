@@ -16,6 +16,7 @@ import { adoptKey, forgetKey, loadDeviceKey } from './account.ts';
 import { t } from '../i18n/locale.ts';
 import { apiErrorMessage } from '../i18n/api-errors.ts';
 import { canWatch, sendWatched } from './watched.ts';
+import type { ClipSound } from '../clips/studio/sound-pick.ts';
 import type {
   AreaKey,
   ApiResponse, Balances, Bilingual, ImpactStat, LedgerEntry, NotificationKind, Offer, Quest, TreeImpact,
@@ -379,8 +380,10 @@ export interface CommunityPost {
   media: { kind: 'image' | 'video'; url: string; cover: string | null } | null;
   /** The place the author tagged. A label they chose, not proof they were there. */
   place: { id: string; name: Bilingual } | null;
-  /** The song of ours it was filmed to, by its key (`songOf` in core). */
+  /** What it was filmed to: a song of ours by its key (`songOf` in core), or another clip's sound (`clip:<id>`). */
   sound: string | null;
+  /** The clip sound anybody may film to from here: its own, or the one it was filmed to. Null for a photo, a song of ours, or a sound taken down. */
+  originalSound: ClipSound | null;
   likeCount: number;
   commentCount: number;
   shareCount: number;
@@ -393,7 +396,13 @@ export interface CommunityPost {
 }
 
 export type ClipTab = 'latest' | 'following' | 'saved' | 'mine';
-export type ReportReason = 'danger' | 'harassment' | 'privacy' | 'nudity' | 'spam' | 'other';
+export type ReportReason = 'danger' | 'harassment' | 'privacy' | 'nudity' | 'copyright' | 'spam' | 'other';
+
+/** A clip sound many have filmed to lately. `uses` does not count the clip it comes from. */
+export interface PopularSound extends ClipSound {
+  cover: string | null;
+  uses: number;
+}
 
 export interface ClipAuthorPage {
   author: CommunityAuthor;
@@ -671,6 +680,8 @@ export const api = {
   toggleCommunitySave: (id: string) => post<{ saved: boolean }>(`/community/posts/${encodeURIComponent(id)}/save`),
   reportCommunityPost: (id: string, reason: ReportReason) =>
     post<{ reported: boolean }>(`/community/posts/${encodeURIComponent(id)}/report`, { reason }),
+  /** The clip sounds most filmed to lately. */
+  popularSounds: () => get<{ sounds: PopularSound[] }>('/community/sounds'),
   clips: (q: { tab?: ClipTab; author?: string; before?: string | null; limit?: number } = {}) => {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(q)) if (value) params.set(key, String(value));
