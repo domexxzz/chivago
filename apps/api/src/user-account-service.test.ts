@@ -17,6 +17,62 @@ describe('user account authentication service', () => {
     db = openTestDb();
   });
 
+  /*
+    AN OPERATOR SIGNS UP WITH A PHONE AND NO EMAIL.
+
+    A shopkeeper on the pier has a number on their sign and no address they
+    read. Demanding one gets a dead address typed in to get past the form,
+    which is worse than none, because a booking would later be sent to it.
+  */
+  const shopkeeper = (over: Record<string, unknown> = {}) => registerUser(db, {
+    fullName: 'สมชาย ใจดี',
+    email: '',
+    phone: '081-234-5678',
+    password: 'reef-and-pier',
+    accountType: 'operator',
+    businessName: 'บ้านสวนสีชัง รีสอร์ท',
+    businessType: 'accommodation',
+    ...over,
+  });
+
+  it('REGISTERS AN OPERATOR WHO GAVE NO EMAIL, AND LETS THEM BACK IN BY PHONE', () => {
+    const res = shopkeeper();
+    assert.equal(res.accountType, 'operator');
+    assert.equal(res.email, '', 'no address was given, so none is reported');
+    assert.equal(res.businessName, 'บ้านสวนสีชัง รีสอร์ท');
+
+    /* The number they already gave is the way back in. */
+    const back = loginUser(db, { identifier: '0812345678', password: 'reef-and-pier' });
+    assert.equal(back.userId, res.userId);
+    assert.equal(back.email, '', 'a NULL column must not surface as null');
+  });
+
+  it('stores an absent email as NULL, so two of them do not collide', () => {
+    /*
+      The column is UNIQUE. Stored as '' the second emailless operator would
+      be told the address was already taken - an address they never gave.
+    */
+    shopkeeper();
+    const second = shopkeeper({ phone: '089-876-5432', businessName: 'สีชัง สปีดโบ๊ท ทัวร์', businessType: 'tour' });
+    assert.equal(second.email, '');
+    assert.notEqual(second.userId, '');
+  });
+
+  it('still refuses a traveller with no email', () => {
+    assert.throws(
+      () => registerUser(db, { fullName: 'A Visitor', email: '', phone: '0812345678', password: 'password123' }),
+      (err: unknown) => err instanceof UserAuthError && err.code === 'EMAIL_INVALID',
+    );
+  });
+
+  it('still refuses an operator who typed a broken address', () => {
+    /* Optional is not the same as unchecked: a typo is still a typo. */
+    assert.throws(
+      () => shopkeeper({ email: 'somchai-at-example' }),
+      (err: unknown) => err instanceof UserAuthError && err.code === 'EMAIL_INVALID',
+    );
+  });
+
   it('hashes and verifies passwords securely using scrypt', () => {
     const pwd = 'mySecurePassword123!';
     const hash = hashPassword(pwd);
