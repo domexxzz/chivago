@@ -172,16 +172,19 @@ describe('ChivarGo RegisterScreen', () => {
         }),
       );
 
-      // Select operator role
+      /*
+        FIVE THINGS, AND THE TYPE IS NOT ONE OF THEM.
+
+        No email, no second password and no consent tick are typed here,
+        because an operator is no longer shown any of the three - and the
+        business type is never pressed, because 'วิลล่า' in the name sets it.
+      */
       await ui.press(/ผู้ประกอบการ/);
       await ui.type('สีชัง ซันเซ็ท วิลล่า', /ชื่อธุรกิจหรือสถานประกอบการ/);
-      await ui.press(/ที่พัก \/ โรงแรม/);
-      await ui.type('สมคิด เจ้าของรีสอร์ท', /ชื่อ-นามสกุล/);
-      await ui.type('somkid@resort.com', /อีเมล/);
+      await ui.type('สมคิด เจ้าของรีสอร์ท', /ชื่อสำหรับติดต่อ/);
       await ui.type('0829998877', /เบอร์โทรศัพท์/);
       await ui.type('securePass123', /รหัสผ่าน/);
-      await ui.type('securePass123', /ยืนยันรหัสผ่าน/);
-      await ui.press(/ฉันยอมรับ/);
+      /* The button reads "สมัครสมาชิกผู้ประกอบการ"; its label is the shorter one. */
       await ui.press(/สมัครสมาชิก/);
       await settle();
 
@@ -190,7 +193,9 @@ describe('ChivarGo RegisterScreen', () => {
       assert.equal(registeredBusinessName, 'สีชัง ซันเซ็ท วิลล่า');
       assert.equal(capturedBody?.accountType, 'operator');
       assert.equal(capturedBody?.businessName, 'สีชัง ซันเซ็ท วิลล่า');
-      assert.equal(capturedBody?.businessType, 'accommodation');
+      assert.equal(capturedBody?.businessType, 'accommodation',
+        'the type was read off the name, never pressed');
+      assert.equal(capturedBody?.email, '', 'an operator sends no address');
       ui.unmount();
     } finally {
       s.restore();

@@ -2466,6 +2466,21 @@ export function migrate(db: DB): string[] {
   if (addColumn(db, 'user_accounts', 'business_type', 'TEXT')) {
     applied.push('user_accounts.business_type');
   }
+  /*
+    A property belongs to a host, not to an app account: see the foreign key on
+    accommodation_properties.operator_id. An operator who signed up in the app
+    therefore owned nothing until somebody in the office made them a host row by
+    hand, which is why the hotel desk lived on the web console alone.
+
+    This column is the join. It is filled in lazily, the first time an operator
+    opens the stay desk, so operators who registered before today get one too
+    without a backfill. The host row it points at carries no console_username
+    and no api_key_hash, so it is an owner and nothing more - it does not let
+    its holder sign in to the staff console.
+  */
+  if (addColumn(db, 'user_accounts', 'host_id', 'TEXT REFERENCES hosts(id)')) {
+    applied.push('user_accounts.host_id');
+  }
   if (addColumn(db, 'profiles', 'bio', 'TEXT')) applied.push('profiles.bio');
   if (addColumn(db, 'profiles', 'profile_photo_url', 'TEXT')) applied.push('profiles.profile_photo_url');
   db.exec(`

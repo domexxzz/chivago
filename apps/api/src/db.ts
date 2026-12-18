@@ -67,6 +67,10 @@ CREATE TABLE IF NOT EXISTS user_accounts (
   account_type  TEXT NOT NULL DEFAULT 'traveller',
   business_name TEXT,
   business_type TEXT,
+  -- The host this operator owns their property as. See migrations.ts: it is
+  -- filled in the first time they open the stay desk, and the host it names
+  -- has no console credentials, so it confers ownership and not staff access.
+  host_id       TEXT REFERENCES hosts(id),
   created_at    TEXT NOT NULL,
   updated_at    TEXT NOT NULL
 );
@@ -401,9 +405,12 @@ CREATE TABLE IF NOT EXISTS camera_incident_evidence (
 //     statuses a front desk actually uses, and payments tied to a booking.
 // 41: when a property last looked at what travellers booked and cancelled.
 // 42: when a property said it takes bookings made in the app.
-// 43: a clip can be reported for somebody else's song or film in it (community_reports.reason 'copyright').
-// 44: music from Epidemic Sound that somebody chose to film to (music_tracks), and each download asked for (music_downloads).
-export const SCHEMA_VERSION = 44;
+// 43: user_accounts.host_id - the operator who signed up in the app owns their
+//     property as a host, so the hotel desk can live in the app and not only
+//     on the staff console.
+// 44: a clip can be reported for somebody else's song or film in it (community_reports.reason 'copyright').
+// 45: music from Epidemic Sound that somebody chose to film to (music_tracks), and each download asked for (music_downloads).
+export const SCHEMA_VERSION = 45;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and
