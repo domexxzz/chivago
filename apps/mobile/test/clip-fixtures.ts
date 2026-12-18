@@ -11,6 +11,7 @@ export const clip = (over: Partial<CommunityPost> = {}): CommunityPost => ({
   place: null,
   sound: null,
   originalSound: null,
+  music: null,
   likeCount: 4,
   commentCount: 0,
   shareCount: 0,

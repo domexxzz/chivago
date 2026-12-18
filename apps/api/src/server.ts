@@ -46,6 +46,7 @@ import { resolveLineSignIn } from './line-identity.ts';
 import { GOOGLE_OAUTH_COOKIE, googleAuthorizeUrl, googleConfig, googleSubFor } from './google-auth.ts';
 import { resolveGoogleSignIn } from './google-identity.ts';
 import { instagramRoutes } from './instagram-routes.ts';
+import { musicRoutes } from './music-routes.ts';
 import { nextFrom } from './next-path.ts';
 import {
   ShopError, deleteReview as deleteShopReview, deleteShop, getShop, listReviews as listShopReviews,
@@ -1614,6 +1615,9 @@ app.get('/auth/google/callback', async (c) => {
 
 /** Connecting an Instagram account, and sending a Spark to its story. Not a sign-in: see instagram-auth.ts. */
 instagramRoutes(app, () => db);
+
+/** Music from Epidemic Sound to film to. Off unless the owner switches it on: see community-music.ts. */
+musicRoutes(app, () => db);
 
 app.post('/auth/register', async (c) => {
   if (!allowRegistration(clientAddress(c))) {

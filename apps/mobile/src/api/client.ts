@@ -22,7 +22,7 @@ import { adoptKey, forgetKey, loadDeviceKey } from './account.ts';
 import { t } from '../i18n/locale.ts';
 import { apiErrorMessage } from '../i18n/api-errors.ts';
 import { canWatch, sendWatched } from './watched.ts';
-import type { ClipSound } from '../clips/studio/sound-pick.ts';
+import type { ClipSound, MusicTrack } from '../clips/studio/sound-pick.ts';
 import type {
   AreaKey,
   ApiResponse, Balances, Bilingual, ImpactStat, LedgerEntry, NotificationKind, Offer, Quest, TreeImpact,
@@ -386,10 +386,12 @@ export interface CommunityPost {
   media: { kind: 'image' | 'video'; url: string; cover: string | null } | null;
   /** The place the author tagged. A label they chose, not proof they were there. */
   place: { id: string; name: Bilingual } | null;
-  /** What it was filmed to: a song of ours by its key (`songOf` in core), or another clip's sound (`clip:<id>`). */
+  /** What it was filmed to: a song of ours by its key (`songOf` in core), another clip's sound (`clip:<id>`), or a track of Epidemic Sound's (`es:<id>`). */
   sound: string | null;
   /** The clip sound anybody may film to from here: its own, or the one it was filmed to. Null for a photo, a song of ours, or a sound taken down. */
   originalSound: ClipSound | null;
+  /** The track of Epidemic Sound's it was filmed to, for anybody to film to in turn. */
+  music: MusicTrack | null;
   likeCount: number;
   commentCount: number;
   shareCount: number;
@@ -403,6 +405,15 @@ export interface CommunityPost {
 
 export type ClipTab = 'latest' | 'following' | 'saved' | 'mine';
 export type ReportReason = 'danger' | 'harassment' | 'privacy' | 'nudity' | 'copyright' | 'spam' | 'other';
+
+/** Epidemic Sound's music to film to. `on` is false, and there is none, until the owner switches it on. */
+export interface MusicShelf {
+  on: boolean;
+  collections: { id: string; name: string; tracks: MusicTrack[] }[];
+}
+
+/** Where a clip with a track in it went when it left the app, as Epidemic Sound names the places. */
+export type MusicExport = 'INSTAGRAM' | 'FACEBOOK' | 'OTHER' | 'LOCAL';
 
 /** A clip sound many have filmed to lately. `uses` does not count the clip it comes from. */
 export interface PopularSound extends ClipSound {
@@ -566,6 +577,27 @@ async function call<T>(
   }
 }
 
+/**
+ * A file only somebody signed in may have: the music this server is licensed
+ * to pass on to its members. Bytes, not an envelope, unless it is refused.
+ * Being given up on is thrown, as `fetch` throws it, for whoever gave up.
+ */
+async function bytes(path: string, signal: AbortSignal): Promise<Result<ArrayBuffer>> {
+  try {
+    const key = await loadDeviceKey();
+    const res = await fetch(`${API_BASE}${path}`, {
+      signal, headers: { ...(key ? { 'x-chivago-device-key': key } : {}), 'x-chivago-user': deviceUser },
+    });
+    if (res.ok) return { ok: true, data: await res.arrayBuffer() };
+    const body = (await res.json().catch(() => null)) as ApiResponse<unknown> | null;
+    const code = body && !body.ok ? body.code : 'INTERNAL_ERROR';
+    return { ok: false, code, error: apiErrorMessage(code) };
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') throw err;
+    return { ok: false, code: 'NETWORK', error: t(strings.common.networkOffline) };
+  }
+}
+
 const get = <T>(path: string) => call<T>(path);
 const post = <T>(path: string, body?: unknown) =>
   call<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
@@ -705,6 +737,13 @@ export const api = {
     post<{ reported: boolean }>(`/community/posts/${encodeURIComponent(id)}/report`, { reason }),
   /** The clip sounds most filmed to lately. */
   popularSounds: () => get<{ sounds: PopularSound[] }>('/community/sounds'),
+  /** Epidemic Sound's music to film to, when the owner has switched it on. */
+  musicShelf: () => get<MusicShelf>('/community/music'),
+  /** A track's file, through our server. Refused with MUSIC_UNAVAILABLE when it cannot be had today. */
+  musicAudio: (trackId: string, signal: AbortSignal) => bytes(`/community/music/${encodeURIComponent(trackId)}/audio`, signal),
+  /** One of theirs with a track in it left the app. Epidemic Sound counts it; nothing else changes. */
+  reportMusicExport: (id: string, platform: MusicExport) =>
+    post<{ reported: boolean }>(`/community/posts/${encodeURIComponent(id)}/music-export`, { platform }),
   clips: (q: { tab?: ClipTab; author?: string; before?: string | null; limit?: number } = {}) => {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(q)) if (value) params.set(key, String(value));

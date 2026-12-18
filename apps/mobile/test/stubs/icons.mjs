@@ -109,6 +109,7 @@ export const Minus = Icon;
 export const Mountain = Icon;
 export const Music2 = Icon;
 export const AudioLines = Icon;
+export const Disc3 = Icon;
 export const Navigation = Icon;
 export const NotebookPen = Icon;
 export const PartyPopper = Icon;

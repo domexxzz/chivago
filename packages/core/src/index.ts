@@ -98,3 +98,4 @@ export * from './accommodation.ts';
 export * from './display-name.ts';
 export * from './songs.ts';
 export * from './clip-sounds.ts';
+export * from './music.ts';
