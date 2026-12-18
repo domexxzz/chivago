@@ -6,6 +6,7 @@ import {
   addRatePlan, addRoomType, cancelReservation, confirmRoomCount, createReservation, propertiesOf,
   setRateAndAvailability, updateFacilities, updateLocation, savePolicies,
 } from './accommodation-service.ts';
+import { hostStandings } from './standing-service.ts';
 import { StayDeskRefused, openStay, stayCalendar, stayDesk, stayHostFor } from './stay-desk-service.ts';
 
 let db: DB;
@@ -62,6 +63,19 @@ describe('an operator who signed up in the app owns a property', () => {
     assert.equal(host.console_username, null, 'no console username was issued');
     assert.equal(host.api_key_hash, null, 'no API key was issued');
     assert.equal(host.role, 'host', 'and it is not a reviewer or a moderator');
+  });
+
+  /*
+    Signing up in the app is open to anybody, and the board of who verifies
+    work (GET /standing) lists every host that is not an operator. A host made
+    here with its business type ('accommodation') would put a name anybody
+    typed on that board, and "เทศบาล…" would read as the municipality.
+  */
+  test('THE HOST IT MAKES IS AN OPERATOR, SO IT IS NOT ON THE BOARD OF WHO VERIFIES WORK', () => {
+    const hostId = stayHostFor(db, account('u-board', 'operator', 'เทศบาลตำบลเกาะสีชัง'), NOW);
+    const host = db.prepare('SELECT type FROM hosts WHERE id=?').get(hostId) as { type: string };
+    assert.equal(host.type, 'operator');
+    assert.equal(hostStandings(db).some((standing) => standing.hostId === hostId), false);
   });
 
   test('a traveller is refused, and gets no host', () => {
