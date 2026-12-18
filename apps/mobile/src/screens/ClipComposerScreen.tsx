@@ -11,13 +11,13 @@ import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Clapperboard } from 'lucide-react-native';
 import type { Song } from '@chivago/core';
 
-import { api, type CommunityPost } from '../api/client.ts';
 import { pick, tooMuch, type PickResult, type Picked } from '../clips/picked.ts';
-import { preparePost, type ReadyPost } from '../clips/post-clip.ts';
+import { REFUSED } from '../clips/refused.ts';
 import { FIRST_SETTINGS, type Settings } from '../clips/studio/settings.ts';
 import { useSongs } from '../clips/studio/use-songs.ts';
 import { firstTrim, type Trim } from '../clips/trim.ts';
 import { declineName, useUnnamed } from '../clips/unnamed.ts';
+import { isBusy, isGoing, useClipUploads, type Upload } from '../clips/uploads.tsx';
 import { coverTimes, useClipSource, useCovers } from '../clips/use-clip-source.ts';
 import { Button } from '../components/Button.tsx';
 import { ClipDetails } from '../components/clips/ClipDetails.tsx';
@@ -26,7 +26,6 @@ import { ClipPreview } from '../components/clips/ClipPreview.tsx';
 import { CoverRow } from '../components/clips/CoverRow.tsx';
 import { NameSheet } from '../components/clips/NameSheet.tsx';
 import type { TaggedPlace } from '../components/clips/PlaceSheet.tsx';
-import { QuietSheet, Sending } from '../components/clips/Sending.tsx';
 import { SoundSwitch } from '../components/clips/SoundSwitch.tsx';
 import { ClipStudio, type StudioTools } from '../components/clips/studio/ClipStudio.tsx';
 import { TrimBar } from '../components/clips/TrimBar.tsx';
@@ -37,10 +36,10 @@ import { color, gutter } from '../theme/index.ts';
 
 const WIDE_FROM = 820;
 
-type Phase = { is: 'editing' } | { is: 'naming' } | { is: 'making'; part: number } | { is: 'sending' } | { is: 'quiet'; ready: ReadyPost };
+type Phase = 'editing' | 'naming';
 
 export function ClipComposerScreen({
-  initialCaption = '', song = null, guest = false, tools, onBack, onPosted, onToast, onWatch, onIdeas,
+  initialCaption = '', song = null, guest = false, tools, onBack, onSent, onToast, onWatch, onIdeas,
 }: {
   /** Words to start with, from a creator's brief. */
   initialCaption?: string;
@@ -50,8 +49,8 @@ export function ClipComposerScreen({
   /** A camera to use in place of the browser's: for a test. */
   tools?: StudioTools;
   onBack: () => void;
-  /** With its file, when that was made here. */
-  onPosted: (post: CommunityPost, file: Blob | null) => void;
+  /** It has been handed to the corner to go up, and the composer is done with. */
+  onSent: () => void;
   onToast: (message: string) => void;
   onWatch: () => void;
   /** The creator space, for somebody with a phone in their hand and nothing in mind. */
@@ -97,15 +96,14 @@ export function ClipComposerScreen({
     <Editing
       key={picked.uri} picked={picked} guest={guest} unnamed={unnamed} onNameSettled={settleName}
       caption={caption} onCaption={setCaption} place={place} onPlace={setPlace}
-      onBack={goBack} onPosted={onPosted} onToast={onToast}
+      onBack={goBack} onSent={onSent} onToast={onToast}
     />
   );
 }
 
-const unopened = () => t({ en: 'That file could not be opened. Choose another.', th: 'เปิดไฟล์นี้ไม่ได้ ลองเลือกไฟล์อื่น', zh: '无法打开该文件，请选择其他文件。' });
 const refusal = (result: Extract<PickResult, { refused: string }>): string => (result.refused === 'permission'
   ? t({ en: 'Allow access to the camera and photos in your settings first.', th: 'อนุญาตให้ใช้กล้องและรูปภาพในการตั้งค่าเครื่องก่อน', zh: '请先在设置中允许访问相机和照片。' })
-  : unopened());
+  : REFUSED.unopened());
 
 const GuestNote = () => (
   <Body size={13} colour="#7A4B00">
@@ -120,25 +118,30 @@ const OthersNote = () => (
   </Body>
 );
 
-const REFUSED = {
-  unopened,
-  failed: () => t({ en: 'This clip could not be made smaller. Try once more, or choose another.', th: 'ย่อคลิปนี้ไม่สำเร็จ ลองอีกครั้งหรือเลือกคลิปอื่น', zh: '压缩失败，请重试或选择其他短片。' }),
-  long: () => t({ en: 'This browser cannot cut clips. Choose one of a minute or less.', th: 'เบราว์เซอร์นี้ตัดคลิปไม่ได้ เลือกคลิปที่ยาวไม่เกิน 1 นาที', zh: '此浏览器无法剪辑，请选择一分钟以内的短片。' }),
-  large: () => t({ en: 'This file is over 25 MB and cannot be made smaller here. Choose a smaller one.', th: 'ไฟล์นี้ใหญ่เกิน 25 MB และเครื่องนี้ย่อให้ไม่ได้ เลือกไฟล์ที่เล็กกว่านี้', zh: '文件超过 25 MB，此设备无法压缩，请选择更小的文件。' }),
-};
+/** Why Post is off: the last one is still moving, or it is waiting in the corner for them. */
+const heldBack = (now: Upload | null): string => (isGoing(now)
+  ? t({ en: 'Your last Spark is still going up. Post this one once it is done.', th: 'Spark ก่อนหน้ายังลงไม่เสร็จ รอให้เสร็จก่อนแล้วค่อยลงอันนี้', zh: '上一个 Spark 仍在上传，完成后再发布这一个。' })
+  : t({ en: 'Your last Spark is waiting in the top corner. Post it or let it go first.', th: 'Spark ก่อนหน้ารอคุณอยู่ที่มุมบน ลงหรือยกเลิกอันนั้นก่อน', zh: '上一个 Spark 在左上角等你处理，请先发布或放弃。' }));
+
+/** Said under the Post button that it has turned off. */
+const StillGoingUp = ({ now }: { now: Upload | null }) => (
+  <Body size={13} colour={color.neutral700}>{heldBack(now)}</Body>
+);
 
 function Editing({
-  picked, guest, unnamed, onNameSettled, caption, onCaption, place, onPlace, onBack, onPosted, onToast,
+  picked, guest, unnamed, onNameSettled, caption, onCaption, place, onPlace, onBack, onSent, onToast,
 }: {
   picked: Picked; guest: boolean;
   /** The account to ask for a name before this goes up, if it has to be asked. */
   unnamed: string | null; onNameSettled: () => void;
   caption: string; onCaption: (caption: string) => void;
   place: TaggedPlace | null; onPlace: (place: TaggedPlace | null) => void;
-  onBack: () => void; onPosted: (post: CommunityPost, file: Blob | null) => void; onToast: (message: string) => void;
+  onBack: () => void; onSent: () => void; onToast: (message: string) => void;
 }) {
   const wide = useWindowDimensions().width >= WIDE_FROM;
-  const { source, opening, film } = useClipSource(picked);
+  const { source, opening, film, handOver } = useClipSource(picked);
+  const uploads = useClipUploads();
+  const busy = isBusy(uploads.now);
   const [cutTo, setCutTo] = React.useState<Trim | null>(null);
   const trim = React.useMemo(() => (source ? cutTo ?? firstTrim(source.duration) : null), [source, cutTo]);
   const covers = useCovers(source, trim);
@@ -147,15 +150,13 @@ function Editing({
   const [hold, setHold] = React.useState<{ at: number; dragging: boolean } | null>(null);
   const [length, setLength] = React.useState(picked.duration);
   const [unplayable, setUnplayable] = React.useState(false);
-  const [phase, setPhase] = React.useState<Phase>({ is: 'editing' });
+  const [phase, setPhase] = React.useState<Phase>('editing');
   const video = React.useRef<HTMLVideoElement | null>(null);
-  const work = React.useRef<AbortController | null>(null);
   const here = React.useRef(true);
-  const running = React.useRef(false);
-  const under = useInert(phase.is !== 'editing');
+  const under = useInert(phase !== 'editing');
   React.useEffect(() => {
     here.current = true;
-    return () => { here.current = false; work.current?.abort(); };
+    return () => { here.current = false; };
   }, []);
 
   const asIs = picked.kind === 'video' && opening === 'as-is';
@@ -163,49 +164,33 @@ function Editing({
   const refused = !asIs ? null : unplayable ? 'unopened' : tooMuch({ duration: length, size: picked.size });
   const ready = picked.kind === 'image' || (opening !== 'opening' && !refused);
 
-  const send = async ({ media, cover: picture, soundLost, ours }: ReadyPost) => {
-    setPhase({ is: 'sending' });
-    // A clip posted without its sound has no song in it to name.
-    const sound = muted || soundLost ? null : picked.song;
-    const result = await api.createCommunityPost({ body: caption.trim(), media, cover: picture, placeId: place?.id, sound });
-    if (result.ok) {
-      onToast(t({ en: 'Posted.', th: 'ลงแล้ว', zh: '已发布。' }));
-      // Somebody who left while it went up is told, and stays where they went.
-      if (here.current) onPosted(result.data, ours);
-      return;
-    }
-    setPhase({ is: 'editing' });
-    onToast(result.error);
-  };
-
-  const post = async () => {
-    const abort = new AbortController();
-    work.current = abort;
+  /**
+   * Hands it to the corner and goes. Making it smaller and sending it happen
+   * there, so nobody waits on this page for either.
+   */
+  const post = () => {
+    if (isBusy(uploads.now)) { onToast(heldBack(uploads.now)); return; }
     setHold(null);
-    setPhase({ is: 'making', part: 0 });
-    const made = await preparePost({
-      picked: { ...picked, duration: length }, source, trim, muted, video: video.current, signal: abort.signal,
-      coverAt: trim ? coverTimes(trim)[cover] ?? trim.start : 0,
-      onProgress: (part) => setPhase((now) => (now.is === 'making' ? { is: 'making', part } : now)),
+    const kept = source;
+    const started = uploads.start({
+      work: {
+        picked: { ...picked, duration: length }, source: kept, trim, muted, video: video.current,
+        coverAt: trim ? coverTimes(trim)[cover] ?? trim.start : 0,
+      },
+      body: caption.trim(),
+      placeId: place?.id,
+      // A clip posted without its sound has no song in it to name.
+      sound: muted ? null : picked.song ?? null,
+      thumb: covers[cover]?.uri ?? film[0]?.uri ?? (picked.kind === 'image' ? picked.uri : null),
+      release: () => kept?.close(),
     });
-    if ('refused' in made) {
-      setPhase({ is: 'editing' });
-      if (made.refused !== 'cancelled') onToast(REFUSED[made.refused]());
-      return;
-    }
-    if (made.soundLost) { setPhase({ is: 'quiet', ready: made }); return; }
-    await send(made);
-  };
-
-  /** One at a time. The overlay stops a thumb, and Enter on the button under it would post twice. */
-  const once = (run: () => Promise<void>) => {
-    if (running.current) return;
-    running.current = true;
-    void run().finally(() => { running.current = false; });
+    if (!started) return;
+    handOver();
+    onSent();
   };
 
   // Somebody who left while the name was being saved has not asked for the clip to go up.
-  const postNamed = () => { onNameSettled(); if (here.current) once(post); };
+  const postNamed = () => { onNameSettled(); if (here.current) post(); };
 
   const tools = (
     <>
@@ -238,21 +223,19 @@ function Editing({
             <View style={{ gap: 10 }}>
               <OthersNote />
               {guest ? <GuestNote /> : null}
+              {busy ? <StillGoingUp now={uploads.now} /> : null}
             </View>
           </View>
         </ScrollView>
         <View style={{ backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#D7ECF2', paddingHorizontal: gutter, paddingTop: 12, paddingBottom: 16 }}>
           <View style={{ width: '100%', maxWidth: wide ? 840 : 480, alignSelf: 'center' }}>
-            <Button label="Post" thai="ลงเลย" chinese="发布" disabled={!ready} onPress={() => { if (unnamed) setPhase({ is: 'naming' }); else once(post); }} icon={<Clapperboard size={19} color="#FFFFFF" />} />
+            <Button label="Post" thai="ลงเลย" chinese="发布" disabled={!ready || busy} onPress={() => { if (unnamed) setPhase('naming'); else post(); }} icon={<Clapperboard size={19} color="#FFFFFF" />} />
           </View>
         </View>
       </View>
-      {phase.is === 'making' ? <Sending part={picked.kind === 'video' && source ? phase.part : null} onCancel={() => work.current?.abort()} /> : null}
-      {phase.is === 'sending' ? <Sending part={null} /> : null}
-      {phase.is === 'naming' && unnamed ? (
-        <NameSheet onNamed={postNamed} onSkip={() => { void declineName(unnamed); postNamed(); }} onClose={() => setPhase({ is: 'editing' })} />
+      {phase === 'naming' && unnamed ? (
+        <NameSheet onNamed={postNamed} onSkip={() => { void declineName(unnamed); postNamed(); }} onClose={() => setPhase('editing')} />
       ) : null}
-      {phase.is === 'quiet' ? <QuietSheet onPost={() => once(() => send(phase.ready))} onClose={() => setPhase({ is: 'editing' })} /> : null}
     </View>
   );
 }

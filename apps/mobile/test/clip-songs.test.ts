@@ -13,9 +13,9 @@ import { useSongs } from '../src/clips/studio/use-songs.ts';
 import { ShareSheet } from '../src/components/clips/ShareSheet.tsx';
 import { SoundSheet } from '../src/components/clips/studio/SoundSheet.tsx';
 import type { StudioTools } from '../src/components/clips/studio/ClipStudio.tsx';
-import { ClipComposerScreen } from '../src/screens/ClipComposerScreen.tsx';
 import { ClipsScreen } from '../src/screens/ClipsScreen.tsx';
 import { clip } from './clip-fixtures.ts';
+import { composer } from './composer-rig.ts';
 import { mount, mountScreen, server, settle } from './interact.ts';
 
 const SONG = SONGS[0]!;
@@ -236,7 +236,7 @@ describe('a clip filmed to a song', () => {
       stills: () => [], ...Object.fromEntries(['shut', 'look', 'resize', 'wake', 'film', 'hold', 'drop', 'close'].map((name) => [name, () => {}])),
     } as unknown as Rig;
     const tools: StudioTools = { able: true, makeRig: (() => rig) as MakeRig, cameras: async () => 1, drawCard: async () => new Blob() };
-    const ui = await mountScreen(h(ClipComposerScreen, { tools, onBack: () => {}, onPosted: () => {}, onToast: () => {}, onWatch: () => {}, onIdeas: () => {} }));
+    const ui = await mountScreen(composer({ tools }));
     return { ui, net };
   };
   /** Film for as long as a clip has to be, with whatever is chosen, and post it. */
