@@ -20,7 +20,7 @@ import {
   emptyBalances, mapsDirectionsUrl, navigationProviderFor, strings,
   type Balances, type ItineraryItem, type ScoredPlace, type Song,
 } from '@chivago/core';
-import { api, type OperatorBusinessType } from './src/api/client.ts';
+import { api, type CommunityPost, type OperatorBusinessType } from './src/api/client.ts';
 import { forgetKey } from './src/api/account.ts';
 import { useOutboxFlush } from './src/state/outbox-hook.ts';
 import { color } from './src/theme/index.ts';
@@ -67,6 +67,8 @@ import { raisesClipsDoor } from './src/components/ClipsDoor.tsx';
 import type { GameSection } from './src/components/GameSections.tsx';
 import { BROWSER_TOOLS } from './src/components/clips/studio/ClipStudio.tsx';
 import { ClipComposerScreen } from './src/screens/ClipComposerScreen.tsx';
+import { ClipUploadProvider } from './src/clips/uploads.tsx';
+import { UploadCorner } from './src/components/clips/UploadCorner.tsx';
 import { ClipsScreen } from './src/screens/ClipsScreen.tsx';
 import { CommunityFeedScreen } from './src/screens/CommunityFeedScreen.tsx';
 import { CreatorScreen } from './src/screens/CreatorScreen.tsx';
@@ -280,7 +282,16 @@ export default function App() {
   const openComposer = (caption = '', song: Song | null = null) => { setClipCaption(caption); setClipSong(song); nav.push('clipNew'); };
   const [clipStart, setClipStart] = React.useState<string | null>(null);
   const [justPosted, setJustPosted] = React.useState<JustPosted | null>(null);
+  // Bumped to open the clips page again on a new start while it is already the one showing.
+  const [clipsVisit, setClipsVisit] = React.useState(0);
   const openClips = (clipId: string | null = null) => { setClipStart(clipId); nav.push('clips'); };
+  /** From the corner, once a clip is up: to it, with the offer to share it that posting always made. */
+  const openPosted = (post: CommunityPost, file: Blob | null) => {
+    setClipStart(post.id);
+    setJustPosted({ id: post.id, file });
+    if (nav.screen === 'clips') setClipsVisit((n) => n + 1);
+    else nav.push('clips');
+  };
   /** What the address asked for: a place from a QR code at a pin, or a clip somebody shared. */
   const openLinked = () => {
     const place = placeFromUrl();
@@ -778,6 +789,7 @@ export default function App() {
       case 'clips':
         return (
           <ClipsScreen
+            key={clipsVisit}
             startId={clipStart}
             justPosted={justPosted}
             onOffered={() => setJustPosted(null)}
@@ -801,13 +813,8 @@ export default function App() {
             onToast={toast.show}
             onWatch={() => openClips()}
             onIdeas={() => nav.push('creator')}
-            onPosted={(post, file) => {
-              // Back out of the composer first, so Back from the new clip does not return to an empty one.
-              setClipStart(post.id);
-              setJustPosted({ id: post.id, file });
-              nav.pop();
-              if (nav.stack[nav.stack.length - 1] !== 'clips') nav.push('clips');
-            }}
+            // It goes on up from the corner. Back to wherever they were.
+            onSent={nav.pop}
           />
         );
 
@@ -1094,6 +1101,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <GuestActionProvider guest={guest} onSignIn={openLogin} onRegister={() => nav.push('register')}>
+      <ClipUploadProvider>
       <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }} edges={['top', 'bottom']}>
         <StatusBar style="dark" />
 
@@ -1129,6 +1137,8 @@ export default function App() {
             <ErrorBoundary key={nav.screen} onReset={() => nav.selectTab('home')}>
               <ScreenTransition screenKey={nav.screen}>{renderScreen(nav.screen)}</ScreenTransition>
             </ErrorBoundary>
+            {/* A clip on its way up, over whichever page is showing. */}
+            <UploadCorner onOpen={openPosted} />
           </View>
         </View>
 
@@ -1165,6 +1175,7 @@ export default function App() {
 
         <Toast message={toast.message} />
       </SafeAreaView>
+      </ClipUploadProvider>
       </GuestActionProvider>
     </SafeAreaProvider>
   );

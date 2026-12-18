@@ -19,10 +19,19 @@ export type Opening = 'opening' | 'ready' | 'as-is';
 export const coverTimes = (trim: Trim): number[] =>
   stripTimes(trim.end - trim.start, COVER_CHOICES).map((at) => trim.start + at);
 
-export function useClipSource(picked: Picked | null): { source: ClipSource | null; opening: Opening; film: Still[] } {
+export interface ClipSourceState {
+  source: ClipSource | null;
+  opening: Opening;
+  film: Still[];
+  /** The source now belongs to whoever took it, and is not closed when the page goes. They close it. */
+  handOver: () => void;
+}
+
+export function useClipSource(picked: Picked | null): ClipSourceState {
   const [source, setSource] = React.useState<ClipSource | null>(null);
   const [opening, setOpening] = React.useState<Opening>('opening');
   const [film, setFilm] = React.useState<Still[]>([]);
+  const handedOver = React.useRef<ClipSource | null>(null);
 
   React.useEffect(() => {
     setSource(null);
@@ -42,10 +51,11 @@ export function useClipSource(picked: Picked | null): { source: ClipSource | nul
       // The strip is a picture of the clip. Cutting works without it.
       if (live) console.warn('[chivago] clip: the film strip could not be drawn', err);
     });
-    return () => { live = false; opened?.close(); };
+    return () => { live = false; if (opened !== handedOver.current) opened?.close(); };
   }, [picked]);
 
-  return { source, opening, film };
+  const handOver = React.useCallback(() => { handedOver.current = source; }, [source]);
+  return { source, opening, film, handOver };
 }
 
 export function useCovers(source: ClipSource | null, trim: Trim | null): Still[] {

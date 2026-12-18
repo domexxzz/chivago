@@ -15,6 +15,7 @@ import type { Shop, ShopDetail, ShopInput, ShopReview, ShopStats } from './shops
 import { adoptKey, forgetKey, loadDeviceKey } from './account.ts';
 import { t } from '../i18n/locale.ts';
 import { apiErrorMessage } from '../i18n/api-errors.ts';
+import { canWatch, sendWatched } from './watched.ts';
 import type {
   AreaKey,
   ApiResponse, Balances, Bilingual, ImpactStat, LedgerEntry, NotificationKind, Offer, Quest, TreeImpact,
@@ -480,6 +481,8 @@ async function call<T>(
   init: RequestInit = {},
   timeoutMs = 8000,
   retried = false,
+  /** Told how much of the body has gone, where that can be known. */
+  onSent?: (part: number) => void,
 ): Promise<Result<T>> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
@@ -491,27 +494,27 @@ async function call<T>(
     // refused because a key existed. Gating each hook would have been a fix
     // per call site; waiting here is one fix for every request there is.
     const key = await loadDeviceKey();
-    const res = await fetch(`${API_BASE}${path}`, {
-      ...init,
-      signal: ctl.signal,
-      headers: {
-        // A FormData body sets its own boundary; a JSON one says so.
-        ...(init.body instanceof FormData ? {} : { 'content-type': 'application/json' }),
-        // The device key when this phone has one; the pilot header otherwise.
-        // The server refuses the header the moment any account exists, so this
-        // is a migration path with an end date rather than a permanent
-        // back door.
-        ...(key ? { 'x-chivago-device-key': key } : {}),
-        'x-chivago-user': deviceUser,
-        ...init.headers,
-      },
-    });
+    const headers: Record<string, string> = {
+      // A FormData body sets its own boundary; a JSON one says so.
+      ...(init.body instanceof FormData ? {} : { 'content-type': 'application/json' }),
+      // The device key when this phone has one; the pilot header otherwise.
+      // The server refuses the header the moment any account exists, so this
+      // is a migration path with an end date rather than a permanent
+      // back door.
+      ...(key ? { 'x-chivago-device-key': key } : {}),
+      'x-chivago-user': deviceUser,
+      ...(init.headers as Record<string, string> | undefined),
+    };
+    const url = `${API_BASE}${path}`;
+    const res = onSent && canWatch() && init.body
+      ? await sendWatched(url, { method: init.method ?? 'GET', headers, body: init.body as XMLHttpRequestBodyInit, signal: ctl.signal }, onSent)
+      : await fetch(url, { ...init, signal: ctl.signal, headers });
     const body = (await res.json()) as ApiResponse<T>;
     if (!body.ok) {
       // The one refusal worth answering with an action rather than a message.
       if (body.code === 'UNAUTHENTICATED' && key && !retried && await reviveDevice()) {
         clearTimeout(timer);
-        return call<T>(path, init, timeoutMs, true);
+        return call<T>(path, init, timeoutMs, true, onSent);
       }
       return { ok: false, code: body.code, error: apiErrorMessage(body.code) };
     }
@@ -540,8 +543,8 @@ const patch = <T>(path: string, body: unknown) =>
   call<T>(path, { method: 'PATCH', body: JSON.stringify(body) });
 const del = <T>(path: string) => call<T>(path, { method: 'DELETE' });
 /** A multipart POST. A minute, because a clip on one bar of signal is not a JSON envelope. */
-const upload = <T>(path: string, form: FormData, timeoutMs = 60_000) =>
-  call<T>(path, { method: 'POST', body: form }, timeoutMs);
+const upload = <T>(path: string, form: FormData, timeoutMs = 60_000, onSent?: (part: number) => void) =>
+  call<T>(path, { method: 'POST', body: form }, timeoutMs, false, onSent);
 /** Instagram collects the file from our server before it answers. */
 const INSTAGRAM_MS = 30_000;
 /** Fifteen megabytes at half a megabit, which is the far end of the beach. */
@@ -651,7 +654,8 @@ export const api = {
   health: () => get<{ status: string }>('/health'),
 
   communityFeed: () => get<{ posts: CommunityPost[] }>('/community/feed'),
-  createCommunityPost: ({ body, media, cover, placeId, sound }: NewCommunityPost) => {
+  /** `onSent` is told how much of the file has gone, where the platform can say. */
+  createCommunityPost: ({ body, media, cover, placeId, sound }: NewCommunityPost, onSent?: (part: number) => void) => {
     const form = new FormData();
     form.append('body', body);
     if (placeId) form.append('placeId', placeId);
@@ -661,7 +665,7 @@ export const api = {
       if (media.file) form.append('file', media.file, media.name);
       else form.append('file', { uri: media.uri, name: media.name, type: media.type } as unknown as Blob);
     }
-    return upload<CommunityPost>('/community/posts', form, CLIP_UPLOAD_MS);
+    return upload<CommunityPost>('/community/posts', form, CLIP_UPLOAD_MS, onSent);
   },
   deleteCommunityPost: (id: string) => del<{ deleted: boolean }>(`/community/posts/${encodeURIComponent(id)}`),
   toggleCommunitySave: (id: string) => post<{ saved: boolean }>(`/community/posts/${encodeURIComponent(id)}/save`),

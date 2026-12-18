@@ -1,9 +1,8 @@
 import { strict as assert } from 'node:assert';
 import { afterEach, beforeEach, describe, test } from 'node:test';
-import { createElement as h } from 'react';
 
-import { ClipComposerScreen } from '../src/screens/ClipComposerScreen.tsx';
 import { clip } from './clip-fixtures.ts';
+import { composer } from './composer-rig.ts';
 import { mountScreen, offline, refuses, server, settle } from './interact.ts';
 import { control, resetControl } from './stubs/native.mjs';
 
@@ -36,19 +35,19 @@ const readyToPost = async (routes: Record<string, unknown> = {}, props: object =
   const net = server({ 'GET /account': unnamed, 'POST /community/posts': clip({ id: 'new-1' }), ...routes });
   restore = net.restore;
   const went: string[] = [];
-  const ui = await mountScreen(h(ClipComposerScreen, {
-    onBack: () => {}, onPosted: (p: { id: string }) => went.push(p.id), onToast: () => {}, onWatch: () => {}, onIdeas: () => {}, ...props,
-  }));
+  const ui = await mountScreen(composer({ onOpen: (p) => { went.push(p.id); }, ...props }));
   await ui.press('Choose a clip or photo');
   await settle();
   const press = async (words: RegExp) => { await ui.pressText(words); await settle(); };
   const sent = () => net.calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`);
-  return { net, ui, went, press, sent };
+  /** What went up, as the corner opens it once it is there. */
+  const up = async () => { if (ui.find(/^Posted/)) await ui.press(/^Posted/); return went; };
+  return { net, ui, up, press, sent };
 };
 
 describe('the name on a first clip', () => {
   test('Post asks for a name, saves it, then posts', async () => {
-    const { ui, net, went, press, sent } = await readyToPost({ 'PUT /account/name': { displayName: 'Dome' } });
+    const { ui, net, up, press, sent } = await readyToPost({ 'PUT /account/name': { displayName: 'Dome' } });
     assert.doesNotMatch(ui.text(), ASKS, 'asked before there was anything to post');
     await press(/^Post$/);
     assert.match(ui.text(), ASKS);
@@ -57,7 +56,7 @@ describe('the name on a first clip', () => {
     await press(/^Use this name and post$/);
     assert.deepEqual(sent(), ['PUT /account/name', 'POST /community/posts']);
     assert.deepEqual(net.calls.find((c) => c.method === 'PUT')?.body, { name: 'Dome' });
-    assert.deepEqual(went, ['new-1']);
+    assert.deepEqual(await up(), ['new-1']);
     ui.unmount();
   });
 
@@ -66,13 +65,13 @@ describe('the name on a first clip', () => {
     await first.press(/^Post$/);
     await first.press(/^Post without a name$/);
     assert.deepEqual(first.sent(), ['POST /community/posts']);
-    assert.deepEqual(first.went, ['new-1']);
+    assert.deepEqual(await first.up(), ['new-1']);
     first.ui.unmount(); restore?.();
 
     const second = await readyToPost();
     await second.press(/^Post$/);
     assert.doesNotMatch(second.ui.text(), ASKS);
-    assert.deepEqual(second.went, ['new-1']);
+    assert.deepEqual(await second.up(), ['new-1']);
     second.ui.unmount();
   });
 
@@ -142,10 +141,10 @@ describe('the name on a first clip', () => {
       // A server from before this had the field.
       [{ 'GET /account': { ...unnamed, displayName: undefined } }, {}],
     ] as const) {
-      const { ui, press, went } = await readyToPost(routes, props);
+      const { ui, press, up } = await readyToPost(routes, props);
       await press(/^Post$/);
       assert.doesNotMatch(ui.text(), ASKS);
-      assert.deepEqual(went, ['new-1']);
+      assert.deepEqual(await up(), ['new-1']);
       ui.unmount(); restore?.();
     }
   });

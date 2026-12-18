@@ -1,13 +1,13 @@
 import { strict as assert } from 'node:assert';
 import { afterEach, describe, test } from 'node:test';
-import { act, createElement as h } from 'react';
+import { act } from 'react';
 
 import { pickedFrom, tooMuch } from '../src/clips/picked.ts';
 import { preparePost, type ClipWork } from '../src/clips/post-clip.ts';
 import { ClipCancelled, type ClipSource } from '../src/clips/prepare.ts';
 import { placesNamed } from '../src/components/clips/PlaceSheet.tsx';
-import { ClipComposerScreen } from '../src/screens/ClipComposerScreen.tsx';
 import { clip } from './clip-fixtures.ts';
+import { composer, type RigProps } from './composer-rig.ts';
 import { mount, mountScreen, refuses, server, settle } from './interact.ts';
 import { control, resetControl } from './stubs/native.mjs';
 
@@ -20,17 +20,19 @@ const asset = (over: object = {}) => ({
   assets: [{ uri: 'blob:beach', type: 'video', mimeType: 'video/mp4', fileName: 'beach.mp4', duration: 12, width: 720, height: 1280, file: mp4(), ...over }],
 });
 
-const open = async (routes: Record<string, unknown>, props: Partial<Parameters<typeof ClipComposerScreen>[0]> = {}) => {
+const open = async (routes: Record<string, unknown>, props: RigProps = {}) => {
   const net = server(routes);
   restore = net.restore;
   const said: string[] = [];
   const went: string[] = [];
-  const ui = await mountScreen(h(ClipComposerScreen, {
-    onBack: () => went.push('back'), onPosted: (p: { id: string }) => went.push(`posted:${p.id}`),
-    onToast: (m: string) => said.push(m), onWatch: () => went.push('watch'), onIdeas: () => went.push('ideas'), ...props,
+  const ui = await mountScreen(composer({
+    onBack: () => { went.push('back'); }, onSent: () => { went.push('sent'); },
+    onToast: (m: string) => { said.push(m); }, onWatch: () => { went.push('watch'); }, onIdeas: () => { went.push('ideas'); }, ...props,
   }));
   return { net, ui, said, went };
 };
+
+const posts = (net: Awaited<ReturnType<typeof open>>['net']) => net.calls.filter((c) => c.method === 'POST');
 
 /** Read from the button, not by pressing it: the helper calls `onPress` whether or not it is disabled. */
 const postIsOff = (ui: Awaited<ReturnType<typeof open>>['ui']): boolean =>
@@ -56,7 +58,9 @@ describe('posting a clip', () => {
     const sent = net.calls.find((c) => c.method === 'POST')?.body as Record<string, unknown>;
     assert.equal(sent.body, 'First light #food');
     assert.equal((sent.file as File).type, 'video/mp4');
-    assert.deepEqual(went, ['posted:new-1']);
+    assert.deepEqual(went, ['sent']);
+    assert.equal(ui.find('Caption'), undefined, 'the composer went as soon as it was handed over');
+    assert.match(ui.text(), /Posted/);
     assert.deepEqual(net.missing, []);
     ui.unmount();
   });
@@ -65,11 +69,12 @@ describe('posting a clip', () => {
     const handed: (Blob | null)[] = [];
     const post = async () => {
       control.camera = asset({ type: 'image', mimeType: 'image/jpeg', fileName: 'pier.jpg', duration: null, file: new File(['taken at 13.15, 100.81'], 'pier.jpg', { type: 'image/jpeg' }) }) as never;
-      const { ui } = await open({ 'POST /community/posts': clip({ id: 'new-1' }) }, { onPosted: (_post, file) => handed.push(file) });
+      const { ui } = await open({ 'POST /community/posts': clip({ id: 'new-1' }) }, { onOpen: (_post, file) => { handed.push(file); } });
       await ui.press('Choose a clip or photo');
       await settle();
       await ui.pressText(/^Post$/);
       await settle();
+      await ui.press(/^Posted/);
       ui.unmount();
       restore?.();
     };
@@ -83,37 +88,55 @@ describe('posting a clip', () => {
     assert.equal(handed[1], null);
   });
 
-  test('a refusal keeps everything that was written', async () => {
+  test('a refusal is said in the corner, and trying again sends everything that was written', async () => {
     control.camera = asset() as never;
-    const { ui, said, went } = await open({ 'POST /community/posts': refuses('COMMUNITY_QUOTA', 'limit') }, { initialCaption: 'Beach clean-up #brief' });
+    const { ui, net } = await open({ 'POST /community/posts': refuses('COMMUNITY_QUOTA', 'limit') }, { initialCaption: 'Beach clean-up #brief' });
     await ui.press('Choose a clip or photo');
     await settle();
     await ui.pressText(/^Post$/);
     await settle();
-    assert.deepEqual(went, []);
-    assert.match(said[0] ?? '', /20 photos and clips/);
-    assert.equal(ui.find('Caption')?.props.value, 'Beach clean-up #brief');
+    assert.match(ui.text(), /Not posted/);
+    await ui.press(/^Not posted/);
+    assert.match(ui.text(), /20 photos and clips/);
+    await ui.pressText(/^Try again$/);
+    await settle();
+    assert.deepEqual(posts(net).map((c) => (c.body as Record<string, unknown>).body), ['Beach clean-up #brief', 'Beach clean-up #brief']);
     ui.unmount();
   });
 
-  test('Post pressed again while it is going up sends it once', async () => {
+  test('while one is going up, the composer says so and posts no other', async () => {
     control.camera = asset() as never;
     let answer: (value: unknown) => void = () => {};
-    const { ui, net, went } = await open({ 'POST /community/posts': () => new Promise((done) => { answer = done; }) });
+    const { ui, net } = await open({ 'POST /community/posts': () => new Promise((done) => { answer = done; }) }, { stay: true });
     await ui.press('Choose a clip or photo');
     await settle();
     await ui.pressText(/^Post$/);
     await settle();
-    await ui.pressText(/^Post$/).catch(() => {});
+    assert.equal(postIsOff(ui), true);
+    assert.match(ui.text(), /still going up/);
+    await ui.pressText(/^Post$/);
     await settle();
-    assert.equal(net.calls.filter((c) => c.method === 'POST').length, 1);
+    assert.equal(posts(net).length, 1);
     answer(clip({ id: 'new-1' }));
     await settle();
-    assert.deepEqual(went, ['posted:new-1']);
+    assert.equal(postIsOff(ui), false, 'a posted one does not hold up the next');
     ui.unmount();
   });
 
-  test('leaving while it goes up says it was posted and moves nobody', async () => {
+  test('a refused one waiting in the corner is named as waiting there, not as still going up', async () => {
+    control.camera = asset() as never;
+    const { ui } = await open({ 'POST /community/posts': refuses('COMMUNITY_QUOTA', 'You can post 20 photos and clips a day.') }, { stay: true });
+    await ui.press('Choose a clip or photo');
+    await settle();
+    await ui.pressText(/^Post$/);
+    await settle();
+    assert.equal(postIsOff(ui), true, 'still one at a time');
+    assert.match(ui.text(), /waiting in the top corner/);
+    assert.doesNotMatch(ui.text(), /still going up/);
+    ui.unmount();
+  });
+
+  test('Post leaves the composer at once, and the clip goes on up from the corner', async () => {
     control.camera = asset() as never;
     let answer: (value: unknown) => void = () => {};
     const { ui, went, said } = await open({ 'POST /community/posts': () => new Promise((done) => { answer = done; }) });
@@ -121,11 +144,14 @@ describe('posting a clip', () => {
     await settle();
     await ui.pressText(/^Post$/);
     await settle();
-    ui.unmount();
+    assert.deepEqual(went, ['sent']);
+    assert.equal(ui.find('Caption'), undefined);
+    assert.ok(ui.find(/^Posting your Spark/), 'small, in the corner, while it goes up');
     answer(clip({ id: 'new-1' }));
     await settle();
-    assert.deepEqual(went, [], 'the screen they had gone to was replaced');
-    assert.deepEqual(said, ['Posted.']);
+    assert.match(ui.text(), /Posted/);
+    assert.deepEqual(said, [], 'the corner says it, so nothing else has to');
+    ui.unmount();
   });
 
   test('a long clip is refused in words when the browser cannot cut it, and cannot be posted', async () => {
