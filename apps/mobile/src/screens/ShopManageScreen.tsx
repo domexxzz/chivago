@@ -56,13 +56,20 @@ const GUIDE_TOUR_STYLES = [
   { en: 'Local food', th: 'อาหารท้องถิ่น', zh: '当地美食' }, { en: 'Island hopping', th: 'เที่ยวเกาะ', zh: '跳岛游' },
 ] as const;
 
-export function ShopManageScreen({ initialShopId, initialBusinessType, initialBusinessName, startNew = false, onSetupConsumed, onBack, onOpenShop }: {
+export function ShopManageScreen({ initialShopId, initialBusinessType, initialBusinessName, startNew = false, onSetupConsumed, onBack, onOpenShop, exitLabel }: {
   initialShopId?: string | null;
   initialBusinessType?: OperatorBusinessType | null;
   initialBusinessName?: string | null;
   startNew?: boolean;
   onSetupConsumed?: () => void;
   onBack: () => void;
+  /*
+    What the way out of this workspace is called. An operator has no tab bar
+    (see state/operator-shell.ts), so for them this button does not go "back to
+    the app" - there is no traveller app for them to go back to - it goes to
+    their own account. Left unset it keeps the traveller wording.
+  */
+  exitLabel?: string;
   onOpenShop: (id: string) => void;
 }) {
   const mine = useAsync(() => api.shops({ owner: 'me' }), []);
@@ -474,7 +481,7 @@ export function ShopManageScreen({ initialShopId, initialBusinessType, initialBu
       {!editing ? <>
         <View style={{ backgroundColor: '#fff', borderWidth: 1, borderColor: '#B8DCE8', borderRadius: 22, padding: 18, flexDirection: windowWidth >= 820 ? 'row' : 'column', alignItems: windowWidth >= 820 ? 'center' : 'stretch', justifyContent: 'space-between', gap: 16, shadowColor: '#123B64', shadowOpacity: 0.08, shadowRadius: 18, shadowOffset: { width: 0, height: 7 } }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}><Image source={chivarGoLogo} resizeMode="contain" style={{ width: 92, height: 48 }} /><View style={{ width: 1, height: 34, backgroundColor: '#D5E7ED' }} /><View style={{ flex: 1 }}><Text style={{ color: '#0077B6', fontSize: 11, fontWeight: '800', letterSpacing: 0.5 }}>CHIVARGO · {workspaceCopy.eyebrow}</Text><Text style={{ color: '#123B64', fontSize: 18, fontWeight: '900', marginTop: 2 }} numberOfLines={1}>{initialBusinessName || leadShop?.name || operatorCopy.dashboard}</Text></View></View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}><View style={{ backgroundColor: '#073B77', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10 }}><Text style={{ color: '#fff', fontWeight: '800' }}>{t({ en: 'Overview', th: 'ภาพรวม', zh: '概览' })}</Text></View><Pressable onPress={() => leadShop ? setEditing(leadShop.id) : openNew()} accessibilityRole="button" accessibilityLabel={workspaceCopy.profileTab} style={{ backgroundColor: '#F2F8FB', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10 }}><Text style={{ color: '#123B64', fontWeight: '700' }}>{workspaceCopy.profileTab}</Text></Pressable><Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel={t({ en: 'Back to app', th: 'กลับหน้าหลัก', zh: '返回应用' })} style={{ paddingHorizontal: 12, paddingVertical: 10 }}><Text style={{ color: '#537087', fontWeight: '700' }}>{t({ en: 'Back to app', th: 'กลับหน้าหลัก', zh: '返回应用' })}</Text></Pressable></View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}><View style={{ backgroundColor: '#073B77', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10 }}><Text style={{ color: '#fff', fontWeight: '800' }}>{t({ en: 'Overview', th: 'ภาพรวม', zh: '概览' })}</Text></View><Pressable onPress={() => leadShop ? setEditing(leadShop.id) : openNew()} accessibilityRole="button" accessibilityLabel={workspaceCopy.profileTab} style={{ backgroundColor: '#F2F8FB', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10 }}><Text style={{ color: '#123B64', fontWeight: '700' }}>{workspaceCopy.profileTab}</Text></Pressable><Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel={exitLabel ?? t({ en: 'Back to app', th: 'กลับหน้าหลัก', zh: '返回应用' })} style={{ paddingHorizontal: 12, paddingVertical: 10 }}><Text style={{ color: '#537087', fontWeight: '700' }}>{exitLabel ?? t({ en: 'Back to app', th: 'กลับหน้าหลัก', zh: '返回应用' })}</Text></Pressable></View>
         </View>
 
         <View style={{ marginTop: 22, backgroundColor: '#DFF4FC', borderWidth: 1, borderColor: '#B4DCEB', borderRadius: 26, overflow: 'hidden', flexDirection: windowWidth >= 820 ? 'row' : 'column', minHeight: windowWidth >= 820 ? 290 : undefined }}>

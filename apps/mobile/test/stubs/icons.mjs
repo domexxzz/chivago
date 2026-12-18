@@ -102,6 +102,7 @@ export const MapPin = Icon;
 export const MapPinned = Icon;
 export const Maximize2 = Icon;
 export const MessageCircle = Icon;
+export const MessageSquare = Icon;
 export const Mic = Icon;
 export const MicOff = Icon;
 export const Minus = Icon;

@@ -80,12 +80,28 @@ export function firstComplaint(form: RegisterForm): Localised | null {
     return { en: 'Name must be at least 2 characters.', th: 'ชื่อ-นามสกุลต้องมีความยาวอย่างน้อย 2 ตัวอักษร', zh: '姓名至少需要 2 个字符。' };
   }
 
+  /*
+    AN OPERATOR IS NOT ASKED FOR AN EMAIL. A shopkeeper signing up on the
+    pier has a phone in their hand and a number on their sign; an email
+    address is a thing many of them only have because some other form once
+    demanded one, and a demanded address is a dead one. They sign in with
+    the phone number instead, which `loginUser` has always accepted.
+
+    Travellers still give one - theirs is how a booking confirmation reaches
+    somebody who is about to leave the country.
+  */
   const email = form.email.trim();
-  if (!email) {
-    return { en: 'Enter your email address.', th: 'กรุณากรอกอีเมล', zh: '请输入您的邮箱地址。' };
-  }
-  if (!EMAIL.test(email)) {
-    return { en: 'Enter a valid email address.', th: 'รูปแบบอีเมลไม่ถูกต้อง', zh: '邮箱地址格式不正确。' };
+  if (form.accountType === 'operator') {
+    if (email && !EMAIL.test(email)) {
+      return { en: 'Enter a valid email address.', th: 'รูปแบบอีเมลไม่ถูกต้อง', zh: '邮箱地址格式不正确。' };
+    }
+  } else {
+    if (!email) {
+      return { en: 'Enter your email address.', th: 'กรุณากรอกอีเมล', zh: '请输入您的邮箱地址。' };
+    }
+    if (!EMAIL.test(email)) {
+      return { en: 'Enter a valid email address.', th: 'รูปแบบอีเมลไม่ถูกต้อง', zh: '邮箱地址格式不正确。' };
+    }
   }
 
   const phone = digitsOf(form.phone);
@@ -103,13 +119,29 @@ export function firstComplaint(form: RegisterForm): Localised | null {
     return { en: 'Password must be at least 8 characters.', th: 'รหัสผ่านต้องมีความยาวอย่างน้อย 8 ตัวอักษร', zh: '密码至少需要 8 个字符。' };
   }
 
-  if (!form.confirmPassword) {
-    return { en: 'Confirm your password.', th: 'กรุณากรอกยืนยันรหัสผ่าน', zh: '请确认您的密码。' };
-  }
-  if (form.password !== form.confirmPassword) {
-    return { en: 'Passwords do not match.', th: 'รหัสผ่านและการยืนยันรหัสผ่านไม่ตรงกัน', zh: '两次输入的密码不一致。' };
+  /*
+    Operators are not asked to type the password twice. The field exists to
+    catch a typo in something you cannot see, and the field next to it has
+    an eye that shows exactly that - so it catches the typo only for people
+    who never press it. Travellers keep it; an operator's account is the one
+    somebody is standing at a counter trying to make.
+  */
+  if (form.accountType !== 'operator') {
+    if (!form.confirmPassword) {
+      return { en: 'Confirm your password.', th: 'กรุณากรอกยืนยันรหัสผ่าน', zh: '请确认您的密码。' };
+    }
+    if (form.password !== form.confirmPassword) {
+      return { en: 'Passwords do not match.', th: 'รหัสผ่านและการยืนยันรหัสผ่านไม่ตรงกัน', zh: '两次输入的密码不一致。' };
+    }
   }
 
+  /*
+    Consent is still required and still logged - see the PDPA note on
+    `profiles` - but an operator agrees by pressing the button under the
+    sentence that says so, rather than by ticking a box first. The record
+    kept is the same; the step removed is the one that only ever stopped
+    people who had already read it.
+  */
   if (!form.consentAgreed) {
     return { en: 'Accept the Terms of Service and Privacy Policy to continue.', th: 'กรุณายอมรับข้อตกลงการให้บริการและนโยบายความเป็นส่วนตัว', zh: '请接受服务条款和隐私政策后继续。' };
   }
@@ -127,20 +159,30 @@ export interface Completion {
 /**
  * How far along the form is, for the "3 / 6" pill and the progress bar.
  *
- * The DENOMINATOR CHANGES WITH ACCOUNT TYPE: an operator has a business name
- * to fill in as well. A bar that divided by the traveller's six for everybody
- * would show an operator 100% with a field still empty.
+ * THE DENOMINATOR CHANGES WITH ACCOUNT TYPE, and not only by one: a traveller
+ * fills in six things, an operator five entirely different ones. A bar that
+ * counted the same list for everybody would show an operator 100% with a
+ * field still empty, or stall them at 5/6 over a box they are never shown.
  */
 export function completionOf(form: RegisterForm): Completion {
-  const values = [
-    ...(form.accountType === 'operator' ? [form.businessName.trim(), form.businessType] : []),
-    form.fullName.trim(),
-    form.email.trim(),
-    form.phone.trim(),
-    form.password,
-    form.confirmPassword,
-    form.consentAgreed ? 'accepted' : '',
-  ];
+  const operator = form.accountType === 'operator';
+  const values = operator
+    /* The five an operator is asked for, in the order they are asked. */
+    ? [
+      form.businessName.trim(),
+      form.businessType,
+      form.fullName.trim(),
+      form.phone.trim(),
+      form.password,
+    ]
+    : [
+      form.fullName.trim(),
+      form.email.trim(),
+      form.phone.trim(),
+      form.password,
+      form.confirmPassword,
+      form.consentAgreed ? 'accepted' : '',
+    ];
   const completed = values.filter(Boolean).length;
   const required = values.length;
   return { completed, required, percent: Math.round((completed / required) * 100) };

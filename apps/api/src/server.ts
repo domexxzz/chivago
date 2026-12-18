@@ -124,6 +124,17 @@ import {
   AccommodationNotFound, InvalidAccommodation, publicAccommodationCatalogByShop, publicAccommodationDetail,
   readAccommodationPhoto,
 } from './accommodation-service.ts';
+import { StayDeskRefused, openStay, stayCalendar, stayDesk } from './stay-desk-service.ts';
+import {
+  answerStayMessage, saveStayPolicies, stayBookings, stayMessages, stayRates, stayRooms, staySettings,
+} from './stay-sections.ts';
+import {
+  stayAssignRoom, stayAutoAssign, stayBoard, stayCheckIn, stayCheckOut, stayConfirmBooking,
+  stayDashboard, stayEditBooking, stayFolio, stayFrontDesk, stayGuests, stayHousekeeping, stayLedger,
+  stayNoShow,
+  stayRecordPayment, stayRefund, stayReport, stayRoomChoices, stayUnassignRoom, stayUndoCheckIn,
+  stayWalkIn,
+} from './stay-operations.ts';
 import {
   InvalidBooking, cancelTravellerBooking, holdStay, openHolds, quoteStay, settlePayment,
   startPayment, travellerBookings,
@@ -3793,6 +3804,101 @@ app.post('/accommodation/payments/:id/settle', async (c) => {
 app.get('/accommodation/bookings', (c) => {
   const bookings = travellerBookings(db, userId(c));
   return ok(c, bookings, { total: bookings.length });
+});
+
+/*
+  THE STAY DESK: the hotel extranet, for the operator's own phone.
+
+  Everything below reads and writes as the caller's own host (see
+  stay-desk-service.ts). There is no property id in any of these paths on
+  purpose - the account resolves to exactly one property, so a request cannot
+  name somebody else's by mistake or on purpose.
+*/
+const stayFailure = (c: Context, err: unknown) =>
+  err instanceof StayDeskRefused ? fail(c, err.code, err.message, err.status)
+    : err instanceof InvalidAccommodation ? fail(c, 'INVALID_STAY', err.message, 400)
+    : handleError(c, err);
+
+app.get('/stay', (c) => {
+  try { return ok(c, stayDesk(db, userId(c))); } catch (err) { return stayFailure(c, err); }
+});
+
+app.post('/stay', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as Record<string, unknown>;
+  try { return ok(c, openStay(db, userId(c), body)); } catch (err) { return stayFailure(c, err); }
+});
+
+/*
+  The sections the console's sidebar lists, each scoped to the signed-in
+  operator's own host. NOT ONE OF THESE TAKES A PROPERTY ID: there is nowhere
+  in the request to name somebody else's property, which is the same shape
+  /stay itself has.
+*/
+app.get('/stay/bookings', (c) => {
+  try { return ok(c, stayBookings(db, userId(c))); } catch (err) { return stayFailure(c, err); }
+});
+app.get('/stay/rooms', (c) => {
+  try { return ok(c, stayRooms(db, userId(c))); } catch (err) { return stayFailure(c, err); }
+});
+app.get('/stay/rates', (c) => {
+  try { return ok(c, stayRates(db, userId(c))); } catch (err) { return stayFailure(c, err); }
+});
+app.get('/stay/messages', (c) => {
+  try { return ok(c, stayMessages(db, userId(c))); } catch (err) { return stayFailure(c, err); }
+});
+app.post('/stay/messages', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as Record<string, unknown>;
+  try { return ok(c, answerStayMessage(db, userId(c), body)); } catch (err) { return stayFailure(c, err); }
+});
+app.get('/stay/settings', (c) => {
+  try { return ok(c, staySettings(db, userId(c))); } catch (err) { return stayFailure(c, err); }
+});
+app.post('/stay/settings/policies', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as Record<string, unknown>;
+  try { return ok(c, saveStayPolicies(db, userId(c), body)); } catch (err) { return stayFailure(c, err); }
+});
+/*
+  RUNNING THE HOTEL, not just reading it. Each of these calls a service that
+  already existed for the web console; what is new is that an owner with a
+  phone can reach it. None takes a property id - see stay-operations.ts.
+*/
+const stayGet = (path: string, read: (c: Context) => unknown) =>
+  app.get(path, (c) => {
+    try { return ok(c, read(c)); } catch (err) { return stayFailure(c, err); }
+  });
+const stayPost = (path: string, write: (c: Context, body: Record<string, unknown>) => unknown) =>
+  app.post(path, async (c) => {
+    const body = await c.req.json().catch(() => ({})) as Record<string, unknown>;
+    try { return ok(c, write(c, body)); } catch (err) { return stayFailure(c, err); }
+  });
+
+stayGet('/stay/front-desk', (c) => stayFrontDesk(db, userId(c), c.req.query('date')));
+stayPost('/stay/check-in', (c, body) => stayCheckIn(db, userId(c), body));
+stayPost('/stay/check-out', (c, body) => stayCheckOut(db, userId(c), body));
+stayPost('/stay/undo-check-in', (c, body) => stayUndoCheckIn(db, userId(c), body));
+stayPost('/stay/confirm-booking', (c, body) => stayConfirmBooking(db, userId(c), body));
+stayPost('/stay/no-show', (c, body) => stayNoShow(db, userId(c), body));
+stayGet('/stay/ledger', (c) => stayLedger(db, userId(c)));
+stayPost('/stay/walk-in', (c, body) => stayWalkIn(db, userId(c), body));
+stayPost('/stay/edit-booking', (c, body) => stayEditBooking(db, userId(c), body));
+
+stayGet('/stay/board', (c) => stayBoard(db, userId(c), c.req.query('date')));
+stayPost('/stay/housekeeping', (c, body) => stayHousekeeping(db, userId(c), body));
+stayGet('/stay/room-choices', (c) => stayRoomChoices(db, userId(c), c.req.query('reservationId')));
+stayPost('/stay/assign-room', (c, body) => stayAssignRoom(db, userId(c), body));
+stayPost('/stay/unassign-room', (c, body) => stayUnassignRoom(db, userId(c), body));
+stayPost('/stay/auto-assign', (c, body) => stayAutoAssign(db, userId(c), body));
+
+stayGet('/stay/folio', (c) => stayFolio(db, userId(c), c.req.query('reservationId')));
+stayPost('/stay/folio/payment', (c, body) => stayRecordPayment(db, userId(c), body));
+stayPost('/stay/folio/refund', (c, body) => stayRefund(db, userId(c), body));
+
+stayGet('/stay/dashboard', (c) => stayDashboard(db, userId(c), c.req.query('date')));
+stayGet('/stay/report', (c) => stayReport(db, userId(c), c.req.query('from'), c.req.query('to')));
+stayGet('/stay/guests', (c) => stayGuests(db, userId(c), c.req.query('search')));
+
+app.get('/stay/calendar', (c) => {
+  try { return ok(c, stayCalendar(db, userId(c))); } catch (err) { return stayFailure(c, err); }
 });
 
 app.post('/accommodation/bookings/:id/cancel', async (c) => {

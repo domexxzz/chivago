@@ -144,6 +144,7 @@ const EVIDENCE_LAYER: Record<string, string> = {
   'Onboarding.tsx': 'permission choices are consent, not play',
   'LoginScreen.tsx': 'authentication and credentials are not play',
   'RegisterScreen.tsx': 'registration and consent are not play',
+  'StayDeskScreen.tsx': 'an operator reads this to find out why their rooms will not sell, and that has to read as fact',
   'EditProfileScreen.tsx': 'account details and profile credentials are not play',
   'ConnectAppScreen.tsx': 'account connections and credentials are not play',
   'CommunityFeedScreen.tsx': 'a conversation between real people is not play',

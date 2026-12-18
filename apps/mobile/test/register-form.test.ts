@@ -194,9 +194,15 @@ describe('every complaint is written in all three languages', () => {
 });
 
 describe('the progress pill and bar', () => {
-  it('counts a traveller out of six and an operator out of eight', () => {
+  it('counts a traveller out of six and an operator out of five', () => {
+    /*
+      Not six and eight any more. An operator is asked for five things -
+      business name, type, contact name, phone, password - and is shown
+      neither the email, the second password box, nor the consent tick, so
+      counting those would stall the bar on fields they never see.
+    */
     assert.equal(completionOf(COMPLETE).required, 6);
-    assert.equal(completionOf(form({ accountType: 'operator' })).required, 8);
+    assert.equal(completionOf(form({ accountType: 'operator' })).required, 5);
   });
 
   it('A COMPLETE FORM READS 100%', () => {
@@ -222,12 +228,64 @@ describe('the progress pill and bar', () => {
   });
 
   it('counts an operator business name only for operators', () => {
-    // 8 fields, 6 filled: the traveller's six plus an empty business name and type.
-    assert.equal(completionOf(form({ accountType: 'operator' })).completed, 6);
+    // 5 fields, 3 filled: contact name, phone and password, no business yet.
+    assert.equal(completionOf(form({ accountType: 'operator' })).completed, 3);
     assert.equal(
       completionOf(form({ accountType: 'operator', businessName: 'Baan Suan', businessType: 'accommodation' })).completed,
-      8,
+      5,
     );
+  });
+
+  it('AN OPERATOR REACHES 100% WITHOUT AN EMAIL OR A SECOND PASSWORD', () => {
+    /*
+      The whole point of the shorter form: a shopkeeper who filled in every
+      box they were shown must see a full bar, not 71% and no way to find
+      the rest.
+    */
+    const shopkeeper = form({
+      accountType: 'operator', businessName: 'บ้านสวนสีชัง รีสอร์ท', businessType: 'accommodation',
+      fullName: 'สมชาย ใจดี', phone: '0812345678', password: 'reef-and-pier',
+      email: '', confirmPassword: '',
+      /*
+        The screen passes this for an operator because pressing the button
+        IS the agreement - the sentence naming both documents sits right
+        above it. Consent is still required here and still recorded; what
+        went away is the separate tick, not the consent.
+      */
+      consentAgreed: true,
+    });
+    assert.equal(completionOf(shopkeeper).percent, 100);
+    assert.equal(firstComplaint(shopkeeper), null);
+  });
+
+  it('consent is still a rule, not an assumption', () => {
+    const unconsented = form({
+      accountType: 'operator', businessName: 'บ้านสวนสีชัง รีสอร์ท', businessType: 'accommodation',
+      fullName: 'สมชาย ใจดี', phone: '0812345678', password: 'reef-and-pier',
+      email: '', confirmPassword: '', consentAgreed: false,
+    });
+    assert.deepEqual(firstComplaint(unconsented), {
+      en: 'Accept the Terms of Service and Privacy Policy to continue.',
+      th: 'กรุณายอมรับข้อตกลงการให้บริการและนโยบายความเป็นส่วนตัว',
+      zh: '请接受服务条款和隐私政策后继续。',
+    });
+  });
+
+  it('AN OPERATOR IS NEVER ASKED FOR AN EMAIL OR A SECOND PASSWORD', () => {
+    const base = {
+      accountType: 'operator' as const, businessName: 'สีชัง สปีดโบ๊ท ทัวร์', businessType: 'tour',
+      fullName: 'สมหญิง', phone: '0898765432', password: 'reef-and-pier',
+      email: '', confirmPassword: '', consentAgreed: true,
+    };
+    assert.equal(firstComplaint(form(base)), null, 'no email, no second password, no complaint');
+    /* A traveller in the same state is still told about both. */
+    assert.deepEqual(firstComplaint(form({ ...base, accountType: 'traveller' })), {
+      en: 'Enter your email address.', th: 'กรุณากรอกอีเมล', zh: '请输入您的邮箱地址。',
+    });
+    /* But an address typed badly is still refused, operator or not. */
+    assert.deepEqual(firstComplaint(form({ ...base, email: 'not-an-address' })), {
+      en: 'Enter a valid email address.', th: 'รูปแบบอีเมลไม่ถูกต้อง', zh: '邮箱地址格式不正确。',
+    });
   });
 });
 
