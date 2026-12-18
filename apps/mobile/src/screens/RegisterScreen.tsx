@@ -88,6 +88,7 @@ import { t } from '../i18n/locale.ts';
 import { AccountTypeChooser } from './register/AccountTypeChooser.tsx';
 import { GoogleIcon, LineIcon } from '../components/brand-marks.tsx';
 import { FormField } from './register/FormField.tsx';
+import { guessBusinessType } from './register/business-type.ts';
 import { completionOf, firstComplaint } from './register/form.ts';
 import type { AccountType, RegisterForm } from './register/form.ts';
 import { OAuthNoticeModal, PrivacyModal, TermsModal } from './register/legal-modals.tsx';
@@ -137,6 +138,28 @@ export function RegisterScreen({
   const [password, setPassword] = React.useState('');
   const [confirmPassword, setConfirmPassword] = React.useState('');
   const [consentAgreed, setConsentAgreed] = React.useState(false);
+  /*
+    Set the moment somebody taps a chip themselves. From then on the guesser
+    keeps quiet, even if they go back and edit the name: a person who has
+    said what their business is has out-ranked anything a keyword list reads
+    into their sign.
+  */
+  const [typeChosenByHand, setTypeChosenByHand] = React.useState(false);
+
+  /* Read the type out of the name until somebody picks one for themselves. */
+  React.useEffect(() => {
+    if (accountType !== 'operator' || typeChosenByHand) return;
+    const guess = guessBusinessType(businessName);
+    setBusinessType(guess ?? '');
+  }, [accountType, businessName, typeChosenByHand]);
+
+  const typeWasGuessed = Boolean(businessType) && !typeChosenByHand;
+  /*
+    A name is typed and nothing lit up. Some names genuinely say nothing -
+    "Novotel" sells no category - and without a word here that reads as the
+    form being broken rather than as a question being asked.
+  */
+  const typeNotGuessed = Boolean(businessName.trim()) && !businessType && !typeChosenByHand;
 
   const [loading, setLoading] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
@@ -149,8 +172,14 @@ export function RegisterScreen({
   const [googleInApp, setGoogleInApp] = React.useState(false);
 
   /** Everything the rules in `register/form.ts` need, and nothing else. */
+  const isOperator = accountType === 'operator';
+  /*
+    An operator agrees by pressing the button, under a line that says so, so
+    there is no box of theirs to read. The consent recorded is the same one.
+  */
   const form: RegisterForm = {
-    accountType, businessName, businessType, fullName, email, phone, password, confirmPassword, consentAgreed,
+    accountType, businessName, businessType, fullName, email, phone, password, confirmPassword,
+    consentAgreed: isOperator ? true : consentAgreed,
   };
   const { completed, required, percent } = completionOf(form);
 
@@ -363,30 +392,13 @@ export function RegisterScreen({
               isSmallMobile={isSmallMobile}
             />
 
-            {accountType === 'operator' ? (
-              <View style={{ marginBottom: 16 }}>
-                <Text style={styles.roleSectionLabel}>{t({ en: 'Business type', th: 'ประเภทสถานประกอบการ', zh: '商家类型' })}</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityRole="radiogroup">
-                  {BUSINESS_TYPES.map((item) => {
-                    const active = businessType === item.value;
-                    return (
-                      <Pressable
-                        key={item.value}
-                        onPress={() => { setBusinessType(item.value); clearError(); }}
-                        accessibilityRole="radio"
-                        accessibilityLabel={t(item.label)}
-                        accessibilityState={{ selected: active }}
-                        style={[styles.roleTab, { minWidth: 150, flexGrow: 1 }, active && styles.roleTabActive]}
-                      >
-                        <Text style={active ? styles.loginLinkText : styles.loginNoticeText}>{t(item.label)}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-            ) : null}
-
-            {accountType === 'operator' ? (
+            {/*
+              THE NAME COMES BEFORE THE TYPE, because the name answers the
+              type. Ask for the type first and seven chips meet somebody who
+              has told us nothing yet; ask for the name first and the right
+              chip is usually already lit by the time they look down.
+            */}
+            {isOperator ? (
               <FormField
                 {...fieldProps}
                 {...focus('businessName')}
@@ -401,28 +413,80 @@ export function RegisterScreen({
               />
             ) : null}
 
+            {isOperator ? (
+              <View style={{ marginBottom: 16 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <Text style={styles.roleSectionLabel}>{t({ en: 'Business type', th: 'ประเภทธุรกิจ', zh: '商家类型' })}</Text>
+                  {typeWasGuessed ? (
+                    <Text style={styles.loginNoticeText}>
+                      {t({
+                        en: 'picked from the name - tap to change',
+                        th: 'เลือกให้จากชื่อธุรกิจ แตะเพื่อเปลี่ยน',
+                        zh: '根据名称自动选择 — 点击可更改',
+                      })}
+                    </Text>
+                  ) : typeNotGuessed ? (
+                    <Text style={styles.loginNoticeText}>
+                      {t({
+                        en: 'we could not tell from the name - please pick one',
+                        th: 'ดูจากชื่อแล้วไม่แน่ใจ เลือกเองได้เลย',
+                        zh: '无法从名称判断 — 请自行选择',
+                      })}
+                    </Text>
+                  ) : null}
+                </View>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityRole="radiogroup">
+                  {BUSINESS_TYPES.map((item) => {
+                    const active = businessType === item.value;
+                    return (
+                      <Pressable
+                        key={item.value}
+                        onPress={() => { setBusinessType(item.value); setTypeChosenByHand(true); clearError(); }}
+                        accessibilityRole="radio"
+                        accessibilityLabel={t(item.label)}
+                        accessibilityState={{ selected: active }}
+                        style={[styles.roleTab, { minWidth: 150, flexGrow: 1 }, active && styles.roleTabActive]}
+                      >
+                        <Text style={active ? styles.loginLinkText : styles.loginNoticeText}>{t(item.label)}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+
             <FormField
               {...fieldProps}
               {...focus('fullName')}
               icon={UserRound}
-              label={{ en: 'Full name', th: 'ชื่อ-นามสกุล', zh: '姓名' }}
-              placeholder={{ en: 'Enter your full name', th: 'กรอกชื่อ-นามสกุลของคุณ', zh: '输入您的姓名' }}
+              label={isOperator
+                ? { en: 'Contact name', th: 'ชื่อสำหรับติดต่อ', zh: '联系人姓名' }
+                : { en: 'Full name', th: 'ชื่อ-นามสกุล', zh: '姓名' }}
+              accessibilityLabel={isOperator
+                ? { en: 'Contact name', th: 'ชื่อสำหรับติดต่อ', zh: '联系人姓名' }
+                : { en: 'Full name', th: 'ชื่อ-นามสกุล', zh: '姓名' }}
+              placeholder={isOperator
+                ? { en: 'Who should we ask for?', th: 'ให้เราติดต่อใคร', zh: '我们该找谁' }
+                : { en: 'Enter your full name', th: 'กรอกชื่อ-นามสกุลของคุณ', zh: '输入您的姓名' }}
               value={fullName}
               onChangeText={edit(setFullName)}
               autoCapitalize="words"
             />
 
-            <FormField
-              {...fieldProps}
-              {...focus('email')}
-              icon={Mail}
-              label={{ en: 'Email', th: 'อีเมล', zh: '邮箱' }}
-              placeholder={{ en: 'Enter your email address', th: 'กรอกอีเมลของคุณ', zh: '输入您的邮箱地址' }}
-              value={email}
-              onChangeText={edit(setEmail)}
-              keyboardType="email-address"
-              marginTop={12}
-            />
+            {/* An operator signs in with the phone number instead. */}
+            {isOperator ? null : (
+              <FormField
+                {...fieldProps}
+                {...focus('email')}
+                icon={Mail}
+                label={{ en: 'Email', th: 'อีเมล', zh: '邮箱' }}
+                placeholder={{ en: 'Enter your email address', th: 'กรอกอีเมลของคุณ', zh: '输入您的邮箱地址' }}
+                value={email}
+                onChangeText={edit(setEmail)}
+                keyboardType="email-address"
+                marginTop={12}
+              />
+            )}
 
             <FormField
               {...fieldProps}
@@ -448,18 +512,38 @@ export function RegisterScreen({
               marginTop={12}
             />
 
-            <FormField
-              {...fieldProps}
-              {...focus('confirmPassword')}
-              icon={Lock}
-              label={{ en: 'Confirm password', th: 'ยืนยันรหัสผ่าน', zh: '确认密码' }}
-              placeholder={{ en: 'Enter your password again', th: 'กรอกยืนยันรหัสผ่านอีกครั้ง', zh: '再次输入您的密码' }}
-              value={confirmPassword}
-              onChangeText={edit(setConfirmPassword)}
-              secure
-              marginTop={12}
-            />
+            {/* The eye on the field above already shows what was typed. */}
+            {isOperator ? null : (
+              <FormField
+                {...fieldProps}
+                {...focus('confirmPassword')}
+                icon={Lock}
+                label={{ en: 'Confirm password', th: 'ยืนยันรหัสผ่าน', zh: '确认密码' }}
+                placeholder={{ en: 'Enter your password again', th: 'กรอกยืนยันรหัสผ่านอีกครั้ง', zh: '再次输入您的密码' }}
+                value={confirmPassword}
+                onChangeText={edit(setConfirmPassword)}
+                secure
+                marginTop={12}
+              />
+            )}
 
+            {isOperator ? (
+              /*
+                The same two documents, the same two links, agreed by the
+                press below rather than by a box above it. Nothing is hidden
+                - it is said right where the decision is made.
+              */
+              <Text style={[styles.consentText, { marginTop: 16 }]}>
+                {t({ en: 'By creating an account you accept the ', th: 'การสมัครสมาชิกถือว่าคุณยอมรับ ', zh: '创建账户即表示您接受' })}
+                <Text style={styles.consentLink} onPress={() => setTermsModalOpen(true)} accessibilityRole="link">
+                  {t({ en: 'Terms of Service', th: 'ข้อตกลงการให้บริการ', zh: '服务条款' })}
+                </Text>
+                {t({ en: ' and ', th: ' และ ', zh: '和' })}
+                <Text style={styles.consentLink} onPress={() => setPrivacyModalOpen(true)} accessibilityRole="link">
+                  {t({ en: 'Privacy Policy', th: 'นโยบายความเป็นส่วนตัว', zh: '隐私政策' })}
+                </Text>
+              </Text>
+            ) : (
             <View style={styles.consentRow}>
               <Pressable
                 onPress={() => { setConsentAgreed((prev) => !prev); clearError(); }}
@@ -491,6 +575,7 @@ export function RegisterScreen({
                 </Text>
               </Text>
             </View>
+            )}
 
             <Pressable
               onPress={handleRegister}

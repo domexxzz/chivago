@@ -12,6 +12,12 @@ import type { BoatPier, CrossingToday, SeatHold, TripBundleView } from '@chivago
 import type { DebrisAccess, DebrisAmount, DebrisKind, DebrisReportView } from '@chivago/core';
 import { Platform } from 'react-native';
 import type { Shop, ShopDetail, ShopInput, ShopReview, ShopStats } from './shops.ts';
+import type {
+  DeskMethod,
+  StayBoardView, StayBookingsView, StayCalendarDay, StayDashboardView, StayDeskEntry, StayDeskView,
+  StayFolio, StayFrontDeskView, StayGuestsView, StayMessage, StayMessagesView, StayProperty,
+  StayRatesView, StayReportView, StayRoomUnit, StayRoomsView, StaySettingsView, StayType,
+} from './stay.ts';
 import { adoptKey, forgetKey, loadDeviceKey } from './account.ts';
 import { t } from '../i18n/locale.ts';
 import { apiErrorMessage } from '../i18n/api-errors.ts';
@@ -427,7 +433,19 @@ export interface NewCommunityPost {
 
 export type Result<T> =
   | { ok: true; data: T }
-  | { ok: false; code: string; error: string };
+  /**
+   * `error` is OURS: apiErrorMessage turns the code into a sentence in the
+   * reader's language, and an untranslated code lands on a generic line.
+   *
+   * `serverMessage` is the server's own words, kept raw and usually absent.
+   * Almost nothing should read it - a server sentence has no guaranteed
+   * language and may name an id. The exception is the stay desk, whose
+   * refusals are written in Thai for the operator and name the thing in the
+   * way: "Room 101 is not free for those dates. Move this guest first." That
+   * sentence is the whole value of the refusal, and the generic line throws
+   * it away. See src/screens/stay/operations.tsx.
+   */
+  | { ok: false; code: string; error: string; serverMessage?: string };
 
 /**
  * A phone whose key the server has never heard of takes a new one.
@@ -516,7 +534,12 @@ async function call<T>(
         clearTimeout(timer);
         return call<T>(path, init, timeoutMs, true, onSent);
       }
-      return { ok: false, code: body.code, error: apiErrorMessage(body.code) };
+      return {
+        ok: false,
+        code: body.code,
+        error: apiErrorMessage(body.code),
+        serverMessage: typeof body.error === 'string' ? body.error : undefined,
+      };
     }
     return { ok: true, data: body.data };
   } catch (err) {
@@ -713,6 +736,55 @@ export const api = {
     get<CounterVoucher>(`/shops/${encodeURIComponent(id)}/vouchers/${encodeURIComponent(code.trim())}`),
   redeemShopVoucher: (id: string, code: string) =>
     post<CounterVoucher & { alreadyRedeemed: boolean }>(`/shops/${encodeURIComponent(id)}/vouchers/${encodeURIComponent(code.trim())}/redeem`),
+  /*
+    THE STAY DESK. No path here names a property: the signed-in operator has
+    exactly one, and the server resolves it. There is nothing to pass and so
+    nothing to get wrong.
+  */
+  stayDesk: () => get<StayDeskView>('/stay'),
+  openStay: (body: { name: string; propertyType: StayType }) => post<StayProperty>('/stay', body),
+  stayCalendar: () => get<{ total: { days: StayCalendarDay[] } }>('/stay/calendar'),
+  stayBookings: () => get<StayBookingsView>('/stay/bookings'),
+  stayRooms: () => get<StayRoomsView>('/stay/rooms'),
+  stayRates: () => get<StayRatesView>('/stay/rates'),
+  stayMessages: () => get<StayMessagesView>('/stay/messages'),
+  answerStayMessage: (body: { inquiryId: string; answer: string; quoteTHB: number | null }) =>
+    post<StayMessage>('/stay/messages', body),
+  staySettings: () => get<StaySettingsView>('/stay/settings'),
+  saveStayPolicies: (body: Record<string, string>) =>
+    post<StaySettingsView>('/stay/settings/policies', body),
+
+  /* Running the hotel. See apps/api/src/stay-operations.ts. */
+  stayFrontDesk: (date?: string) =>
+    get<StayFrontDeskView>(date ? `/stay/front-desk?date=${date}` : '/stay/front-desk'),
+  stayCheckIn: (body: { reservationId: string; roomNumber?: string }) =>
+    post<StayDeskEntry>('/stay/check-in', body),
+  stayCheckOut: (body: { reservationId: string }) => post<StayDeskEntry>('/stay/check-out', body),
+  stayUndoCheckIn: (body: { reservationId: string }) =>
+    post<StayDeskEntry>('/stay/undo-check-in', body),
+  stayNoShow: (body: { reservationId: string }) => post<StayDeskEntry>('/stay/no-show', body),
+  stayEditBooking: (body: Record<string, unknown>) =>
+    post<StayDeskEntry>('/stay/edit-booking', body),
+
+  stayBoard: (date?: string) =>
+    get<StayBoardView>(date ? `/stay/board?date=${date}` : '/stay/board'),
+  stayHousekeeping: (body: { unitId: string; state: 'ready' | 'cleaning' }) =>
+    post<StayRoomUnit>('/stay/housekeeping', body),
+  stayRoomChoices: (reservationId: string) =>
+    get<{ held: StayRoomUnit[]; free: StayRoomUnit[] }>(`/stay/room-choices?reservationId=${reservationId}`),
+  stayAssignRoom: (body: { reservationId: string; unitId: string }) =>
+    post<StayRoomUnit[]>('/stay/assign-room', body),
+
+  stayFolio: (reservationId: string) => get<StayFolio>(`/stay/folio?reservationId=${reservationId}`),
+  stayRecordPayment: (body: { reservationId: string; method: DeskMethod; amountTHB: number }) =>
+    post<StayFolio>('/stay/folio/payment', body),
+
+  stayDashboard: () => get<StayDashboardView>('/stay/dashboard'),
+  stayReport: (from?: string, to?: string) =>
+    get<StayReportView>(from && to ? `/stay/report?from=${from}&to=${to}` : '/stay/report'),
+  stayGuests: (search?: string) =>
+    get<StayGuestsView>(search ? `/stay/guests?search=${encodeURIComponent(search)}` : '/stay/guests'),
+
   createShop: (body: ShopInput) => post<ShopDetail>('/shops', body),
   updateShop: (id: string, body: ShopInput) => put<ShopDetail>(`/shops/${encodeURIComponent(id)}`, body),
   deleteShop: (id: string) => del<{ deleted: boolean }>(`/shops/${encodeURIComponent(id)}`),

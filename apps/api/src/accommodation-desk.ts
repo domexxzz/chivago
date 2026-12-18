@@ -26,6 +26,12 @@ import {
 import {
   paymentStatesFor, stateOf as paymentStateOf, type PaymentState,
 } from './accommodation-ledger.ts';
+/*
+  Reading the ledger is one module and writing to it is another; this needs
+  one thing from the writing side. editReservation will not cut a price below
+  what has already been collected, and the collected figure lives there.
+*/
+import { paymentSummary } from './accommodation-payments.ts';
 
 export type DeskState = 'arrival' | 'in_house' | 'departure' | 'stayover';
 
@@ -333,6 +339,17 @@ export interface ReservationEdit {
   adults?: unknown;
   children?: unknown;
   note?: unknown;
+  /**
+   * What the stay costs, in whole baht. Leave it out to keep what is there.
+   *
+   * A booking written at the desk - a walk-in, a phone call - was created with
+   * no price at all, because createReservation never took one. That made the
+   * folio permanently empty for exactly the bookings a desk takes money for:
+   * nothing was owed, so nothing could be recorded as paid, so a hotel could
+   * not tell which of its walk-ins had settled. The price belongs on the
+   * booking, and this is where a booking is corrected.
+   */
+  totalTHB?: unknown;
 }
 
 /**
@@ -418,12 +435,38 @@ export function editReservation(
       }
     }
 
+    /*
+      The price may be left alone, set, or cleared with an empty string - but
+      it may not be dropped below what has already been collected. That would
+      turn a settled booking into one showing a credit, and the honest fix for
+      an overpayment is a recorded refund, not a quietly rewritten price.
+    */
+    let totalTHB = record.total_thb;
+    if (edit.totalTHB !== undefined) {
+      if (edit.totalTHB === '' || edit.totalTHB === null) {
+        totalTHB = null;
+      } else {
+        const asked = Number(edit.totalTHB);
+        if (!Number.isInteger(asked) || asked < 0) {
+          throw new InvalidAccommodation('The price is a whole number of baht, or left empty.');
+        }
+        const collected = paymentSummary(db, operatorId, reservationId).paidTHB;
+        if (asked < collected) {
+          throw new InvalidAccommodation(
+            `${collected} baht has already been collected. Record a refund before lowering the price.`,
+          );
+        }
+        totalTHB = asked;
+      }
+    }
+
     const at = now.toISOString();
     db.prepare(`UPDATE accommodation_reservations SET guest_name=?,guest_phone=?,room_number=?,
-      check_in_date=?,check_out_date=?,rooms=?,adults=?,children=?,note=?,updated_at=? WHERE id=?`).run(
+      check_in_date=?,check_out_date=?,rooms=?,adults=?,children=?,note=?,total_thb=?,updated_at=?
+      WHERE id=?`).run(
       guestName, str(edit.guestPhone, record.guest_phone, 60), str(edit.roomNumber, record.room_number, 80),
       checkInDate, checkOutDate, roomsWanted, adults, children,
-      str(edit.note, record.note, 1000), at, reservationId,
+      str(edit.note, record.note, 1000), totalTHB, at, reservationId,
     );
     return decorateOne(db, reservationFor(db, operatorId, reservationId), checkInDate);
   });
