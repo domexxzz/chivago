@@ -74,6 +74,8 @@ export * from './greeting.ts';
 export * from './medals.ts';
 export * from './transit.ts';
 export * from './boat.ts';
+export * from './boat-desk.ts';
+export * from './promptpay.ts';
 export * from './trash-trap.ts';
 export * from './trip-bundle.ts';
 export * from './host-quest.ts';

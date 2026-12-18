@@ -27,9 +27,10 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { Anchor, ArrowRight, Ship, Clock, MapPin, Users } from 'lucide-react-native';
 import {
   SEATS_PER_HOLD_MAX, islandDateKey,
-  type Bilingual, type BoatPier, type CrossingToday, type SeatHold,
+  type Bilingual, type BoatPay, type BoatPier, type CrossingToday, type SeatHold,
   pierName,
 } from '@chivago/core';
+import { BoatTicket, PayChoice } from './boat/BoatTicket.tsx';
 import { api } from '../api/client.ts';
 import { PushHeader } from '../components/Shell.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
@@ -77,6 +78,8 @@ export function BoatScreen({ onBack, onToast, onOpenTrips }: {
     something true - so it reads as a line of text, not a red banner.
   */
   const [said, setSaid] = React.useState<Bilingual | null>(null);
+  /** How each registered boat will be paid, per crossing like the party. */
+  const [pay, setPay] = React.useState<Record<string, BoatPay>>({});
 
   const title = t({ en: 'Boats', th: 'เรือ', zh: '船班' });
   const crossings = boats.data?.crossings ?? [];
@@ -86,7 +89,10 @@ export function BoatScreen({ onBack, onToast, onOpenTrips }: {
     const sailing = today.next;
     if (!sailing) return;
     setWorking(today.crossing.id);
-    const res = await api.holdSeats(today.crossing.id, islandDateKey(new Date()), sailing.at, seats);
+    const res = await api.holdSeats(
+      today.crossing.id, islandDateKey(new Date()), sailing.at, seats,
+      today.boat ? pay[today.crossing.id] ?? 'cash' : undefined,
+    );
     setWorking(null);
     // A refusal arrives with `says` in the body; a transport failure does not.
     if (res.ok) {
@@ -133,6 +139,8 @@ export function BoatScreen({ onBack, onToast, onOpenTrips }: {
               busy={working === today.crossing.id}
               seats={Math.min(party[today.crossing.id] ?? 1, partyCeiling(today.seatsLeft))}
               onSeats={(n) => setParty((p) => ({ ...p, [today.crossing.id]: n }))}
+              pay={pay[today.crossing.id] ?? 'cash'}
+              onPay={(next) => setPay((p) => ({ ...p, [today.crossing.id]: next }))}
               onAsk={(n) => { void ask(today, n); }}
             />
           ))
@@ -261,9 +269,9 @@ function Direction({ from, to }: { from: BoatPier | undefined; to: BoatPier | un
   );
 }
 
-function Crossing({ today, piers, busy, seats, onSeats, onAsk }: {
+function Crossing({ today, piers, busy, seats, onSeats, pay, onPay, onAsk }: {
   today: CrossingToday; piers: BoatPier[]; busy: boolean; seats: number;
-  onSeats: (n: number) => void; onAsk: (n: number) => void;
+  onSeats: (n: number) => void; pay: BoatPay; onPay: (pay: BoatPay) => void; onAsk: (n: number) => void;
 }) {
   const canAsk = today.bookability !== 'not-yet' && today.next !== null;
   const ceiling = partyCeiling(today.seatsLeft);
@@ -271,6 +279,16 @@ function Crossing({ today, piers, busy, seats, onSeats, onAsk }: {
 
   return (
     <View style={{ marginTop: 14, backgroundColor: color.surface, borderRadius: CARD, padding: 18, ...shadow.sm }}>
+      {/*
+        A boat that registered itself names itself; the surveyed catalogue's
+        crossings carry no operator name the team has checked, so they show none.
+      */}
+      {today.boat ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+          <Ship size={18} color={color.brand} strokeWidth={2.2} />
+          <Heading size={18}>{today.boat.name}</Heading>
+        </View>
+      ) : null}
       <Direction
         from={piers.find((p) => p.id === today.crossing.fromPierId)}
         to={piers.find((p) => p.id === today.crossing.toPierId)}
@@ -291,7 +309,13 @@ function Crossing({ today, piers, busy, seats, onSeats, onAsk }: {
         <Body size={14} colour={color.neutral700}>
           {today.seatsLeft === null
             ? t(today.says.holding)
-            : t({
+            : today.boat
+              ? t({
+                en: `${today.seatsLeft} seats left.`,
+                th: `เหลือ ${today.seatsLeft} ที่นั่ง`,
+                zh: `剩余 ${today.seatsLeft} 个座位。`,
+              })
+              : t({
               en: `${today.seatsLeft} seats left. Pay at the pier.`,
               th: `เหลือ ${today.seatsLeft} ที่นั่ง จ่ายที่ท่าเรือ`,
               zh: `剩余 ${today.seatsLeft} 个座位。请在码头付款。`,
@@ -299,8 +323,17 @@ function Crossing({ today, piers, busy, seats, onSeats, onAsk }: {
         </Body>
       </View>
 
+      {/*
+        A registered boat's own sentence: how booking it works, cash or the
+        boat's PromptPay. The seat line above gives only the count for one.
+      */}
+      {today.boat && today.seatsLeft !== null ? (
+        <Body size={13} colour={color.neutral700} style={{ marginTop: 6 }}>{t(today.says.holding)}</Body>
+      ) : null}
+
       {canAsk ? (
         <>
+          {today.boat ? <PayChoice pays={today.boat.pays} value={pay} onChange={onPay} /> : null}
           <Party
             at={at}
             seats={seats}
@@ -434,6 +467,13 @@ function MyHolds({ holds, busy, onGive }: {
             <Body size={14} colour={color.neutral700} style={{ marginTop: 6 }}>
               {!open
                 ? t({ en: 'Cancelled.', th: 'ยกเลิกแล้ว', zh: '已取消。' })
+                : held.ticket
+                  /* A registered boat: how it is paid is on the ticket below. */
+                  ? t({
+                    en: `${held.seats} seats held on ${held.boat?.name ?? 'the boat'}.`,
+                    th: `จองไว้ ${held.seats} ที่นั่ง กับ ${held.boat?.name ?? 'เรือ'}`,
+                    zh: `已在 ${held.boat?.name ?? '船上'} 预订 ${held.seats} 个座位。`,
+                  })
                 : held.wasCounted
                   ? t({
                     en: `${held.seats} held. Pay at the pier.`,
@@ -454,7 +494,21 @@ function MyHolds({ holds, busy, onGive }: {
                     zh: `已请求 ${held.seats} 个 — 这是请求，而非已预留座位。请在码头付款。`,
                   })}
             </Body>
-            {open ? (
+            <BoatTicket held={held} />
+            {/*
+              Giving seats back cannot give money back: the app never had it.
+              Said before the button, for the one case where money may have moved.
+            */}
+            {open && !held.confirmedAt && held.pay === 'promptpay' ? (
+              <Body size={13} colour={color.neutral700} style={{ marginTop: 10 }}>
+                {t({
+                  en: 'If you already transferred, talk to the seller before giving the seats back. ChivarGo never had the money, so it cannot refund it.',
+                  th: 'ถ้าโอนไปแล้ว คุยกับคนขายตั๋วก่อนคืนที่นั่ง ChivarGo ไม่ได้ถือเงิน จึงคืนเงินให้ไม่ได้',
+                  zh: '如果您已转账，请先联系售票员再退回座位。ChivarGo 从未经手这笔钱，无法退款。',
+                })}
+              </Body>
+            ) : null}
+            {open && !held.confirmedAt ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Cancel the ${held.departTime} on ${held.departDate}`}

@@ -98,6 +98,9 @@ import { boardFeed, type BoardEntry } from '@chivago/core';
 import { monstersInArea } from './monster-service.ts';
 import { reportSighting, routesForArea } from './transit-service.ts';
 import { SEATS_PER_HOLD_MAX, cancelHold, crossingsForArea, holdSeats, holdsFor } from './boat-service.ts';
+import {
+  BoatDeskRefused, boatBookings, boatDesk, boatsWaiting, confirmBooking, decideBoat, saveBoat,
+} from './boat-desk-service.ts';
 import { bundlesFor, tieTrip, untie } from './trip-bundle-service.ts';
 import { queueFor, reportQueue, takesQueueReports } from './canteen-service.ts';
 import { forgetStudent, saveStudent, studentOf } from './student-service.ts';
@@ -2272,7 +2275,7 @@ app.get('/boats/holds', (c) => ok(c, { holds: holdsFor(db, userId(c)) }));
  */
 app.post('/boats/:crossingId/holds', async (c) => {
   const body = await c.req.json().catch(() => ({})) as {
-    departDate?: unknown; departTime?: unknown; seats?: unknown;
+    departDate?: unknown; departTime?: unknown; seats?: unknown; pay?: unknown;
   };
   if (typeof body.departDate !== 'string' || typeof body.departTime !== 'string') {
     return fail(c, 'BAD_REQUEST', 'departDate and departTime are required', 400);
@@ -2283,6 +2286,7 @@ app.post('/boats/:crossingId/holds', async (c) => {
     departDate: body.departDate,
     departTime: body.departTime,
     seats: typeof body.seats === 'number' ? body.seats : 1,
+    pay: body.pay,
   });
   switch (result.because) {
     case 'unknown-crossing': return fail(c, 'NOT_FOUND', 'No such crossing', 404);
@@ -2293,6 +2297,7 @@ app.post('/boats/:crossingId/holds', async (c) => {
     case 'bad-party': return fail(c, 'BAD_REQUEST', `seats must be a whole number from 1 to ${SEATS_PER_HOLD_MAX}`, 400);
     case 'full': return fail(c, 'SAILING_FULL', 'That sailing is full', 409);
     case 'already-held': return fail(c, 'ALREADY_HELD', 'You already hold seats on that sailing', 409);
+    case 'bad-pay': return fail(c, 'BAD_PAY', 'This boat does not take that way of paying', 400);
     default: return ok(c, result);
   }
 });
@@ -2308,8 +2313,54 @@ app.post('/boats/:crossingId/holds', async (c) => {
 app.delete('/boats/holds/:holdId', (c) => {
   const result = cancelHold(db, { userId: userId(c), holdId: c.req.param('holdId') });
   if (result.because === 'unknown-hold') return fail(c, 'NOT_FOUND', 'No such hold', 404);
+  if (result.because === 'already-confirmed') {
+    return fail(c, 'ALREADY_CONFIRMED', 'The boat has confirmed this booking. Talk to the seller at the pier.', 409);
+  }
   if (result.because === 'already-cancelled') return ok(c, result);
   return ok(c, result);
+});
+
+/*
+  THE BOAT DESK: a boat owner registers their boat, and their seller confirms
+  who paid (boat-desk-service.ts). No path takes a boat id: the account is the
+  boat, so a seller can only ever see and confirm their own.
+*/
+const boatDeskFailure = (c: Context, err: unknown) => {
+  if (!(err instanceof BoatDeskRefused)) return handleError(c, err);
+  if (err.problems.length > 0) {
+    return c.json({ ok: false, code: err.code, error: err.message, problems: err.problems }, err.status as 400);
+  }
+  return fail(c, err.code, err.message, err.status);
+};
+
+app.get('/boat-desk', (c) => {
+  try { return ok(c, boatDesk(db, userId(c))); } catch (err) { return boatDeskFailure(c, err); }
+});
+
+app.put('/boat-desk/boat', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as Record<string, unknown>;
+  try { return ok(c, { boat: saveBoat(db, userId(c), body) }); } catch (err) { return boatDeskFailure(c, err); }
+});
+
+app.get('/boat-desk/bookings', (c) => {
+  try { return ok(c, boatBookings(db, userId(c), c.req.query('date') || undefined)); } catch (err) { return boatDeskFailure(c, err); }
+});
+
+/** One tap on the seller's list. */
+app.post('/boat-desk/bookings/:holdId/confirm', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as { method?: unknown };
+  try {
+    return ok(c, confirmBooking(db, userId(c), { holdId: c.req.param('holdId'), method: body.method }));
+  } catch (err) { return boatDeskFailure(c, err); }
+});
+
+/** A scanned or typed ticket. */
+app.post('/boat-desk/tickets', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as { ticket?: unknown; method?: unknown };
+  if (typeof body.ticket !== 'string') return fail(c, 'BAD_REQUEST', 'ticket is required', 400);
+  try {
+    return ok(c, confirmBooking(db, userId(c), { ticket: body.ticket, method: body.method }));
+  } catch (err) { return boatDeskFailure(c, err); }
 });
 
 /*
@@ -3237,6 +3288,40 @@ app.post('/internal/host-key', async (c) => {
   console.log(`[chivago] new console key issued for host ${host.id}`);
   noStore(c);
   return ok(c, { hostId: host.id, name: host.name, key });
+});
+
+/**
+ * Boats waiting for the team, and the team's answer (boat-desk-service.ts).
+ *
+ * A boat registered from the app reaches no traveller until somebody has
+ * stood beside it and said it is the boat it says it is: it shows a PromptPay
+ * id strangers pay. This is that somebody's door, behind the host secret like
+ * every other route here. A refusal needs a reason, because the owner reads it.
+ * A verify carries the `updatedAt` the team saw on the list, so it cannot
+ * approve a version the owner saved after they looked.
+ */
+app.get('/internal/boats', (c) => {
+  const refused = operatorRefused(c);
+  if (refused) return refused;
+  noStore(c);
+  return ok(c, { boats: boatsWaiting(db) });
+});
+
+app.post('/internal/boats/:id/decide', async (c) => {
+  const refused = operatorRefused(c);
+  if (refused) return refused;
+  const body = (await c.req.json().catch(() => ({}))) as { decision?: unknown; because?: unknown; updatedAt?: unknown };
+  if (body.decision !== 'verify' && body.decision !== 'refuse') {
+    return fail(c, 'BAD_REQUEST', 'decision must be verify or refuse', 400);
+  }
+  try {
+    const boat = decideBoat(
+      db, c.req.param('id'), body.decision, typeof body.because === 'string' ? body.because : null,
+      new Date(), typeof body.updatedAt === 'string' ? body.updatedAt : null,
+    );
+    console.log(`[chivago] boat ${boat.id} ${boat.status}`);
+    return ok(c, { boat });
+  } catch (err) { return boatDeskFailure(c, err); }
 });
 
 /**

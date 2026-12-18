@@ -8,7 +8,9 @@
 
 import { strings } from '@chivago/core';
 import type { DrawnItem, Lang, QueueLevel, QueueReading } from '@chivago/core';
-import type { BoatPier, CrossingToday, SeatHold, TripBundleView } from '@chivago/core';
+import type {
+  BoatDeskBooking, BoatPay, BoatPier, CrossingToday, RegisteredBoat, SeatHold, TripBundleView,
+} from '@chivago/core';
 import type { DebrisAccess, DebrisAmount, DebrisKind, DebrisReportView } from '@chivago/core';
 import { Platform } from 'react-native';
 import type { Shop, ShopDetail, ShopInput, ShopReview, ShopStats } from './shops.ts';
@@ -1326,10 +1328,28 @@ export const api = {
     get<{ crossings: CrossingToday[]; piers: BoatPier[] }>(`/areas/${areaKey}/boats`),
   /** This traveller's own held seats, newest first. */
   boatHolds: () => get<{ holds: SeatHold[] }>('/boats/holds'),
-  holdSeats: (crossingId: string, departDate: string, departTime: string, seats: number) =>
+  holdSeats: (crossingId: string, departDate: string, departTime: string, seats: number, pay?: BoatPay) =>
     post<{ hold: SeatHold | null; because: string | null; says: Bilingual }>(
-      `/boats/${encodeURIComponent(crossingId)}/holds`, { departDate, departTime, seats },
+      `/boats/${encodeURIComponent(crossingId)}/holds`, { departDate, departTime, seats, pay },
     ),
+
+  /*
+    The boat desk: a boat owner registers their boat, and their seller
+    confirms who paid. No call takes a boat id - the signed-in account is the
+    boat (apps/api/src/boat-desk-service.ts).
+  */
+  boatDesk: () => get<{ boat: RegisteredBoat | null; piers: BoatPier[]; suggestedName: string }>('/boat-desk'),
+  saveBoat: (form: BoatForm) => put<{ boat: RegisteredBoat }>('/boat-desk/boat', form),
+  boatBookings: (date?: string) =>
+    get<{ date: string; bookings: BoatDeskBooking[] }>(
+      date ? `/boat-desk/bookings?date=${encodeURIComponent(date)}` : '/boat-desk/bookings',
+    ),
+  confirmBoatBooking: (holdId: string, method?: BoatPay) =>
+    post<{ booking: BoatDeskBooking; alreadyConfirmed: boolean }>(
+      `/boat-desk/bookings/${encodeURIComponent(holdId)}/confirm`, { method },
+    ),
+  confirmBoatTicket: (ticket: string, method?: BoatPay) =>
+    post<{ booking: BoatDeskBooking; alreadyConfirmed: boolean }>('/boat-desk/tickets', { ticket, method }),
   cancelHold: (holdId: string) =>
     del<{ cancelled: boolean; because: string | null }>(`/boats/holds/${encodeURIComponent(holdId)}`),
 
@@ -1639,3 +1659,16 @@ export const api = {
 };
 
 export type { LedgerEntry };
+
+/** What the boat desk's form sends. Times are typed as "10:00, 14:00". */
+export interface BoatForm {
+  name: string;
+  fromPierId: string;
+  toPierId: string;
+  timesOut: string;
+  timesBack: string;
+  seats: number | string;
+  fareThb: number | string;
+  promptPay: string;
+  contact: string;
+}

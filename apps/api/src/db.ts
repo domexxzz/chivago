@@ -410,7 +410,8 @@ CREATE TABLE IF NOT EXISTS camera_incident_evidence (
 //     on the staff console.
 // 44: a clip can be reported for somebody else's song or film in it (community_reports.reason 'copyright').
 // 45: music from Epidemic Sound that somebody chose to film to (music_tracks), and each download asked for (music_downloads).
-export const SCHEMA_VERSION = 45;
+// 46: a boat that registered itself (boats), and on seat_holds how a booking is paid, its ticket and the seller's confirmation.
+export const SCHEMA_VERSION = 46;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and
