@@ -40,6 +40,7 @@ export * from './wellness.ts';
 export * from './gentle.ts';
 export * from './seed.ts';
 export * from './shore-pins.ts';
+export * from './organic-handover.ts';
 export * from './strings.ts';
 export * from './wallet.ts';
 export * from './visits.ts';

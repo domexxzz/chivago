@@ -401,7 +401,9 @@ CREATE TABLE IF NOT EXISTS camera_incident_evidence (
 //     statuses a front desk actually uses, and payments tied to a booking.
 // 41: when a property last looked at what travellers booked and cancelled.
 // 42: when a property said it takes bookings made in the app.
-export const SCHEMA_VERSION = 42;
+// 43: organic_handovers - a premises' separated food waste, weighed daily by
+//     the kitchen and graded by somebody who is not the kitchen.
+export const SCHEMA_VERSION = 43;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and
