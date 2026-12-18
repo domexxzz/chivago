@@ -2,11 +2,14 @@
 
 import React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { Check, FolderOpen, Mic, MicOff, Music2, TrendingUp, Waves } from 'lucide-react-native';
-import { SONGS, type Song } from '@chivago/core';
+import { AudioLines, Check, FolderOpen, Mic, MicOff, Music2, TrendingUp, Waves } from 'lucide-react-native';
+import { SONGS, clipOfSound, clipSoundKey } from '@chivago/core';
+
+import { api, type PopularSound } from '../../../api/client.ts';
 
 import { modeOf } from '../../../clips/studio/modes.ts';
 import type { Settings } from '../../../clips/studio/settings.ts';
+import { clipSoundName, type SoundPick } from '../../../clips/studio/sound-pick.ts';
 import { SOUND_MAX_BYTES, beginAt, chooseSoundFile, fileSound, playInto, speaker, tuneSound, type Sound } from '../../../clips/studio/sounds.ts';
 import { TUNES } from '../../../clips/studio/tunes.ts';
 import type { Songs } from '../../../clips/studio/use-songs.ts';
@@ -44,16 +47,15 @@ export function SoundSheet({ settings, songs, onSet, onClose }: {
   const [trouble, setTrouble] = React.useState<string | null>(null);
   const play = usePlaying();
   const use = (next: Sound | null) => { songs.giveUp(); setTrouble(null); play(next); onSet({ sound: next }); };
-  const useSong = async (song: Song) => {
+  const popular = usePopular();
+  const fetchAndPlay = async (pick: SoundPick) => {
     speaker(); // Before anything is awaited, so that it is still inside the press.
     setTrouble(null);
     play(null);
-    const heard = await songs.fetchSong(song);
+    const heard = await songs.fetchSound(pick);
     if (heard) play(heard);
   };
-  const wrong = trouble ?? (songs.lost
-    ? t({ en: 'The song did not load. Check your connection and press it again.', th: 'โหลดเพลงไม่สำเร็จ เช็กอินเทอร์เน็ตแล้วกดใหม่อีกครั้ง', zh: '歌曲加载失败，请检查网络后再试。' })
-    : null);
+  const wrong = trouble ?? (songs.lost ? t(LOST[songs.lost]) : null);
   const fromFile = async () => {
     const file = await chooseSoundFile();
     if (!file) return;
@@ -64,6 +66,8 @@ export function SoundSheet({ settings, songs, onSet, onClose }: {
       : t({ en: 'That file could not be played. Choose another.', th: 'เปิดไฟล์เสียงนี้ไม่ได้ ลองไฟล์อื่น', zh: '无法播放该文件，请选择其他文件。' }));
   };
   const ownFile = sound?.key.startsWith('file:') ? sound : null;
+  // The one they came with from a clip, which need not be among the most filmed to.
+  const cameWith = sound && clipOfSound(sound.key) && !popular.some(({ clipId }) => clipSoundKey(clipId) === sound.key) ? sound : null;
   return (
     <Sheet title={t({ en: 'Add sound', th: 'เพิ่มเสียง', zh: '添加声音' })} onClose={onClose}>
       <ScrollView contentContainerStyle={{ paddingBottom: 26 }}>
@@ -74,10 +78,21 @@ export function SoundSheet({ settings, songs, onSet, onClose }: {
         ) : null}
         <View accessibilityRole="radiogroup" accessibilityLabel={t({ en: 'Sound', th: 'เสียง', zh: '声音' })}>
         <Choice Icon={Mic} label={t({ en: 'Only what the microphone hears', th: 'เสียงจริงตอนถ่าย', zh: '仅现场声音' })} on={sound === null} onPress={() => use(null)} />
+        {cameWith ? <Choice Icon={AudioLines} label={t(cameWith.name)} on onPress={() => use(cameWith)} /> : null}
+        {popular.length > 0 ? <Group>{t({ en: 'Popular on ChivarGo', th: 'มาแรงใน ChivarGo', zh: 'ChivarGo 热门' })}</Group> : null}
+        {popular.map((clip) => {
+          const key = clipSoundKey(clip.clipId);
+          return (
+            <Choice
+              key={key} Icon={AudioLines} label={t(clipSoundName(clip.by))} on={sound?.key === key} onPress={() => { void fetchAndPlay({ clip }); }}
+              note={songs.coming === key ? t(GETTING) : t(usesOf(clip.uses))}
+            />
+          );
+        })}
         <Group>{t({ en: 'Viral around the world', th: 'เพลงไวรัลจากทั่วโลก', zh: '全球热门歌曲' })}</Group>
         {SONGS.map((song) => (
           <Choice
-            key={song.key} Icon={TrendingUp} label={song.title} on={sound?.key === song.key} onPress={() => { void useSong(song); }}
+            key={song.key} Icon={TrendingUp} label={song.title} on={sound?.key === song.key} onPress={() => { void fetchAndPlay({ song }); }}
             note={songs.coming === song.key ? t(GETTING) : t(song.idea)}
           />
         ))}
@@ -111,7 +126,26 @@ export function SoundSheet({ settings, songs, onSet, onClose }: {
   );
 }
 
-export const GETTING = { en: 'Getting the song…', th: 'กำลังโหลดเพลง…', zh: '正在加载歌曲…' };
+export const GETTING = { en: 'Getting the sound…', th: 'กำลังโหลดเสียง…', zh: '正在加载声音…' };
+const LOST = {
+  failed: { en: 'The sound did not load. Check your connection and press it again.', th: 'โหลดเสียงไม่สำเร็จ เช็กอินเทอร์เน็ตแล้วกดใหม่อีกครั้ง', zh: '声音加载失败，请检查网络后再试。' },
+  silent: { en: 'That Spark has no sound to film to. Choose another.', th: 'Spark นั้นไม่มีเสียงให้ใช้ถ่าย เลือกเสียงอื่น', zh: '该 Spark 没有可用的声音，请选择其他声音。' },
+};
+const usesOf = (uses: number) => ({ en: uses === 1 ? '1 Spark' : `${uses} Sparks`, th: `${uses} Spark`, zh: `${uses} 个 Spark` });
+
+/** The clip sounds most filmed to. None while they come, and none at all when they do not: the songs are still there. */
+function usePopular(): PopularSound[] {
+  const [found, setFound] = React.useState<PopularSound[]>([]);
+  React.useEffect(() => {
+    let here = true;
+    void api.popularSounds().then((answer) => {
+      if (!answer.ok) { console.warn('[chivago] studio: the popular sounds did not come', answer.code); return; }
+      if (here) setFound(answer.data.sounds);
+    });
+    return () => { here = false; };
+  }, []);
+  return found;
+}
 /** For words that are read out, where something else says them to the eye. */
 export const UNSEEN = { position: 'absolute' as const, left: -9999, width: 1, height: 1, opacity: 0 };
 const MAKERS = [...new Set(SONGS.map(({ artist, site, licence }) => `${artist} (${site}) ${licence.short}`))].join(', ');

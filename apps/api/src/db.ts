@@ -408,7 +408,8 @@ CREATE TABLE IF NOT EXISTS camera_incident_evidence (
 // 43: user_accounts.host_id - the operator who signed up in the app owns their
 //     property as a host, so the hotel desk can live in the app and not only
 //     on the staff console.
-export const SCHEMA_VERSION = 43;
+// 44: a clip can be reported for somebody else's song or film in it (community_reports.reason 'copyright').
+export const SCHEMA_VERSION = 44;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and

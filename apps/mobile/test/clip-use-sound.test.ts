@@ -6,6 +6,7 @@ import { act, createElement as h } from 'react';
 import { SONGS, type Song } from '@chivago/core';
 
 import type { MakeRig, Rig } from '../src/clips/studio/rig.ts';
+import { soundPickKey, type SoundPick } from '../src/clips/studio/sound-pick.ts';
 import type { StudioTools } from '../src/components/clips/studio/ClipStudio.tsx';
 import { ClipsScreen } from '../src/screens/ClipsScreen.tsx';
 import { clip } from './clip-fixtures.ts';
@@ -22,8 +23,8 @@ describe('on a clip', () => {
     const net = server({ 'GET /community/clips': { clips: [clip(over)], next: null } });
     undo.push(net.restore);
     const used: string[] = [];
-    const onUseSong = able ? (song: Song, from: string) => { used.push(`${song.key} from ${from}`); } : undefined;
-    const ui = await mountScreen(h(ClipsScreen, { onBack: () => {}, onCreate: () => {}, onToast: () => {}, onOpenPlace: () => {}, onUseSong }));
+    const onUseSound = able ? (pick: SoundPick, from: string) => { used.push(`${soundPickKey(pick)} from ${from}`); } : undefined;
+    const ui = await mountScreen(h(ClipsScreen, { onBack: () => {}, onCreate: () => {}, onToast: () => {}, onOpenPlace: () => {}, onUseSound }));
     return { ui, used };
   };
 
@@ -106,7 +107,7 @@ describe('on the camera page', () => {
     } as unknown as Rig;
     const tools: StudioTools = { able: true, makeRig: (() => rig) as MakeRig, cameras: async () => 1, drawCard: async () => new Blob() };
     const said: string[] = [];
-    const ui = mount(composer({ song, tools, onToast: (words) => { said.push(words); } }));
+    const ui = mount(composer({ sound: song ? { song } : null, tools, onToast: (words) => { said.push(words); } }));
     await turns();
     const filmed = () => did.filter((what) => what.startsWith('film'));
     return { ui, net, did, said, filmed };
@@ -128,8 +129,8 @@ describe('on the camera page', () => {
     assert.deepEqual(Object.keys(files), [SONG.key]);
     const readOut = () => ui.renderer.root.findAll((node) => node.props['aria-live'] === 'polite' && typeof node.type === 'string')
       .flatMap((node) => node.findAll((inner) => typeof inner.props.children === 'string').map((inner) => inner.props.children as string)).join(' ');
-    assert.ok(ui.find('Getting the song…'), 'nothing says it is on its way');
-    assert.match(readOut(), /Getting the song/);
+    assert.ok(ui.find('Getting the sound…'), 'nothing says it is on its way');
+    assert.match(readOut(), /Getting the sound/);
     files[SONG.key]!.come();
     await settle();
     assert.ok(ui.find(`Sound: ${SONG.title}`));
@@ -168,7 +169,7 @@ describe('on the camera page', () => {
     const { ui, did, said, filmed } = await arrive(SONG);
     files[SONG.key]!.fail();
     await settle();
-    assert.match(ui.text(), /The song did not load\. Press Add sound/);
+    assert.match(ui.text(), /The sound did not load\. Press Add sound/);
     assert.deepEqual(said, [], 'a toast lies over the button that films');
     await ui.press('Add sound');
     assert.match(ui.text(), /Check your connection and press it again/);
@@ -187,7 +188,7 @@ describe('on the camera page', () => {
     const { ui } = await arrive(SONG);
     await act(async () => { mock.timers.tick(29_000); });
     await turns();
-    assert.ok(ui.find('Getting the song…'));
+    assert.ok(ui.find('Getting the sound…'));
     await act(async () => { mock.timers.tick(2_000); });
     await turns();
     assert.match(ui.text(), /did not load/);
@@ -197,8 +198,8 @@ describe('on the camera page', () => {
 
   test('another choice in the panel gives up on it, and the panel shows which one is on its way', async () => {
     const { ui } = await arrive(SONG);
-    await ui.press('Getting the song…');
-    assert.match(ui.text(), /Monkeys Spinning Monkeys Getting the song…/);
+    await ui.press('Getting the sound…');
+    assert.match(ui.text(), /Monkeys Spinning Monkeys Getting the sound…/);
     await ui.press(OTHER.title);
     files[OTHER.key]!.come();
     await settle();
@@ -212,12 +213,12 @@ describe('on the camera page', () => {
 
   test('the last one chosen is the one, though the panel closed before it came, and it is not played to nobody', async () => {
     const { ui } = await arrive(SONG);
-    await ui.press('Getting the song…');
+    await ui.press('Getting the sound…');
     await ui.press(OTHER.title);
     await ui.press('Close');
     files[SONG.key]!.come();
     await settle();
-    assert.ok(ui.find('Getting the song…'), 'the first one took its place');
+    assert.ok(ui.find('Getting the sound…'), 'the first one took its place');
     files[OTHER.key]!.come();
     await settle();
     assert.ok(ui.find(`Sound: ${OTHER.title}`));

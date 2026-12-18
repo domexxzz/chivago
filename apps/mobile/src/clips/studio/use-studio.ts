@@ -1,7 +1,6 @@
 /** The camera page's memory: what the camera is doing, what has been filmed, and what the big button does next. */
 
 import React from 'react';
-import { songOf } from '@chivago/core';
 
 import type { Picked } from '../picked.ts';
 import { MIN_CLIP_S } from '../trim.ts';
@@ -13,6 +12,7 @@ import type { View } from './painter.ts';
 import { plainKind } from './recorder.ts';
 import type { MakeRig, Rig } from './rig.ts';
 import { needsMic, type Settings } from './settings.ts';
+import { keptSoundKey } from './sound-pick.ts';
 
 /** `turning`: one camera is giving way to the other, and the last picture is still up. It says what the old one was. */
 type Seeing = { is: 'on' | 'turning'; facing: Facing; torch: boolean };
@@ -38,7 +38,7 @@ const madeFrom = (blob: Blob, kind: 'video' | 'image', name: string, duration: n
 });
 export const photoOf = (blob: Blob): Picked => madeFrom(blob, 'image', 'photo.jpg', null);
 export const filmOf = (blob: Blob, seconds: number, sound: string | undefined): Picked => ({
-  ...madeFrom(blob, 'video', blob.type.startsWith('video/webm') ? 'clip.webm' : 'clip.mp4', seconds), song: songOf(sound)?.key ?? null,
+  ...madeFrom(blob, 'video', blob.type.startsWith('video/webm') ? 'clip.webm' : 'clip.mp4', seconds), sound: keptSoundKey(sound),
 });
 
 const viewOf = ({ effect, softness, zoom }: Settings): View => ({ look: effectAt(effect).look, softness, zoom });

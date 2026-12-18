@@ -8,7 +8,7 @@
  * differently demonstrates a different product.
  */
 
-import { songOf } from '@chivago/core';
+import { isSoundKey } from '@chivago/core';
 
 type Json = Record<string, unknown>;
 interface Person { id: string; displayName: string; accountType: 'traveller' | 'operator'; profilePhotoUrl: string | null }
@@ -38,7 +38,8 @@ export function demoNewPost(body: Json, at: string, id: string, place: Json | nu
   return {
     id, body: String(body.body ?? ''), createdAt: at, updatedAt: at, author: DEMO_AUTHOR,
     media: url ? { kind: mime.startsWith('video/') ? 'video' : 'image', url, cover: localAddress(body.cover) } : null,
-    place, sound: songOf(body.sound)?.key ?? null, likeCount: 0, commentCount: 0, shareCount: 0,
+    // A clip sound a phone in demo mode filmed to is kept, but none is offered: demo clips are files on this phone.
+    place, sound: isSoundKey(body.sound) ? body.sound : null, originalSound: null, likeCount: 0, commentCount: 0, shareCount: 0,
     likedByMe: false, savedByMe: false, followingAuthor: false, mine: true, comments: [],
   };
 }

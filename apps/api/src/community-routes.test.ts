@@ -92,3 +92,34 @@ test('a clip is posted with a cover, plays by the piece, and is gone when its au
   assert.equal((await app.request(clip.media.url, { headers: { 'if-none-match': piece.headers.get('etag')! } })).status, 404);
   assert.equal((await call(bo, `/community/clips/${id}`)).status, 404);
 });
+
+test('a clip filmed to another clip sound goes up with it, and the sounds most filmed to are listed', async () => {
+  const register = async (name: string) => (await json(await app.request('/devices', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ displayName: name }),
+  }))).data.deviceKey as string;
+  const call = (key: string, path: string, init: RequestInit = {}) =>
+    app.request(path, { ...init, headers: { 'x-chivago-device-key': key, ...(init.headers ?? {}) } });
+  const film = async (key: string, sound: string | null) => {
+    const form = new FormData();
+    form.append('body', 'On the pier');
+    if (sound) form.append('sound', sound);
+    form.append('file', new File([Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 4, 5, 6, 7])], 'clip.webm', { type: 'video/webm' }));
+    return json(await call(key, '/community/posts', { method: 'POST', body: form }));
+  };
+  const dao = await register('Dao');
+  const ek = await register('Ek');
+
+  const first = (await film(dao, null)).data;
+  assert.deepEqual(first.originalSound, { clipId: first.id, by: 'Dao', media: `/community/media/${first.id}` });
+  const second = (await film(ek, `clip:${first.id}`)).data;
+  assert.equal(second.sound, `clip:${first.id}`);
+  assert.deepEqual(second.originalSound, { clipId: first.id, by: 'Dao', media: `/community/media/${first.id}` });
+
+  const listed = await json(await call(ek, '/community/sounds'));
+  const mine = listed.data.sounds.find((sound: { clipId: string }) => sound.clipId === first.id);
+  assert.deepEqual({ by: mine.by, uses: mine.uses, media: mine.media }, { by: 'Dao', uses: 1, media: `/community/media/${first.id}` });
+
+  const refused = await film(ek, 'clip:no-such-clip');
+  assert.equal(refused.ok, false);
+  assert.equal(refused.code, 'SOUND_UNAVAILABLE');
+});

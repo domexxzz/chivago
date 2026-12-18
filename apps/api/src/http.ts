@@ -29,7 +29,7 @@ import {
   NothingToAppeal, NotYourReview, ReportRateLimited, TakedownRateLimited,
 } from './place-review-service.ts';
 import {
-  CommunityPostNotFound, CommunityQuotaReached, InvalidCommunityMedia, InvalidCommunityPost,
+  CommunityPostNotFound, CommunityQuotaReached, InvalidCommunityMedia, InvalidCommunityPost, SoundUnavailable,
 } from './community-service.ts';
 import { StoryRefused } from './instagram-story.ts';
 
@@ -201,6 +201,7 @@ export function handleError(c: Context, err: unknown) {
   if (err instanceof IdempotencyConflict) return fail(c, 'IDEMPOTENCY_CONFLICT', err.message, 409);
   if (err instanceof BodyTooLarge) return fail(c, 'BODY_TOO_LARGE', err.message, 413);
   if (err instanceof InvalidCommunityMedia) return fail(c, 'INVALID_COMMUNITY_MEDIA', err.message, 415);
+  if (err instanceof SoundUnavailable) return fail(c, 'SOUND_UNAVAILABLE', err.message, 409);
   if (err instanceof InvalidCommunityPost) return fail(c, 'INVALID_COMMUNITY_POST', err.message, 400);
   if (err instanceof CommunityQuotaReached) return fail(c, 'COMMUNITY_QUOTA', err.message, 429);
   if (err instanceof CommunityPostNotFound) return fail(c, 'NOT_FOUND', err.message, 404);
