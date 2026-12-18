@@ -216,7 +216,7 @@ describe('the Book button', () => {
   it('is not there when it does not, and the page says what to do instead', async () => {
     const text = await open(false);
     assert.doesNotMatch(text, /Book this room/);
-    assert.match(text, /cannot be booked in the app yet\. Please contact the accommodation/);
+    assert.match(text, /does not take bookings in the app yet\. Please contact it to book/);
     assert.match(text, /฿\s*1,800/, 'the price is still worth reading');
   });
 });

@@ -454,9 +454,9 @@ const EXACT: Readonly<Record<string, Localised>> = {
     '请检查预订信息后重试。',
   ),
   BOOKING_CLOSED: message(
-    'Rooms cannot be booked in the app yet. Please contact the accommodation.',
-    'ตอนนี้ยังจองห้องในแอปไม่ได้ กรุณาติดต่อที่พักโดยตรง',
-    '暂时无法在 App 内订房，请直接联系住宿方。',
+    'This accommodation does not take bookings in the app yet. Please contact it to book.',
+    'ที่พักนี้ยังไม่เปิดให้จองในแอป กรุณาติดต่อที่พักโดยตรงเพื่อจอง',
+    '该住宿尚未开放 App 内预订，请直接联系住宿方预订。',
   ),
   INVALID_DATES: message(
     'Choose valid check-in and check-out dates.',

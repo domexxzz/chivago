@@ -51,6 +51,8 @@ export interface AccommodationProperty {
   createdAt: string;
   updatedAt: string;
   publishedAt: string | null;
+  /** When the property said it takes bookings made in the app. Null: it has not. */
+  takesBookingsSince: string | null;
 }
 
 export interface AccommodationRoomType {

@@ -12,6 +12,7 @@
  */
 
 import { html, type Raw } from './html.ts';
+import { bookingSwitch, saleHeadline } from './accommodation-opening.ts';
 import type { Locale } from './i18n.ts';
 import { hospitalityIcon } from './hospitality-ui.ts';
 import type { AccommodationProperty } from '@chivago/core';
@@ -241,16 +242,13 @@ export function saleStatusPanel(
 ): Raw {
   const open = status.rooms.filter((room) => room.sellable);
   const ready = status.published && open.length > 0;
-  const bookable = ready && status.bookingOpen;
+  const takesBookings = p.takesBookingsSince !== null;
+  const bookable = ready && takesBookings && status.bookingOpen;
   return html`<section class="sale-status ${bookable ? 'on' : 'off'}">
     <header>
       <div>
         <p class="kicker">${c(locale, 'สถานะการขาย', 'SALE STATUS', '销售状态')}</p>
-        <h2>${bookable
-          ? c(locale, 'จองได้แล้ว', 'Bookable now', '可以预订')
-          : ready
-            ? c(locale, 'พร้อมขายแล้ว รอเปิดระบบจองในแอป', 'Ready to sell, waiting for in-app booking', '已可销售，等待开放应用内预订')
-            : c(locale, 'ยังจองไม่ได้', 'Nobody can book yet', '尚不可预订')}</h2>
+        <h2>${saleHeadline({ ready, takesBookings, bookingOpen: status.bookingOpen }, locale)}</h2>
         ${status.bookingOpen ? '' : html`<p>${c(locale,
           'ChivarGo ยังไม่เปิดให้จองห้องในแอป ลูกค้าเห็นห้องและราคา และส่งคำถามถึงที่พักได้ คุณเตรียมข้อมูลไว้ก่อนได้เลย',
           'ChivarGo does not take room bookings in the app yet. Guests can see your rooms and prices and ask you a question. You can prepare everything now.',
@@ -323,6 +321,7 @@ export function saleStatusPanel(
             <button class="btn btn-primary" type="submit">${c(locale, 'เผยแพร่ที่พักเลย', 'Publish the property', '立即发布住宿')}</button>
           </form>
         </div>`}
+    ${bookingSwitch(p, csrf, locale)}
   </section>`;
 }
 

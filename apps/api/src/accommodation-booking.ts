@@ -37,7 +37,8 @@ import {
   availabilityFor, closedToDepartureOn, MAX_STAY_NIGHTS, nightsBetween, sellableAcross, stayRestriction,
 } from './accommodation-availability.ts';
 import {
-  assertMayHold, HOLD_MINUTES, InvalidBooking, MAX_ROOMS_PER_BOOKING, paymentsAreDemo, releaseOpenHolds,
+  assertMayHold, HOLD_MINUTES, InvalidBooking, MAX_ROOMS_PER_BOOKING, paymentsAreDemo, propertyTakesBookings,
+  releaseOpenHolds,
 } from './accommodation-booking-policy.ts';
 import { paymentSummaryOf } from './accommodation-ledger.ts';
 import { bookingReference } from './accommodation-reference.ts';
@@ -98,6 +99,8 @@ interface PlanRow {
   min_advance_days: number; max_advance_days: number | null;
 }
 
+const NOT_TAKING_BOOKINGS = 'This property does not take bookings in the app. Please contact the property.';
+
 /**
  * Price and check a stay without claiming anything.
  *
@@ -148,6 +151,7 @@ export function quoteStay(
   if (!property || property.status !== 'published') {
     throw new InvalidBooking('That accommodation is not open for booking.', 'NOT_BOOKABLE');
   }
+  if (!propertyTakesBookings(db, property.id)) throw new InvalidBooking(NOT_TAKING_BOOKINGS, 'BOOKING_CLOSED');
 
   const roomType = row<{ id: string; name: string; max_adults: number; max_children: number; active: number }>(
     db.prepare('SELECT id,name,max_adults,max_children,active FROM accommodation_room_types WHERE id=?')
@@ -362,6 +366,12 @@ const closeHold = (db: DB, holdId: string, status: 'expired' | 'abandoned', now:
     .run(status, now.toISOString(), holdId);
 };
 
+/** Why this hold can go no further, or null. The property's reason first: it is the one worth reading. */
+const whyClosed = (db: DB, hold: HoldRow): InvalidBooking | null => {
+  if (!propertyTakesBookings(db, hold.property_id)) return new InvalidBooking(NOT_TAKING_BOOKINGS, 'BOOKING_CLOSED');
+  return hold.status === 'pending' ? null : new InvalidBooking('That booking is no longer open.', 'HOLD_CLOSED');
+};
+
 const failPayment = (db: DB, paymentId: string, reason: string): void => {
   db.prepare("UPDATE accommodation_payments SET status='failed',failure_reason=? WHERE id=?")
     .run(reason, paymentId);
@@ -397,7 +407,8 @@ export function startPayment(
     closeHold(db, hold.id, 'expired', now);
     throw new InvalidBooking('That booking ran out of time. Please choose your room again.', 'HOLD_EXPIRED');
   }
-  if (hold.status !== 'pending') throw new InvalidBooking('That booking is no longer open.', 'HOLD_CLOSED');
+  const closed = whyClosed(db, hold);
+  if (closed) throw closed;
 
   const waiting = row<PaymentRow>(db.prepare(`SELECT * FROM accommodation_payments
     WHERE hold_id=? AND method=? AND status='pending' ORDER BY created_at DESC LIMIT 1`).get(hold.id, chosen));
@@ -487,7 +498,8 @@ const settleWithin = (
     closeHold(db, hold.id, 'expired', now);
     return refuse('That booking ran out of time before payment landed.', 'HOLD_EXPIRED');
   }
-  if (hold.status !== 'pending') return refuse('That booking is no longer open.', 'HOLD_CLOSED');
+  const closed = whyClosed(db, hold);
+  if (closed) return { refused: closed };
   if (payment.status !== 'pending') return refuse('That payment is closed. Start a new one.', 'PAYMENT_CLOSED');
 
   if (outcome === 'failed') {

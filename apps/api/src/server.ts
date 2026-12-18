@@ -3707,11 +3707,14 @@ app.post('/inquiries/:id/booking/cancel', (c) => {
   OFF UNLESS `CHIVAGO_STAY_BOOKING=1`. Every step that leads to a new booking
   asks `bookingClosed` first. Reading your own bookings and cancelling one do
   not: switching booking off must not strand somebody who already has a room.
+
+  Each property also has its own switch, asked inside accommodation-booking.ts
+  because only there is it known which property a hold belongs to.
 */
 
 /** The refusals that are not simply a badly formed request. */
-const BOOKING_STATUS: Readonly<Record<string, 402 | 409 | 429>> = {
-  SOLD_OUT: 409, PAYMENT_DECLINED: 402, TOO_MANY_HOLDS: 429,
+const BOOKING_STATUS: Readonly<Record<string, 402 | 403 | 409 | 429>> = {
+  SOLD_OUT: 409, PAYMENT_DECLINED: 402, TOO_MANY_HOLDS: 429, BOOKING_CLOSED: 403,
 };
 
 const bookingFailure = (c: Context<AppEnv>, err: unknown): Response => {

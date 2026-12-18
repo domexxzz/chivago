@@ -634,7 +634,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     /^\/accommodations\/reservations\/[^/]+\/(confirm|no-show|assign|unassign|payment|refund)$/,
     /^\/accommodations\/[^/]+\/desk$/,
     /^\/accommodations\/[^/]+\/news\/seen$/,
-    /^\/accommodations\/[^/]+\/(unpublish|stop-sell)$/,
+    /^\/accommodations\/[^/]+\/(unpublish|stop-sell|take-bookings|stop-bookings)$/,
     /^\/accommodations\/[^/]+\/(rate-plans|room-types|photos)\/[^/]+\/remove$/,
     /^\/accommodations\/[^/]+\/(rooms|open-for-sale)$/,
     /^\/accommodations\/[^/]+\/rooms\/[^/]+\/(status|remove|housekeeping)$/,
