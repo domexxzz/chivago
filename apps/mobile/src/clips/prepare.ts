@@ -58,7 +58,7 @@ async function jpegOf(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<Blob
   return new Promise((done) => { canvas.toBlob(done, 'image/jpeg', COVER_QUALITY); });
 }
 
-const dataUrl = (blob: Blob): Promise<string> => new Promise((done, failed) => {
+export const dataUrl = (blob: Blob): Promise<string> => new Promise((done, failed) => {
   const reader = new FileReader();
   reader.onload = () => done(String(reader.result));
   reader.onerror = () => failed(reader.error ?? new Error('unreadable'));

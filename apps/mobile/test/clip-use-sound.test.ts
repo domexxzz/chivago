@@ -7,9 +7,9 @@ import { SONGS, type Song } from '@chivago/core';
 
 import type { MakeRig, Rig } from '../src/clips/studio/rig.ts';
 import type { StudioTools } from '../src/components/clips/studio/ClipStudio.tsx';
-import { ClipComposerScreen } from '../src/screens/ClipComposerScreen.tsx';
 import { ClipsScreen } from '../src/screens/ClipsScreen.tsx';
 import { clip } from './clip-fixtures.ts';
+import { composer } from './composer-rig.ts';
 import { mount, mountScreen, server, settle, type Mounted } from './interact.ts';
 
 const SONG = SONGS[0]!;
@@ -106,7 +106,7 @@ describe('on the camera page', () => {
     } as unknown as Rig;
     const tools: StudioTools = { able: true, makeRig: (() => rig) as MakeRig, cameras: async () => 1, drawCard: async () => new Blob() };
     const said: string[] = [];
-    const ui = mount(h(ClipComposerScreen, { song, tools, onBack: () => {}, onPosted: () => {}, onToast: (words) => said.push(words), onWatch: () => {}, onIdeas: () => {} }));
+    const ui = mount(composer({ song, tools, onToast: (words) => { said.push(words); } }));
     await turns();
     const filmed = () => did.filter((what) => what.startsWith('film'));
     return { ui, net, did, said, filmed };

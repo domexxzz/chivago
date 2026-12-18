@@ -20,7 +20,7 @@ import {
   emptyBalances, mapsDirectionsUrl, navigationProviderFor, strings,
   type Balances, type ItineraryItem, type ScoredPlace, type Song,
 } from '@chivago/core';
-import { api, type OperatorBusinessType } from './src/api/client.ts';
+import { api, type CommunityPost, type OperatorBusinessType } from './src/api/client.ts';
 import { forgetKey } from './src/api/account.ts';
 import { useOutboxFlush } from './src/state/outbox-hook.ts';
 import { color } from './src/theme/index.ts';
@@ -60,6 +60,10 @@ import { SummonScreen } from './src/screens/SummonScreen.tsx';
 import { AccountScreen } from './src/screens/AccountScreen.tsx';
 import { LoginScreen } from './src/screens/LoginScreen.tsx';
 import { RegisterScreen } from './src/screens/RegisterScreen.tsx';
+import { StayDeskScreen } from './src/screens/StayDeskScreen.tsx';
+import { operatorHome } from './src/state/operator-home.ts';
+import { operatorRedirect } from './src/state/operator-shell.ts';
+import { forgetAccount, rememberAccount, rememberedAccount } from './src/state/operator-identity.ts';
 import { ProfileScreen } from './src/screens/ProfileScreen.tsx';
 import { EditProfileScreen } from './src/screens/EditProfileScreen.tsx';
 import { ConnectAppScreen } from './src/screens/ConnectAppScreen.tsx';
@@ -67,6 +71,8 @@ import { raisesClipsDoor } from './src/components/ClipsDoor.tsx';
 import type { GameSection } from './src/components/GameSections.tsx';
 import { BROWSER_TOOLS } from './src/components/clips/studio/ClipStudio.tsx';
 import { ClipComposerScreen } from './src/screens/ClipComposerScreen.tsx';
+import { ClipUploadProvider } from './src/clips/uploads.tsx';
+import { UploadCorner } from './src/components/clips/UploadCorner.tsx';
 import { ClipsScreen } from './src/screens/ClipsScreen.tsx';
 import { CommunityFeedScreen } from './src/screens/CommunityFeedScreen.tsx';
 import { CreatorScreen } from './src/screens/CreatorScreen.tsx';
@@ -153,6 +159,7 @@ export default function App() {
         setSignedInAccountType(result.data.accountType);
         setSignedInBusinessType(result.data.businessType);
         setSignedInBusinessName(result.data.businessName);
+        void rememberAccount(result.data.accountType, result.data.businessType);
         return;
       }
       if (attempt === 0) {
@@ -264,6 +271,46 @@ export default function App() {
   React.useEffect(() => { void loadLocale().then(() => setLocaleReady(true)); }, []);
   // The area the same way: the URL first, so a QR code on the campus lands there.
   React.useEffect(() => { void loadArea(); }, []);
+
+  /*
+    HOLD A BUSINESS ACCOUNT INSIDE ITS OWN PART OF THE APP.
+
+    Hiding the tab bar stops an operator walking into the traveller app; it
+    does not stop them ARRIVING there - a link, a restored screen from a
+    previous session, a push from a screen that has not been taught the
+    difference. This is the backstop, and it is deliberately a rule applied to
+    whatever screen is showing rather than a check added at each call site,
+    because a check added at each call site is one somebody will forget.
+
+    reset, not push: they are not visiting their own desk on top of a traveller
+    screen they were never allowed to open. There is nothing to go back to.
+  */
+  /*
+    What this device last signed in as, read before `/account` is asked.
+
+    Without it the shell spends the first moments of every launch believing a
+    business account is a traveller, and shows them the traveller app - briefly
+    when the network is good, and for the whole session when `/account` never
+    answers, which the retry above exists because it does. `/account` still
+    wins the moment it replies; this only decides what is true until then.
+  */
+  React.useEffect(() => {
+    if (!loggedIn || guest) return;
+    let live = true;
+    void rememberedAccount().then((known) => {
+      if (!live || !known) return;
+      setSignedInAccountType((current) => current ?? known.accountType);
+      setSignedInBusinessType((current) => current ?? known.businessType);
+    });
+    return () => { live = false; };
+  }, [loggedIn, guest]);
+
+  const operatorOnly = loggedIn && !guest && signedInAccountType === 'operator';
+  React.useEffect(() => {
+    if (!operatorOnly) return;
+    const moveTo = operatorRedirect(nav.screen, signedInBusinessType);
+    if (moveTo) nav.reset(moveTo);
+  }, [operatorOnly, signedInBusinessType, nav]);
   // Route state: it belongs to the pushed screen and dies with it.
   const [companion, setCompanion] = React.useState<Companion | null>(null);
   // Which mini-game the game tab opened. Carried here rather than in the nav
@@ -280,7 +327,16 @@ export default function App() {
   const openComposer = (caption = '', song: Song | null = null) => { setClipCaption(caption); setClipSong(song); nav.push('clipNew'); };
   const [clipStart, setClipStart] = React.useState<string | null>(null);
   const [justPosted, setJustPosted] = React.useState<JustPosted | null>(null);
+  // Bumped to open the clips page again on a new start while it is already the one showing.
+  const [clipsVisit, setClipsVisit] = React.useState(0);
   const openClips = (clipId: string | null = null) => { setClipStart(clipId); nav.push('clips'); };
+  /** From the corner, once a clip is up: to it, with the offer to share it that posting always made. */
+  const openPosted = (post: CommunityPost, file: Blob | null) => {
+    setClipStart(post.id);
+    setJustPosted({ id: post.id, file });
+    if (nav.screen === 'clips') setClipsVisit((n) => n + 1);
+    else nav.push('clips');
+  };
   /** What the address asked for: a place from a QR code at a pin, or a clip somebody shared. */
   const openLinked = () => {
     const place = placeFromUrl();
@@ -778,6 +834,7 @@ export default function App() {
       case 'clips':
         return (
           <ClipsScreen
+            key={clipsVisit}
             startId={clipStart}
             justPosted={justPosted}
             onOffered={() => setJustPosted(null)}
@@ -801,13 +858,8 @@ export default function App() {
             onToast={toast.show}
             onWatch={() => openClips()}
             onIdeas={() => nav.push('creator')}
-            onPosted={(post, file) => {
-              // Back out of the composer first, so Back from the new clip does not return to an empty one.
-              setClipStart(post.id);
-              setJustPosted({ id: post.id, file });
-              nav.pop();
-              if (nav.stack[nav.stack.length - 1] !== 'clips') nav.push('clips');
-            }}
+            // It goes on up from the corner. Back to wherever they were.
+            onSent={nav.pop}
           />
         );
 
@@ -816,7 +868,7 @@ export default function App() {
           <ProfileScreen
             refreshKey={profileRefreshKey}
             onOpenEditProfile={() => nav.push('editProfile')}
-            onOpenShops={() => nav.push('shopManage')}
+            onOpenShops={() => nav.push(operatorHome(signedInBusinessType))}
             accountTypeOverride={guest ? 'traveller' : signedInAccountType}
             onBack={nav.pop}
             onOpenAccount={() => nav.push('account')}
@@ -828,6 +880,7 @@ export default function App() {
             onLogout={async () => {
               if (guest) await clearGuest();
               else await clearLoggedIn();
+              await forgetAccount().catch(() => undefined);
               setSignedInAccountType(undefined);
               setSignedInBusinessType(null);
               setSignedInBusinessName(null);
@@ -848,6 +901,7 @@ export default function App() {
               // throw would show "nothing was removed", which would be false.
               await clearLoggedIn().catch(() => undefined);
               await forgetKey().catch(() => undefined);
+              await forgetAccount().catch(() => undefined);
               setSignedInAccountType(undefined);
               setSignedInBusinessType(null);
               setSignedInBusinessName(null);
@@ -870,7 +924,10 @@ export default function App() {
         return <ShopProfileScreen scrollState={scrollStateFor(`shop:${nav.shopId}`)} shopId={nav.shopId ?? ''} guest={false} onSignIn={openLogin} onBack={nav.pop} onEdit={() => { if (loggedIn && !guest) nav.push('shopManage', { shopId: nav.shopId ?? undefined }); }} onNavigate={(shop) => navigateTo({ id: shop.id, name: { en: shop.name, th: shop.name, zh: shop.name }, lat: shop.lat, lng: shop.lng }, 'shop')} />;
 
       case 'shopManage':
-        return <ShopManageScreen initialShopId={nav.shopId} initialBusinessType={signedInBusinessType} initialBusinessName={signedInBusinessName} startNew={operatorSetupRequested} onSetupConsumed={() => setOperatorSetupRequested(false)} onBack={nav.pop} onOpenShop={(id) => nav.push('shop', { shopId: id })} />;
+        return <ShopManageScreen initialShopId={nav.shopId} initialBusinessType={signedInBusinessType} initialBusinessName={signedInBusinessName} startNew={operatorSetupRequested} onSetupConsumed={() => setOperatorSetupRequested(false)} onBack={operatorOnly ? () => nav.push('profile') : nav.pop} exitLabel={operatorOnly ? t({ en: 'My account', th: 'บัญชีของฉัน', zh: '我的账户' }) : undefined} onOpenShop={(id) => nav.push('shop', { shopId: id })} />;
+
+      case 'stayDesk':
+        return <StayDeskScreen onBack={nav.pop} onOpenAccount={() => nav.push('profile')} />;
 
       case 'medals':
         return <MedalsScreen onBack={nav.pop} />;
@@ -911,9 +968,10 @@ export default function App() {
               setSignedInAccountType(accountType);
               setSignedInBusinessType(businessType ?? null);
               setSignedInBusinessName(businessName ?? null);
+              void rememberAccount(accountType, businessType);
               setOperatorSetupRequested(false);
               toast.show(t({ en: 'Signed in successfully', th: 'เข้าสู่ระบบสำเร็จ', zh: '登录成功' }));
-              if (accountType === 'operator') nav.reset('shopManage');
+              if (accountType === 'operator') nav.reset(operatorHome(businessType));
               else if (!nav.returnAfterAuth()) nav.selectTab('home');
             }}
             onRegister={() => nav.push('register')}
@@ -956,13 +1014,19 @@ export default function App() {
               setSignedInAccountType(accountType);
               setSignedInBusinessType(businessType ?? null);
               setSignedInBusinessName(businessName ?? null);
-              setOperatorSetupRequested(accountType === 'operator');
+              void rememberAccount(accountType, businessType);
+              /*
+                This flag opens the "new shop" form on arrival at shopManage. A
+                place to stay is not going there, and leaving the flag set would
+                ambush them with a blank shop form the first time they ever did.
+              */
+              setOperatorSetupRequested(accountType === 'operator' && operatorHome(businessType) === 'shopManage');
               toast.show(t({
                 en: 'Registration successful! Welcome to ChivarGo',
                 th: 'สมัครสมาชิกสำเร็จ! ยินดีต้อนรับสู่ ChivarGo',
                 zh: '注册成功！欢迎使用 ChivarGo',
               }));
-              if (accountType === 'operator') nav.reset('shopManage');
+              if (accountType === 'operator') nav.reset(operatorHome(businessType));
               else if (!nav.returnAfterAuth()) nav.push('onboarding');
             }}
             onLogin={() => {
@@ -1085,7 +1149,17 @@ export default function App() {
     mini-game note below describes. The way out of the navigator is its own
     Back and its own Stop, both of which are on the screen.
   */
-  const showTabs = nav.screen !== 'onboarding' && nav.screen !== 'login' && nav.screen !== 'register'
+  /*
+    A BUSINESS ACCOUNT DOES NOT GET THE TRAVELLER APP.
+
+    The tab bar, the rail and the guide button are the front of house - the
+    home feed, the map, the quests, Sparks. An operator signs in to look after
+    their own listing, so none of that is theirs, and showing it would offer a
+    hotel owner a scavenger hunt. See state/operator-shell.ts for the rule and
+    for why the emergency screen is the one exception.
+  */
+  const showTabs = !operatorOnly
+    && nav.screen !== 'onboarding' && nav.screen !== 'login' && nav.screen !== 'register'
     && nav.screen !== 'shopManage' && nav.screen !== 'navigate';
   const clipsWay = nav.screen === 'clips'
     ? { posting: true, onPress: () => openComposer() }
@@ -1094,6 +1168,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <GuestActionProvider guest={guest} onSignIn={openLogin} onRegister={() => nav.push('register')}>
+      <ClipUploadProvider>
       <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }} edges={['top', 'bottom']}>
         <StatusBar style="dark" />
 
@@ -1129,6 +1204,8 @@ export default function App() {
             <ErrorBoundary key={nav.screen} onReset={() => nav.selectTab('home')}>
               <ScreenTransition screenKey={nav.screen}>{renderScreen(nav.screen)}</ScreenTransition>
             </ErrorBoundary>
+            {/* A clip on its way up, over whichever page is showing. */}
+            <UploadCorner onOpen={openPosted} />
           </View>
         </View>
 
@@ -1165,6 +1242,7 @@ export default function App() {
 
         <Toast message={toast.message} />
       </SafeAreaView>
+      </ClipUploadProvider>
       </GuestActionProvider>
     </SafeAreaProvider>
   );

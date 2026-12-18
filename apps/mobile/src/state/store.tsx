@@ -43,6 +43,12 @@ export type ScreenKey =
   | 'companion' | 'passport' | 'account' | 'party' | 'findParty' | 'game' | 'adventure' | 'journal' | 'season'
   | 'mascots' | 'mascot' | 'fashion' | 'profile' | 'medals' | 'stays' | 'fair' | 'campus' | 'buildings'
   | 'summon' | 'editProfile' | 'connectApp' | 'community' | 'shop' | 'shopManage' | 'localPicks' | 'miniGame'
+  /**
+   * The hotel desk, for an operator whose business is a place to stay. They
+   * land here instead of `shopManage`, which asks a hotel for a shop category
+   * and a map pin and has nothing to say about rooms or tonight's arrivals.
+   */
+  | 'stayDesk'
   /** Briefs, practice and posts for content creators (docs/85). Reached from Game&Quest. */
   | 'creator'
   /** Everybody's clips, one to a screen. Reached from the button over the bar, the composer, the Community feed and a shared link. */
@@ -160,7 +166,7 @@ const OWNING_TAB: Record<ScreenKey, TabKey> = {
   medals: 'game', passport: 'game', party: 'game', findParty: 'game',
   // The profile is the button at the top of Home.
   profile: 'home',
-  editProfile: 'home', shopManage: 'home', shop: 'map', localPicks: 'home',
+  editProfile: 'home', shopManage: 'home', stayDesk: 'home', shop: 'map', localPicks: 'home',
   safety: 'safety',
 };
 

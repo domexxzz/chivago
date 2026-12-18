@@ -82,6 +82,7 @@ export interface AuthSuccessResult {
   userId: string;
   deviceKey: string;
   name: string;
+  /** Empty for an operator who gave only a phone number. */
   email: string;
   phone: string;
   accountType: AccountType;
@@ -115,7 +116,28 @@ export function registerUser(
   if (accountType === 'operator' && !cleanBusiness) {
     throw new UserAuthError('BUSINESS_NAME_REQUIRED', 'กรุณากรอกชื่อสถานประกอบการ', 400);
   }
-  if (!cleanEmail || !cleanEmail.includes('@')) {
+  /*
+    AN OPERATOR MAY SIGN UP WITH NO EMAIL AT ALL.
+
+    A shopkeeper on the pier has a phone in their hand and a number on their
+    sign. Demanding an address gets a dead one typed in to get past the
+    form, which is worse than none: it is an address we would later send a
+    booking to. `loginUser` matches on phone as readily as on email, so the
+    number they already gave is the way back in.
+
+    A traveller still needs one - theirs is where a confirmation goes when
+    they are about to get on a plane.
+
+    Anybody who does give an address must give a real-looking one, operator
+    or not. The column is UNIQUE, so an absent one is stored as NULL rather
+    than '' - two empty strings would collide and the second operator to
+    sign up would be told the email was taken.
+  */
+  if (cleanEmail) {
+    if (!cleanEmail.includes('@')) {
+      throw new UserAuthError('EMAIL_INVALID', 'รูปแบบอีเมลไม่ถูกต้อง', 400);
+    }
+  } else if (accountType !== 'operator') {
     throw new UserAuthError('EMAIL_INVALID', 'รูปแบบอีเมลไม่ถูกต้อง', 400);
   }
   if (!cleanPhone || cleanPhone.length < 8) {
@@ -125,10 +147,10 @@ export function registerUser(
     throw new UserAuthError('PASSWORD_TOO_SHORT', 'รหัสผ่านต้องมีความยาวอย่างน้อย 8 ตัวอักษร', 400);
   }
 
-  // Check email collision
-  const existingEmail = row<{ id: string }>(
+  // Check email collision - only when one was given; see above.
+  const existingEmail = cleanEmail ? row<{ id: string }>(
     db.prepare('SELECT id FROM user_accounts WHERE lower(email) = ?').get(cleanEmail),
-  );
+  ) : null;
   if (existingEmail) {
     throw new UserAuthError('EMAIL_EXISTS', 'อีเมลนี้ถูกใช้งานแล้วในระบบ', 409);
   }
@@ -154,7 +176,7 @@ export function registerUser(
   db.prepare(
     `INSERT INTO user_accounts (id, email, phone, password_hash, account_type, business_name, business_type, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(userId, cleanEmail, cleanPhone, pwdHash, accountType, cleanBusiness, cleanBusinessType, timestamp, timestamp);
+  ).run(userId, cleanEmail || null, cleanPhone, pwdHash, accountType, cleanBusiness, cleanBusinessType, timestamp, timestamp);
 
   db.prepare(
     'INSERT INTO device_keys (key_hash, user_id, label, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?)',
@@ -200,7 +222,7 @@ export function loginUser(
     id: string;
     display_name: string;
     password_hash: string;
-    email: string;
+    email: string | null;
     phone: string;
     account_type: AccountType;
     business_name: string | null;
@@ -213,7 +235,7 @@ export function loginUser(
       id: string;
       display_name: string;
       password_hash: string;
-      email: string;
+      email: string | null;
       phone: string;
       account_type: AccountType;
       business_name: string | null;
@@ -234,7 +256,7 @@ export function loginUser(
       id: string;
       display_name: string;
       password_hash: string;
-      email: string;
+      email: string | null;
       phone: string;
       account_type: AccountType;
       business_name: string | null;
@@ -285,7 +307,8 @@ export function loginUser(
     userId: userRow.id,
     deviceKey,
     name: userRow.display_name,
-    email: userRow.email,
+    /* NULL for an operator who signed up with a phone and no address. */
+    email: userRow.email ?? '',
     phone: userRow.phone,
     accountType: userRow.account_type ?? 'traveller',
     businessName: userRow.business_name ?? null,
