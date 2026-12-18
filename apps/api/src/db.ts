@@ -402,7 +402,8 @@ CREATE TABLE IF NOT EXISTS camera_incident_evidence (
 // 41: when a property last looked at what travellers booked and cancelled.
 // 42: when a property said it takes bookings made in the app.
 // 43: a clip can be reported for somebody else's song or film in it (community_reports.reason 'copyright').
-export const SCHEMA_VERSION = 43;
+// 44: music from Epidemic Sound that somebody chose to film to (music_tracks), and each download asked for (music_downloads).
+export const SCHEMA_VERSION = 44;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and

@@ -1,8 +1,8 @@
-/** A sound to film to: a tune of ours, a song, the sound of a clip, or a file off the phone. Browser only. */
+/** A sound to film to: a tune of ours, a song, the sound of a clip, a track of Epidemic Sound's, or a file off the phone. Browser only. */
 
-import { clipSoundKey, type Localised, type Song } from '@chivago/core';
+import { clipSoundKey, musicSoundKey, type Localised, type Song } from '@chivago/core';
 import { playsAloud } from './aloud.ts';
-import { clipSoundName, type ClipSound } from './sound-pick.ts';
+import { clipSoundName, musicSoundName, type ClipSound, type MusicTrack } from './sound-pick.ts';
 import { TUNE_RATE, TUNES, playTune, type TuneKey } from './tunes.ts';
 
 export interface Sound {
@@ -85,6 +85,21 @@ export async function clipSound({ clipId, by }: ClipSound, address: string, sign
   const heard = await theSpeaker().decodeAudioData(bytes).catch(() => { throw new SilentSound(); });
   if (isSilent(heard)) throw new SilentSound();
   return { key: clipSoundKey(clipId), name: clipSoundName(by), heard, from: 0 };
+}
+
+/** Music that cannot be had right now: switched off, or today's music already paid for. Not the connection's fault. */
+export class UnavailableSound extends Error {
+  constructor() { super('the music is not available right now'); this.name = 'UnavailableSound'; }
+}
+
+/**
+ * A track of Epidemic Sound's, from the bytes our server passes on (`bytes`,
+ * which throws `UnavailableSound` when it is refused). From its beginning: no
+ * part of it is marked as the part to film to, as our songs' are.
+ */
+export async function musicSound(track: MusicTrack, bytes: (signal: AbortSignal) => Promise<ArrayBuffer>, signal: AbortSignal): Promise<Sound> {
+  const heard = await theSpeaker().decodeAudioData(await bytes(signal));
+  return { key: musicSoundKey(track.id), name: musicSoundName(track), heard, from: 0 };
 }
 
 /** The phone's own file window. Null when they changed their mind. */

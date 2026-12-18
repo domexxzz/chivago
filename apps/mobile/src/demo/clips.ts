@@ -39,7 +39,7 @@ export function demoNewPost(body: Json, at: string, id: string, place: Json | nu
     id, body: String(body.body ?? ''), createdAt: at, updatedAt: at, author: DEMO_AUTHOR,
     media: url ? { kind: mime.startsWith('video/') ? 'video' : 'image', url, cover: localAddress(body.cover) } : null,
     // A clip sound a phone in demo mode filmed to is kept, but none is offered: demo clips are files on this phone.
-    place, sound: isSoundKey(body.sound) ? body.sound : null, originalSound: null, likeCount: 0, commentCount: 0, shareCount: 0,
+    place, sound: isSoundKey(body.sound) ? body.sound : null, originalSound: null, music: null, likeCount: 0, commentCount: 0, shareCount: 0,
     likedByMe: false, savedByMe: false, followingAuthor: false, mine: true, comments: [],
   };
 }

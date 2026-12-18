@@ -10,6 +10,7 @@
  * made it.
  */
 
+import { musicOfSound } from './music.ts';
 import { songOf } from './songs.ts';
 
 const CLIP_SOUND = /^clip:([0-9a-z-]{1,64})$/;
@@ -20,5 +21,6 @@ export const clipSoundKey = (clipId: string): string => `clip:${clipId}`;
 export const clipOfSound = (key: unknown): string | null =>
   typeof key === 'string' ? CLIP_SOUND.exec(key)?.[1] ?? null : null;
 
-/** What a clip may say it was filmed to: one of our songs, or another clip's sound. */
-export const isSoundKey = (key: unknown): key is string => songOf(key) !== null || clipOfSound(key) !== null;
+/** What a clip may say it was filmed to: one of our songs, another clip's sound, or a track of Epidemic Sound's. */
+export const isSoundKey = (key: unknown): key is string =>
+  songOf(key) !== null || clipOfSound(key) !== null || musicOfSound(key) !== null;

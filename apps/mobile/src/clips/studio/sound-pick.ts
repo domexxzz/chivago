@@ -1,6 +1,6 @@
-/** What somebody chose to film to before the camera opened: a song of ours, or the sound of a clip they were watching. */
+/** What somebody chose to film to before the camera opened: a song of ours, the sound of a clip they were watching, or a track of Epidemic Sound's. */
 
-import { clipSoundKey, isSoundKey, type Localised, type Song } from '@chivago/core';
+import { clipSoundKey, isSoundKey, musicSoundKey, type Localised, type Song } from '@chivago/core';
 
 /** A clip whose own sound anybody may film to, as the server offers it. `media` is its file, which is played to film to. */
 export interface ClipSound {
@@ -9,9 +9,28 @@ export interface ClipSound {
   media: string;
 }
 
-export type SoundPick = { song: Song } | { clip: ClipSound };
+/** A track of Epidemic Sound's, as the server offers it. Its file only ever comes through our server: `api.musicAudio`. */
+export interface MusicTrack {
+  id: string;
+  title: string;
+  /** Everyone named as making it, together. */
+  artist: string;
+  cover: string | null;
+  seconds: number;
+}
 
-export const soundPickKey = (pick: SoundPick): string => ('song' in pick ? pick.song.key : clipSoundKey(pick.clip.clipId));
+export type SoundPick = { song: Song } | { clip: ClipSound } | { music: MusicTrack };
+
+export const soundPickKey = (pick: SoundPick): string => {
+  if ('song' in pick) return pick.song.key;
+  return 'clip' in pick ? clipSoundKey(pick.clip.clipId) : musicSoundKey(pick.music.id);
+};
+
+/** A track is called what it is called, by whoever made it, in every language. */
+export const musicSoundName = ({ title, artist }: MusicTrack): Localised => {
+  const name = `${title} · ${artist}`;
+  return { en: name, th: name, zh: name };
+};
 
 /** What a clip's own sound is called, as TikTok calls it, with whose it is. */
 export const clipSoundName = (by: string): Localised => ({

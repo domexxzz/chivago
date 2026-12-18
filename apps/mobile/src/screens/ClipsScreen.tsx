@@ -22,7 +22,7 @@ import { ClipPage, LOW_PAGE, type ClipActions } from '../components/clips/ClipPa
 import { AuthorSheet, CommentsSheet, MenuSheet } from '../components/clips/ClipSheets.tsx';
 import { ShareSheet } from '../components/clips/ShareSheet.tsx';
 import { SongSheet } from '../components/clips/SongSheet.tsx';
-import { ClipSoundSheet } from '../components/clips/ClipSoundSheet.tsx';
+import { ClipSoundSheet, MusicSoundSheet } from '../components/clips/ClipSoundSheet.tsx';
 import type { SoundPick } from '../clips/studio/sound-pick.ts';
 import { LIFT, THROUGH } from '../components/clips/layers.ts';
 import { LoadingState } from '../components/States.tsx';
@@ -144,6 +144,9 @@ export function ClipsScreen({
       {heard && opened && 'clip' in heard ? (
         <ClipSoundSheet sound={heard.clip} onUse={onUseSound && (() => onUseSound(heard, opened.id))} onClose={() => setOpen(null)} />
       ) : null}
+      {heard && opened && 'music' in heard ? (
+        <MusicSoundSheet track={heard.music} onUse={onUseSound && (() => onUseSound(heard, opened.id))} onClose={() => setOpen(null)} />
+      ) : null}
       {open?.sheet === 'author' ? (
         <AuthorSheet
           authorId={open.authorId}
@@ -249,10 +252,11 @@ function Reel({
   );
 }
 
-/** What somebody watching may film one of theirs to: the song of ours in it, or a clip's own sound. */
+/** What somebody watching may film one of theirs to: the song of ours in it, the track of Epidemic Sound's, or a clip's own sound. */
 function soundOfClip(clip: CommunityPost): SoundPick | null {
   const song = songOf(clip.sound);
   if (song) return { song };
+  if (clip.music) return { music: clip.music };
   return clip.originalSound ? { clip: clip.originalSound } : null;
 }
 

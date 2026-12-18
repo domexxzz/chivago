@@ -4660,6 +4660,34 @@ export function migrate(db: DB): string[] {
     applied.push('community_reports.copyright');
   }
 
+  /*
+    Music from Epidemic Sound (community-music.ts, docs/106): every track
+    somebody chose to film to, with what it is called, so that a clip filmed to
+    it can say so, and the signed address its last download gave while that
+    lasts. `downloaded_at` is when it was last paid for.
+
+    `music_downloads` is one row per download asked for, written BEFORE it is
+    asked for: counting those in the last day is what keeps the credits spent
+    within the owner's limit, two presses at once included. It names no person.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS music_tracks (
+      id               TEXT PRIMARY KEY,
+      title            TEXT NOT NULL,
+      artist           TEXT NOT NULL,
+      cover            TEXT,
+      seconds          REAL NOT NULL,
+      audio_url        TEXT,
+      audio_expires_at TEXT,
+      downloaded_at    TEXT
+    );
+    CREATE TABLE IF NOT EXISTS music_downloads (
+      track_id TEXT NOT NULL,
+      at       TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_music_downloads_at ON music_downloads(at);
+  `);
+
   return applied;
 }
 

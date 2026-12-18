@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { AudioLines, Check, FolderOpen, Mic, MicOff, Music2, TrendingUp, Waves } from 'lucide-react-native';
+import { AudioLines, FolderOpen, Mic, MicOff, Music2, TrendingUp, Waves } from 'lucide-react-native';
 import { SONGS, clipOfSound, clipSoundKey } from '@chivago/core';
 
 import { api, type PopularSound } from '../../../api/client.ts';
@@ -20,7 +20,8 @@ import { color, gutter } from '../../../theme/index.ts';
 import { Body, Heading } from '../../Type.tsx';
 import { Sheet } from '../Sheet.tsx';
 import { SheetRow } from '../SheetRow.tsx';
-import type { Icon } from './parts.tsx';
+import { MusicChoices } from './MusicChoices.tsx';
+import { Choice, GETTING, Group } from './SoundChoice.tsx';
 
 const STEP_S = 5;
 
@@ -103,6 +104,7 @@ export function SoundSheet({ settings, songs, onSet, onClose }: {
             zh: `免费使用，歌曲作者：${MAKERS}。短片上会自动标注歌名和作者。`,
           })}
         </Body>
+        <MusicChoices sound={sound} coming={songs.coming} onPick={(pick) => { void fetchAndPlay(pick); }} />
         <Group>{t({ en: 'Made for ChivarGo', th: 'เสียงของ ChivarGo', zh: 'ChivarGo 原创' })}</Group>
         {TUNES.map(({ key, name, about }) => (
           <Choice key={key} Icon={key === 'waves' ? Waves : Music2} label={t(name)} note={t(about)} on={sound?.key === key} onPress={() => use(tuneSound(key))} />
@@ -126,10 +128,11 @@ export function SoundSheet({ settings, songs, onSet, onClose }: {
   );
 }
 
-export const GETTING = { en: 'Getting the sound…', th: 'กำลังโหลดเสียง…', zh: '正在加载声音…' };
+export { GETTING } from './SoundChoice.tsx';
 const LOST = {
   failed: { en: 'The sound did not load. Check your connection and press it again.', th: 'โหลดเสียงไม่สำเร็จ เช็กอินเทอร์เน็ตแล้วกดใหม่อีกครั้ง', zh: '声音加载失败，请检查网络后再试。' },
   silent: { en: 'That Spark has no sound to film to. Choose another.', th: 'Spark นั้นไม่มีเสียงให้ใช้ถ่าย เลือกเสียงอื่น', zh: '该 Spark 没有可用的声音，请选择其他声音。' },
+  unavailable: { en: 'That music is not available right now. Choose another sound.', th: 'เพลงนี้ใช้ไม่ได้ในตอนนี้ เลือกเสียงอื่น', zh: '这首音乐暂时无法使用，请选择其他声音。' },
 };
 const usesOf = (uses: number) => ({ en: uses === 1 ? '1 Spark' : `${uses} Sparks`, th: `${uses} Spark`, zh: `${uses} 个 Spark` });
 
@@ -149,26 +152,6 @@ function usePopular(): PopularSound[] {
 /** For words that are read out, where something else says them to the eye. */
 export const UNSEEN = { position: 'absolute' as const, left: -9999, width: 1, height: 1, opacity: 0 };
 const MAKERS = [...new Set(SONGS.map(({ artist, site, licence }) => `${artist} (${site}) ${licence.short}`))].join(', ');
-
-const Group = ({ children }: { children: string }) => (
-  <Heading size={14} style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: 4 }}>{children}</Heading>
-);
-
-function Choice({ Icon: Mark, label, note, on, onPress }: { Icon: Icon; label: string; note?: string; on: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress} accessibilityRole="radio" aria-checked={on} accessibilityLabel={label}
-      style={({ pressed }) => ({ minHeight: 56, paddingHorizontal: gutter, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 13, backgroundColor: pressed || on ? '#EDF6F9' : 'transparent' })}
-    >
-      <Mark size={21} color={on ? '#005BBB' : color.text} />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Body size={14} colour={color.text} numberOfLines={1}>{label}</Body>
-        {note ? <Body size={13} colour={color.neutral600}>{note}</Body> : null}
-      </View>
-      {on ? <Check size={20} color="#005BBB" strokeWidth={2.6} /> : null}
-    </Pressable>
-  );
-}
 
 function Beginning({ sound, onMove }: { sound: Sound; onMove: (sound: Sound) => void }) {
   const step = (by: number, label: string) => (

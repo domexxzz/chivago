@@ -14,8 +14,9 @@
  * they are reported in their turn: each has the song in its own file.
  */
 
-import { clipOfSound, clipSoundKey, songOf } from '@chivago/core';
+import { clipOfSound, clipSoundKey, musicOfSound, songOf } from '@chivago/core';
 
+import { musicConfig, musicWasChosen } from './community-music.ts';
 import { row, rows, type DB } from './db.ts';
 
 /** How far back the clips filmed to a sound are counted. */
@@ -23,6 +24,8 @@ export const POPULAR_SOUND_DAYS = 30;
 const POPULAR_SOUND_MAX = 20;
 
 const GONE = 'The sound in this clip has been taken down, so the clip cannot be posted.';
+const NOT_ONE = 'The sound in this clip is not one that can be posted.';
+const NO_MUSIC = 'Music from Epidemic Sound is not offered right now, so this clip cannot be posted with it.';
 
 export type KeptSound = { key: string | null } | { refused: string };
 
@@ -35,12 +38,19 @@ const heardIn = (db: DB, clipId: string) => row<{ sound_key: string | null }>(db
  * What a new clip keeps for the sound it says it was filmed to. A clip that
  * was itself filmed to a sound hands on that sound, a song of ours with its
  * name or the first clip, so every clip filmed to a sound counts towards it.
+ * A track of Epidemic Sound's is kept while music is switched on, and only
+ * one somebody chose through ChivarGo (community-music.ts).
  */
-export function soundToKeep(db: DB, key: string | null | undefined): KeptSound {
+export function soundToKeep(db: DB, key: string | null | undefined, musicOn = musicConfig() !== null): KeptSound {
   if (!key) return { key: null };
   if (songOf(key)) return { key };
+  const trackId = musicOfSound(key);
+  if (trackId) {
+    if (!musicOn) return { refused: NO_MUSIC };
+    return musicWasChosen(db, trackId) ? { key } : { refused: NOT_ONE };
+  }
   const clipId = clipOfSound(key);
-  if (!clipId) return { refused: 'The sound in this clip is not one that can be posted.' };
+  if (!clipId) return { refused: NOT_ONE };
   const heard = heardIn(db, clipId);
   if (!heard) return { refused: GONE };
   if (!heard.sound_key) return { key: clipSoundKey(clipId) };
