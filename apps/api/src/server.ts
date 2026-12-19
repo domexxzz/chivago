@@ -37,7 +37,7 @@ import {
   logOutDevice, registerDevice as registerAccountDevice, resolveDevice, revokeDevice,
 } from './account-service.ts';
 import { deleteAccount } from './account-deletion.ts';
-import { claimPage } from './claim-page.ts';
+import { OWNER_HOLDS_THIS_PAGE, claimPage, firstNumber, shortText } from './claim-page.ts';
 import { ListingRefused, askToClaim, claimListing, requestRemoval } from './listing-claim-service.ts';
 import { loginUser, registerUser, UserAuthError } from './user-account-service.ts';
 import {
@@ -1334,15 +1334,16 @@ app.post('/claim/:id', async (c) => {
   const id = c.req.param('id');
   const listing = claimListing(db, id);
   if (!listing) return c.text('ไม่พบหน้านี้ · No such page', 404);
-  const form = await c.req.formData();
+  const form = await c.req.parseBody();
   try {
     askToClaim(db, id, {
-      contact: String(form.get('contact') ?? ''),
-      note: form.get('note') ? String(form.get('note')) : null,
+      // The page promises to ring the number on the map, so a number sent in its place is ignored.
+      contact: listing.phone ? firstNumber(listing.phone) : shortText(form.contact),
+      note: shortText(form.note) || null,
     });
   } catch (err) {
     if (!(err instanceof ListingRefused)) throw err;
-    return c.html(claimPage({ listing }), 400);
+    return c.html(claimPage({ listing, problem: err.refusal.message }), 400);
   }
   return c.html(claimPage({ listing, sent: true }));
 });
@@ -1356,9 +1357,13 @@ app.post('/claim/:id/remove', async (c) => {
   const id = c.req.param('id');
   const listing = claimListing(db, id);
   if (!listing) return c.text('ไม่พบหน้านี้ · No such page', 404);
-  const form = await c.req.formData();
-  requestRemoval(db, id, String(form.get('reason') ?? ''));
-  return c.html(claimPage({ listing: { ...listing, claim_state: 'removed' } }));
+  // Once a person has confirmed the owner, a stranger with the link cannot take their page down.
+  if (listing.claim_state === 'claimed') {
+    return c.html(claimPage({ listing, problem: OWNER_HOLDS_THIS_PAGE }), 403);
+  }
+  const form = await c.req.parseBody();
+  requestRemoval(db, id, shortText(form.reason));
+  return c.html(claimPage({ listing: claimListing(db, id)! }));
 });
 
 app.get('/health', (c) => ok(c, { status: 'up', time: new Date().toISOString() }));

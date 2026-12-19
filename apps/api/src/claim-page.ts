@@ -29,7 +29,7 @@
  * on the name of the shop the page is about.
  */
 
-import { LISTING_CLAIM_LABEL, LISTING_CLAIM_MEANING, type ListingClaimState } from '@chivago/core';
+import { LISTING_CLAIM_LABEL, LISTING_CLAIM_MEANING, type Bilingual, type ListingClaimState } from '@chivago/core';
 
 import { esc, html, layout, raw } from './console/html.ts';
 
@@ -71,13 +71,27 @@ const categoryLabel = (category: string): string => CATEGORY_TH[category] ?? cat
  * checking whether we have the right shop, which is the only question the
  * first screen has to answer.
  */
-function firstNumber(phone: string): string {
+export function firstNumber(phone: string): string {
   return phone.split(';')[0]!.trim();
 }
 
+/** What a stranger may type into one of the boxes here. */
+const TEXT_MAX = 300;
+
+/** One box of a public form: a string, trimmed and cut, whatever was sent. */
+export function shortText(value: unknown): string {
+  return typeof value === 'string' ? value.trim().slice(0, TEXT_MAX) : '';
+}
+
+export const OWNER_HOLDS_THIS_PAGE: Bilingual = {
+  en: 'The owner has confirmed this page, so it cannot be taken down from here.',
+  th: 'เจ้าของยืนยันหน้านี้แล้ว จึงนำออกจากตรงนี้ไม่ได้',
+  zh: '店主已确认此页面，无法从此处下架。',
+};
+
 /** The page itself. Pure: a row in, a string out. */
-export function claimPage(args: { listing: ClaimPageListing; sent?: boolean }): string {
-  const { listing, sent } = args;
+export function claimPage(args: { listing: ClaimPageListing; sent?: boolean; problem?: Bilingual }): string {
+  const { listing, sent, problem } = args;
   const name = listing.name_th ?? listing.name;
   const alsoKnownAs = listing.name_th && listing.name && listing.name_th !== listing.name
     ? listing.name
@@ -107,6 +121,7 @@ export function claimPage(args: { listing: ClaimPageListing; sent?: boolean }): 
     { title: name, locale: 'th', hostName: name, signedIn: false, publicPage: true },
     html`
       <main class="claim">
+        ${problem ? html`<p role="alert"><strong>${esc(problem.th)}</strong><br />${esc(problem.en)}</p>` : raw('')}
         <p class="eyebrow">${esc(LISTING_CLAIM_LABEL[state].th)}</p>
         <h1>${esc(name)}</h1>
         ${alsoKnownAs ? html`<p class="alias">${esc(alsoKnownAs)}</p>` : raw('')}
@@ -130,7 +145,7 @@ export function claimPage(args: { listing: ClaimPageListing; sent?: boolean }): 
           ? html`<p class="done">เจ้าของยืนยันหน้านี้แล้ว</p>`
           : state === 'claim_pending'
             ? html`<p class="done">มีผู้แจ้งว่าเป็นเจ้าของแล้ว กำลังรอการยืนยันจากคน</p>`
-            : html`
+            : state === 'removed' ? raw('') : html`
               <form method="post" action="/claim/${esc(listing.id)}" class="claim-form">
                 <h2>นี่ร้านของคุณใช่ไหม</h2>
                 ${phone
