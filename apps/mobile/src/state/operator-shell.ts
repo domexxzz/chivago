@@ -26,7 +26,7 @@ import type { ScreenKey } from './store.tsx';
  */
 const OPERATOR_SCREENS: ReadonlySet<ScreenKey> = new Set<ScreenKey>([
   /* Their business. */
-  'stayDesk', 'shopManage',
+  'stayDesk', 'shopManage', 'boatDesk',
   /*
     Their own shop as a visitor sees it. Reached only from the edit screen's
     own preview button, and it is their listing - the point of it is checking

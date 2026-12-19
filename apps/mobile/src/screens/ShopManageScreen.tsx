@@ -2,7 +2,7 @@ import React from 'react';
 import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { AREAS, type AreaKey } from '@chivago/core';
-import { ArrowLeft, Camera, ChevronDown, MapPin, Plus, Store, UserRound } from 'lucide-react-native';
+import { ArrowLeft, Camera, ChevronDown, ChevronRight, MapPin, Plus, Ship, Store, UserRound } from 'lucide-react-native';
 import { api, type OperatorBusinessType } from '../api/client.ts';
 import { SHOP_CATEGORIES, shopImageUri, type Shop, type ShopInput } from '../api/shops.ts';
 import { useAuthedImage } from '../api/authed-image.ts';
@@ -56,7 +56,7 @@ const GUIDE_TOUR_STYLES = [
   { en: 'Local food', th: 'อาหารท้องถิ่น', zh: '当地美食' }, { en: 'Island hopping', th: 'เที่ยวเกาะ', zh: '跳岛游' },
 ] as const;
 
-export function ShopManageScreen({ initialShopId, initialBusinessType, initialBusinessName, startNew = false, onSetupConsumed, onBack, onOpenShop, exitLabel }: {
+export function ShopManageScreen({ initialShopId, initialBusinessType, initialBusinessName, startNew = false, onSetupConsumed, onBack, onOpenShop, onOpenBoatDesk, exitLabel }: {
   initialShopId?: string | null;
   initialBusinessType?: OperatorBusinessType | null;
   initialBusinessName?: string | null;
@@ -71,6 +71,12 @@ export function ShopManageScreen({ initialShopId, initialBusinessType, initialBu
   */
   exitLabel?: string;
   onOpenShop: (id: string) => void;
+  /*
+    The boat desk (BoatDeskScreen): registering a boat and confirming who
+    paid. Offered to transport operators only - boats share that type with
+    car and bike rentals, so the shop desk stays their home and this is a door.
+  */
+  onOpenBoatDesk?: () => void;
 }) {
   const mine = useAsync(() => api.shops({ owner: 'me' }), []);
   const [editing, setEditing] = React.useState<string | 'new' | null>(initialShopId ?? (startNew && initialBusinessType ? 'new' : null));
@@ -478,6 +484,7 @@ export function ShopManageScreen({ initialShopId, initialBusinessType, initialBu
   return <><ScrollView style={{ flex: 1, backgroundColor: '#EAF7FB' }} contentContainerStyle={{ paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
     {editing ? <View style={{ width: '100%', maxWidth: 1240, alignSelf: 'center', marginTop: 14, paddingHorizontal: 16 }}><View style={{ backgroundColor: '#fff', borderWidth: 1, borderColor: '#B8DCE8', borderRadius: 22, paddingHorizontal: 18, paddingVertical: 12, flexDirection: windowWidth >= 760 ? 'row' : 'column', alignItems: windowWidth >= 760 ? 'center' : 'stretch', justifyContent: 'space-between', gap: 12, shadowColor: '#123B64', shadowOpacity: 0.08, shadowRadius: 16, shadowOffset: { width: 0, height: 6 } }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, flex: 1 }}><Pressable onPress={() => setEditing(null)} accessibilityLabel={t({ en: 'Back', th: 'กลับ', zh: '返回' })} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#E8F6FA', alignItems: 'center', justifyContent: 'center' }}><ArrowLeft color="#087DB8" size={21} /></Pressable><Image source={chivarGoLogo} resizeMode="contain" style={{ width: 112, height: 50 }} /><View style={{ width: 1, height: 34, backgroundColor: '#D5E7ED' }} /><View style={{ flex: 1 }}><Text style={{ color: '#087DB8', fontSize: 11, fontWeight: '800' }}>CHIVARGO · {operatorCopy.dashboard}</Text><Text style={{ color: '#073B77', fontWeight: '900', fontSize: 19, marginTop: 2 }}>{editing === 'new' ? operatorCopy.add : t({ en: 'Edit business information', th: 'แก้ไขข้อมูลสถานประกอบการ', zh: '编辑商家资料' })}</Text></View></View><View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}><Text style={{ color: '#60798A', fontSize: 12 }}>{t({ en: 'Overview / Business details / Edit', th: 'ภาพรวม / ข้อมูลร้าน / แก้ไข', zh: '概览 / 商家资料 / 编辑' })}</Text><View style={{ backgroundColor: form.active ? '#DDF7E8' : '#EEF2F4', borderRadius: 18, paddingHorizontal: 12, paddingVertical: 7 }}><Text style={{ color: form.active ? '#167346' : '#60798A', fontWeight: '800', fontSize: 12 }}>{form.active ? t({ en: 'Published', th: 'เผยแพร่แล้ว', zh: '已发布' }) : t({ en: 'Hidden', th: 'ซ่อนอยู่', zh: '已隐藏' })}</Text></View></View></View></View> : null}
     <View style={{ width: '100%', maxWidth: 1240, alignSelf: 'center', padding: 16 }}>
+      {!editing && initialBusinessType === 'transport' && onOpenBoatDesk ? <BoatDeskDoor onPress={onOpenBoatDesk} /> : null}
       {!editing ? <>
         <View style={{ backgroundColor: '#fff', borderWidth: 1, borderColor: '#B8DCE8', borderRadius: 22, padding: 18, flexDirection: windowWidth >= 820 ? 'row' : 'column', alignItems: windowWidth >= 820 ? 'center' : 'stretch', justifyContent: 'space-between', gap: 16, shadowColor: '#123B64', shadowOpacity: 0.08, shadowRadius: 18, shadowOffset: { width: 0, height: 7 } }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}><Image source={chivarGoLogo} resizeMode="contain" style={{ width: 92, height: 48 }} /><View style={{ width: 1, height: 34, backgroundColor: '#D5E7ED' }} /><View style={{ flex: 1 }}><Text style={{ color: '#0077B6', fontSize: 11, fontWeight: '800', letterSpacing: 0.5 }}>CHIVARGO · {workspaceCopy.eyebrow}</Text><Text style={{ color: '#123B64', fontSize: 18, fontWeight: '900', marginTop: 2 }} numberOfLines={1}>{initialBusinessName || leadShop?.name || operatorCopy.dashboard}</Text></View></View>
@@ -633,4 +640,14 @@ export function ShopManageScreen({ initialShopId, initialBusinessType, initialBu
       }}
     />
   ) : null}</>;
+}
+
+/** The door from the shop desk to the boat desk, for a business that runs a boat. */
+function BoatDeskDoor({ onPress }: { onPress: () => void }) {
+  const words = t({ en: 'My boat: register it, see bookings, confirm tickets', th: 'เรือของฉัน: ลงทะเบียนเรือ ดูการจอง ยืนยันตั๋ว', zh: '我的船：登记、查看预订、确认船票' });
+  return <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={words} style={({ pressed }) => ({ marginBottom: 14, backgroundColor: pressed ? '#DDF1F7' : '#fff', borderWidth: 1, borderColor: '#0077B6', borderRadius: 22, padding: 18, flexDirection: 'row', alignItems: 'center', gap: 12 })}>
+    <Ship size={26} color="#0077B6" />
+    <Text style={{ flex: 1, color: '#073B77', fontSize: 16, fontWeight: '800' }}>{words}</Text>
+    <ChevronRight size={22} color="#0077B6" />
+  </Pressable>;
 }

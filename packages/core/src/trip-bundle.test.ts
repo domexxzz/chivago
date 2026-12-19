@@ -166,6 +166,7 @@ describe('THE VIEW DERIVES THE STATE AND THE SENTENCE IN ONE PLACE', () => {
     id: 'h-1', crossingId: 'x-sichang', departDate: '2027-01-19', departTime: '07:30',
     seats: 2, wasCounted: false, status: 'open' as const,
     createdAt: '2027-01-10T03:00:00.000Z', cancelledAt: null, cancelledBy: null,
+    pay: null, amountThb: null, ticket: null, confirmedAt: null, boat: null,
   };
   const inquiry = {
     id: 'i-1', listingId: 'l-1', userId: 'ana', forDate: '2027-01-19', partySize: 2,
