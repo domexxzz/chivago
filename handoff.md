@@ -1,10 +1,124 @@
 # Handoff — ChivarGo
 
-Written 6 Dec 2026 · revised 10 Dec · **revised 13 Dec**, when the boat timetable went live and nineteen
-more pull requests had merged — see §4.
-Written to be handed to another Claude. Read §0, §2, §8 and §9 before touching anything.
+Written 6 Dec 2026 · revised 10 Dec · revised 13 Dec · **revised 19 Dec — start at §00 below.** Everything
+from §0 on is the 13 Dec page, kept as history; where it disagrees with §00, §00 wins.
+Written to be handed to another Claude. Read §00, then §2 and §11, before touching anything.
 Earlier versions are in git history: `git show 84d58ae:handoff.md` (26 Nov, and the place to look for the
 story-media detail this page compresses) · `git show a62c071:handoff.md` (23 Nov) · `git show 502354f:handoff.md` (17 Nov)
+
+---
+
+## 00. 19 December — read this first
+
+**28 days to the final (Sat 16 Jan 2027).** The pitch stands on **Ko Sichang** (decided 14 Dec, #403). Samui
+is not the demo island.
+
+### Where things stand
+
+```
+main:    see `git log origin/main -1` — teammates merge straight to main, often several times an hour
+live:    Worker version e6627de7, deployed 19 Dec 11:39 UTC from main 9092180 (PR #457, boat chat)
+schema:  SCHEMA_VERSION = 47 (apps/api/src/db.ts) — 46 was boat registration, 47 is boat_messages
+hosts:   chivargo.com and www.chivargo.com, one Worker (`chivago`) holding the API in one Durable Object
+```
+
+Seventy-one pull requests merged from 13 to 19 Dec. In groups:
+
+- **The island**: field-day shorelines, the TMD weather feed, every Samui leftover was renamed to the area the
+  reader stands in (#393–#421).
+- **Sparks** (short clips): a camera page, songs to film to, and sharing to an Instagram story (#422–#441, #451,
+  #453, #454). Epidemic Sound music sits behind a switch that is **off**.
+- **Stays**: a hotel can be run from the app, and each property opens in-app room booking for itself (#442–#448,
+  #452, #455). Room booking is still off unless a property turns it on.
+- **Boats** — the work this revision is about. Next section.
+
+### The boat, which the team asked to make the headline (19 Dec)
+
+The team's list, and what exists:
+
+| Asked for | State |
+| --- | --- |
+| A boat registers itself | **live** (#456). It stays `pending` until the team checks it at `/internal/boats`. Steps are in `docs/107-boat-registration-th.md` |
+| Pay cash, and the seller confirms | **live** (#456). The seller's desk takes a tap, a scan or a typed ticket |
+| Scan to pay (PromptPay) | **live** (#456). The QR is **the boat's own**, carrying the fare. Money never passes through the app |
+| Chat with the boat about seats | **live** (#457). Rules below |
+| Free to start | true: no fee anywhere |
+| Boat + stay sold as one package | **not started** |
+| GPS on the boat | **not started** |
+
+**No boat was registered on live when #456 or #457 shipped.** Until somebody registers one and the team checks
+it, the boat page shows only the static catalogue crossings, and the Message button does not appear.
+
+#### Boat chat (#457), and the rules a change must keep
+
+- Code: `packages/core/src/boat-chat.ts` · `apps/api/src/boat-chat-service.ts` (+ `.test.ts`, `boat-chat-routes.test.ts`)
+  · routes in `server.ts` (search `boatChatFailure`) · `apps/mobile/src/screens/boat/BoatChat.tsx` + `Threads.tsx`
+  · `apps/mobile/test/boat-chat.test.ts`.
+- **Only a traveller starts a thread, and only with a `verified` boat.** A boat answers only someone who wrote
+  first. Desk routes (`/boat-desk/chats…`) never take a boat id: the boat comes from the caller's account.
+- `boat_messages` is **written once**: a trigger lets only `read_at` go from NULL to a value. Do not add edit
+  or delete; cascade on user or boat deletion is the only way a row goes.
+- **One push per unread run**, keyed `boat-chat:<id of the first unread message>`, saying who and never what.
+- 1000 characters, 30 messages an hour per sender. A boat being checked again can be read, not written to,
+  and its contact is hidden.
+- **A chat holds no seat.** Every thread says so. Do not let "yes, there's room" turn into a booking.
+- Known and left: the seller sees the traveller's `users.id` (it addresses the thread). An opaque per-thread
+  id would be better; low risk.
+
+#### What to build next, in the order I would
+
+1. **Boat + stay package.** Start from what exists: `trip-bundle-service.ts` (a seat tied to a stay question,
+   `trip_bundles` table) and `TripPackagesScreen.tsx`, plus the room booking switch from #447. It must still
+   take no money: the boat confirms its seats, and the property confirms its room.
+2. **GPS on the boat.** Nothing exists. Decide first whose phone reports, how often, and who may see it.
+   Ask the owner before building: a boat's live position is a safety and privacy question.
+3. Register one real boat on live with the team, then walk the whole path on a phone: book → pay → seller
+   confirms → chat. It has never been tried end to end on live.
+
+### How to work on this machine (Windows, not the Mac §9 describes)
+
+- **Memory is the constraint.** Commit charge is near the limit (~39 GB). Run **one** heavy job at a time:
+  one test suite, one tsc, one export. A child process dying with exit `3221226091` (0xC000026B) or
+  "spawn UNKNOWN" is memory, not the code: rerun with `--test-concurrency=2` when memory is free.
+- Node 24 and pnpm work here. Checks, one at a time:
+  - core: `cd packages/core; node --test --experimental-strip-types "src/*.test.ts"; npx tsc --noEmit`
+  - api: `cd apps/api; node --test --test-concurrency=2 --experimental-strip-types "src/*.test.ts" "src/console/*.test.ts"`,
+    then `npx tsc --noEmit` and `npx tsc --noEmit -p tsconfig.worker.json`
+  - mobile: `cd apps/mobile; npx tsc --noEmit; npx tsc --noEmit -p tsconfig.test.json`, then
+    `node --test --experimental-strip-types "src/**/*.test.ts"` and
+    `node --test --test-force-exit --experimental-strip-types --import ./test/register.mjs "test/*.test.ts"`
+  - root: `node --test scripts/*.test.mjs` · `node scripts/localization-audit.mjs` (must say `new=0`) ·
+    `node scripts/build-console-css.mjs --check`
+- A new API error code needs an entry in `apps/mobile/src/i18n/api-errors.ts`. A schema change bumps
+  `SCHEMA_VERSION` **and** `PINNED` in `db-schema-version.test.ts`, and adds the table to `reset-demo.ts`.
+- All copy is en / th / zh.
+- `git push` over https fails here. Use the gh helper:
+  `git -c credential.helper= -c credential.helper='!gh auth git-credential' push`.
+
+### Deploying (only when the owner asks)
+
+1. Fetch `origin/main` first. Main moves under you; read every check (`checks`, `test`, `typecheck`,
+   `workers`) before merging, because "green" is sometimes said when two are still running. Merge with
+   `gh pr merge N --merge --match-head-commit <sha>`.
+2. Build in the separate clean worktree `E:\d-rescue\chivago-deploy`:
+   `git checkout --detach <main sha>`, then `pnpm install` only if the lockfile changed.
+3. `cd apps/mobile`, then `CHIVAGO_EXPORT_WORKERS=1 NODE_OPTIONS="--max-old-space-size=4096 --max-semi-space-size=8" pnpm run export:live`.
+   It must print "passes all five checks", and `grep -rl localhost:8787 dist-live` must find nothing.
+4. `cd apps/api`, then:
+   - `npx wrangler deploy --dry-run --containers-rollout=none --outdir <scratch>`;
+   - `npx wrangler deployments list`, to confirm nobody else deployed since you looked;
+   - `npx wrangler deploy --containers-rollout=none --message "PR N … (main <sha>)"`.
+5. Check with curl, never a browser:
+   - `/` on both hosts (**not** `/index.html`, which is 404 by design);
+   - the entry `index-*.js` must contain the new code;
+   - fetch the bundle 20 times, because the Durable Object can serve old code for ~3 minutes after a deploy.
+
+### What only the owner does
+
+- Billing and payments, setting or rotating secrets, branch protection, and the Meta / Epidemic Sound keys.
+- Checking a boat at `/internal/boats` (or teaching the team to), per `docs/107`.
+- Merging other people's pull requests and closing them. Open as of 19 Dec: #450 #449 #407 #338 #329 #194 #151
+  #99 #98 #97.
 
 ---
 
