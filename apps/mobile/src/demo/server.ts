@@ -385,6 +385,7 @@ const writes: Record<string, (body: Json, m: RegExpMatchArray) => unknown> = {
   'POST /account/link-code': () => ({ code: 'DEMO' + String(++state.seq).padStart(4, '0'), expiresInMs: 600_000 }),
   // There is one visitor and one phone, so there is nothing to claim from.
   'POST /account/claim': () => refuse('LINK_UNKNOWN', 'That code is not one this demo issued. Nothing is saved here, so there is no second phone to link.'),
+  'POST /account/logout': () => ({ loggedOut: true }),
   'POST /account/devices/revoke': () => refuse('NO_SUCH_DEVICE', 'This demo has one phone: the one you are holding.'),
   'POST /party': (body) => {
     state.party = {

@@ -203,6 +203,14 @@ export const TRAVELLER_TABLES = [
   // the officer's decisions about it, everything that points at a case first.
   // The photographs queue themselves in media_deletions on the way out.
   'debris_reports', 'debris_collections', 'debris_case_events', 'debris_cases',
+  /*
+    A premises' daily food-waste handovers go with the shops that own them.
+    `local_shops` is already cleared here, so leaving these would strand every
+    row behind a foreign key to a premises that no longer exists - and a demo
+    that opens with somebody else's kitchen weights is worse than one that
+    opens empty.
+  */
+  'organic_handovers',
   // Summoned spirits are the traveller's collection (docs/68), and the
   // charms behind them are derived from a ledger this reset clears - so
   // leaving the rolls would hand the next demo a collection with no

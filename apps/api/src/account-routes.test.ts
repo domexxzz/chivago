@@ -170,6 +170,47 @@ describe('removing a phone', () => {
   });
 });
 
+describe('logging out of one phone', () => {
+  const token = 'ExponentPushToken[logout-routes-test-01]';
+  const tokenRow = () => db.prepare('SELECT user_id, disabled_at FROM push_tokens WHERE token = ?')
+    .get(token) as { user_id: string; disabled_at: string | null };
+  /** Two phones on one account, both with no label - which is what real phones have. */
+  const twoPhones = async () => {
+    const first = (await json(await post('/devices', {}))).data.deviceKey as string;
+    const code = (await json(await post('/account/link-code', undefined, { 'x-chivago-device-key': first }))).data.code;
+    const second = (await json(await post('/account/claim', { code }))).data.deviceKey as string;
+    return { first, second };
+  };
+
+  test('only the phone that asked stops working, even when neither has a name', async () => {
+    const { first, second } = await twoPhones();
+    const res = await json(await post('/account/logout', {}, { 'x-chivago-device-key': first }));
+    assert.equal(res.ok, true);
+    assert.equal((await get('/account', { 'x-chivago-device-key': first })).status, 401);
+    assert.equal((await get('/account', { 'x-chivago-device-key': second })).status, 200);
+  });
+
+  test('its push goes quiet in the same request', async () => {
+    const { first } = await twoPhones();
+    await post('/notifications/device', { token, locale: 'th' }, { 'x-chivago-device-key': first });
+    assert.equal(tokenRow().disabled_at, null);
+    await post('/account/logout', { pushToken: token }, { 'x-chivago-device-key': first });
+    assert.notEqual(tokenRow().disabled_at, null);
+  });
+
+  test('a token that has moved to somebody else is left alone', async () => {
+    const mine = await twoPhones();
+    const theirs = await twoPhones();
+    await post('/notifications/device', { token, locale: 'th' }, { 'x-chivago-device-key': theirs.first });
+    await post('/account/logout', { pushToken: token }, { 'x-chivago-device-key': mine.first });
+    assert.equal(tokenRow().disabled_at, null, 'logging out silenced another account');
+  });
+
+  test('without a key there is nothing to log out', async () => {
+    assert.equal((await post('/account/logout', {})).status, 401);
+  });
+});
+
 describe('minting accounts is rate-limited per address', () => {
   // The opening balance is real money the moment the marketplace accepts it.
   // Before this, "a script can mint accounts" meant "a script can mint

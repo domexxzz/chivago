@@ -25,7 +25,7 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { UNNAMED } from '@chivago/core';
 import { isPrimary } from './primary.ts';
-import { row, type DB } from './db.ts';
+import { row, transact, type DB } from './db.ts';
 
 /** Prefixed so a leaked key is greppable in a log and obvious in a paste. */
 const KEY_PREFIX = 'chvg_dev_';
@@ -261,6 +261,30 @@ export function devicesFor(db: DB, userId: string, currentKey?: string): DeviceR
 function safeEqualHex(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   return timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
+}
+
+/**
+ * Log this one phone out: retire the key it presented and silence its push.
+ *
+ * By KEY, not by label like `revokeDevice`: phones register without a name, so
+ * a label would miss, or take every unnamed phone on the account with it.
+ *
+ * One transaction, because the second half needs the credential the first half
+ * takes away. A token that has since moved to another account is not this
+ * person's to silence, so it is matched on the user as well.
+ */
+export function logOutDevice(
+  db: DB, args: { userId: string; deviceKey: string; pushToken?: string | null; now?: Date },
+): void {
+  const now = (args.now ?? new Date()).toISOString();
+  transact(db, () => {
+    if (args.pushToken) {
+      db.prepare('UPDATE push_tokens SET disabled_at = ? WHERE token = ? AND user_id = ? AND disabled_at IS NULL')
+        .run(now, args.pushToken, args.userId);
+    }
+    db.prepare('UPDATE device_keys SET revoked_at = ? WHERE key_hash = ? AND user_id = ? AND revoked_at IS NULL')
+      .run(now, hashToken(args.deviceKey), args.userId);
+  });
 }
 
 /**

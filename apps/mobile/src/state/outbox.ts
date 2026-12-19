@@ -51,7 +51,11 @@ export interface JournalOutboxItem {
   expectedUpdatedAt: string; queuedAt: string; attempts: number; nextAttemptAt?: string | null;
 }
 
-export type OutboxItem = QuestOutboxItem | ActivityEvidenceOutboxItem | JournalOutboxItem;
+/**
+ * `owner` is the user id that saved it, added by `ownedBy`. Absent on anything
+ * queued before owners were kept, which belongs to whoever is signed in.
+ */
+export type OutboxItem = (QuestOutboxItem | ActivityEvidenceOutboxItem | JournalOutboxItem) & { owner?: string };
 
 export interface OutboxStore {
   read(): Promise<OutboxItem[]>;
@@ -69,7 +73,36 @@ export interface FlushReport {
   dropped: { item: OutboxItem; error: string }[];
 }
 
-const RETRIABLE = new Set(['NETWORK', 'TIMEOUT']);
+/**
+ * One person's view of a phone's outbox.
+ *
+ * A proof waits for signal, and the phone can change hands while it waits. It
+ * is paid to whoever sends it, so it must wait for the person who took it:
+ * everyone else's items are invisible here and survive every write untouched.
+ * `who` is asked each time, because the store outlives any one sign-in.
+ */
+export function ownedBy(store: OutboxStore, who: () => string | null): OutboxStore {
+  const isMine = (item: OutboxItem, me: string | null) => item.owner === undefined || item.owner === me;
+  return {
+    read: async () => {
+      const me = who();
+      return (await store.read()).filter((item) => isMine(item, me));
+    },
+    write: async (items) => {
+      const me = who();
+      const others = (await store.read()).filter((item) => !isMine(item, me));
+      const mine = items.map((item) => (item.owner === undefined && me !== null ? { ...item, owner: me } : item));
+      // A flush that began before a sign-out may still hold items that are now
+      // somebody else's. Those are already in `others`; write them once.
+      const kept = new Set(others.map((item) => item.id));
+      await store.write([...others, ...mine.filter((item) => !kept.has(item.id))]);
+    },
+  };
+}
+
+// UNAUTHENTICATED is here because it says nothing about the proof: it was sent
+// by a phone between accounts, and dropping it would lose work already done.
+const RETRIABLE = new Set(['NETWORK', 'TIMEOUT', 'UNAUTHENTICATED']);
 const MAX_ITEMS = 30;
 const isQuest = (item: OutboxItem): item is QuestOutboxItem => item.kind === undefined || item.kind === 'quest';
 const ready = (item: OutboxItem, now: Date): boolean => !item.nextAttemptAt || item.nextAttemptAt <= now.toISOString();

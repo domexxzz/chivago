@@ -28,6 +28,7 @@ import * as SecureStore from 'expo-secure-store';
 import { API_BASE } from '../api/client.ts';
 import { loadDeviceKey } from '../api/account.ts';
 import { t } from '../i18n/locale.ts';
+import { readSlot, writeSlot } from '../state/slot.ts';
 
 export const SOS_LOCATION_TASK = 'chivago-sos-location';
 
@@ -39,21 +40,12 @@ export const SOS_LOCATION_TASK = 'chivago-sos-location';
 const USER_KEY = 'chivago.userId';
 const QUEUE_KEY = 'chivago.sosQueue';
 
-export async function rememberIdentity(userId: string): Promise<void> {
-  try {
-    await SecureStore.setItemAsync(USER_KEY, userId);
-  } catch {
-    // A device without a keystore still works in the foreground.
-  }
-}
+export const rememberIdentity = (userId: string): Promise<void> => writeSlot(USER_KEY, userId);
 
-const readIdentity = async (): Promise<string | null> => {
-  try {
-    return await SecureStore.getItemAsync(USER_KEY);
-  } catch {
-    return null;
-  }
-};
+/** Called on leaving an account, so no fix is ever attributed to who was here before. */
+export const forgetIdentity = (): Promise<void> => writeSlot(USER_KEY, '');
+
+export const readIdentity = async (): Promise<string | null> => (await readSlot(USER_KEY)) || null;
 
 interface QueuedFix {
   lat: number;

@@ -17,12 +17,14 @@ is not the demo island.
 
 ```
 main:    see `git log origin/main -1` — teammates merge straight to main, often several times an hour
-live:    Worker version e6627de7, deployed 19 Dec 11:39 UTC from main 9092180 (PR #457, boat chat)
-schema:  SCHEMA_VERSION = 47 (apps/api/src/db.ts) — 46 was boat registration, 47 is boat_messages
+live:    Worker version 13f8cd6d, deployed 19 Dec 14:47 UTC from main ba7ff76 (PRs #450 #459 #461 #462)
+before:  e6627de7 (main 9092180, PR #457). Going back restores the code only: the database stays at 48
+schema:  SCHEMA_VERSION = 48 (apps/api/src/db.ts) — 46 boat registration, 47 boat_messages, 48 organic_handovers
 hosts:   chivargo.com and www.chivargo.com, one Worker (`chivago`) holding the API in one Durable Object
 ```
 
-Seventy-one pull requests merged from 13 to 19 Dec. In groups:
+Seventy-one pull requests merged from 13 Dec up to #457. In groups, with what followed on the evening of the 19th
+last:
 
 - **The island**: field-day shorelines, the TMD weather feed, every Samui leftover was renamed to the area the
   reader stands in (#393–#421).
@@ -30,7 +32,49 @@ Seventy-one pull requests merged from 13 to 19 Dec. In groups:
   #453, #454). Epidemic Sound music sits behind a switch that is **off**.
 - **Stays**: a hotel can be run from the app, and each property opens in-app room booking for itself (#442–#448,
   #452, #455). Room booking is still off unless a property turns it on.
-- **Boats** — the work this revision is about. Next section.
+- **Boats** — the headline work. Next section but one.
+- **Logging out** (#459, #462) and **the judges' answers with the food-waste record** (#450, #461). Next section.
+
+### The evening of 19 December: logging out, and the answers
+
+#### Logging out (#459, #462), and the rules a change must keep
+
+#459 made logout forget the device key. #462 closed what that left open. The steps live in one place,
+`apps/mobile/src/state/leave-account.ts`, shared by logout and account deletion; tests are in
+`apps/mobile/test/leave-account.test.ts`.
+
+- **A live SOS blocks logout and deletion.** Without the key it can be neither tracked nor cancelled. The app
+  asks the server first (`sos.latest()`), then opens the Safety screen. Guests are not blocked.
+- `POST /account/logout` revokes **the key presented** and disables **its** push token, in one transaction. The
+  account's other phones keep working.
+- `useAccount` has a `session`. The inbox, profile, SOS and balance load with it and empty when it ends. New
+  per-person state in `App.tsx` must be emptied in `forgetPerson()` too.
+- A proof waiting for signal carries its `owner` and waits for that person. Never send it as whoever is signed in.
+
+Known and left:
+
+- Logging out offline: the server is not told, so the old key stays valid there, and push stays with the old
+  account until somebody signs in on that phone.
+- No signal, and an app that never heard of a live SOS: logout is allowed.
+- A clip still uploading at logout is not cancelled.
+- A proof saved before the app ever learned whose phone it is has no owner, so the next account gets it.
+
+Checked on live: a throwaway account with two phones (one logged out, the other kept working, account then
+deleted), and leaving guest mode in a browser. **Not tried on a real phone:** logout during an SOS, and who gets
+push after switching accounts. Try the SOS against a test server; on live it alerts real responders. An installed
+app needs a new build to get the phone half of this.
+
+#### The answers (#450, #461), and the food-waste record
+
+- The text to send is **`docs/109-every-answer-th.md`**. `docs/108` to `docs/112` arrived together; two of them
+  were renumbered to 111 and 112 because 106 and 107 were taken.
+- **Two questions only the team can answer.** The costs in 109 and 111 add up to **฿563,520**; `docs/84` and
+  `docs/89` still say ฿623,520. Where did the other ฿60,000 come from? And did the version sent on 15 Dec use the
+  old figure? If it was a real cost, put it back as its own line.
+- `organic_handovers` (schema 48), `packages/core/src/organic-handover.ts` and
+  `apps/api/src/organic-service.ts` record a kitchen's separated food waste and a third party's grade. A premises
+  must never grade its own bin. **There is no route and no screen yet**, so nobody can use it on live: do not
+  demo it or call it a working feature.
 
 ### The boat, which the team asked to make the headline (19 Dec)
 
@@ -117,8 +161,8 @@ it, the boat page shows only the static catalogue crossings, and the Message but
 
 - Billing and payments, setting or rotating secrets, branch protection, and the Meta / Epidemic Sound keys.
 - Checking a boat at `/internal/boats` (or teaching the team to), per `docs/107`.
-- Merging other people's pull requests and closing them. Open as of 19 Dec: #450 #449 #407 #338 #329 #194 #151
-  #99 #98 #97.
+- Merging other people's pull requests and closing them. Open on the evening of 19 Dec: #460 #449 #407 #338 #329
+  #194 #151 #99 #98 #97.
 
 ---
 

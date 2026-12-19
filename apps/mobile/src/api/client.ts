@@ -324,9 +324,13 @@ export const API_BASE =
     : process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8787';
 
 /** Device-scoped identity. No sign-up: the least personal data is the safest. */
-let deviceUser = 'demo-user';
+const UNKNOWN_USER = 'demo-user';
+let deviceUser = UNKNOWN_USER;
 export const setDeviceUser = (id: string): void => { deviceUser = id; };
 export const deviceUserId = (): string => deviceUser;
+/** The same, or null while nobody has told this phone whose key it holds. */
+export const knownDeviceUser = (): string | null => (deviceUser === UNKNOWN_USER ? null : deviceUser);
+export const forgetDeviceUser = (): void => { deviceUser = UNKNOWN_USER; };
 
 /**
  * A statement a host issued that counts this traveller's verified work. The
@@ -514,6 +518,36 @@ async function reviveDevice(): Promise<boolean> {
   return reviving;
 }
 
+/**
+ * Tell the server this phone is leaving the account that `key` belongs to.
+ *
+ * On a raw fetch with the key handed in, not through `call`, for two reasons.
+ * The phone has already forgotten the key by now, and must have: by the time a
+ * slow answer lands somebody else may be signed in, and reading the key then
+ * would log THEM out. And `call` answers a refused key by registering a new
+ * account, which is the opposite of leaving.
+ *
+ * Best effort and never throws. Offline, the phone is still logged out; the
+ * server keeps a key nobody holds, and its push until the next sign-in here.
+ */
+export async function endDeviceSession(key: string, pushToken: string | null, timeoutMs = 2500): Promise<void> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${API_BASE}/account/logout`, {
+      method: 'POST',
+      signal: ctl.signal,
+      headers: { 'content-type': 'application/json', 'x-chivago-device-key': key },
+      body: JSON.stringify(pushToken ? { pushToken } : {}),
+    });
+    if (!res.ok) console.warn(`[chivago] the server did not log this phone out: ${res.status}`);
+  } catch (err) {
+    console.warn('[chivago] logged out here, but the server was not told', err);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Test seam: forget that this launch has already taken a new key. */
 export const __resetDeviceRevival = (): void => { reviving = null; };
 
@@ -553,7 +587,10 @@ async function call<T>(
     const body = (await res.json()) as ApiResponse<T>;
     if (!body.ok) {
       // The one refusal worth answering with an action rather than a message.
-      if (body.code === 'UNAUTHENTICATED' && key && !retried && await reviveDevice()) {
+      // Only while the refused key is still THIS phone's: an answer to a request
+      // sent before a logout must not throw out the key that came after it.
+      if (body.code === 'UNAUTHENTICATED' && key && !retried
+        && await loadDeviceKey() === key && await reviveDevice()) {
         clearTimeout(timer);
         return call<T>(path, init, timeoutMs, true, onSent);
       }

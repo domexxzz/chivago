@@ -32,6 +32,10 @@ export const control = {
    * feeding a dead callback.
    */
   emit: null,
+  /** Push as the OS sees it. `asked` counts permission prompts, which a login must never raise. */
+  push: { granted: false, token: 'ExponentPushToken[test-phone]', asked: 0, badge: null },
+  /** Background location tasks the OS is running, by name. */
+  tasks: new Set(),
 };
 
 /** Put the defaults back. Call it in a finally, like restoring fetch. */
@@ -41,16 +45,20 @@ export const resetControl = () => {
   control.camera = { canceled: true, assets: [] };
   control.watching = 0;
   control.emit = null;
+  control.push = { granted: false, token: 'ExponentPushToken[test-phone]', asked: 0, badge: null };
+  control.tasks = new Set();
 };
+/** expo-device: the harness stands in for a phone, not a simulator. */
+export const isDevice = true;
 export const setNotificationHandler = noop;
 export const setNotificationChannelAsync = noop;
 export const AndroidImportance = noop;
-export const getPermissionsAsync = noop;
-export const requestPermissionsAsync = async () => control.permission;
-export const getExpoPushTokenAsync = noop;
-export const addNotificationResponseReceivedListener = noop;
+export const getPermissionsAsync = async () => ({ status: control.push.granted ? 'granted' : 'undetermined' });
+export const requestPermissionsAsync = async () => { control.push.asked += 1; return control.permission; };
+export const getExpoPushTokenAsync = async () => ({ data: control.push.token });
+export const addNotificationResponseReceivedListener = () => ({ remove: () => {} });
 export const getLastNotificationResponseAsync = noop;
-export const setBadgeCountAsync = noop;
+export const setBadgeCountAsync = async (n) => { control.push.badge = n; };
 export const requestForegroundPermissionsAsync = async () => control.permission;
 /**
  * Checking permission WITHOUT prompting for it.
@@ -84,9 +92,9 @@ export const watchPositionAsync = async (_opts, cb) => {
 // it is the one the navigator asks for; a stub without it would make the
 // request read `undefined` and pass anyway.
 export const Accuracy = { Lowest: 1, Low: 2, Balanced: 3, High: 4, Highest: 5, BestForNavigation: 6 };
-export const hasStartedLocationUpdatesAsync = noop;
-export const startLocationUpdatesAsync = noop;
-export const stopLocationUpdatesAsync = noop;
+export const hasStartedLocationUpdatesAsync = async (name) => control.tasks.has(name);
+export const startLocationUpdatesAsync = async (name) => { control.tasks.add(name); };
+export const stopLocationUpdatesAsync = async (name) => { control.tasks.delete(name); };
 export const launchCameraAsync = async () => control.camera;
 export const launchImageLibraryAsync = async () => control.camera;
 export const requestCameraPermissionsAsync = async () => control.permission;

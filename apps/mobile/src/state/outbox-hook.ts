@@ -7,11 +7,11 @@
 
 import React from 'react';
 import { AppState, Platform } from 'react-native';
-import { api } from '../api/client.ts';
+import { api, knownDeviceUser } from '../api/client.ts';
 import { strings } from '@chivago/core';
 import { t } from '../i18n/locale.ts';
 import { flushActivityEvidenceOutbox, flushJournalOutbox, flushOutbox, pendingCount, type FlushReport } from './outbox.ts';
-import { deviceOutbox } from './outbox-device.ts';
+import { outboxOf } from './outbox-device.ts';
 import { deletePersistedEvidencePhotos } from './outbox-photo.ts';
 
 const EVERY_MS = 60_000;
@@ -22,19 +22,27 @@ export function useOutboxFlush(enabled: boolean, onToast: (msg: string) => void,
     if (busy.current) return null;
     busy.current = true;
     try {
-      const store = deviceOutbox();
+      // Sending takes a while, and the phone can change hands in the middle.
+      // What is left then waits for its owner, as if the signal had gone.
+      const owner = knownDeviceUser();
+      const store = outboxOf(owner);
+      const stillTheirs = () => knownDeviceUser() === owner;
+      const moved = { ok: false, code: 'NETWORK', error: '' } as const;
       if ((await pendingCount(store)) === 0) return null;
       const report = await flushOutbox(store, async (questId, payload) => {
+        if (!stillTheirs()) return moved;
         const res = await api.submitProof(questId, payload);
         return res.ok ? { ok: true } : { ok: false, code: res.code, error: res.error };
       });
       const activities = await flushActivityEvidenceOutbox(store, async (item) => {
+        if (!stillTheirs()) return moved;
         const draft = await api.createAdventureEvidence(item.nodeId, item.clientRequestId, item.qrScanId);
         if (!draft.ok) return { ok: false, code: draft.code, error: draft.error };
         const submitted = await api.submitAdventureEvidence(draft.data.id, item.photos, item.position);
         return submitted.ok ? { ok: true } : { ok: false, code: submitted.code, error: submitted.error };
       });
       const journals = await flushJournalOutbox(store, async (item) => {
+        if (!stillTheirs()) return moved;
         const result = await api.updateTravelJournalEntry(item.entryId, { ...item.patch, expectedUpdatedAt: item.expectedUpdatedAt });
         return result.ok ? { ok: true } : { ok: false, code: result.code, error: result.error };
       });
