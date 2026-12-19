@@ -17,8 +17,8 @@ is not the demo island.
 
 ```
 main:    see `git log origin/main -1` — teammates merge straight to main, often several times an hour
-live:    Worker version 13f8cd6d, deployed 19 Dec 14:47 UTC from main ba7ff76 (PRs #450 #459 #461 #462)
-before:  e6627de7 (main 9092180, PR #457). Going back restores the code only: the database stays at 48
+live:    Worker version 30197597, deployed 19 Dec 16:04 UTC from main a9530b7 (PR #464)
+before:  13f8cd6d (main ba7ff76, PRs #450 #459 #461 #462). Same schema, so going back is safe
 schema:  SCHEMA_VERSION = 48 (apps/api/src/db.ts) — 46 boat registration, 47 boat_messages, 48 organic_handovers
 hosts:   chivargo.com and www.chivargo.com, one Worker (`chivago`) holding the API in one Durable Object
 ```
@@ -34,6 +34,7 @@ last:
   #452, #455). Room booking is still off unless a property turns it on.
 - **Boats** — the headline work. Next section but one.
 - **Logging out** (#459, #462) and **the judges' answers with the food-waste record** (#450, #461). Next section.
+- **The island map** (#464): the Map tab on Ko Sichang opens on the 3D island. The section after that.
 
 ### The evening of 19 December: logging out, and the answers
 
@@ -75,6 +76,25 @@ app needs a new build to get the phone half of this.
   `apps/api/src/organic-service.ts` record a kitchen's separated food waste and a third party's grade. A premises
   must never grade its own bin. **There is no route and no screen yet**, so nobody can use it on live: do not
   demo it or call it a working feature.
+
+### The island map (#464), and the rules a change must keep
+
+The owner found the Ko Sichang map too hard to press and picked the 3D island as the main one. Measured before,
+at 390×844: 38 pins on the road map, 13 of them tappable; 7 of 18 places named on the island, in English.
+
+- Code: `apps/mobile/src/components/IslandDiorama.tsx` (the page, one template literal: no backticks inside it),
+  `island-pins.ts` (what is named, short names in three languages, and their order), `island-metres.ts`, and
+  `src/screens/map/use-island.ts` (which view opens). Design: `docs/76`. Tests: `island-pins`, `map-sheet`.
+- **Places and quests never share the island.** Each has its own chip.
+- **Names come from the app, not the model's sidecar.** A new place shows with its full name; give it a short one
+  in `SHORT`. The first eight in that list are the most the whole-island view tries to name.
+- **The road map still opens by itself** offline, with a way shown, with concierge places, or when the island
+  fails. On Ko Sichang it carries no bin or quest pins: bins are in the sheet's list.
+- `MapScreen.tsx` is at its 771-line ceiling (`map-split.test.ts`). New logic goes in `src/screens/map/`.
+
+Checked on live with curl only: both hosts serve the new bundle, identical to the build. **Not tried:** the map
+on the live site, a real phone (pinch and twist), or the native WebView. An installed app needs a new build.
+Known and left: tilt changes only while the whole island shows.
 
 ### The boat, which the team asked to make the headline (19 Dec)
 
