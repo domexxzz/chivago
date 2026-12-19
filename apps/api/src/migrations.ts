@@ -4704,6 +4704,55 @@ export function migrate(db: DB): string[] {
   `);
 
   /*
+    A boat that registered itself, and its seller confirming who paid
+    (boat-desk-service.ts, packages/core/src/boat-desk.ts).
+
+    ONE BOAT PER ACCOUNT. The owner's account is the boat's front door; a
+    second boat is a second account, which keeps "whose seller confirmed
+    this" one join long. The row goes with the account (ON DELETE CASCADE)
+    and with the demo reset, so a boat is never left behind with nobody who
+    can answer for it.
+
+    `status` starts 'pending': a traveller sees nothing of a boat until the
+    team has checked it, because a registered boat shows a PromptPay id that
+    strangers pay.
+
+    On `seat_holds`, a registered boat's booking adds how the traveller said
+    they would pay, what that came to when they booked, a short ticket code
+    the seller scans or types, and when the seller confirmed it and who that
+    was. The surveyed catalogue's holds leave all five null: they are paid at
+    the pier and never confirmed in the app.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS boats (
+      id              TEXT PRIMARY KEY,
+      owner_user_id   TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+      name            TEXT NOT NULL,
+      from_pier_id    TEXT NOT NULL,
+      to_pier_id      TEXT NOT NULL,
+      times_out       TEXT NOT NULL,
+      times_back      TEXT NOT NULL,
+      seats           INTEGER NOT NULL CHECK (seats > 0),
+      fare_thb        INTEGER NOT NULL CHECK (fare_thb >= 0),
+      promptpay       TEXT,
+      contact         TEXT,
+      status          TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'verified', 'refused')),
+      refused_because TEXT,
+      created_at      TEXT NOT NULL,
+      updated_at      TEXT NOT NULL,
+      verified_at     TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_boats_status ON boats(status);
+  `);
+  if (addColumn(db, 'seat_holds', 'pay_method', "TEXT CHECK (pay_method IS NULL OR pay_method IN ('cash', 'promptpay'))")) {
+    applied.push('seat_holds.pay_method');
+  }
+  if (addColumn(db, 'seat_holds', 'amount_thb', 'INTEGER')) applied.push('seat_holds.amount_thb');
+  if (addColumn(db, 'seat_holds', 'ticket', 'TEXT')) applied.push('seat_holds.ticket');
+  if (addColumn(db, 'seat_holds', 'confirmed_at', 'TEXT')) applied.push('seat_holds.confirmed_at');
+  if (addColumn(db, 'seat_holds', 'confirmed_by', 'TEXT')) applied.push('seat_holds.confirmed_by');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_seat_holds_ticket ON seat_holds(ticket) WHERE ticket IS NOT NULL');
+  /*
     A PREMISES' SEPARATED FOOD WASTE, WEIGHED DAILY, GRADED BY SOMEBODY ELSE.
     -------------------------------------------------------------------------
     Nothing in this database had a premises and a date in the same row with a

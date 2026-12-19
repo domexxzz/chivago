@@ -31,7 +31,7 @@
  */
 
 import { islandDateKey } from '@chivago/core';
-import type { DB } from './db.ts';
+import { transact, type DB } from './db.ts';
 import { createReservation, propertiesOf } from './accommodation-service.ts';
 import {
   checkIn, checkOut, confirmReservation, deskDay, editReservation, markNoShow, reservationLedger,
@@ -133,11 +133,15 @@ export function stayWalkIn(
   db: DB, userId: string, input: Record<string, unknown>, now = new Date(),
 ) {
   const { hostId, propertyId } = theirs(db, userId, now);
-  const booking = createReservation(db, hostId, propertyId, input, now);
-  if (input.totalTHB === undefined || input.totalTHB === '') return booking;
-  editReservation(db, hostId, booking.id, { totalTHB: input.totalTHB }, now);
-  return reservationLedger(db, hostId, propertyId, 1000)
-    .find((entry) => entry.reservationId === booking.id) ?? booking;
+  // One transaction: a price that is refused takes the booking with it, so
+  // the desk pressing again after the error cannot hold the room twice.
+  return transact(db, () => {
+    const booking = createReservation(db, hostId, propertyId, input, now);
+    if (input.totalTHB === undefined || input.totalTHB === '') return booking;
+    editReservation(db, hostId, booking.id, { totalTHB: input.totalTHB }, now);
+    return reservationLedger(db, hostId, propertyId, 1000)
+      .find((entry) => entry.reservationId === booking.id) ?? booking;
+  });
 }
 
 /** Correct a booking that was written wrong, its price included. */

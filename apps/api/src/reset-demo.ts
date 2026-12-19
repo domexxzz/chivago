@@ -186,6 +186,10 @@ export const TRAVELLER_TABLES = [
   // with seats already held would also be showing an operator a passenger
   // list for a sailing nobody is coming to.
   'seat_holds',
+  // A boat registered from the app belongs to the account that registered
+  // it, and accounts go with the reset; a boat left behind would have nobody
+  // to answer for it (the same problem PR 452's app-made hosts have).
+  'boats',
   // A boat run is the municipality's note of an arrangement for cases that
   // only a boat reaches (CHV-36). It goes with those cases: a demo opening
   // with a boat already arranged would be showing an officer a run somebody

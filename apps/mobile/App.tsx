@@ -61,6 +61,7 @@ import { AccountScreen } from './src/screens/AccountScreen.tsx';
 import { LoginScreen } from './src/screens/LoginScreen.tsx';
 import { RegisterScreen } from './src/screens/RegisterScreen.tsx';
 import { StayDeskScreen } from './src/screens/StayDeskScreen.tsx';
+import { BoatDeskScreen } from './src/screens/BoatDeskScreen.tsx';
 import { operatorHome } from './src/state/operator-home.ts';
 import { operatorRedirect } from './src/state/operator-shell.ts';
 import { forgetAccount, rememberAccount, rememberedAccount } from './src/state/operator-identity.ts';
@@ -925,10 +926,13 @@ export default function App() {
         return <ShopProfileScreen scrollState={scrollStateFor(`shop:${nav.shopId}`)} shopId={nav.shopId ?? ''} guest={false} onSignIn={openLogin} onBack={nav.pop} onEdit={() => { if (loggedIn && !guest) nav.push('shopManage', { shopId: nav.shopId ?? undefined }); }} onNavigate={(shop) => navigateTo({ id: shop.id, name: { en: shop.name, th: shop.name, zh: shop.name }, lat: shop.lat, lng: shop.lng }, 'shop')} />;
 
       case 'shopManage':
-        return <ShopManageScreen initialShopId={nav.shopId} initialBusinessType={signedInBusinessType} initialBusinessName={signedInBusinessName} startNew={operatorSetupRequested} onSetupConsumed={() => setOperatorSetupRequested(false)} onBack={operatorOnly ? () => nav.push('profile') : nav.pop} exitLabel={operatorOnly ? t({ en: 'My account', th: 'บัญชีของฉัน', zh: '我的账户' }) : undefined} onOpenShop={(id) => nav.push('shop', { shopId: id })} />;
+        return <ShopManageScreen initialShopId={nav.shopId} initialBusinessType={signedInBusinessType} initialBusinessName={signedInBusinessName} startNew={operatorSetupRequested} onSetupConsumed={() => setOperatorSetupRequested(false)} onBack={operatorOnly ? () => nav.push('profile') : nav.pop} exitLabel={operatorOnly ? t({ en: 'My account', th: 'บัญชีของฉัน', zh: '我的账户' }) : undefined} onOpenShop={(id) => nav.push('shop', { shopId: id })} onOpenBoatDesk={() => nav.push('boatDesk')} />;
 
       case 'stayDesk':
         return <StayDeskScreen onBack={nav.pop} onOpenAccount={() => nav.push('profile')} />;
+
+      case 'boatDesk':
+        return <BoatDeskScreen onBack={nav.pop} onToast={toast.show} />;
 
       case 'medals':
         return <MedalsScreen onBack={nav.pop} />;

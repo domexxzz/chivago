@@ -50,6 +50,7 @@
 
 import type { AreaKey } from './areas.ts';
 import type { Bilingual } from './types.ts';
+import type { BoatPay } from './boat-desk.ts';
 import { islandDateKey, ISLAND_TZ } from './wallet.ts';
 
 // ---------------------------------------------------------------------------
@@ -372,6 +373,12 @@ export interface CrossingToday {
   seatsLeft: number | null;
   bookability: Bookability;
   says: { departures: Bilingual; holding: Bilingual };
+  /**
+   * The boat that registered this crossing itself (boat-desk.ts), with the
+   * ways it takes payment. Null for the surveyed catalogue, which is paid at
+   * the pier and never confirmed in the app.
+   */
+  boat: { name: string; pays: BoatPay[]; contact: string | null } | null;
 }
 
 /** A traveller's held seats on one sailing. */
@@ -393,6 +400,17 @@ export interface SeatHold {
   createdAt: string;
   cancelledAt: string | null;
   cancelledBy: 'traveller' | 'operator' | null;
+  /**
+   * On a registered boat: how the traveller said they would pay, what that
+   * came to when they booked, the ticket the seller confirms, and when the
+   * seller did. All null on the surveyed catalogue, which is paid at the pier.
+   */
+  pay: BoatPay | null;
+  amountThb: number | null;
+  ticket: string | null;
+  confirmedAt: string | null;
+  /** The registered boat, for its name and its PromptPay id. Null otherwise. */
+  boat: { name: string; promptPay: string | null; contact: string | null } | null;
 }
 
 export const bookability = (c: BoatCrossing): Bookability =>

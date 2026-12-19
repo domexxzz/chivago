@@ -113,6 +113,7 @@ const EVIDENCE_LAYER: Record<string, string> = {
     that most needs to read as plainly as it is written.
   */
   'BoatScreen.tsx': 'a seat on a real boat, from an operator’s own sign, paid for at the pier',
+  'BoatDeskScreen.tsx': 'a boat owner registers where strangers send money, and a seller says who paid',
   /*
     The package is the boat's case again, doubled. Its central sentences say
     that neither half is reserved and that a half which ended did not take

@@ -246,6 +246,19 @@ describe('the folio', () => {
     assert.equal(stayFolio(db, user, id, NOW).totalTHB, 1800);
   });
 
+  test('A WALK-IN WITH A PRICE THAT CANNOT BE TAKEN LEAVES NO BOOKING BEHIND', () => {
+    const { user, roomTypeId } = hotel();
+    const before = stayLedger(db, user, NOW).entries.length;
+    for (const totalTHB of ['12.5', 'abc', -1]) {
+      assert.throws(() => stayWalkIn(db, user, {
+        roomTypeId, guestName: 'คุณเดินเข้ามา', guestPhone: '0899999999',
+        checkInDate: TODAY, checkOutDate: '2026-12-19', rooms: 1, adults: 1, children: 0,
+        totalTHB,
+      }, NOW));
+    }
+    assert.equal(stayLedger(db, user, NOW).entries.length, before, 'a refused price is a refused booking, so pressing again cannot book twice');
+  });
+
   test('a priced booking is unpaid, and a payment moves it along', () => {
     const { user, stay } = hotel();
     stayEditBooking(db, user, { reservationId: stay.id, totalTHB: 3600 }, NOW);

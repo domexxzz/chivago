@@ -112,9 +112,15 @@ export function stayHostFor(db: DB, userId: string, now = new Date()): string {
   */
   const hostId = `h_app_${randomUUID().slice(0, 12)}`;
   const name = (account.business_name ?? '').trim() || 'ที่พัก';
+  /*
+    Always 'operator', whatever business they said they run: that type is what
+    keeps a host off the public board of who verifies work (standing-service.ts),
+    and signing up here is open to anybody. Their business type stays on
+    user_accounts, where sign-up put it.
+  */
   db.prepare(
-    `INSERT INTO hosts (id, name, type, role, created_at) VALUES (?, ?, ?, 'host', ?)`,
-  ).run(hostId, name, account.business_type ?? 'accommodation', now.toISOString());
+    `INSERT INTO hosts (id, name, type, role, created_at) VALUES (?, ?, 'operator', 'host', ?)`,
+  ).run(hostId, name, now.toISOString());
   db.prepare('UPDATE user_accounts SET host_id=?, updated_at=? WHERE id=?')
     .run(hostId, now.toISOString(), userId);
   return hostId;

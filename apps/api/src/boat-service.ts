@@ -23,13 +23,15 @@
  * as a third table that cancels its own way (docs/85 §1).
  */
 
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
   BOAT_CROSSINGS, SEATS_PER_HOLD_MAX, bookability, canHold, crossingsIn, isSailingTime,
-  islandDateKey, nextSailing, sailsOn, sayBookability, sayDepartures, seatsLeft, statedSailings,
-  type AreaKey, type Bilingual, type BoatCrossing, type BoatSailing,
-  type CrossingToday, type SeatHold,
+  islandDateKey, nextSailing, paysOf, registeredBoatIdOf, registeredCrossings, sailsOn, sayBookability,
+  sayDepartures, sayRegisteredBooking, seatsLeft, statedSailings, ticketCodeFrom,
+  type AreaKey, type Bilingual, type BoatCrossing, type BoatPay, type BoatSailing,
+  type CrossingToday, type RegisteredBoat, type SeatHold,
 } from '@chivago/core';
+import { boatById, verifiedBoats } from './boat-desk-service.ts';
 
 export type { CrossingToday, SeatHold };
 export { SEATS_PER_HOLD_MAX };
@@ -58,17 +60,37 @@ export type BoatCatalogue = readonly BoatCrossing[];
 export function crossingsForArea(
   db: DB, key: AreaKey, now: Date = new Date(), catalogue: BoatCatalogue = BOAT_CROSSINGS,
 ): CrossingToday[] {
-  return crossingsIn(key, catalogue).map((crossing) => {
+  const boats = verifiedBoats(db);
+  return crossingsIn(key, withRegistered(catalogue, boats)).map((crossing) => {
     const next = nextSailing(crossing, now);
     const taken = next === null ? 0 : seatsTaken(db, crossing.id, islandDateKey(now), next.at);
+    const boat = registeredBoatOf(crossing.id, boats);
     return {
       crossing,
       next,
       seatsLeft: next === null ? null : seatsLeft(crossing, taken),
       bookability: bookability(crossing),
-      says: { departures: sayDepartures(crossing, now), holding: sayBookability(crossing) },
+      says: {
+        departures: sayDepartures(crossing, now),
+        holding: boat ? sayRegisteredBooking(paysOf(boat)) : sayBookability(crossing),
+      },
+      boat: boat ? { name: boat.name, pays: paysOf(boat), contact: boat.contact } : null,
     };
   });
+}
+
+/**
+ * The surveyed catalogue, and after it every boat that registered itself and
+ * that the team has checked (boat-desk.ts). A boat still waiting for its check
+ * adds nothing: `registeredCrossings` returns an empty list for it.
+ */
+function withRegistered(catalogue: BoatCatalogue, boats: readonly RegisteredBoat[]): BoatCrossing[] {
+  return [...catalogue, ...boats.flatMap((boat) => registeredCrossings(boat))];
+}
+
+function registeredBoatOf(crossingId: string, boats: readonly RegisteredBoat[]): RegisteredBoat | null {
+  const id = registeredBoatIdOf(crossingId);
+  return id ? boats.find((b) => b.id === id.boatId) ?? null : null;
 }
 
 /** Seats already held on one sailing. Cancelled holds free their seats. */
@@ -96,7 +118,9 @@ export type HoldRefusal =
   /** The operator stated a capacity and it is reached. */
   | 'full'
   /** This traveller already holds seats on this sailing. */
-  | 'already-held';
+  | 'already-held'
+  /** A way to pay this boat does not take. */
+  | 'bad-pay';
 
 export interface HoldResult {
   hold: SeatHold | null;
@@ -120,16 +144,24 @@ const ISLAND_DATE = /^\d{4}-\d{2}-\d{2}$/;
  */
 export function holdSeats(
   db: DB,
-  args: { userId: string; crossingId: string; departDate: string; departTime: string; seats: number; now?: Date },
+  args: {
+    userId: string; crossingId: string; departDate: string; departTime: string; seats: number;
+    /** How the traveller will pay. Only a registered boat asks; cash when left out. */
+    pay?: unknown;
+    now?: Date;
+  },
   catalogue: BoatCatalogue = BOAT_CROSSINGS,
 ): HoldResult {
   const now = args.now ?? new Date();
-  const crossing = catalogue.find((c) => c.id === args.crossingId) ?? null;
+  const boats = verifiedBoats(db);
+  const crossing = withRegistered(catalogue, boats).find((c) => c.id === args.crossingId) ?? null;
+  const boat = crossing === null ? null : registeredBoatOf(crossing.id, boats);
+  const says = (c: BoatCrossing): Bilingual => (boat ? sayRegisteredBooking(paysOf(boat)) : sayBookability(c));
 
   const refuse = (because: HoldRefusal): HoldResult => ({
     hold: null,
     because,
-    says: crossing === null ? UNKNOWN_CROSSING : sayBookability(crossing),
+    says: crossing === null ? UNKNOWN_CROSSING : says(crossing),
   });
 
   if (crossing === null) return refuse('unknown-crossing');
@@ -143,6 +175,9 @@ export function holdSeats(
   // The day is read from the date asked for, at island noon, so the weekday
   // is the island's own and not the caller's.
   if (!runsOn(sailing, args.departDate)) return refuse('not-that-day');
+
+  const pay: BoatPay | null = boat === null ? null : args.pay === undefined || args.pay === null ? 'cash' : args.pay as BoatPay;
+  if (boat !== null && !paysOf(boat).includes(pay as BoatPay)) return refuse('bad-pay');
 
   return transact(db, (): HoldResult => {
     const mine = row<{ id: string }>(
@@ -159,23 +194,30 @@ export function holdSeats(
     const id = randomUUID();
     const createdAt = now.toISOString();
     const wasCounted = crossing.seats !== null;
+    // The fare when they booked is what they were told; a later change to the
+    // boat's fare does not reach back into a booking already made.
+    const amountThb = boat === null ? null : boat.fareThb * args.seats;
+    const ticket = boat === null ? null : freeTicket(db);
     db.prepare(`INSERT INTO seat_holds
-      (id, resource_kind, resource_id, user_id, depart_date, depart_time, seats, was_counted, status, created_at)
-      VALUES (?, 'boat', ?, ?, ?, ?, ?, ?, 'open', ?)`)
-      .run(id, crossing.id, args.userId, args.departDate, args.departTime, args.seats, wasCounted ? 1 : 0, createdAt);
+      (id, resource_kind, resource_id, user_id, depart_date, depart_time, seats, was_counted, status, created_at,
+       pay_method, amount_thb, ticket)
+      VALUES (?, 'boat', ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`)
+      .run(id, crossing.id, args.userId, args.departDate, args.departTime, args.seats, wasCounted ? 1 : 0, createdAt,
+        pay, amountThb, ticket);
 
     return {
       hold: {
         id, crossingId: crossing.id, departDate: args.departDate, departTime: args.departTime,
         seats: args.seats, wasCounted, status: 'open', createdAt, cancelledAt: null, cancelledBy: null,
+        pay, amountThb, ticket, confirmedAt: null, boat: boat === null ? null : boatOnHold(boat),
       },
       because: null,
-      says: sayBookability(crossing),
+      says: says(crossing),
     };
   });
 }
 
-export type CancelRefusal = 'unknown-hold' | 'already-cancelled';
+export type CancelRefusal = 'unknown-hold' | 'already-cancelled' | 'already-confirmed';
 
 export interface CancelResult {
   cancelled: boolean;
@@ -198,12 +240,15 @@ export function cancelHold(
   db: DB, args: { userId: string; holdId: string; by?: 'traveller' | 'operator'; now?: Date },
 ): CancelResult {
   const now = args.now ?? new Date();
-  const found = row<{ status: string }>(
-    db.prepare(`SELECT status FROM seat_holds WHERE id = ? AND user_id = ? AND resource_kind = 'boat'`)
+  const found = row<{ status: string; confirmed_at: string | null }>(
+    db.prepare(`SELECT status, confirmed_at FROM seat_holds WHERE id = ? AND user_id = ? AND resource_kind = 'boat'`)
       .get(args.holdId, args.userId),
   );
   if (!found) return { cancelled: false, because: 'unknown-hold' };
   if (found.status === 'cancelled') return { cancelled: false, because: 'already-cancelled' };
+  // The seller has said they were paid. Giving that back is a conversation at
+  // the pier, not a button on the traveller's phone.
+  if (found.confirmed_at) return { cancelled: false, because: 'already-confirmed' };
 
   db.prepare(`UPDATE seat_holds SET status = 'cancelled', cancelled_at = ?, cancelled_by = ? WHERE id = ?`)
     .run(now.toISOString(), args.by ?? 'traveller', args.holdId);
@@ -212,12 +257,20 @@ export function cancelHold(
 
 /** One traveller's own holds, newest first. */
 export function holdsFor(db: DB, userId: string): SeatHold[] {
+  const boats = new Map<string, RegisteredBoat | null>();
+  const boatFor = (crossingId: string): RegisteredBoat | null => {
+    const id = registeredBoatIdOf(crossingId)?.boatId;
+    if (!id) return null;
+    if (!boats.has(id)) boats.set(id, boatById(db, id));
+    return boats.get(id) ?? null;
+  };
   return rows<{
     id: string; resource_id: string; depart_date: string; depart_time: string; seats: number;
     was_counted: number; status: string; created_at: string; cancelled_at: string | null; cancelled_by: string | null;
+    pay_method: BoatPay | null; amount_thb: number | null; ticket: string | null; confirmed_at: string | null;
   }>(
     db.prepare(`SELECT id, resource_id, depart_date, depart_time, seats, was_counted, status,
-      created_at, cancelled_at, cancelled_by FROM seat_holds
+      created_at, cancelled_at, cancelled_by, pay_method, amount_thb, ticket, confirmed_at FROM seat_holds
       WHERE user_id = ? AND resource_kind = 'boat' ORDER BY created_at DESC`).all(userId),
   ).map((r) => ({
     id: r.id,
@@ -230,7 +283,34 @@ export function holdsFor(db: DB, userId: string): SeatHold[] {
     createdAt: r.created_at,
     cancelledAt: r.cancelled_at,
     cancelledBy: r.cancelled_by === 'operator' ? 'operator' : r.cancelled_by === 'traveller' ? 'traveller' : null,
+    pay: r.pay_method,
+    amountThb: r.amount_thb,
+    ticket: r.ticket,
+    confirmedAt: r.confirmed_at,
+    boat: (() => { const boat = boatFor(r.resource_id); return boat ? boatOnHold(boat) : null; })(),
   }));
+}
+
+/**
+ * The boat as a booking shows it. Its PromptPay id only while the team's
+ * check stands: a boat that changed where its money goes is back to
+ * `pending`, and the new number must not reach a traveller before it is checked.
+ */
+function boatOnHold(boat: RegisteredBoat): NonNullable<SeatHold['boat']> {
+  return {
+    name: boat.name,
+    promptPay: boat.status === 'verified' ? boat.promptPay : null,
+    contact: boat.contact,
+  };
+}
+
+/** A ticket code nobody holds yet. Six letters from 23 is 148 million; a clash is rare, not impossible. */
+function freeTicket(db: DB): string {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const code = ticketCodeFrom(randomBytes(6));
+    if (!db.prepare('SELECT 1 FROM seat_holds WHERE ticket = ?').get(code)) return code;
+  }
+  throw new Error('Could not find a free ticket code');
 }
 
 const UNKNOWN_CROSSING: Bilingual = {
