@@ -1,6 +1,6 @@
 # Handoff — ChivarGo
 
-Written 6 Dec 2026 · revised 10 Dec · revised 13 Dec · **revised 19 Dec — start at §00 below.** Everything
+Written 6 Dec 2026 · revised 10 Dec · revised 13 Dec · revised 19 Dec · **revised 20 Dec — start at §00 below.** Everything
 from §0 on is the 13 Dec page, kept as history; where it disagrees with §00, §00 wins.
 Written to be handed to another Claude. Read §00, then §2 and §11, before touching anything.
 Earlier versions are in git history: `git show 84d58ae:handoff.md` (26 Nov, and the place to look for the
@@ -8,18 +8,20 @@ story-media detail this page compresses) · `git show a62c071:handoff.md` (23 No
 
 ---
 
-## 00. 19 December — read this first
+## 00. 20 December — read this first
 
-**28 days to the final (Sat 16 Jan 2027).** The pitch stands on **Ko Sichang** (decided 14 Dec, #403). Samui
+**27 days to the final (Sat 16 Jan 2027).** The pitch stands on **Ko Sichang** (decided 14 Dec, #403). Samui
 is not the demo island.
 
 ### Where things stand
 
 ```
 main:    see `git log origin/main -1` — teammates merge straight to main, often several times an hour
-live:    Worker version 30197597, deployed 19 Dec 16:04 UTC from main a9530b7 (PR #464)
-before:  13f8cd6d (main ba7ff76, PRs #450 #459 #461 #462). Same schema, so going back is safe
-schema:  SCHEMA_VERSION = 48 (apps/api/src/db.ts) — 46 boat registration, 47 boat_messages, 48 organic_handovers
+live:    Worker version 6aaed76f, deployed 19 Dec 17:35 UTC (20 Dec 00:35 Thai) from main 804cd00 (PRs #467 #468)
+before:  d05ea4d2 (main 78aa79c, PRs #460 #466, schema 49) · 30197597 (main a9530b7, PR #464, schema 48)
+         Both are on OLDER schemas, so a rollback is untried. The newer columns would stay; prefer a fix forward
+schema:  SCHEMA_VERSION = 50 (apps/api/src/db.ts) — 48 organic_handovers, 49 local_shops.line_id,
+         50 seat_holds.seat_ids
 hosts:   chivargo.com and www.chivargo.com, one Worker (`chivago`) holding the API in one Durable Object
 ```
 
@@ -35,6 +37,56 @@ last:
 - **Boats** — the headline work. Next section but one.
 - **Logging out** (#459, #462) and **the judges' answers with the food-waste record** (#450, #461). Next section.
 - **The island map** (#464): the Map tab on Ko Sichang opens on the 3D island. The section after that.
+- **LINE for every business** (#460, #466), **the ferry ticket and seat plan** (#467) and **the boat back** (#468).
+  First section below.
+
+### The night of 19–20 December: LINE, the ferry, and the boat back
+
+#### LINE on every business page (#460, #466)
+
+- The same short form for every category: a photo, what it is, where it is (not asked of a guide), and a phone
+  **or** a LINE ID. Core: `promote-profile.ts`. The link to LINE is built there from the stored ID; never open
+  what an owner typed.
+- `local_shops.line_id` replaces `guide_line_id`, which was copied across once. Nothing writes the old column.
+- A QR link (`line.me/ti/p/…`) and `lin.ee/…` hold a code, not an ID, and are refused. Old free text in a guide's
+  LINE field is shown as text, with no button.
+- **The lesson:** #460 was merged red and reused schema number 48. The live Durable Object migrates only when the
+  number **changes**, so the column would never have existed there. Check the number against `main` before merging.
+
+#### The ferry's own ticket, and the seat plan (#467)
+
+- The owner rode Ko Loy → Ko Sichang on 19 Dec. From the ticket: the operator and its passenger number, the ฿60
+  outbound fare, and the first and last sailings. **The times in between still come from a provincial page read in
+  2022.** The return fare is blank on purpose.
+- The boat carries 158 (79 a deck). That is a passenger's report, **not seats to sell**: the crossing stays
+  request-only, and the screen says the boat is not keeping the seat.
+- Seat plan: `packages/core/src/boat-seats.ts`, `apps/mobile/src/screens/boat/SeatPicker.tsx`. Two app users
+  cannot pick the same seat on one sailing. Picks belong to one sailing (`sailingKey`).
+- Any crossing given a `carries` gets this same 13-row plan. Change that before adding a second boat.
+
+#### The boat back (#468)
+
+- "When do I leave here?": the sailing, less the way to the pier, less 15 minutes. Sums and sentences are in
+  `packages/core/src/boat-back.ts`; the screen is `BoatBackScreen.tsx`; the door is `components/BackDoor.tsx`, on
+  Home and on the boats page.
+- **The 15 minutes is ours**, and the way there is a guess unless the traveller sets it. Keep the sentences naming
+  the number they rest on.
+- It draws from the timetable shipped in the app, so it works with no signal.
+- Reminders (`notifications/boat-alerts.ts`) are local to the phone. **Keep `Remind` mounted in every state** and
+  its calls in one queue, or an old reminder rings at a time that is too late. A web page cannot remind anyone.
+
+**Checked on live:** both hosts serve the new bundle, 20 of 20 loads, and the Durable Object runs `6aaed76f` with no
+errors in the log. **Not checked on live:** the log line naming schema 50, saving a shop with a LINE ID, and
+picking a seat (all need a login). **Not tried on a real phone:** the LINE button, reminders, directions, calling.
+An installed app needs a new build.
+
+**To ask at the pier:**
+
+- the return fare, and what a child pays
+- the sailings between first and last, and whether the 18:00 runs every day, rough seas included
+- how early to be there
+- whether the ticket is good on other companies' boats
+- whether 13 rows is right, and where the 79th seat on each deck is
 
 ### The evening of 19 December: logging out, and the answers
 
@@ -107,6 +159,7 @@ The team's list, and what exists:
 | Scan to pay (PromptPay) | **live** (#456). The QR is **the boat's own**, carrying the fare. Money never passes through the app |
 | Chat with the boat about seats | **live** (#457). Rules below |
 | Free to start | true: no fee anywhere |
+| Pick a seat | **live** (#467), as a request. The boat keeps no seat for it |
 | Boat + stay sold as one package | **not started** |
 | GPS on the boat | **not started** |
 
@@ -138,6 +191,7 @@ it, the boat page shows only the static catalogue crossings, and the Message but
    Ask the owner before building: a boat's live position is a safety and privacy question.
 3. Register one real boat on live with the team, then walk the whole path on a phone: book → pay → seller
    confirms → chat. It has never been tried end to end on live.
+4. Ask the ferry operator whether it would hold seats for the app. Until it does, a picked seat is only a request.
 
 ### How to work on this machine (Windows, not the Mac §9 describes)
 
@@ -181,7 +235,7 @@ it, the boat page shows only the static catalogue crossings, and the Message but
 
 - Billing and payments, setting or rotating secrets, branch protection, and the Meta / Epidemic Sound keys.
 - Checking a boat at `/internal/boats` (or teaching the team to), per `docs/107`.
-- Merging other people's pull requests and closing them. Open on the evening of 19 Dec: #460 #449 #407 #338 #329
+- Merging other people's pull requests and closing them. Open on 20 Dec: #449 #407 #338 #329
   #194 #151 #99 #98 #97.
 
 ---
