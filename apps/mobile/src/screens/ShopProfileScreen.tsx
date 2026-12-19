@@ -267,6 +267,13 @@ export function ShopProfileScreen({ shopId, guest = false, onSignIn, onBack, onE
           <View style={{ marginTop: 12, flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}><MapPin size={18} color={blue} /><Text style={{ flex: 1, color: '#344F61' }}>{shop.data.address || t({ en: 'Address not provided', th: 'ยังไม่มีที่อยู่', zh: '未填写地址' })}{shop.data.lat !== null && shop.data.lng !== null ? ` (${shop.data.lat.toFixed(5)}, ${shop.data.lng.toFixed(5)})` : ''}</Text></View>
         </>}
         {shop.data.serviceType === 'guide' && shop.data.phone ? <Text style={{ marginTop: 8 }}>{t({ en: 'Phone', th: 'โทร', zh: '电话' })}: {shop.data.phone}</Text> : null}
+        {/*
+          A guide has no contact card above, so LINE is drawn here. An ID from
+          before links were checked may open nothing: it is shown as text, as it
+          always was, rather than as a button that goes nowhere.
+        */}
+        {shop.data.serviceType === 'guide' && lineLink ? <Pressable onPress={() => { tap('line'); void Linking.openURL(lineLink); }} accessibilityRole="button" style={{ minHeight: 44, marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8 }}><MessageCircle size={19} color="#06C755" /><Text style={{ color: '#123B64', fontWeight: '700' }}>{t({ en: 'Chat on LINE', th: 'แชทผ่าน LINE', zh: '用 LINE 联系' })}</Text><Text style={{ color: blue, flexShrink: 1 }}>{shop.data.lineId}</Text></Pressable> : null}
+        {shop.data.serviceType === 'guide' && !lineLink && shop.data.lineId ? <Text style={{ marginTop: 8 }}>LINE ID: {shop.data.lineId}</Text> : null}
         {shop.data.serviceType === 'guide' && shop.data.email ? <Text style={{ marginTop: 8 }}>{t({ en: 'Email', th: 'อีเมล', zh: '邮箱' })}: {shop.data.email}</Text> : null}
         {shop.data.serviceType !== 'guide' && shop.data.amenities.length ? <Text style={{ marginTop: 8 }}>{t({ en: 'Amenities', th: 'สิ่งอำนวยความสะดวก', zh: '设施' })}: {shop.data.amenities.join(', ')}</Text> : null}
         {/*

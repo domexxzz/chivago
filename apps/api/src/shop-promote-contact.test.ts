@@ -111,6 +111,14 @@ test('AN ID THAT CANNOT EXIST IS REFUSED, not quietly trimmed into one', async (
   }
 });
 
+test('A LINE LINK WITH NO ID IN IT IS REFUSED, and a broken one is not a server error', async () => {
+  for (const lineId of ['https://line.me/ti/p/AbCdEf123_', 'https://line.me/ti/p/~50%off']) {
+    const response = await request('/shops', 'POST', owner, shop({ lineId }));
+    assert.equal(response.status, 400, lineId);
+    assert.equal((await parse(response)).code, 'INVALID_LINE_ID', lineId);
+  }
+});
+
 test('NO LINE ID IS NOT AN ERROR: plenty of shops only take phone calls', async () => {
   const created = await parse(await request('/shops', 'POST', owner, shop()));
   assert.equal(created.ok, true, JSON.stringify(created));

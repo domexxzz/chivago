@@ -412,10 +412,12 @@ CREATE TABLE IF NOT EXISTS camera_incident_evidence (
 // 45: music from Epidemic Sound that somebody chose to film to (music_tracks), and each download asked for (music_downloads).
 // 46: a boat that registered itself (boats), and on seat_holds how a booking is paid, its ticket and the seller's confirmation.
 // 47: a traveller talking to a boat (boat_messages), written once.
-// 48: local_shops.line_id - a LINE id is how half of Thailand is contacted, so
+// 48: organic_handovers - a premises' separated food waste, weighed daily by
+//     the kitchen and graded by somebody who is not the kitchen.
+// 49: local_shops.line_id - a LINE id is how half of Thailand is contacted, so
 //     it belongs to every kind of business and not only to a guide; and the tap
 //     counter learns 'line' beside 'view', 'phone' and 'route'.
-export const SCHEMA_VERSION = 48;
+export const SCHEMA_VERSION = 49;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and
