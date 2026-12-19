@@ -9,28 +9,28 @@ export interface Shop {
   phone: string; email: string; openingHours: string; amenities: string[];
   active: boolean; rating: number | null; reviewCount: number;
   coverUrl: string | null; guideProfilePhotoUrl: string | null; owner: boolean; createdAt: string; updatedAt: string;
-  serviceType: 'business' | 'guide'; guideLanguages: string[]; guideSkills: string[]; guideTourStyles: string[]; guideLineId: string;
+  serviceType: 'business' | 'guide'; guideLanguages: string[]; guideSkills: string[]; guideTourStyles: string[]; lineId: string;
   guideStatus: 'not_required' | 'pending' | 'approved' | 'rejected'; hasGuideDocument: boolean;
   /** True only when this public business has an explicitly linked room catalogue. */
   accommodationCatalog?: boolean;
 }
 export interface ShopDetail extends Shop { images: { id: string; kind: string; url: string }[] }
 
-/** The three things a shop is told about itself. Counts only - never who. */
-export type ShopEventKind = 'view' | 'phone' | 'route';
-export interface ShopStatsDay { day: string; view: number; phone: number; route: number }
+/** The four things a shop is told about itself. Counts only - never who. */
+export type ShopEventKind = 'view' | 'phone' | 'route' | 'line';
+export interface ShopStatsDay { day: string; view: number; phone: number; route: number; line: number }
 export interface ShopStats {
   windowDays: number;
   since: string;
   /** Only days something happened. A quiet day is absent, not a row of zeros. */
   days: ShopStatsDay[];
-  totals: { view: number; phone: number; route: number };
+  totals: { view: number; phone: number; route: number; line: number };
 }
 export interface ShopReview {
   id: string; rating: number; body: string; author: string; mine: boolean;
   ownerReply: string | null; createdAt: string; updatedAt: string; photoUrl: string | null;
 }
-export type ShopInput = Pick<Shop, 'name' | 'category' | 'areaKey' | 'description' | 'address' | 'lat' | 'lng' | 'phone' | 'email' | 'openingHours' | 'amenities' | 'active' | 'serviceType' | 'guideLanguages' | 'guideSkills' | 'guideTourStyles' | 'guideLineId'>;
+export type ShopInput = Pick<Shop, 'name' | 'category' | 'areaKey' | 'description' | 'address' | 'lat' | 'lng' | 'phone' | 'email' | 'openingHours' | 'amenities' | 'active' | 'serviceType' | 'guideLanguages' | 'guideSkills' | 'guideTourStyles' | 'lineId'>;
 
 /** User uploads live on the API origin, including when Expo serves the web bundle. */
 export const shopImageUri = (path: string) => path.startsWith('/') ? `${API_BASE.replace(/\/$/, '')}${path}` : path;

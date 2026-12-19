@@ -104,7 +104,7 @@ test('active guides are public without approval; hidden profiles and photos rema
     name: 'Somchai, licensed guide', category: 'ไกด์นำเที่ยว', areaKey: 'samui',
     description: 'Reef trips and the inland waterfalls', address: '', phone: '0812222222',
     email: 'somchai@example.com', openingHours: '', amenities: [], active: true,
-    serviceType: 'guide', guideLanguages: ['English', 'ไทย'], guideLineId: 'somchai-line',
+    serviceType: 'guide', guideLanguages: ['English', 'ไทย'], lineId: 'somchai-line',
   };
   const created = await parse(await request('/shops', 'POST', guide, profile));
   assert.equal(created.ok, true, JSON.stringify(created));

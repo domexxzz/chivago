@@ -59,7 +59,7 @@ describe('operator dashboard after registration', () => {
       lat: 13.16, lng: 100.81, phone: '', email: '', openingHours: '', amenities: [], active: true,
       rating: null, reviewCount: 3, coverUrl: null, guideProfilePhotoUrl: null, owner: true,
       createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-04T00:00:00.000Z', serviceType: 'business',
-      guideLanguages: [], guideSkills: [], guideTourStyles: [], guideLineId: '', guideStatus: 'not_required', hasGuideDocument: false,
+      guideLanguages: [], guideSkills: [], guideTourStyles: [], lineId: '', guideStatus: 'not_required', hasGuideDocument: false,
     };
     const net = server({ 'GET /shops': [hotel] });
     try {
@@ -88,7 +88,7 @@ describe('operator dashboard after registration', () => {
       description: '', address: '', lat: 13.16, lng: 100.81, phone: '', email: '', openingHours: '09:00-18:00', amenities: [],
       active: true, rating: null, reviewCount: 4, coverUrl: null, guideProfilePhotoUrl: null, owner: true,
       createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z', serviceType: 'business',
-      guideLanguages: [], guideSkills: [], guideTourStyles: [], guideLineId: '', guideStatus: 'not_required', hasGuideDocument: false,
+      guideLanguages: [], guideSkills: [], guideTourStyles: [], lineId: '', guideStatus: 'not_required', hasGuideDocument: false,
     };
     const net = server({ 'GET /shops': [
       { ...baseShop, id: 'restaurant-1', name: 'ครัวเกาะสีชัง', category: 'ร้านอาหาร', areaKey: 'sichang' },
@@ -143,7 +143,7 @@ describe('operator dashboard after registration', () => {
       id: 'saved-restaurant', name: 'ครัวเกาะสีชัง', category: 'ร้านอาหาร', areaKey: 'samui', description: '', address: '',
       lat: null, lng: null, phone: '', email: '', openingHours: '', amenities: [], active: true, rating: null, reviewCount: 0,
       coverUrl: null, guideProfilePhotoUrl: null, owner: true, createdAt: '2026-12-04T00:00:00.000Z', updatedAt: '2026-12-04T00:00:00.000Z',
-      serviceType: 'business', guideLanguages: [], guideSkills: [], guideTourStyles: [], guideLineId: '', guideStatus: 'not_required', hasGuideDocument: false,
+      serviceType: 'business', guideLanguages: [], guideSkills: [], guideTourStyles: [], lineId: '', guideStatus: 'not_required', hasGuideDocument: false,
     };
     const net = server({
       'GET /shops': [],
@@ -180,7 +180,7 @@ describe('operator dashboard after registration', () => {
     lat: 13.16, lng: 100.81, phone: '', email: '', openingHours: '09:00-18:00', amenities: [], active: true,
     rating: null, reviewCount: 0, coverUrl: null, guideProfilePhotoUrl: null, owner: true,
     createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z', serviceType: 'business',
-    guideLanguages: [], guideSkills: [], guideTourStyles: [], guideLineId: '', guideStatus: 'not_required', hasGuideDocument: false,
+    guideLanguages: [], guideSkills: [], guideTourStyles: [], lineId: '', guideStatus: 'not_required', hasGuideDocument: false,
   };
   const openReviews = async () => {
     const ui = await mountScreen(h(ShopManageScreen, {

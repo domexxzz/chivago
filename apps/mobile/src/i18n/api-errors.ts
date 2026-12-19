@@ -74,6 +74,11 @@ const EXACT: Readonly<Record<string, Localised>> = {
   BOOKING_CANCELLED: message('That booking was cancelled.', 'การจองนี้ถูกยกเลิกแล้ว', '该预订已取消。'),
   INVALID_BOAT: message('Some of the boat details need fixing.', 'ข้อมูลเรือบางช่องต้องแก้ไข', '部分船只信息需要修改。'),
   NO_BOAT: message('Register your boat first.', 'ลงทะเบียนเรือก่อน', '请先登记您的船。'),
+  INVALID_LINE_ID: message(
+    'Check the LINE ID. Type the ID itself, or paste a link that contains it. An official account starts with @.',
+    'LINE ID ไม่ถูกต้อง พิมพ์ LINE ID โดยตรง หรือวางลิงก์ที่มี ID อยู่ข้างใน บัญชีทางการขึ้นต้นด้วย @',
+    '请检查 LINE ID。请直接输入 ID，或粘贴包含 ID 的链接。官方账号以 @ 开头。',
+  ),
   INVALID_MESSAGE: message('Write a message first, up to 1000 characters.', 'พิมพ์ข้อความก่อน ยาวได้ไม่เกิน 1000 ตัวอักษร', '请先输入消息，最多 1000 个字符。'),
   BOAT_NOT_CHECKED: message(
     'This boat is waiting for the ChivarGo team to check it. Try again later.',

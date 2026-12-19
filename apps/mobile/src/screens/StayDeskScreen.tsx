@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { AlertCircle, BedDouble, Building2, CalendarDays, CheckCircle2, UserRound, Users } from 'lucide-react-native';
 import { api } from '../api/client.ts';
+import type { Shop } from '../api/shops.ts';
 import {
   STAY_TYPES,
   type StayBlocker, type StayDeskView, type StayRoomLine, type StaySection, type StayType,
@@ -30,6 +31,8 @@ const SECTIONS: Record<Exclude<StaySection, 'desk'>, () => React.ReactElement | 
   reports: ReportsSection,
   settings: SettingsSection,
 };
+import { PromoteChecklist } from '../components/PromoteChecklist.tsx';
+import type { PromoteProfile } from '@chivago/core';
 import { PushHeader } from '../components/Shell.tsx';
 import { Button } from '../components/Button.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
@@ -92,7 +95,24 @@ const copy = {
   staysTitle: { en: 'Arrivals and guests', th: 'การจองและผู้เข้าพัก', zh: '预订与住客' },
   noStays: { en: 'No bookings yet.', th: 'ยังไม่มีการจอง', zh: '暂无预订。' },
   noRooms: { en: 'No rooms added yet.', th: 'ยังไม่ได้เพิ่มห้องพัก', zh: '尚未添加房型。' },
-  blockersTitle: { en: 'What is left to do', th: 'สิ่งที่ยังต้องทำ', zh: '还需完成' },
+  blockersTitle: { en: 'What is left to do before taking bookings', th: 'สิ่งที่ยังต้องทำก่อนเริ่มรับจอง', zh: '开始接受预订前还需完成' },
+  /*
+    Said under the heading, because the list underneath it is long and reads
+    like a gate on everything. It is a gate on one thing.
+  */
+  blockersAreBooking: {
+    en: 'None of this stops travellers finding you. It is what the booking system needs.',
+    th: 'รายการเหล่านี้ไม่ได้ทำให้นักท่องเที่ยวหาคุณไม่เจอ แต่เป็นสิ่งที่ระบบจองต้องใช้',
+    zh: '这些并不影响旅客找到你，只是预订系统所需要的。',
+  },
+  promoteTitle: { en: 'Your listing in the app', th: 'หน้าร้านของคุณในแอป', zh: '你在应用中的展示页' },
+  promoteNone: {
+    en: 'You have no listing yet, so travellers cannot find this property in the app. It takes a photo, a few lines and a phone number or LINE ID.',
+    th: 'คุณยังไม่มีหน้าร้านในแอป นักท่องเที่ยวจึงยังหาที่พักนี้ไม่เจอ ใช้แค่รูป 1 รูป ข้อความสั้นๆ และเบอร์โทรหรือ LINE',
+    zh: '你还没有展示页，旅客在应用中找不到这家住宿。只需一张照片、几句介绍，以及电话或 LINE。',
+  },
+  promoteCreate: { en: 'Create my listing', th: 'สร้างหน้าร้านของฉัน', zh: '创建我的展示页' },
+  promoteEdit: { en: 'Edit my listing', th: 'แก้ไขหน้าร้านของฉัน', zh: '编辑我的展示页' },
   allDone: {
     en: 'Everything is filled in. Publish to start taking bookings.',
     th: 'ข้อมูลครบแล้ว กดเผยแพร่เพื่อเริ่มรับจอง',
@@ -194,15 +214,32 @@ function Kpi({ icon: Icon, label, value, note }: {
   );
 }
 
-export function StayDeskScreen({ onBack, onOpenAccount }: {
+export function StayDeskScreen({ onBack, onOpenAccount, onPromote }: {
   onBack: () => void;
   /*
     An operator has no tab bar - see state/operator-shell.ts - so this is their
     only way to their own account, and to signing out. It is not decoration.
   */
   onOpenAccount: () => void;
+  /*
+    To the listing form - the short one every kind of business fills in, not
+    this desk's booking setup. Optional, and the card is honest without it: a
+    build that cannot push that screen says what is missing and offers no
+    button, rather than a button that goes nowhere.
+  */
+  onPromote?: (listingId?: string) => void;
 }) {
   const desk = useAsync(() => api.stayDesk(), []);
+  /*
+    The property's PUBLIC LISTING, which is a different thing from the property
+    this desk manages and lives in a different table. A hotel is findable in
+    the app the moment that listing exists and is switched on - no room type,
+    no rate plan, no calendar - and nothing on this screen used to say so. An
+    operator looking at six booking blockers reasonably concluded nobody could
+    see them at all, which was never true and cost them the weeks they spent
+    setting up before telling anyone they existed.
+  */
+  const listings = useAsync(() => api.shops({ owner: 'me' }), []);
   /*
     THE SECTIONS LIVE INSIDE THIS ONE SCREEN, not beside it in the navigator.
 
@@ -264,7 +301,13 @@ export function StayDeskScreen({ onBack, onOpenAccount }: {
           : desk.error ? <ErrorState message={desk.error} onRetry={desk.reload} />
             : !desk.data?.property
                 ? <Opener suggestedName={desk.data?.suggestedName ?? ''} onOpened={desk.reload} />
-                : section === 'desk' ? <Desk view={desk.data} onGo={setSection} />
+                : section === 'desk' ? <Desk
+                  view={desk.data}
+                  onGo={setSection}
+                  listing={(listings.data ?? []).find((shop) => shop.category === 'ที่พัก') ?? null}
+                  listingLoaded={listings.data !== null}
+                  onPromote={onPromote}
+                />
                   : React.createElement(SECTIONS[section])}
       </ScrollView>
     </View>
@@ -381,6 +424,48 @@ function More({ label, onPress }: { label: string; onPress: () => void }) {
   the overview is still worth reading without it, and an error box for a
   secondary panel would look like the whole desk had broken.
 */
+/**
+ * Whether travellers can find this property, and what the listing still needs.
+ *
+ * Reads the same four steps as every other kind of business - see
+ * `promote-profile.ts` - so a guesthouse and a noodle shop are asked for the
+ * same things in the same order. A property with no listing at all is the
+ * common case on day one and is not an error: it gets the sentence that says
+ * what a listing is and a button that makes one.
+ */
+function StayPromote({ listing, onPromote }: {
+  listing: Shop | null;
+  onPromote?: (listingId?: string) => void;
+}) {
+  if (!listing) {
+    return (
+      <View style={{ ...card, gap: 10 }}>
+        <Heading size={17}>{t(copy.promoteTitle)}</Heading>
+        <Body size={13}>{t(copy.promoteNone)}</Body>
+        {onPromote ? <Button label={t(copy.promoteCreate)} onPress={() => onPromote()} /> : null}
+      </View>
+    );
+  }
+  const profile: PromoteProfile = {
+    name: listing.name,
+    category: listing.category,
+    description: listing.description,
+    whereLabel: listing.address,
+    needsAddress: true,
+    hasPhoto: listing.coverUrl !== null,
+    phone: listing.phone,
+    lineId: listing.lineId,
+  };
+  return (
+    <PromoteChecklist
+      profile={profile}
+      state={listing.active ? 'live' : 'hidden'}
+      onAction={onPromote && (() => onPromote(listing.id))}
+      actionLabel={t(copy.promoteEdit)}
+    />
+  );
+}
+
 function MiniCalendar({ onGo }: { onGo: (next: StaySection) => void }) {
   const cal = useAsync(() => api.stayCalendar(), []);
   const days = cal.data?.total.days ?? [];
@@ -430,7 +515,14 @@ const DAY_TONE: Record<string, { bg: string; fg: string; word: { en: string; th:
   pending: { bg: '#EDF3F8', fg: '#5E7A92', word: { en: 'Pending', th: 'รอยืนยัน', zh: '待确认' } },
 };
 
-function Desk({ view, onGo }: { view: StayDeskView; onGo: (next: StaySection) => void }) {
+function Desk({ view, onGo, listing, listingLoaded, onPromote }: {
+  view: StayDeskView;
+  onGo: (next: StaySection) => void;
+  /** The public listing, or null when this property has never made one. */
+  listing: Shop | null;
+  listingLoaded: boolean;
+  onPromote?: (listingId?: string) => void;
+}) {
   const property = view.property!;
   const live = property.status === 'published';
 
@@ -466,9 +558,18 @@ function Desk({ view, onGo }: { view: StayDeskView; onGo: (next: StaySection) =>
         />
       </View>
 
+      {/*
+        BEING FOUND COMES BEFORE BEING BOOKED, so it is drawn before the
+        booking blockers rather than under them. The list below is about
+        selling rooms; this card is about whether anyone knows the place
+        exists, and the two were never the same question.
+      */}
+      {listingLoaded ? <StayPromote listing={listing} onPromote={onPromote} /> : null}
+
       {/* What is left to do, before anything else an operator might browse. */}
       <View style={{ ...card, gap: 10 }}>
         <Heading size={17}>{t(copy.blockersTitle)}</Heading>
+        <Body size={13} colour="#7B8FA3">{t(copy.blockersAreBooking)}</Body>
         {view.blockers.length === 0
           ? (
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
