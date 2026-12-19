@@ -249,6 +249,24 @@ export function requestRemoval(
   return { state: 'removed', promisedWithinHours: REMOVAL_PROMISE_HOURS };
 }
 
+/**
+ * One listing, for the page an owner opens.
+ *
+ * Returns a removed row too, so the page can say it is gone rather than
+ * answering 404 to the owner who just asked for it to be taken down.
+ */
+export function claimListing(db: DB, id: string): (ListingRow & {
+  source_licence: string;
+}) | null {
+  const row = db.prepare(
+    `SELECT id, area_key, name, name_th, category, lat, lng, address_line, phone,
+            opening_hours, website, source_kind, source_licence, source_attribution,
+            source_ref, claim_state, claimed_shop_id, claimant_contact, removed_at, created_at
+       FROM unclaimed_listings WHERE id = ?`,
+  ).get(id) as (ListingRow & { source_licence: string }) | undefined;
+  return row ?? null;
+}
+
 /** Claims waiting on a person. */
 export function claimsAwaitingDecision(db: DB, limit = 100): ListingRow[] {
   return rows<ListingRow>(
