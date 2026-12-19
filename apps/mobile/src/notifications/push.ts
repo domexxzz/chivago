@@ -90,6 +90,22 @@ export async function registerForPush(locale: Lang): Promise<PushRegistration> {
   }
 }
 
+/**
+ * This phone's push token, if push was already allowed. Never prompts.
+ *
+ * Asked of the OS rather than remembered: whoever registered it may have done
+ * so before the app was last restarted.
+ */
+export async function currentPushToken(): Promise<string | null> {
+  try {
+    if (!Device.isDevice) return null;
+    if ((await Notifications.getPermissionsAsync()).status !== 'granted') return null;
+    return (await Notifications.getExpoPushTokenAsync()).data ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** Revoke. The inbox keeps working; only the push stops. */
 export async function unregisterPush(token: string): Promise<void> {
   await api.unregisterDevice(token);

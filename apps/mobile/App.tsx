@@ -21,7 +21,6 @@ import {
   type Balances, type ItineraryItem, type ScoredPlace,
 } from '@chivago/core';
 import { api, type CommunityPost, type OperatorBusinessType } from './src/api/client.ts';
-import { forgetKey } from './src/api/account.ts';
 import { useOutboxFlush } from './src/state/outbox-hook.ts';
 import { color } from './src/theme/index.ts';
 import {
@@ -64,7 +63,8 @@ import { StayDeskScreen } from './src/screens/StayDeskScreen.tsx';
 import { BoatDeskScreen } from './src/screens/BoatDeskScreen.tsx';
 import { operatorHome } from './src/state/operator-home.ts';
 import { operatorRedirect } from './src/state/operator-shell.ts';
-import { forgetAccount, rememberAccount, rememberedAccount } from './src/state/operator-identity.ts';
+import { leaveAccount, sosHoldsAccount } from './src/state/leave-account.ts';
+import { rememberAccount, rememberedAccount } from './src/state/operator-identity.ts';
 import { ProfileScreen } from './src/screens/ProfileScreen.tsx';
 import { EditProfileScreen } from './src/screens/EditProfileScreen.tsx';
 import { ConnectAppScreen } from './src/screens/ConnectAppScreen.tsx';
@@ -109,6 +109,15 @@ import { promoScreen } from './src/navigation/promo-link.ts';
 import { takeInstagramLink, type InstagramLink } from './src/api/instagram.ts';
 import { UnfencedBand } from './src/components/UnfencedBand.tsx';
 import { ErrorBoundary } from './src/components/ErrorBoundary.tsx';
+
+const newTrip = (): TripState => ({
+  dayNumber: 2,
+  dateLabel: formatDate(new Date(), { weekday: 'short', day: 'numeric', month: 'short' }),
+  walkingKm: 0,
+  pointsToday: 0,
+  airLabel: '—',
+  items: [],
+});
 
 export default function App() {
   const { width: viewportWidth } = useWindowDimensions();
@@ -349,9 +358,9 @@ export default function App() {
   const toast = useToast();
   // The account first: every other request carries its key in a header.
   const account = useAccount();
-  const { profile, loaded: profileLoaded, save } = useProfile(account.ready);
+  const { profile, loaded: profileLoaded, save } = useProfile(account.session);
   const { layers, toggle } = useLayers();
-  const sos = useSos(toast.show, account.ready);
+  const sos = useSos(toast.show, account.session);
 
   /**
    * Where a tapped notification lands.
@@ -377,7 +386,7 @@ export default function App() {
     }
   }, [nav]);
 
-  const notifications = useNotifications(openFromNotification, account.ready);
+  const notifications = useNotifications(openFromNotification, account.session);
 
 
   /**
@@ -386,11 +395,12 @@ export default function App() {
    * re-registers with the new one, so the next "quest approved" arrives in
    * the language they just chose rather than the one the phone had at install.
    */
-  const pushGranted = notifications.pushGranted;
-  const enablePush = notifications.enablePush;
+  const resumePush = notifications.resumePush;
+  // And whoever signs in takes the phone's push with them. Never a prompt: see `resumePush`.
+  const isMember = loggedIn && !guest;
   React.useEffect(() => {
-    if (localeReady && pushGranted) void enablePush(locale);
-  }, [locale, localeReady, pushGranted, enablePush]);
+    if (localeReady && isMember && account.session !== null) void resumePush(locale);
+  }, [locale, localeReady, isMember, account.session, resumePush]);
 
   /** Bumped whenever the server-owned balance may have changed. */
   const [walletKey, setWalletKey] = React.useState(0);
@@ -412,23 +422,18 @@ export default function App() {
   }, [refreshWallet, notifications.refresh]);
 
   // Proofs saved without signal go when there is some. See state/outbox.ts.
-  useOutboxFlush(account.ready, toast.show, onPointsChanged);
+  useOutboxFlush(account.session !== null, toast.show, onPointsChanged);
 
   const [balances, setBalances] = React.useState<Balances>(emptyBalances());
   React.useEffect(() => {
     // Not before the account: see useSos.
-    if (!account.ready) return;
-    void api.wallet().then((res) => { if (res.ok) setBalances(res.data.balances); });
-  }, [walletKey, account.ready]);
+    if (account.session === null) return undefined;
+    let live = true;
+    void api.wallet().then((res) => { if (live && res.ok) setBalances(res.data.balances); });
+    return () => { live = false; };
+  }, [walletKey, account.session]);
 
-  const [trip, setTrip] = React.useState<TripState>({
-    dayNumber: 2,
-    dateLabel: formatDate(new Date(), { weekday: 'short', day: 'numeric', month: 'short' }),
-    walkingKm: 0,
-    pointsToday: 0,
-    airLabel: '—',
-    items: [],
-  });
+  const [trip, setTrip] = React.useState<TripState>(newTrip);
 
   const addToTrip = React.useCallback((item: ItineraryItem, walkKm: number) => {
     setTrip((t) => ({
@@ -438,6 +443,47 @@ export default function App() {
       items: [...t.items, item].sort((a, b) => a.time.localeCompare(b.time)),
     }));
   }, []);
+
+  /**
+   * Put down everything this component holds about whoever was signed in.
+   *
+   * The session takes the inbox, the profile and the SOS with it; these are the
+   * few pieces that live here instead, because a screen handed them over.
+   */
+  const leaving = React.useRef(false);
+  const endSession = account.end;
+  const forgetPerson = () => {
+    endSession();
+    setBalances(emptyBalances());
+    setTrip(newTrip());
+    setCompanion(null);
+    setWayTo(null);
+    setMapRecommendations([]);
+    setNavTo(null);
+    setCommunityDraft('');
+    setClipCaption('');
+    setClipSound(null);
+    setClipStart(null);
+    setJustPosted(null);
+    setSignedInAccountType(undefined);
+    setSignedInBusinessType(null);
+    setSignedInBusinessName(null);
+    setOperatorSetupRequested(false);
+    setLoggedInState(false);
+    setGuestState(false);
+  };
+
+  /** True, having said why and opened the way to end it, while an SOS is running. */
+  const heldBySos = async (): Promise<boolean> => {
+    if (guest || !sosHoldsAccount(await sos.latest(), guest)) return false;
+    nav.selectTab('safety');
+    toast.show(t({
+      en: 'Your SOS is still running. End it here before leaving your account.',
+      th: 'SOS ของคุณยังทำงานอยู่ กรุณายุติ SOS ที่หน้านี้ก่อนออกจากบัญชี',
+      zh: '你的 SOS 仍在进行中。请先在此结束，再退出账号。',
+    }));
+    return true;
+  };
 
   /**
    * If the traveller has previously logged in, bypass the login screen and jump to Home.
@@ -883,49 +929,25 @@ export default function App() {
             onOpenCompanion={(c) => { setCompanion(c); nav.push('companion'); }}
             onOpenSafety={() => nav.push('safety')}
             onLogout={async () => {
-              if (guest) await clearGuest();
-              else await clearLoggedIn();
-              /*
-                THE DEVICE KEY IS THE IDENTITY, SO LOGGING OUT HAS TO FORGET IT.
-
-                Every request carries `x-chivago-device-key` (see
-                `api/client.ts`), and the server answers as whoever that key
-                belongs to. Clearing the logged-in flag only changes which
-                screens this app offers itself; it does not change who the
-                server thinks is asking.
-
-                So this used to leave an operator signed in at the one layer
-                that matters. Log out of a business account, tap "Browse as a
-                guest", open Profile, and `/account` came back with the
-                business's name, its owner's name and its phone number - to
-                somebody the app was calling a visitor, on a screen that said
-                "Demo · data is not saved". The same would greet the next
-                person to pick up the phone.
-
-                `forgetAccount` above is not this: it clears the local note of
-                what this device last signed in AS, not the credential. Only
-                `onDeleteAccount` was forgetting the key, which is why the
-                hole stayed open on the ordinary path.
-
-                Nothing is lost by forgetting it. Every way back in - the
-                login form, register, Google, LINE, claiming from another
-                device - receives a key from the server and adopts it, so
-                signing in again restores exactly this account.
-              */
-              await forgetKey().catch(() => undefined);
-              await forgetAccount().catch(() => undefined);
-              setSignedInAccountType(undefined);
-              setSignedInBusinessType(null);
-              setSignedInBusinessName(null);
-              setOperatorSetupRequested(false);
-              setLoggedInState(false);
-              setGuestState(false);
-              nav.reset('login');
-              toast.show(t(guest
-                ? { en: 'Demo session ended', th: 'จบการทดลองใช้งานแล้ว', zh: '演示会话已结束' }
-                : { en: 'Logged out successfully', th: 'ออกจากระบบเรียบร้อยแล้ว', zh: '已成功退出登录' }));
+              if (leaving.current) return;
+              leaving.current = true;
+              try {
+                if (await heldBySos()) return;
+                if (guest) await clearGuest();
+                else await clearLoggedIn();
+                forgetPerson();
+                nav.reset('login');
+                await leaveAccount(guest ? 'guest' : 'logout');
+                void account.renew();
+                toast.show(t(guest
+                  ? { en: 'Demo session ended', th: 'จบการทดลองใช้งานแล้ว', zh: '演示会话已结束' }
+                  : { en: 'Logged out successfully', th: 'ออกจากระบบเรียบร้อยแล้ว', zh: '已成功退出登录' }));
+              } finally {
+                leaving.current = false;
+              }
             }}
             onDeleteAccount={guest ? undefined : async () => {
+              if (await heldBySos()) return;
               // Throwing keeps the dialog open with its error: nothing local is
               // cleared until the server has said the account is gone.
               const res = await api.deleteProfile();
@@ -933,14 +955,9 @@ export default function App() {
               // From here the account IS gone, so nothing below may throw: a
               // throw would show "nothing was removed", which would be false.
               await clearLoggedIn().catch(() => undefined);
-              await forgetKey().catch(() => undefined);
-              await forgetAccount().catch(() => undefined);
-              setSignedInAccountType(undefined);
-              setSignedInBusinessType(null);
-              setSignedInBusinessName(null);
-              setOperatorSetupRequested(false);
-              setLoggedInState(false);
-              setGuestState(false);
+              await leaveAccount('deleted');
+              forgetPerson();
+              void account.renew();
               nav.reset('login');
               toast.show(t({ en: 'Your account has been deleted', th: 'ลบบัญชีของคุณเรียบร้อยแล้ว', zh: '你的账号已删除' }));
             }}
@@ -1005,6 +1022,7 @@ export default function App() {
               setSignedInBusinessType(businessType ?? null);
               setSignedInBusinessName(businessName ?? null);
               void rememberAccount(accountType, businessType);
+              void account.renew();
               setOperatorSetupRequested(false);
               toast.show(t({ en: 'Signed in successfully', th: 'เข้าสู่ระบบสำเร็จ', zh: '登录成功' }));
               if (accountType === 'operator') nav.reset(operatorHome(businessType));
@@ -1051,6 +1069,7 @@ export default function App() {
               setSignedInBusinessType(businessType ?? null);
               setSignedInBusinessName(businessName ?? null);
               void rememberAccount(accountType, businessType);
+              void account.renew();
               /*
                 This flag opens the "new shop" form on arrival at shopManage. A
                 place to stay is not going there, and leaving the flag set would
