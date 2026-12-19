@@ -4752,6 +4752,68 @@ export function migrate(db: DB): string[] {
   if (addColumn(db, 'seat_holds', 'confirmed_at', 'TEXT')) applied.push('seat_holds.confirmed_at');
   if (addColumn(db, 'seat_holds', 'confirmed_by', 'TEXT')) applied.push('seat_holds.confirmed_by');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_seat_holds_ticket ON seat_holds(ticket) WHERE ticket IS NOT NULL');
+  /*
+    A PREMISES' SEPARATED FOOD WASTE, WEIGHED DAILY, GRADED BY SOMEBODY ELSE.
+    -------------------------------------------------------------------------
+    Nothing in this database had a premises and a date in the same row with a
+    weight. `proofs` holds a person and a quest; `debris_collections` holds a
+    case. Neither can answer the question a fee office and an investor both
+    ask: how many kilograms did THIS kitchen separate yesterday, and would a
+    composter have taken them.
+
+    Ko Sichang already digests food waste with black soldier fly larvae, so the
+    destination exists and the gap is the number. What closes a composting
+    scheme is never volume, it is contamination - which is why `grade` is not
+    optional decoration but the column the credited total is computed from, in
+    `creditedKg`.
+
+    THE TWO CHECKS AT THE BOTTOM ARE THE WHOLE POINT.
+
+      A grade arrives with its attestation and never before it. A kitchen may
+      say what its bin weighed; only somebody who looked inside may say what
+      was in it. Before that the row is a claim, and `grade IS NULL` is how a
+      claim is told from evidence - in SQL, so no query can forget.
+
+      A refusal carries a reason. 'C' with an empty note tells a kitchen it
+      failed and not how, which is the one outcome guaranteed to stop it
+      trying.
+
+    UNIQUE (shop_id, handed_on) because a bin is a day. A second row for the
+    same day is a correction, and a correction that silently doubles a month's
+    total is worse than the mistake it was meant to fix.
+
+    Grade C rows are KEPT. Deleting them would let a premises retry until
+    something passed, and would hide the figure a kitchen most needs: how often
+    its own separation fails.
+  */
+  if (hasTable(db, 'local_shops')) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS organic_handovers (
+        id               TEXT PRIMARY KEY,
+        shop_id          TEXT NOT NULL REFERENCES local_shops(id) ON DELETE CASCADE,
+        handed_on        TEXT NOT NULL,
+        weight_kg        REAL NOT NULL CHECK (weight_kg > 0),
+        weighed_by       TEXT NOT NULL,
+        scale_photo_path TEXT,
+        bin_photo_path   TEXT,
+        recorded_at      TEXT NOT NULL,
+        grade            TEXT CHECK (grade IN ('A','B','C')),
+        attested_by      TEXT,
+        attested_host_id TEXT REFERENCES hosts(id),
+        attested_at      TEXT,
+        reject_note      TEXT,
+        destination      TEXT,
+        UNIQUE (shop_id, handed_on),
+        CHECK ((grade IS NULL) = (attested_at IS NULL)),
+        CHECK (grade <> 'C' OR (reject_note IS NOT NULL AND trim(reject_note) <> ''))
+      );
+      CREATE INDEX IF NOT EXISTS idx_organic_handovers_shop
+        ON organic_handovers(shop_id, handed_on);
+      CREATE INDEX IF NOT EXISTS idx_organic_handovers_pending
+        ON organic_handovers(recorded_at) WHERE attested_at IS NULL;
+    `);
+    applied.push('organic_handovers');
+  }
 
   /*
     47: a traveller talking to a boat (packages/core/src/boat-chat.ts).
