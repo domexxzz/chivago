@@ -4910,6 +4910,81 @@ export function migrate(db: DB): string[] {
   */
   if (hasTable(db, 'seat_holds') && addColumn(db, 'seat_holds', 'seat_ids', 'TEXT')) applied.push('seat_holds.seat_ids');
 
+  /*
+    A BUSINESS PAGE NOBODY ASKED US TO MAKE, WAITING TO BE CLAIMED.
+    ---------------------------------------------------------------
+    `local_shops` holds a business whose owner signed up. This holds one we
+    built from public facts before the owner had heard of us, which is how
+    every directory that filled up fast actually filled up.
+
+    THE COLUMNS ARE THE LEGAL POSITION, not a note about it.
+
+      source_kind, source_licence, source_attribution and lawful_basis are
+      NOT NULL together, so a row cannot exist without saying where its facts
+      came from, under what licence, and on what basis we are holding them.
+      Thailand's PDPA covers natural persons, and a small island business is
+      usually a natural person, so the phone in here may well be personal
+      data. A row with nowhere to point when asked is the problem; these four
+      columns are the answer to the question before anybody asks it.
+
+      claim_state DEFAULTS TO 'unclaimed'. Not 'verified', not null. The page
+      says the owner has not confirmed it, in the reader's own language, and
+      that is both what is true and the reason an owner has anything to gain
+      by claiming it.
+
+      removed_at and removal_reason, because the right to have the page gone
+      is only real if there is a place to write that it went. A removed row is
+      KEPT, so the same facts are not seeded back next week from the same map.
+
+    WHAT IS NOT HERE, on purpose: no photo, no description, no menu, no
+    rating. Those are the owner's work or somebody's opinion, and a page that
+    carries them from a source is a page that took them.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS unclaimed_listings (
+      id                 TEXT PRIMARY KEY,
+      area_key           TEXT NOT NULL,
+      name               TEXT NOT NULL,
+      name_th            TEXT,
+      category           TEXT NOT NULL,
+      lat                REAL NOT NULL CHECK (lat BETWEEN -90 AND 90),
+      lng                REAL NOT NULL CHECK (lng BETWEEN -180 AND 180),
+      address_line       TEXT,
+      phone              TEXT,
+      opening_hours      TEXT,
+      website            TEXT,
+      source_kind        TEXT NOT NULL
+        CHECK (source_kind IN ('osm','register','owner','field_survey')),
+      source_licence     TEXT NOT NULL,
+      source_attribution TEXT NOT NULL,
+      source_ref         TEXT,
+      source_read_on     TEXT NOT NULL,
+      lawful_basis       TEXT NOT NULL,
+      claim_state        TEXT NOT NULL DEFAULT 'unclaimed'
+        CHECK (claim_state IN ('unclaimed','claim_pending','claimed','removed')),
+      -- No foreign key on purpose. local_shops is cleared by the demo reset
+      -- (reset-demo.ts), and this table is KEPT so that a removal an owner
+      -- asked for survives it. A reference would make the reset choose between
+      -- failing and dropping that record.
+      claimed_shop_id    TEXT,
+      claimant_note      TEXT,
+      claimant_contact   TEXT,
+      claim_asked_at     TEXT,
+      claim_settled_at   TEXT,
+      removed_at         TEXT,
+      removal_reason     TEXT,
+      created_at         TEXT NOT NULL,
+      UNIQUE (source_kind, source_ref),
+      CHECK ((claim_state = 'removed') = (removed_at IS NOT NULL)),
+      CHECK (claim_state <> 'claim_pending' OR trim(coalesce(claimant_contact,'')) <> '')
+    );
+    CREATE INDEX IF NOT EXISTS idx_unclaimed_listings_area
+      ON unclaimed_listings(area_key, claim_state);
+    CREATE INDEX IF NOT EXISTS idx_unclaimed_listings_pending
+      ON unclaimed_listings(claim_asked_at) WHERE claim_state = 'claim_pending';
+  `);
+  applied.push('unclaimed_listings');
+
   return applied;
 }
 

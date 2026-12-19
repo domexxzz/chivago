@@ -418,7 +418,9 @@ CREATE TABLE IF NOT EXISTS camera_incident_evidence (
 //     it belongs to every kind of business and not only to a guide; and the tap
 //     counter learns 'line' beside 'view', 'phone' and 'route'.
 // 50: seat_holds.seat_ids - the seats a traveller would like on a boat with a known layout.
-export const SCHEMA_VERSION = 50;
+// 51: unclaimed_listings - a business page built from public facts, waiting
+//     for its owner to claim it, with where the facts came from beside them.
+export const SCHEMA_VERSION = 51;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and
