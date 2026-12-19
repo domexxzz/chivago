@@ -32,13 +32,16 @@ import * as React from 'react';
 import { ActivityIndicator, Platform, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
-import { areaByKey } from '@chivago/core';
 import { color, space } from '@chivago/tokens';
 
 import { API_BASE } from '../api/client.ts';
 import { Body } from './Type.tsx';
 import { coastalDriftExpired, coastalDriftExpiresIn } from './coastal-drift.ts';
 import { t } from '../i18n/locale.ts';
+import { toIsland } from './island-metres.ts';
+import type { IslandPin, IslandQuestPin } from './island-pins.ts';
+
+export { metresPerDegree, toIsland } from './island-metres.ts';
 
 /**
  * three.js, from our own origin.
@@ -58,7 +61,7 @@ const VENDOR = '/vendor/three-0.170.0.min.js';
 
 /** docs/76 §camera: constrained, never free. */
 export const CAMERA = {
-  yaw: 20, yawRange: 35, pitch: 32, pitchMin: 24, pitchMax: 55,
+  yaw: 8, yawRange: 35, pitch: 46, pitchMin: 24, pitchMax: 60,
   /*
     HOW CLOSE A PERSON MAY COME. docs/76 asked for 1.2 km at the near end and
     that is kept. The far end is not a number here: it is whatever distance
@@ -70,31 +73,6 @@ export const CAMERA = {
   */
   zoomMin: 1200,
 };
-
-/**
- * Metres per degree, the same formula `scripts/lib/geo.mjs` uses to place
- * everything in the model. The two have to agree or the dot stands in the
- * wrong bay, so the copy is deliberate and the comment is the contract.
- */
-export function metresPerDegree(lat: number): { lat: number; lng: number } {
-  const rad = (lat * Math.PI) / 180;
-  return {
-    lat: 111_132.92 - 559.82 * Math.cos(2 * rad) + 1.175 * Math.cos(4 * rad),
-    lng: 111_412.84 * Math.cos(rad) - 93.5 * Math.cos(3 * rad),
-  };
-}
-
-/** Longitude and latitude into the model's own metres. Y is left to the page. */
-export function toIsland(island: string, lng: number, lat: number): [number, number] | null {
-  const area = areaByKey(island as Parameters<typeof areaByKey>[0]);
-  if (!area?.bbox) return null;
-  const { bbox } = area;
-  const perDeg = metresPerDegree((bbox.minLat + bbox.maxLat) / 2);
-  return [
-    (lng - (bbox.minLng + bbox.maxLng) / 2) * perDeg.lng,
-    -(lat - (bbox.minLat + bbox.maxLat) / 2) * perDeg.lat,
-  ];
-}
 
 /**
  * The drift sidecar, as `scripts/island-drift.mjs` writes it.
@@ -174,9 +152,19 @@ export interface IslandDioramaProps {
   here?: { lat: number; lng: number } | null;
   /** The route the map is already showing, as [lng, lat] pairs. */
   route?: [number, number][] | null;
-  onSelectPlace?: (placeId: string) => void;
-  /* The ids the app can actually open. Anything else is drawn, not offered. */
-  openable?: readonly string[];
+  /** The names on the island: places, or quests, never both. */
+  pins: readonly (IslandPin | IslandQuestPin)[];
+  kind: 'places' | 'quests';
+  /** The pin whose card is open. The island turns to it. */
+  selectedId?: string | null;
+  /** A name was tapped, or - with null - the water was, or the whole island asked for. */
+  onSelect?: (id: string | null) => void;
+  /** Screen covered by the app's own bar and sheet, which nothing here may sit under. */
+  inset?: { top: number; bottom: number };
+  /** The button that draws the drift band. Off on the tab, which has its own chip for it. */
+  showDrift?: boolean;
+  /** The island could not be drawn, so something else has to be. */
+  onFail?: () => void;
 }
 
 /**
@@ -206,13 +194,21 @@ export function dioramaPage(island: string, base: string): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
+  :root{--top:0px;--bottom:0px}
   html,body{margin:0;padding:0;height:100%;width:100%;overflow:hidden;background:${color.brand};
     font-family:'Noto Sans Thai','Leelawadee UI',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
   canvas{display:block;touch-action:none}
   #labels{position:absolute;inset:0;pointer-events:none}
-  .lab{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;
-    background:#fff;color:#13242e;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600;
-    box-shadow:0 2px 6px rgba(0,0,0,.22);white-space:nowrap;min-height:26px;line-height:16px}
+  /*
+    A REAL BUTTON, 36 px to look at and 44 to press: the ring around it is part
+    of the target, so a thumb that lands on the edge of a name still opens it.
+  */
+  .lab{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;cursor:pointer;
+    box-sizing:border-box;height:36px;padding:0 13px;border:0;border-radius:999px;margin:0;
+    background:#fff;color:#13242e;font:inherit;font-size:14px;font-weight:700;line-height:36px;
+    box-shadow:0 2px 6px rgba(0,0,0,.28);white-space:nowrap;-webkit-tap-highlight-color:transparent}
+  .lab::before{content:'';position:absolute;inset:-4px}
+  .lab.on{background:${color.brandDeep};color:#fff;z-index:2}
   /*
     LEADERS ARE SVG, not divs. A div leader can only be a vertical bar, which
     is why the first version could only ever push names straight down - and on
@@ -220,30 +216,26 @@ export function dioramaPage(island: string, base: string): string {
     A line can point anywhere, so the name can go wherever there is room.
     #leads sits BEFORE #labels, so each pill covers the end of its own line.
   */
-  #leads{position:absolute;inset:0;pointer-events:none}
-  #leads line{stroke:rgba(19,36,46,.5);stroke-width:1}
+  /* Sized in words: an svg given only inset:0 stays 300x150, and every line below that was cut off. */
+  #leads{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  #leads line{stroke:#fff;stroke-width:2.5}
   /*
     THE DOT IS THE PLACE. The pill is only its name, and a name that has been
     nudged aside to stay readable no longer says where anything is. The dot
     never moves, the leader joins the two, and together they can be trusted.
   */
-  /*
-    A NAME THAT OPENS SAYS SO. Every pill was styled the same and every pill
-    posted a tap, including the ones the app has no record for - so some of
-    the island's names were buttons that did nothing at all when pressed,
-    which is the worst kind of control: one that looks willing. The chevron
-    and the pointer are only worn by names the app can actually open.
-  */
-  .lab.open{cursor:pointer;padding-right:7px}
-  .lab.open::after{content:'›';margin-left:6px;color:#4E6B7A;font-weight:700}
-  .lab:not(.open){cursor:default}
-  .dot{position:absolute;width:9px;height:9px;border-radius:999px;transform:translate(-50%,-50%);
-    background:#fff;border:2px solid #13242e;box-shadow:0 1px 3px rgba(0,0,0,.35);pointer-events:none}
+  .dot{position:absolute;box-sizing:border-box;width:16px;height:16px;border-radius:999px;transform:translate(-50%,-50%);
+    background:${color.brand};border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5);pointer-events:none}
+  .dot.on{width:24px;height:24px;border-width:4px;background:${color.brandDeep};z-index:2}
+  .dot.spot{width:12px;height:12px;border-width:2px}
+  /* Quests are another colour as well as another view, so neither is mistaken for the other. */
+  body.quests .dot{background:#C2410C}
+  body.quests .lab.on{background:#9A3412}
   /* North, and how far a hundred metres is. A drawn island owes both. */
-  #rose{position:absolute;left:12px;top:12px;width:46px;height:46px;border-radius:999px;
+  #rose{position:absolute;left:12px;top:calc(var(--top) + 12px);width:46px;height:46px;border-radius:999px;
     background:rgba(255,255,255,.92);box-shadow:0 2px 6px rgba(0,0,0,.2)}
   #rose svg{display:block}
-  #scale{position:absolute;left:12px;bottom:12px;color:#fff;font-size:11px;font-weight:600;
+  #scale{position:absolute;left:68px;bottom:calc(var(--bottom) + 12px);color:#fff;font-size:11px;font-weight:600;
     text-shadow:0 1px 3px rgba(0,0,0,.5)}
   #scale .bar{height:3px;background:#fff;border-radius:2px;margin-bottom:3px;
     box-shadow:0 1px 3px rgba(0,0,0,.4)}
@@ -265,7 +257,7 @@ export function dioramaPage(island: string, base: string): string {
     control's first line in half - which is only visible from outside the
     iframe, so the page could never have known.
   */
-  #drift{position:absolute;left:12px;bottom:40px;max-width:68%;border:0;cursor:pointer;
+  #drift{position:absolute;left:68px;bottom:calc(var(--bottom) + 40px);max-width:60%;border:0;cursor:pointer;
     border-radius:14px;padding:7px 11px;text-align:left;font:inherit;
     background:rgba(255,255,255,.92);box-shadow:0 2px 6px rgba(0,0,0,.2);
     color:#13242e;font-size:12px;font-weight:600;line-height:1.35;
@@ -275,11 +267,13 @@ export function dioramaPage(island: string, base: string): string {
      are visibly the same statement rather than two unrelated decorations. */
   #drift[aria-pressed="true"]{background:#A21CAF;color:#fff}
   #drift[aria-pressed="true"] small{color:#F5D0FE}
-  #zoom{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:6px}
+  /* On the left: the right edge is where Chivar Bot floats, over whatever is there. */
+  #zoom{position:absolute;left:12px;bottom:calc(var(--bottom) + 12px);display:flex;flex-direction:column;gap:6px}
   #zoom button{width:44px;height:44px;border:0;border-radius:999px;cursor:pointer;
     background:rgba(255,255,255,.92);box-shadow:0 2px 6px rgba(0,0,0,.2);
     color:#13242e;font-size:22px;font-weight:600;line-height:1;padding:0;
     display:flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent}
+  #zoom button[hidden]{display:none}
   #zoom button:disabled{opacity:.4;cursor:default}
   #fail{position:absolute;inset:0;display:none;align-items:center;justify-content:center;
     color:#fff;font-size:13px;text-align:center;padding:0 24px}
@@ -289,6 +283,7 @@ export function dioramaPage(island: string, base: string): string {
 <div id="labels"></div>
 <button id="drift" type="button" aria-pressed="false"></button>
 <div id="zoom">
+  <button id="whole" type="button" aria-label="Whole island" hidden>⤢</button>
   <button id="zoomIn" type="button" aria-label="Zoom in">+</button>
   <button id="zoomOut" type="button" aria-label="Zoom out">−</button>
 </div>
@@ -436,14 +431,27 @@ scene.add(sea);
 
 const camera = new THREE.PerspectiveCamera(32, window.innerWidth / window.innerHeight, 10, 80000);
 const target = new THREE.Vector3();
+/* The middle of the island, and what the app covers of this page. */
+const home = new THREE.Vector3();
+let inset = { top: 0, bottom: 0 };
+/* Where the camera is being taken, when a name was tapped. */
+let flight = null;
+/* Pixels between the island's middle and its model's, at the whole-island view. */
+let lean = { x: 0, y: 0 };
 let yaw = ${CAMERA.yaw}, pitch = ${CAMERA.pitch}, distance = 1;
 const yaw0 = ${CAMERA.yaw};
 /* Set from the model once it is measured; until then there is nothing to zoom. */
 let near = ${CAMERA.zoomMin}, far = 1;
 const zoomIn = document.getElementById('zoomIn');
 const zoomOut = document.getElementById('zoomOut');
+const whole = document.getElementById('whole');
+const isWhole = () => distance >= far * 0.97;
 function dolly(to) {
-  distance = Math.min(far, Math.max(near, to));
+  const next = Math.min(far, Math.max(near, to));
+  /* Backing off brings the island back to the middle, however far it was moved. */
+  if (next > distance && far > distance) target.lerp(home, (next - distance) / (far - distance));
+  distance = next;
+  whole.hidden = isWhole();
   /*
     A control that cannot do anything says so. Both ends of this range are
     reachable in a few taps, and a + that keeps looking live at the closest
@@ -453,7 +461,19 @@ function dolly(to) {
   zoomOut.disabled = distance >= far - 1;
 }
 
+/*
+  THE FREE PART OF THE SCREEN IS THE SCREEN. The app lays a bar over the top
+  of this page and a sheet over the bottom, and the island was centred as if
+  neither were there - so its south end and both zoom buttons were under the
+  sheet. The view is shifted to the middle of what can be seen.
+*/
+const freeMiddle = () => (inset.top + window.innerHeight - inset.bottom) / 2;
+function shift(leanBy) {
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.setViewOffset(w, h, lean.x * leanBy, lean.y * leanBy + (h / 2 - freeMiddle()), w, h);
+}
 function place() {
+  shift(far > near ? Math.max(0, (distance - near) / (far - near)) : 1);
   const y = yaw * Math.PI / 180, p = pitch * Math.PI / 180;
   camera.position.set(
     target.x + Math.sin(y) * Math.cos(p) * distance,
@@ -461,6 +481,45 @@ function place() {
     target.z + Math.cos(y) * Math.cos(p) * distance,
   );
   camera.lookAt(target);
+}
+
+/*
+  As close as the whole island allows, measured from its own outline: the
+  distance is whatever makes it fill the free part of the screen.
+*/
+let outline = [];
+/* Names hold still during a gesture; after one, each may move back beside its own dot. */
+const resettle = () => { for (const a of pins) a.spot = null; };
+function frameIsland() {
+  if (!outline.length) return;
+  const wasWhole = isWhole();
+  const held = { yaw, pitch, distance, at: target.clone() };
+  yaw = ${CAMERA.yaw}; pitch = ${CAMERA.pitch}; target.copy(home); lean = { x: 0, y: 0 };
+  const w = window.innerWidth, h = window.innerHeight;
+  const room = { w: w - 24, h: Math.max(120, h - inset.top - inset.bottom - 36) };
+  const boundsAt = (d) => {
+    distance = d; place(); camera.updateMatrixWorld();
+    const b = { l: Infinity, r: -Infinity, t: Infinity, b: -Infinity };
+    for (const p of outline) {
+      const v = p.clone().project(camera);
+      const x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h;
+      b.l = Math.min(b.l, x); b.r = Math.max(b.r, x); b.t = Math.min(b.t, y); b.b = Math.max(b.b, y);
+    }
+    return b;
+  };
+  let lo = 3000, hi = 60000;
+  for (let i = 0; i < 18; i += 1) {
+    const mid = (lo + hi) / 2, b = boundsAt(mid);
+    if (b.r - b.l <= room.w && b.b - b.t <= room.h) hi = mid; else lo = mid;
+  }
+  const b = boundsAt(hi);
+  far = hi;
+  lean = { x: (b.l + b.r) / 2 - w / 2, y: (b.t + b.b) / 2 - freeMiddle() };
+  yaw = held.yaw; pitch = held.pitch; target.copy(held.at); distance = held.distance;
+  dolly(wasWhole ? far : held.distance);
+  /* On its way out when the sheet changed height: out is somewhere else now. */
+  if (flight && flight.whole) flight.distance = far;
+  resettle();
 }
 
 /* The ground under a point, read off the model rather than guessed. */
@@ -593,7 +652,12 @@ function drawDrift(segments, max) {
   scene.add(driftMesh);
 }
 
-const anchors = [];
+/* Landmarks the model was built with, by id: their height is the roof, not the ground. */
+const built = new Map();
+let pins = [];
+let chosen = null;
+/* How many names the whole island carries. Closer in, as many as fit. */
+const NAMES_FROM_AFAR = 8;
 const labels = document.getElementById('labels');
 const leads = document.getElementById('leads');
 const needle = document.getElementById('needle');
@@ -613,135 +677,95 @@ function updateScale() {
   scaleText.textContent = metres >= 1000 ? (metres / 1000) + ' km' : metres + ' m';
 }
 
+/* Towards the tapped name, a little each frame; at once for anyone who asked for no motion. */
+const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function fly() {
+  if (!flight) return;
+  const k = still ? 1 : 0.16;
+  target.lerp(flight.at, k);
+  distance += (flight.distance - distance) * k;
+  if (Math.abs(flight.distance - distance) < 4 && target.distanceTo(flight.at) < 4) {
+    target.copy(flight.at); distance = flight.distance; flight = null;
+    resettle();
+  }
+  zoomIn.disabled = distance <= near + 1;
+  zoomOut.disabled = distance >= far - 1;
+  whole.hidden = isWhole();
+}
+
 function draw() {
+  fly();
   place();
   renderer.render(scene, camera);
   needle.setAttribute('transform', 'translate(23,23) rotate(' + (-yaw) + ')');
   updateScale();
 
-  const onScreen = anchors
-    .map((a) => {
-      const v = a.world.clone().project(camera);
-      return { a, x: (v.x * 0.5 + 0.5) * window.innerWidth, y: (-v.y * 0.5 + 0.5) * window.innerHeight, z: v.z };
-    })
-    .filter((s) => s.z < 1 && s.x > 10 && s.x < window.innerWidth - 10);
+  const top = inset.top + 4, foot = window.innerHeight - inset.bottom - 4;
+  const at = (world) => {
+    const v = world.clone().project(camera);
+    return { x: (v.x * 0.5 + 0.5) * window.innerWidth, y: (-v.y * 0.5 + 0.5) * window.innerHeight, z: v.z };
+  };
+  const visible = (s) => s.z < 1 && s.x > 8 && s.x < window.innerWidth - 8 && s.y > top && s.y < foot;
 
   /*
-    A DOT ONLY WHERE THERE IS A NAME - the opposite of what this did a few
-    hours ago, and the opposite of what docs/76 asks for.
-
-    The document has said "the rest collapse to dots" since the direction was
-    written, so when dots went in they went in for every place on screen, all
-    thirteen. On the island that reads as a scatter of identical white marks
-    over the town, most of them saying nothing: a mark with no name is not a
-    smaller label, it is a question the map refuses to answer. Those places
-    are all still there, listed under the map where they can carry a name, a
-    score and a photograph.
-
-    A dot now means exactly one thing - THIS NAME BELONGS HERE - so every dot
-    has a leader and a name at the other end. A name that finds no room drops
-    out and takes its dot with it, because a dot on its own is the thing this
-    change exists to remove.
+    THE APP'S ORDER DECIDES WHO IS NAMED. It was the seven nearest the camera,
+    which on a tilted island is the seven furthest south: the pier everybody
+    lands at and the shrine on the hill were never among them.
   */
+  const shown = pins
+    .map((a) => ({ a, ...at(a.world) }))
+    .filter(visible)
+    .sort((m, n) => (n.a.id === chosen) - (m.a.id === chosen))
+    .slice(0, isWhole() ? NAMES_FROM_AFAR : pins.length);
+
   /*
-    HIDDEN WITH visibility, NOT display. A display:none element measures
-    0 wide, and this loop hides every pill before asking how wide each one is
-    - so offsetWidth || 110 fell to 110 for ALL of them while the real
-    widths run from 112 to 155. The spacing was computed from a number no
-    label actually had. visibility keeps the box, so the measurement is real.
+    HIDDEN WITH visibility, NOT display. A display:none element measures 0
+    wide, and the spacing below needs every pill's real width.
   */
-  for (const a of anchors) { a.el.style.visibility = 'hidden'; a.lead.style.visibility = 'hidden'; a.dot.style.visibility = 'hidden'; }
-  const shown = onScreen
-    .slice()
-    .sort((m, n) => m.z - n.z)
-    .slice(0, 7)
-    /*
-      NEAREST SEVEN, THEN TOP TO BOTTOM. The old code laid the labels out in
-      DEPTH order and moved each one below the last, by a fixed step and
-      whatever the distance between them. Seven places spread
-      across six kilometres of island therefore collapsed into one column in
-      the middle of the sea, in an order that matched nothing a person could
-      see, and the leader lines came out at zero height because the label had
-      been pushed PAST its own place. Depth still chooses WHICH seven; the
-      screen chooses where they go.
-    */
-    .sort((m, n) => m.y - n.y);
+  for (const a of pins) {
+    for (const e of [a.el, a.lead, a.dot, ...a.spots.map((q) => q.dot)]) e.style.visibility = 'hidden';
+  }
+
   const placed = [];
-  const H = 26;
+  const H = 36;
   /*
-    WHERE A NAME MAY GO, in the order it should be tried: over its own dot
-    first, then further out, then to one side, then the other. Measured on the
-    default framing, where five of the seven dots fall inside thirty vertical
-    pixels - the island is 6 km long and the map opens on all of it, so the
-    places by the palace genuinely crowd. A cascade that only knows "down" walked
-    them 97 px off the island, each one further than the last. Going AROUND
-    the cluster keeps every name within sight of the place it belongs to.
+    WHERE A NAME MAY GO, nearest first: over its dot, beside it, under it,
+    then a step further each way. Offsets are to the middle of the pill's foot.
   */
-  const SPOTS = [
-    [0, -12], [0, 38],
-    /*
-      THE SMALL SIDEWAYS STEPS, added because the ring had none.
-
-      It used to go 25 px, then 53, then 80: a name that could not have the
-      spot over its own dot was thrown most of a label's width away, and the
-      map read as a scatter of pills with the places somewhere behind them.
-      Nothing needed that much room - what it needed was somewhere nearer to
-      stand. These four tiers sit at 47 and 61 px, so a crowded name steps
-      aside rather than leaping, and only the genuinely stuck ones go far.
-    */
-    [-40, -12], [40, -12], [-40, 38], [40, 38],
-    [0, -40], [0, 66],
-    [-56, -40], [56, -40], [-56, 66], [56, 66],
-    [-76, -12], [76, -12], [-76, 38], [76, 38],
-    [0, -68], [0, 94],
-    [-108, -12], [108, -12], [-108, 38], [108, 38],
-  ];
+  const spotsFor = (w) => {
+    const side = w / 2 + 14;
+    return [
+      [0, -14], [side, 18], [-side, 18], [0, 50],
+      [side, -18], [-side, -18], [side, 54], [-side, 54],
+      [0, -54], [0, 90], [side, -58], [-side, -58], [side, 94], [-side, 94],
+      [side + 40, 18], [-side - 40, 18], [0, -94], [0, 130],
+    ];
+  };
   for (const s of shown) {
     const w = s.a.el.offsetWidth || 110;
-    let spot = null;
-    for (const candidate of SPOTS) {
-      const cx = s.x + candidate[0];
-      const cy = s.y + candidate[1];
-      const clipped = cx - w / 2 < 4 || cx + w / 2 > window.innerWidth - 4 || cy - H < 2 || cy > window.innerHeight - 2;
-      const hit = placed.some((q) => Math.abs(q.x - cx) < (q.w + w) / 2 + 8 && Math.abs(q.y - cy) < H + 4);
-      /*
-        AND IT MAY NOT BE LAID OVER A PLACE. Measured on production: the
-        Cholatassathan Museum pill alone sat on top of three other dots,
-        including two that had labels of their own - so those names pointed
-        down a leader line at a place that was not there to see. Five of the
-        thirteen dots were buried. A label may cover sea, or hillside, or
-        another label's leader. It may not cover the thing this map exists to
-        show.
-      */
-      const over = onScreen.some((q) => Math.abs(q.x - cx) < w / 2 + 5 && q.y > cy - H - 5 && q.y < cy + 5);
-      if (!clipped && !hit && !over) { spot = candidate; break; }
-    }
+    const fits = (spot) => {
+      const cx = s.x + spot[0], cy = s.y + spot[1];
+      if (cx - w / 2 < 6 || cx + w / 2 > window.innerWidth - 6 || cy - H < top || cy > foot) return false;
+      if (placed.some((q) => Math.abs(q.x - cx) < (q.w + w) / 2 + 8 && Math.abs(q.y - cy) < H + 8)) return false;
+      /* A name may cover sea or hillside. It may not cover another name's place. */
+      return !shown.some((q) => Math.abs(q.x - cx) < w / 2 + 9 && q.y > cy - H - 9 && q.y < cy + 9);
+    };
+    /* The spot it already has comes first, so names hold still while the island turns. */
+    const spot = [...(s.a.spot ? [s.a.spot] : []), ...spotsFor(w)].find(fits) || null;
+    s.a.spot = spot;
     /*
-      NO ROOM IS AN ANSWER. An earlier draft kept a last-resort position and
-      used it when every candidate was taken, which put a name on top of
-      another name - and a label in the wrong place is worse than no label,
-      because the reader cannot tell it is wrong. The dot stays, so the place
-      is still on the map; turn the island, or come closer, and the name
-      returns. Measured on the default framing: six of seven named, nothing
-      overlapping, the furthest name 81 px from its own dot and joined to it.
+      NO ROOM IS AN ANSWER. A dot without a name is a question the map will
+      not answer, and a name on top of another is worse. Both wait until
+      somebody comes closer; every place is in the list under the map.
     */
     if (!spot) continue;
-    const x = s.x + spot[0];
-    const y = s.y + spot[1];
+    const x = s.x + spot[0], y = s.y + spot[1];
     placed.push({ x, y, w });
-
-    s.a.dot.style.visibility = 'visible';
-    s.a.dot.style.left = s.x + 'px';
-    s.a.dot.style.top = s.y + 'px';
-    s.a.el.style.visibility = 'visible';
-    s.a.el.style.left = x + 'px';
-    s.a.el.style.top = y + 'px';
-    /*
-      From the dot to the middle of the pill, which the pill then covers -
-      so what shows is exactly the gap between a name and its place.
-    */
-    const far = Math.abs(x - s.x) > 3 || Math.abs(y - s.y) > 16;
-    s.a.lead.style.visibility = far ? 'visible' : 'hidden';
+    const put = (e, px, py) => { e.style.visibility = 'visible'; e.style.left = px + 'px'; e.style.top = py + 'px'; };
+    put(s.a.dot, s.x, s.y);
+    put(s.a.el, x, y);
+    for (const q of s.a.spots) { const p = at(q.world); if (visible(p)) put(q.dot, p.x, p.y); }
+    s.a.lead.style.visibility = 'visible';
     s.a.lead.setAttribute('x1', s.x);
     s.a.lead.setAttribute('y1', s.y);
     s.a.lead.setAttribute('x2', x);
@@ -751,16 +775,40 @@ function draw() {
 }
 
 let dragging = null;
-const down = (x, y) => { dragging = { x, y, yaw, pitch }; };
+/* Movement under this many pixels is a tap, not a drag. */
+const SLOP = 6;
+const down = (x, y) => { flight = null; dragging = { x, y, yaw, pitch, at: target.clone(), moved: false }; };
+const box = new THREE.Box3();
+const turn = (to) => Math.max(yaw0 - ${CAMERA.yawRange}, Math.min(yaw0 + ${CAMERA.yawRange}, to));
 const move = (x, y) => {
   if (!dragging) return;
-  yaw = Math.max(yaw0 - ${CAMERA.yawRange}, Math.min(yaw0 + ${CAMERA.yawRange}, dragging.yaw - (x - dragging.x) * 0.22));
-  pitch = Math.max(${CAMERA.pitchMin}, Math.min(${CAMERA.pitchMax}, dragging.pitch + (y - dragging.y) * 0.16));
+  const dx = x - dragging.x, dy = y - dragging.y;
+  if (!dragging.moved && Math.hypot(dx, dy) < SLOP) return;
+  dragging.moved = true;
+  if (isWhole()) {
+    yaw = turn(dragging.yaw - dx * 0.22);
+    pitch = Math.max(${CAMERA.pitchMin}, Math.min(${CAMERA.pitchMax}, dragging.pitch + dy * 0.16));
+    return;
+  }
+  /* The ground stays under the finger: metres to a pixel at this distance, longer up the slope. */
+  const perPx = 2 * Math.tan(camera.fov * Math.PI / 360) * distance / window.innerHeight;
+  const a = yaw * Math.PI / 180, up = dy * perPx / Math.sin(pitch * Math.PI / 180), across = -dx * perPx;
+  target.x = Math.max(box.min.x, Math.min(box.max.x, dragging.at.x + across * Math.cos(a) - up * Math.sin(a)));
+  target.z = Math.max(box.min.z, Math.min(box.max.z, dragging.at.z - across * Math.sin(a) - up * Math.cos(a)));
 };
-const up = () => { dragging = null; };
+const up = () => {
+  /* The water was tapped: put the open card away. */
+  if (dragging && !dragging.moved && chosen) post({ type: 'select', id: null });
+  dragging = null;
+};
 
 /*
-  ONE FINGER TURNS THE ISLAND, TWO CHANGE HOW CLOSE YOU ARE.
+  ONE FINGER MOVES THE MAP, TWO BRING IT CLOSER AND TURN IT.
+
+  One finger only ever turned the island, which is not what a finger does on
+  any other map, and it meant the camera could close in on the middle and
+  nowhere else. With the whole island showing there is nowhere to move to, so
+  there one finger still turns it.
 
   Pointer events carry mouse, pen and every finger down the same path, so
   both gestures are decided by how many are on the glass rather than by
@@ -773,13 +821,18 @@ const spread = () => {
   const two = [...touching.values()];
   return Math.hypot(two[0].x - two[1].x, two[0].y - two[1].y);
 };
+const twist = () => {
+  const two = [...touching.values()];
+  return Math.atan2(two[1].y - two[0].y, two[1].x - two[0].x) * 180 / Math.PI;
+};
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
   touching.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (touching.size === 2) {
     /* A second finger ends the turn it interrupted rather than fighting it. */
     dragging = null;
-    pinching = { spread: spread(), distance };
+    flight = null;
+    pinching = { spread: spread(), distance, twist: twist(), yaw };
   } else if (touching.size === 1) {
     down(e.clientX, e.clientY);
   }
@@ -791,6 +844,8 @@ renderer.domElement.addEventListener('pointermove', (e) => {
     const now = spread();
     /* Fingers apart means closer in, which is why the ratio is this way up. */
     if (now > 0) dolly(pinching.distance * (pinching.spread / now));
+    const by = ((twist() - pinching.twist + 540) % 360) - 180;
+    yaw = turn(pinching.yaw + by);
   } else if (touching.size === 1) {
     move(e.clientX, e.clientY);
   }
@@ -807,27 +862,34 @@ const lift = (e) => {
     */
     const rest = [...touching.values()][0];
     down(rest.x, rest.y);
+    dragging.moved = true;
   }
-  if (touching.size === 0) up();
+  if (touching.size === 0) { up(); resettle(); }
 };
 renderer.domElement.addEventListener('pointerup', lift);
-renderer.domElement.addEventListener('pointercancel', lift);
+renderer.domElement.addEventListener('pointercancel', (e) => { if (dragging) dragging.moved = true; lift(e); });
 /* A pointer that leaves the canvas still ends, or the island keeps turning. */
 window.addEventListener('pointerup', lift);
 
 /* A trackpad or a wheel, for everyone not on a phone. */
 renderer.domElement.addEventListener('wheel', (e) => {
   e.preventDefault();
+  flight = null;
   dolly(distance * Math.exp(e.deltaY * 0.0012));
 }, { passive: false });
 
 /* And the buttons, a third of the way in or out per press. */
-zoomIn.addEventListener('click', () => dolly(distance * 0.7));
-zoomOut.addEventListener('click', () => dolly(distance / 0.7));
+zoomIn.addEventListener('click', () => { flight = null; dolly(distance * 0.7); resettle(); });
+zoomOut.addEventListener('click', () => { flight = null; dolly(distance / 0.7); resettle(); });
+whole.addEventListener('click', () => {
+  flight = { at: home.clone(), distance: far, whole: true };
+  if (chosen) post({ type: 'select', id: null });
+});
 window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
+  frameIsland();
 });
 
 /*
@@ -835,9 +897,11 @@ window.addEventListener('resize', () => {
   move a dot would reload a megabyte of island and throw away whatever angle
   somebody had turned it to.
 */
-let pending = { here: null, route: null, openable: null, drift: null };
+let pending = { here: null, route: null, pins: null, drift: null };
+const mark = (a) => { a.el.classList.toggle('on', a.id === chosen); a.dot.classList.toggle('on', a.id === chosen); };
 const driftBtn = document.getElementById('drift');
 let driftOn = false;
+let driftOffered = false;
 const paintDrift = () => {
   driftBtn.setAttribute('aria-pressed', String(driftOn));
   if (driftMesh) driftMesh.visible = driftOn;
@@ -855,7 +919,7 @@ window.__chivago = {
   setDrift(segments, max, title, note) {
     pending.drift = { segments, max, title, note };
     drawDrift(segments, max);
-    driftBtn.style.display = segments && segments.length ? 'block' : 'none';
+    driftBtn.style.display = driftOffered && segments && segments.length ? 'block' : 'none';
     driftBtn.innerHTML = '';
     driftBtn.appendChild(document.createTextNode(title));
     const small = document.createElement('small');
@@ -864,15 +928,55 @@ window.__chivago = {
     paintDrift();
   },
   /*
-    Which places the app holds. The island is drawn from a sidecar of
-    anchors and the app from its own list, and the two do not have to agree
-    - the shrine and the mondop are bootstrapped at run time, the pier and
-    the beach come from the seed. Rather than guess, the page is told.
+    The names, from the app: it has them in the reader's language and knows
+    which of them it can open. Everything named here can be pressed.
   */
-  setOpenable(ids) {
-    pending.openable = ids;
-    const can = new Set(ids || []);
-    for (const a of anchors) a.el.classList.toggle('open', can.has(a.id));
+  setPins(list, kind) {
+    pending.pins = { list, kind };
+    if (!island) return;
+    for (const a of pins) for (const e of [a.el, a.lead, a.dot, ...a.spots.map((q) => q.dot)]) e.remove();
+    document.body.classList.toggle('quests', kind === 'quests');
+    const addDot = (extra) => {
+      const dot = document.createElement('div');
+      dot.className = 'dot' + extra;
+      labels.appendChild(dot);
+      return dot;
+    };
+    const standing = (x, z) => new THREE.Vector3(x, Math.max(groundAt(x, z), 0) + 40, z);
+    pins = list.map((p) => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'lab';
+      el.textContent = p.name;
+      el.addEventListener('click', () => post({ type: 'select', id: p.id }));
+      const lead = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      leads.appendChild(lead);
+      const spots = p.spots && p.spots.length > 1
+        ? p.spots.map((q) => ({ world: standing(q[0], q[1]), dot: addDot(' spot') })) : [];
+      const a = { id: p.id, el, lead, dot: addDot(''), spots, spot: null,
+        world: (kind === 'places' && built.get(p.id)) || standing(p.x, p.z) };
+      labels.appendChild(el);
+      mark(a);
+      return a;
+    });
+  },
+  /* A name was chosen, here or in the list: go to it. Let go of it, and stay put. */
+  setSelected(id) {
+    chosen = id || null;
+    for (const a of pins) mark(a);
+    const a = pins.find((p) => p.id === chosen);
+    if (a) flight = { at: a.world.clone(), distance: Math.max(near, Math.min(distance, far * 0.4)) };
+  },
+  setFrame(m) {
+    inset = { top: m.top || 0, bottom: m.bottom || 0 };
+    document.documentElement.style.setProperty('--top', inset.top + 'px');
+    document.documentElement.style.setProperty('--bottom', inset.bottom + 'px');
+    zoomIn.setAttribute('aria-label', m.words.zoomIn);
+    zoomOut.setAttribute('aria-label', m.words.zoomOut);
+    whole.setAttribute('aria-label', m.words.whole);
+    driftOffered = Boolean(m.drift);
+    if (pending.drift) window.__chivago.setDrift(pending.drift.segments, pending.drift.max, pending.drift.title, pending.drift.note);
+    frameIsland();
   },
 };
 window.addEventListener('message', (e) => {
@@ -881,7 +985,9 @@ window.addEventListener('message', (e) => {
   if (!m) return;
   if (m.type === 'here') window.__chivago.setHere(m.x, m.z);
   if (m.type === 'route') window.__chivago.setRoute(m.points);
-  if (m.type === 'openable') window.__chivago.setOpenable(m.ids);
+  if (m.type === 'pins') window.__chivago.setPins(m.pins, m.kind);
+  if (m.type === 'selected') window.__chivago.setSelected(m.id);
+  if (m.type === 'frame') window.__chivago.setFrame(m);
   if (m.type === 'drift') window.__chivago.setDrift(m.segments, m.max, m.title, m.note);
 });
 
@@ -935,33 +1041,20 @@ window.__island.then(([bin, list]) => new Promise((resolve) => {
     island = mesh;
     const gltf = { scene: mesh };
 
-    const box = new THREE.Box3().setFromObject(gltf.scene);
-    box.getCenter(target);
-    const size = box.getSize(new THREE.Vector3());
-    far = Math.max(size.x, size.z) * 1.15;
-    dolly(far);
-
-    for (const a of list) {
-      const el = document.createElement('div');
-      el.className = 'lab';
-      /* The short name on the map, the full one on the screen it opens. */
-      el.textContent = a.short || a.name;
-      el.addEventListener('click', () => {
-        /* Silence is not an answer. A pill only takes a tap it can honour. */
-        if (el.classList.contains('open')) post({ type: 'place', id: a.id });
-      });
-      labels.appendChild(el);
-      const lead = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-      leads.appendChild(lead);
-      const dot = document.createElement('div');
-      dot.className = 'dot';
-      labels.appendChild(dot);
-      anchors.push({ id: a.id, el, lead, dot, world: new THREE.Vector3(a.x, a.y + 40, a.z) });
-    }
+    box.setFromObject(gltf.scene);
+    box.getCenter(home);
+    target.copy(home);
+    /* A couple of thousand of its corners are outline enough to frame it by; fewer missed the southern tip. */
+    const corners = mesh.geometry.getAttribute('position');
+    const step = Math.max(1, Math.floor(corners.count / 2400));
+    for (let i = 0; i < corners.count; i += step) outline.push(new THREE.Vector3().fromBufferAttribute(corners, i));
+    distance = far;
+    frameIsland();
+    for (const a of list) built.set(a.id, new THREE.Vector3(a.x, a.y + 40, a.z));
     /* Anything that arrived while the island was still loading. */
     if (pending.here) window.__chivago.setHere(pending.here[0], pending.here[1]);
     if (pending.route) window.__chivago.setRoute(pending.route);
-    if (pending.openable) window.__chivago.setOpenable(pending.openable);
+    if (pending.pins) window.__chivago.setPins(pending.pins.list, pending.pins.kind);
     if (pending.drift) window.__chivago.setDrift(pending.drift.segments, pending.drift.max, pending.drift.title, pending.drift.note);
     tick('built');
     post({ type: 'ready', labels: list.length });
@@ -974,7 +1067,7 @@ window.__island.then(([bin, list]) => new Promise((resolve) => {
 </body></html>`;
 }
 
-export function IslandDiorama({ island = 'koh-sichang', height, here, route, onSelectPlace, openable }: IslandDioramaProps) {
+export function IslandDiorama({ island = 'koh-sichang', height, here, route, pins, kind, selectedId = null, onSelect, inset, showDrift = false, onFail }: IslandDioramaProps) {
   const [ready, setReady] = React.useState(false);
   const [ticks, setTicks] = React.useState<{ what: string; ms: number }[]>([]);
   /*
@@ -1019,20 +1112,22 @@ export function IslandDiorama({ island = 'koh-sichang', height, here, route, onS
   }, []);
 
   const handle = React.useCallback((raw: string) => {
-    type Note = { type?: string; id?: string; what?: string; ms?: number; why?: string };
+    type Note = { type?: string; id?: string | null; what?: string; ms?: number; why?: string };
     let message: Note | null = null;
     try { message = JSON.parse(raw) as Note; } catch { return; }
     if (message?.type === 'tick' && message.what && typeof message.ms === 'number') {
       setTicks((seen) => [...seen, { what: message.what as string, ms: message.ms as number }]);
     }
-    if (message?.type === 'error') setFailure(message.why ?? 'unknown');
+    if (message?.type === 'error') { setFailure(message.why ?? 'unknown'); onFail?.(); }
     if (message?.type === 'ready' || message?.type === 'error') setReady(true);
-    if (message?.type === 'place' && message.id) onSelectPlace?.(message.id);
-  }, [onSelectPlace]);
+    if (message?.type === 'select') onSelect?.(message.id ?? null);
+  }, [onSelect, onFail]);
 
   React.useEffect(() => {
     if (Platform.OS !== 'web') return undefined;
     const listener = (event: MessageEvent) => {
+      // Its own page only: the full-screen island is a second frame over this one.
+      if (event.source !== frame.current?.contentWindow) return;
       if (typeof event.data === 'string') handle(event.data);
     };
     window.addEventListener('message', listener);
@@ -1046,12 +1141,6 @@ export function IslandDiorama({ island = 'koh-sichang', height, here, route, onS
     send(point ? { type: 'here', x: point[0], z: point[1] } : { type: 'here', x: null });
   }, [ready, here, island, send]);
 
-  /*
-    The ids the app holds, joined into a string so the dependency is the
-    CONTENT and not the array - a fresh array of the same ids each render
-    would otherwise push a message into the page on every frame of the
-    parent's state.
-  */
   /*
     THE DRIFT MODEL, FETCHED HERE RATHER THAN IN THE PAGE, because the file is
     published in longitude and latitude - the coordinates its source wrote and
@@ -1088,11 +1177,30 @@ export function IslandDiorama({ island = 'koh-sichang', height, here, route, onS
     return () => clearTimeout(timer);
   }, [ready, drift, island, send]);
 
-  const openKey = (openable ?? []).join(',');
+  /*
+    Compared by CONTENT, as a string: the parent makes a fresh array every
+    render, and re-sending the same pins would rebuild every name on the map.
+    Pins before the selection, so the page knows the pin it is asked to find.
+  */
+  const pinKey = JSON.stringify({ type: 'pins', kind, pins });
   React.useEffect(() => {
-    if (!ready) return;
-    send({ type: 'openable', ids: openKey ? openKey.split(',') : [] });
-  }, [ready, openKey, send]);
+    if (ready) send(JSON.parse(pinKey) as Record<string, unknown>);
+  }, [ready, pinKey, send]);
+  React.useEffect(() => {
+    if (ready) send({ type: 'selected', id: selectedId });
+  }, [ready, selectedId, kind, send]);
+
+  const frameKey = JSON.stringify({
+    type: 'frame', top: inset?.top ?? 0, bottom: inset?.bottom ?? 0, drift: showDrift,
+    words: {
+      zoomIn: t({ en: 'Zoom in', th: 'ซูมเข้า', zh: '放大' }),
+      zoomOut: t({ en: 'Zoom out', th: 'ซูมออก', zh: '缩小' }),
+      whole: t({ en: 'Whole island', th: 'ดูทั้งเกาะ', zh: '查看全岛' }),
+    },
+  });
+  React.useEffect(() => {
+    if (ready) send(JSON.parse(frameKey) as Record<string, unknown>);
+  }, [ready, frameKey, send]);
 
   React.useEffect(() => {
     if (!ready) return;
@@ -1150,9 +1258,9 @@ export function IslandDiorama({ island = 'koh-sichang', height, here, route, onS
           <Body size={13} colour="#D9F3FA">{failure}</Body>
           <Body size={13} colour="#D9F3FA">
             {t({
-              en: 'The flat map still works - tap it below.',
-              th: 'แผนที่ปกติยังใช้ได้ กดด้านล่าง',
-              zh: '平面地图仍可使用，请点击下方。',
+              en: 'The flat map still works - tap Map above.',
+              th: 'แผนที่ปกติยังใช้ได้ กด “แผนที่” ด้านบน',
+              zh: '平面地图仍可使用，请点击上方“地图”。',
             })}
           </Body>
         </View>

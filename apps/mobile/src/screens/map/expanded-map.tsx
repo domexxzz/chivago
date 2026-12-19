@@ -72,7 +72,7 @@ export function useIslandPreload(area: Area, available = true) {
 
 export function ExpandedMap({
   expandedMap, closeExpandedMap, expandedMapContent, windowWidth, windowHeight, fullMapControlTop,
-  selectedPlace, selectedShop, onOpenPlace, onOpenShop, onNavigate, onNavigateShop,
+  selectedPlace, selectedShop, questCard = null, onOpenPlace, onOpenShop, onNavigate, onNavigateShop,
   layers, onToggleLayer, expandedLayers, setExpandedLayers, expandedZoom, expandedSat, setExpandedSat,
   preload = null, onPreload, preloadMegabytes,
 }: {
@@ -84,6 +84,8 @@ export function ExpandedMap({
   fullMapControlTop: number;
   selectedPlace: ScoredPlace | null;
   selectedShop: Shop | null;
+  /** The quests at the pin that was tapped on the drawn island. */
+  questCard?: React.ReactNode;
   onOpenPlace: (id: string) => void;
   onOpenShop?: (id: string) => void;
   onNavigate?: (place: ScoredPlace) => void;
@@ -123,7 +125,8 @@ export function ExpandedMap({
     and keeps 42, which is the home-indicator inset the rest of the screen
     uses.
   */
-  const controlsBottom = selectedPlace || selectedShop ? 218 : Platform.OS === 'web' ? 90 : 42;
+  const hasCard = Boolean(questCard || selectedPlace || selectedShop);
+  const controlsBottom = hasCard ? 218 : Platform.OS === 'web' ? 90 : 42;
   return (
     <Modal visible={expandedMap} animationType="fade" presentationStyle="overFullScreen" statusBarTranslucent onRequestClose={closeExpandedMap}>
     <View style={{ flex: 1, backgroundColor: '#EAF7FB' }}>
@@ -145,7 +148,11 @@ export function ExpandedMap({
         frame back to the middle.
       */}
       <View style={{ height: windowHeight, width: windowWidth, backgroundColor: '#EAF7FB' }}>{expandedMapContent(windowHeight)}</View>
-      {selectedPlace || selectedShop ? (
+      {questCard ? (
+        <View style={{ position: 'absolute', left: 16, right: 16, bottom: Platform.OS === 'web' ? 24 : 32, borderRadius: 22, paddingVertical: 8, backgroundColor: color.surface }}>
+          {questCard}
+        </View>
+      ) : selectedPlace || selectedShop ? (
         <View style={{ position: 'absolute', left: 16, right: 16, bottom: Platform.OS === 'web' ? 24 : 32 }}>
           <MapSelectionCard
             place={selectedPlace}
@@ -249,7 +256,7 @@ export function ExpandedMap({
           <Text style={{ fontSize: 13, color: '#12283D' }}>{`${preload.done}/${preload.total}`}</Text>
         </View>
       ) : null}
-      <View style={{ position: 'absolute', left: 16, bottom: selectedPlace || selectedShop ? 156 : Platform.OS === 'web' ? 24 : 42, gap: 12 }}>
+      <View style={{ position: 'absolute', left: 16, bottom: questCard ? 218 : hasCard ? 156 : Platform.OS === 'web' ? 24 : 42, gap: 12 }}>
         <Pressable
           onPress={() => setExpandedLayers((open) => !open)}
           accessibilityRole="button"

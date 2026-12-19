@@ -5,17 +5,24 @@
  * what a person meets on opening the tab - the real map, the sheet's handle,
  * and no points card above it.
  */
-import { afterEach, describe, test } from 'node:test';
+import { after, afterEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement as h } from 'react';
 import { StyleSheet } from 'react-native';
+import { act } from 'react-test-renderer';
 import { MapScreen } from '../src/screens/MapScreen.tsx';
 import { SamuiMap } from '../src/components/SamuiMap.tsx';
+import { IslandDiorama } from '../src/components/IslandDiorama.tsx';
 import { settleStop, sheetHeights } from '../src/screens/map/sheet.tsx';
 import { mountScreen, server } from './interact.ts';
 import { __setAreaForTests } from '../src/state/area.ts';
 
 const noop = () => {};
+
+// The island listens for its page's messages on mount, and this harness has no window.
+const hadWindow = 'window' in globalThis;
+if (!hadWindow) (globalThis as { window?: unknown }).window = { addEventListener: noop, removeEventListener: noop };
+after(() => { if (!hadWindow) delete (globalThis as { window?: unknown }).window; });
 
 describe('the sheet stops', () => {
   test('peek fits its header, half is under half the screen, full clears the bar', () => {
@@ -59,18 +66,78 @@ describe('the Map tab opens on the map', () => {
     onToggleLayer: noop, onPlanDay: noop, onOpenPlace: noop, onOpenQuest: noop, onSeeAllQuests: noop,
     onAskConcierge: noop, onToast: noop,
   };
-  const open = async (area: string) => {
-    __setAreaForTests(area);
-    restore = server({ 'GET /places': [], '/quests': { quests: [], progress: {} } }).restore;
-    return mountScreen(h(MapScreen, mapProps));
+  const quest = {
+    id: 'q-sg-explorer', code: 'SG-01', name: { en: 'Sichang Explorer', th: 'นักสำรวจ' }, where: { en: 'Palace', th: 'พระราชวัง' },
+    duration: { en: '45 min', th: '45 นาที' }, rewardPoints: 0, rewardExp: 150, rewardCurrency: 'trip',
+    host: { name: 'h' }, kind: 'today', lat: 13.14909, lng: 100.81844, geofenceRadiusM: 120,
   };
+  const open = async (area: string, more: Record<string, unknown> = {}) => {
+    __setAreaForTests(area);
+    restore = server({ 'GET /places': [], '/quests': { quests: [quest], progress: {} } }).restore;
+    return mountScreen(h(MapScreen, { ...mapProps, ...more } as never));
+  };
+  type Drawn = { kind: string; pins: { id: string }[]; onFail: () => void };
+  const island = (ui: Awaited<ReturnType<typeof open>>) => ui.root.findAllByType(IslandDiorama).map((n) => n.props as unknown as Drawn);
+  const roads = (ui: Awaited<ReturnType<typeof open>>) =>
+    ui.root.findAllByType(SamuiMap).map((n) => n.props as unknown as { interactive?: boolean; quests: unknown[] });
 
-  test('Ko Sichang opens on the real map, the island one chip away', async () => {
+  test('Ko Sichang opens on the island, with places and no quest among them', async () => {
     const ui = await open('koh-sichang');
-    const maps = ui.root.findAllByType(SamuiMap);
-    assert.equal(maps.length, 1, 'the real map is not what opened');
-    assert.equal((maps[0]!.props as { interactive?: boolean }).interactive, true, 'the tab map cannot be panned');
-    assert.ok(ui.labels().includes('The island'), 'the island is no longer on offer');
+    assert.equal(island(ui)[0]?.kind, 'places');
+    assert.ok(!ui.labels().some((l) => /Sichang Explorer/.test(l)), 'a quest is mixed in with the places');
+    ui.unmount();
+  });
+
+  test('quests have the island to themselves, and open from the list under it', async () => {
+    const opened: string[] = [];
+    const ui = await open('koh-sichang', { onOpenQuest: (id: string) => opened.push(id) });
+    await ui.press('Quests on the island');
+    assert.equal(island(ui)[0]?.kind, 'quests');
+    assert.deepEqual(island(ui)[0]?.pins.map((p) => p.id), ['q-sg-explorer']);
+    await ui.press('Sichang Explorer, +150 XP');
+    assert.deepEqual(opened, ['q-sg-explorer']);
+    ui.unmount();
+  });
+
+  test('a quest pin tapped on the full-screen island shows its quests', async () => {
+    const ui = await open('koh-sichang');
+    await ui.press('Quests on the island');
+    await ui.press('Expand map');
+    const reward = () => ui.labels().filter((l) => l === 'Sichang Explorer, +150 XP').length;
+    const before = reward();
+    await act(async () => {
+      (island(ui).at(-1) as unknown as { onSelect: (id: string) => void }).onSelect('q-sg-explorer');
+    });
+    // The list's row, plus one in the sheet's header and one on the full-screen
+    // map. A ratio, because the harness reports each row at several depths.
+    assert.equal(reward() / before, 3);
+    ui.unmount();
+  });
+
+  test('the road map is one chip away, can be panned, and carries no quests', async () => {
+    const ui = await open('koh-sichang');
+    await ui.press('Road map');
+    assert.equal(roads(ui)[0]?.interactive, true, 'the tab map cannot be panned');
+    assert.deepEqual(roads(ui)[0]?.quests, []);
+    ui.unmount();
+  });
+
+  test('an island that cannot be drawn gives way to the road map', async () => {
+    const ui = await open('koh-sichang');
+    await act(async () => { island(ui)[0]!.onFail(); });
+    assert.equal(roads(ui).length, 1);
+    assert.equal(island(ui).length, 0);
+    // And asking for it again tries again, then gives way again.
+    await ui.press('Places on the island');
+    assert.equal(island(ui).length, 1);
+    await act(async () => { island(ui)[0]!.onFail(); });
+    assert.equal(island(ui).length, 0);
+    ui.unmount();
+  });
+
+  test('a way to somewhere opens on the map that has roads', async () => {
+    const ui = await open('koh-sichang', { wayTo: { id: 'sc-pier', name: { en: 'Pier', th: 'ท่า' }, lat: 13.16, lng: 100.81, tags: [] } });
+    assert.equal(roads(ui).length, 1);
     ui.unmount();
   });
 

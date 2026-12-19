@@ -40,9 +40,11 @@ import { MapHeader } from './map/header.tsx';
 import { useTopBarPanel } from '../components/TopBar.tsx';
 import { CoastalDriftSelectionCard, MapSelectionCard } from './map/selection-cards.tsx';
 import { QuestsNearYou } from './map/quests-near-you.tsx';
+import { QuestList } from './map/quest-list.tsx';
 import { OfflineBanner, useCachePanel } from './map/offline-banner.tsx';
 import { MapFilters } from './map/filters.tsx';
 import { ViewChoice, type MapChoice } from './map/view-choice.tsx';
+import { useIslandPins, useMapChoice } from './map/use-island.ts';
 import { DriftPanel } from './map/drift-panel.tsx';
 import { useDrift } from './map/use-drift.ts';
 import { useStories } from './map/use-stories.ts';
@@ -161,26 +163,9 @@ export function MapScreen({
     setExpandedMap(false);
     onClearBuilding?.();
   }, [onClearBuilding]);
-  /*
-    The island, drawn rather than tiled. Only Ko Sichang has an asset built
-    for it (docs/76).
-
-    THE REAL MAP OPENS FIRST, the island one tap away. The island was the
-    default for a while, because a chip nobody pressed was how it went
-    unseen; but now the map fills the tab, and the map is the one with
-    roads, scale and the pan somebody needs to find their way. The island
-    keeps everything it had behind the first chip.
-
-    The state is three-valued on purpose: not-chosen, map, island. An
-    explicit choice wins, and it resets with the area - a choice about Ko
-    Sichang says nothing about Samui.
-  */
-  const [mapChoice, setMapChoice] = React.useState<MapChoice | null>(null);
-  const hasDiorama = area.key === 'koh-sichang';
-  const activeMapChoice = hasDiorama ? (mapChoice ?? 'map') : 'map';
-  const diorama = hasDiorama && activeMapChoice === 'island';
-  const driftMode = hasDiorama && activeMapChoice === 'drift';
-  React.useEffect(() => { setMapChoice(null); }, [area.key]);
+  const {
+    hasDiorama, activeMapChoice, setMapChoice, questMode, diorama, driftMode, onIslandFail,
+  } = useMapChoice(area.key, offlineMap, Boolean(wayTo) || recommendedPlaces.length > 0);
   const {
     driftSnapshot, driftExpired, driftLayer, driftStaleHours,
     driftSide, setDriftSide, selectedDriftPoint, setSelectedDriftPoint, visibleDriftPoints,
@@ -391,24 +376,18 @@ export function MapScreen({
     return [[here.lng, here.lat], [wayTo.lng, wayTo.lat]];
   }, [route, here, wayTo]);
 
-  /*
-    WHICH NAMES ON THE ISLAND MAY BE TAPPED.
-
-    The island is labelled from a sidecar of anchors built at render time;
-    the app lists places from the API. They do not have to agree - the
-    shrine, the mondop and the bridge are bootstrapped into the database at
-    run time, while the pier and the beach come from the seed - and a name
-    with no place behind it used to take a tap and do nothing at all.
-    Measured on production: the tap reached the app ({"type":"place",
-    "id":"sc-thamphang"}) and then fell off the end, because the inline
-    branch drew no card and an unmatched id matched nothing.
-
-    So the page is told what can be opened, and wears a chevron only there.
-  */
-  const dioramaOpenable = React.useMemo(
-    () => (places.data ?? []).map((place) => place.id),
-    [places.data],
-  );
+  const { tappedQuests, islandProps } = useIslandPins({
+    areaKey: area.key, questMode, places: visible, quests: questsHere,
+    selectedPlaceId: selectedPlace?.id ?? null,
+    onSelectPlace: (place) => { setSelectedShop(null); setSelectedPlace(place); },
+  });
+  // As many as leave the island in view; every one of them is in the list under it.
+  const questCard = tappedQuests.length > 0
+    ? <QuestList quests={tappedQuests.slice(0, 2)} onOpen={(id) => { closeExpandedMap(); onOpenQuest(id); }} /> : null;
+  const chooseMap = (choice: MapChoice) => {
+    setSelectedPlace(null); setSelectedShop(null);
+    setMapChoice(choice);
+  };
 
   /*
     ONE MAP, TWO FRAMES. The Map tab draws it under the sheet; the expand
@@ -416,13 +395,16 @@ export function MapScreen({
     controls. Only the expanded one owns the zoom handle and closes itself
     before opening something on top.
   */
+  const fullMapControlTop = Platform.OS === 'web' ? 14 : 52;
   const mapContent = (height: number, expanded: boolean) => (hasDiorama && diorama
     ? <IslandDiorama
         height={height}
         here={here}
         route={way}
-        openable={dioramaOpenable}
-        onSelectPlace={onOpenPlace}
+        {...islandProps}
+        inset={expanded ? { top: fullMapControlTop + 56, bottom: questCard ? 346 : selectedPlace ? 284 : 170 } : { top: barHeight, bottom: peekHeight }} // Expanded: clear of its card and its two buttons at the left.
+        showDrift={expanded}
+        onFail={onIslandFail}
       />
     : <SamuiMap
     /*
@@ -437,12 +419,14 @@ export function MapScreen({
     storied={storied}
     tales={tales}
     onOpenStory={expanded ? (placeId) => { closeExpandedMap(); openStory(placeId); } : openStory}
-    places={driftLayer ? [] : visible}
+    places={driftLayer || questMode ? [] : visible}
     highlightedPlaceIds={recommendedPlaceIds}
-    shops={driftLayer ? [] : mapShops}
+    // Where the island has a drawing the bins are in the sheet's own list, not under the shops.
+    shops={driftLayer || questMode ? [] : hasDiorama ? visibleShops : mapShops}
     onSelectShop={onSelectShop}
     onSelect={onSelect}
-    quests={driftLayer ? [] : questsHere}
+    // And its quests have a view to themselves.
+    quests={driftLayer || (hasDiorama && !questMode) ? NO_QUESTS : questsHere}
     progress={quests.data?.progress ?? NO_PROGRESS}
     onOpenQuest={expanded ? (id) => { closeExpandedMap(); onOpenQuest(id); } : onOpenQuest}
     explored={explored.data?.places ?? NO_EXPLORED}
@@ -467,7 +451,6 @@ export function MapScreen({
     height={height}
     compact={false}
   />);
-  const fullMapControlTop = Platform.OS === 'web' ? 14 : 52;
 
   /*
     The fair's lot, or the way into its directory. Static data, so it does
@@ -510,8 +493,8 @@ export function MapScreen({
   // A tapped pin's card lives in the sheet's header, so a tap brings the
   // sheet down to it rather than leaving the card hidden under the list.
   React.useEffect(() => {
-    if (selectedPlace || selectedShop || selectedDriftPoint) setSheetStop('peek');
-  }, [selectedPlace, selectedShop, selectedDriftPoint]);
+    if (selectedPlace || selectedShop || selectedDriftPoint || islandProps.selectedId) setSheetStop('peek');
+  }, [selectedPlace, selectedShop, selectedDriftPoint, islandProps.selectedId]);
 
   const pinCard = selectedDriftPoint && driftLayer ? (
     <CoastalDriftSelectionCard point={selectedDriftPoint} file={driftSnapshot.data ?? null} />
@@ -527,6 +510,14 @@ export function MapScreen({
           : undefined}
     />
   ) : null;
+
+  const questBody = (
+    <>
+      {quests.loading ? <LoadingState /> : null}
+      {quests.error ? <ErrorState message={quests.error} onRetry={quests.reload} /> : null}
+      <QuestList quests={questsHere} onOpen={onOpenQuest} />
+    </>
+  );
 
   const listBody = (
     <>
@@ -641,13 +632,16 @@ export function MapScreen({
 
       <PlanningDoors onPlanDay={onPlanDay} onAskConcierge={onAskConcierge} onOpenStays={onOpenStays} />
 
-      <QuestsNearYou
-        quests={questsHere}
-        error={quests.error}
-        onRetry={quests.reload}
-        onOpen={onOpenQuest}
-        onSeeAll={onSeeAllQuests}
-      />
+      {/* On an island with a drawing the quests are one chip away, by themselves. */}
+      {hasDiorama && mode === 'map' ? null : (
+        <QuestsNearYou
+          quests={questsHere}
+          error={quests.error}
+          onRetry={quests.reload}
+          onOpen={onOpenQuest}
+          onSeeAll={onSeeAllQuests}
+        />
+      )}
     </>
   );
 
@@ -673,6 +667,7 @@ export function MapScreen({
         windowHeight={windowHeight}
         fullMapControlTop={fullMapControlTop}
         selectedPlace={selectedPlace}
+        questCard={questCard}
         selectedShop={selectedShop}
         onOpenPlace={onOpenPlace}
         onOpenShop={onOpenShop}
@@ -722,7 +717,7 @@ export function MapScreen({
         <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <View pointerEvents="box-none" style={{ flex: 1 }}>
             {hasDiorama ? (
-              <ViewChoice activeMapChoice={activeMapChoice} setMapChoice={setMapChoice} setSelectedDriftPoint={setSelectedDriftPoint} />
+              <ViewChoice activeMapChoice={activeMapChoice} setMapChoice={chooseMap} setSelectedDriftPoint={setSelectedDriftPoint} />
             ) : null}
           </View>
           <Pressable
@@ -730,7 +725,9 @@ export function MapScreen({
             accessibilityRole="button"
             accessibilityLabel={t({ en: 'Expand map', th: 'ขยายแผนที่', zh: '展开地图' })}
             style={{
-              marginRight: gutter, width: 40, height: 40, borderRadius: 14,
+              // Under the chips, not beside them, where there are four: the row needs the width.
+              ...(hasDiorama ? { position: 'absolute' as const, top: 54, right: 0 } : null),
+              marginRight: gutter, width: 44, height: 44, borderRadius: 14,
               backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center',
               borderWidth: 1, borderColor: color.neutral300, ...shadow.sm,
             }}
@@ -746,12 +743,16 @@ export function MapScreen({
         onPeek={setPeekHeight}
         header={pinCard ? (
           <View style={{ paddingHorizontal: 12, paddingBottom: 12 }}>{pinCard}</View>
-        ) : (
+        ) : questCard ?? (
           <View style={{ paddingHorizontal: gutter, paddingBottom: 12 }}>
             <Body size={14} style={{ fontWeight: '700' }}>
               {driftMode
                 ? t({ en: 'Wind & current around the island', th: 'ลมและกระแสน้ำรอบเกาะ', zh: '海岛周边的风与洋流' })
-                : t({
+                : questMode ? t({
+                  en: `${questsHere.length} quests on the island`,
+                  th: `เควสต์บนเกาะ ${questsHere.length} ภารกิจ`,
+                  zh: `岛上有 ${questsHere.length} 个任务`,
+                }) : t({
                   en: `${visible.length} places on the map`,
                   th: `สถานที่บนแผนที่ ${visible.length} แห่ง`,
                   zh: `地图上有 ${visible.length} 个地点`,
@@ -760,7 +761,7 @@ export function MapScreen({
           </View>
         )}
       >
-        {listBody}
+        {questMode ? questBody : listBody}
       </MapSheet>
 
       {overlays}
