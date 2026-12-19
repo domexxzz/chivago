@@ -880,6 +880,34 @@ export default function App() {
             onLogout={async () => {
               if (guest) await clearGuest();
               else await clearLoggedIn();
+              /*
+                THE DEVICE KEY IS THE IDENTITY, SO LOGGING OUT HAS TO FORGET IT.
+
+                Every request carries `x-chivago-device-key` (see
+                `api/client.ts`), and the server answers as whoever that key
+                belongs to. Clearing the logged-in flag only changes which
+                screens this app offers itself; it does not change who the
+                server thinks is asking.
+
+                So this used to leave an operator signed in at the one layer
+                that matters. Log out of a business account, tap "Browse as a
+                guest", open Profile, and `/account` came back with the
+                business's name, its owner's name and its phone number - to
+                somebody the app was calling a visitor, on a screen that said
+                "Demo · data is not saved". The same would greet the next
+                person to pick up the phone.
+
+                `forgetAccount` above is not this: it clears the local note of
+                what this device last signed in AS, not the credential. Only
+                `onDeleteAccount` was forgetting the key, which is why the
+                hole stayed open on the ordinary path.
+
+                Nothing is lost by forgetting it. Every way back in - the
+                login form, register, Google, LINE, claiming from another
+                device - receives a key from the server and adopts it, so
+                signing in again restores exactly this account.
+              */
+              await forgetKey().catch(() => undefined);
               await forgetAccount().catch(() => undefined);
               setSignedInAccountType(undefined);
               setSignedInBusinessType(null);
