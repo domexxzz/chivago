@@ -369,6 +369,9 @@ export default function App() {
     } else if (link.screen === 'stays') {
       // An operator answered. The thread is where the answer is.
       nav.push('stays');
+    } else if (link.screen === 'boats' || link.screen === 'boatDesk') {
+      // A boat chat. The page the thread is on lists it, with its unread count.
+      nav.push(link.screen);
     } else {
       nav.selectTab('home');
     }

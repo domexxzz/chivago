@@ -2125,6 +2125,27 @@ export const NOTIFICATIONS = {
       '你的 {merchant} 券将在 {days} 天后到期。',
     ),
   },
+  /**
+   * A traveller wrote to a boat (boat-chat.ts), sent to the boat's owner.
+   *
+   * THE MESSAGE ITSELF IS NOT IN IT. A lock screen is read by whoever holds
+   * the phone, and a traveller's question can carry a phone number or where
+   * they are staying. The push says who and where to answer; the words are
+   * in the app. One per unread run: ten quick lines make one push.
+   */
+  boat_chat_to_boat: {
+    title: t('{guest} sent your boat a message', '{guest} ส่งข้อความถึงเรือของคุณ', '{guest} 给您的船发了消息'),
+    body: t('Open My boat to answer.', 'เปิด "เรือของฉัน" เพื่อตอบ', '打开"我的船"回复。'),
+  },
+  /** The boat answered. Same rule: who, not what. */
+  boat_chat_to_traveller: {
+    title: t('{boat} answered you', '{boat} ตอบข้อความคุณแล้ว', '{boat} 回复了你'),
+    body: t(
+      'Open Boats to read it. A chat holds no seat.',
+      'เปิดหน้าเรือเพื่ออ่าน แชทไม่ได้จองที่นั่งให้',
+      '打开船班页面查看。聊天不会预留座位。',
+    ),
+  },
 } as const;
 
 export type NotificationKind = keyof typeof NOTIFICATIONS;

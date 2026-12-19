@@ -101,6 +101,9 @@ import { SEATS_PER_HOLD_MAX, cancelHold, crossingsForArea, holdSeats, holdsFor }
 import {
   BoatDeskRefused, boatBookings, boatDesk, boatsWaiting, confirmBooking, decideBoat, saveBoat,
 } from './boat-desk-service.ts';
+import {
+  BoatChatRefused, deskChats, deskThread, replyFromBoat, sendToBoat, travellerChats, travellerThread,
+} from './boat-chat-service.ts';
 import { bundlesFor, tieTrip, untie } from './trip-bundle-service.ts';
 import { queueFor, reportQueue, takesQueueReports } from './canteen-service.ts';
 import { forgetStudent, saveStudent, studentOf } from './student-service.ts';
@@ -2361,6 +2364,52 @@ app.post('/boat-desk/tickets', async (c) => {
   try {
     return ok(c, confirmBooking(db, userId(c), { ticket: body.ticket, method: body.method }));
   } catch (err) { return boatDeskFailure(c, err); }
+});
+
+/*
+  A traveller talking to a boat (boat-chat-service.ts). The traveller's calls
+  name the boat; the desk's calls never do - they resolve the caller's own
+  boat, so a seller cannot open another boat's threads. A boat replies only
+  where the traveller wrote first.
+*/
+const boatChatFailure = (c: Context, err: unknown) => {
+  if (err instanceof BoatChatRefused) {
+    if (err.problem) {
+      return c.json({ ok: false, code: err.code, error: err.message, problem: err.problem }, err.status as 400);
+    }
+    return fail(c, err.code, err.message, err.status);
+  }
+  return boatDeskFailure(c, err);
+};
+
+app.get('/boats/chats', (c) => {
+  try { return ok(c, { chats: travellerChats(db, userId(c)) }); } catch (err) { return boatChatFailure(c, err); }
+});
+
+app.get('/boats/:boatId/chat', (c) => {
+  try { return ok(c, travellerThread(db, userId(c), c.req.param('boatId'))); } catch (err) { return boatChatFailure(c, err); }
+});
+
+app.post('/boats/:boatId/chat', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as { body?: unknown };
+  try {
+    return ok(c, { message: sendToBoat(db, userId(c), c.req.param('boatId'), body.body) });
+  } catch (err) { return boatChatFailure(c, err); }
+});
+
+app.get('/boat-desk/chats', (c) => {
+  try { return ok(c, { chats: deskChats(db, userId(c)) }); } catch (err) { return boatChatFailure(c, err); }
+});
+
+app.get('/boat-desk/chats/:travellerId', (c) => {
+  try { return ok(c, deskThread(db, userId(c), c.req.param('travellerId'))); } catch (err) { return boatChatFailure(c, err); }
+});
+
+app.post('/boat-desk/chats/:travellerId', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as { body?: unknown };
+  try {
+    return ok(c, { message: replyFromBoat(db, userId(c), c.req.param('travellerId'), body.body) });
+  } catch (err) { return boatChatFailure(c, err); }
 });
 
 /*
