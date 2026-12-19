@@ -114,6 +114,30 @@ describe('the page an owner opens', () => {
     assert.ok(page.indexOf('ลีลาวดี เกสต์เฮาส์') < page.indexOf('Lee Lawadee Guesthouse'));
   });
 
+  /*
+    The page argues "no account, nothing to fill in". The console's own chrome
+    puts a Sign in link across the top of it, and a language switcher whose
+    cookie lives under /console and cannot reach here. Caught by looking at the
+    rendered page, not by any assertion that existed before it.
+  */
+  it('carries none of the console chrome a stranger should never see', () => {
+    // Act
+    const page = claimPage({ listing: base });
+
+    // Assert
+    assert.equal(page.includes('เข้าสู่ระบบ'), false, 'no Sign in');
+    assert.equal(page.includes('class="lang"'), false, 'no language switcher');
+    assert.equal(page.includes('class="nav"'), false, 'no console nav');
+  });
+
+  it('puts the shop in the brand slot, not our product name', () => {
+    // Act
+    const page = claimPage({ listing: { ...base, name: 'Lee Lawadee Guesthouse' } });
+
+    // Assert
+    assert.ok(page.includes('<div class="brand">Lee Lawadee Guesthouse</div>'));
+  });
+
   it('escapes a name that carries markup', () => {
     // Act
     const page = claimPage({ listing: { ...base, name: '<script>alert(1)</script>' } });

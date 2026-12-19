@@ -17,9 +17,16 @@
  * listing carries a phone there is no field at all: press the button, wait for
  * the call. Where it does not, exactly one field.
  *
- * BOTH LANGUAGES, THAI FIRST, no switcher - the same decision and the same
- * reason as `console/applications.ts`: the reader followed a link and asking
- * them to find a language control before the first sentence is asking too much.
+ * BOTH LANGUAGES, THAI FIRST, the same decision and the same reason as
+ * `console/applications.ts`: the reader followed a link and asking them to
+ * find a language control before the first sentence is asking too much.
+ *
+ * AND `publicPage: true` ON EVERY LAYOUT CALL HERE. Without it the console's
+ * own chrome arrives - a nav, a language switcher whose cookie lives under
+ * /console and cannot reach this page, and a "Sign in" link in the brand slot.
+ * A page whose whole argument is "no account, nothing to fill in" with Sign in
+ * across the top of it argues with itself, and the brand slot is better spent
+ * on the name of the shop the page is about.
  */
 
 import { LISTING_CLAIM_LABEL, LISTING_CLAIM_MEANING, type ListingClaimState } from '@chivago/core';
@@ -80,7 +87,7 @@ export function claimPage(args: { listing: ClaimPageListing; sent?: boolean }): 
 
   if (sent) {
     return layout(
-      { title: `${name} · ChivarGo`, locale: 'th' },
+      { title: name, locale: 'th', hostName: name, signedIn: false, publicPage: true },
       html`
         <main class="claim">
           <h1>รับเรื่องแล้ว</h1>
@@ -97,7 +104,7 @@ export function claimPage(args: { listing: ClaimPageListing; sent?: boolean }): 
   }
 
   return layout(
-    { title: `${name} · ChivarGo`, locale: 'th' },
+    { title: name, locale: 'th', hostName: name, signedIn: false, publicPage: true },
     html`
       <main class="claim">
         <p class="eyebrow">${esc(LISTING_CLAIM_LABEL[state].th)}</p>
