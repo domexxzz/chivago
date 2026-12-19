@@ -73,8 +73,15 @@ export function BoatScreen({ onBack, onToast, onOpenTrips }: {
     something true - so it reads as a line of text, not a red banner.
   */
   const [said, setSaid] = React.useState<Bilingual | null>(null);
-  /** Seats tapped on the plan, per crossing like the party. Optional. */
+  /*
+    Seats tapped on the plan. Optional. Per SAILING: when the 08:00 leaves and
+    the screen moves on to the 09:00, its seats are a different plan. A seat
+    somebody else has since picked is dropped, so it shows as theirs.
+  */
   const [picks, setPicks] = React.useState<Record<string, string[]>>({});
+  const sailingKey = (today: CrossingToday) => `${today.crossing.id} ${today.next?.at ?? ''}`;
+  const picksFor = (today: CrossingToday) =>
+    (picks[sailingKey(today)] ?? []).filter((id) => !today.seatsPicked?.includes(id));
   /** How each registered boat will be paid, per crossing like the party. */
   const [pay, setPay] = React.useState<Record<string, BoatPay>>({});
   /**
@@ -95,21 +102,21 @@ export function BoatScreen({ onBack, onToast, onOpenTrips }: {
     const res = await api.holdSeats(
       today.crossing.id, islandDateKey(new Date()), sailing.at, seats,
       today.boat ? pay[today.crossing.id] ?? 'cash' : undefined,
-      picks[today.crossing.id],
+      picksFor(today),
     );
     setWorking(null);
     // A refusal arrives with `says` in the body; a transport failure does not.
     if (res.ok) {
       setSaid(res.data.says);
       if (res.data.hold) {
-        setPicks((p) => ({ ...p, [today.crossing.id]: [] }));
+        setPicks((p) => ({ ...p, [sailingKey(today)]: [] }));
         holds.reload(); boats.reload();
       }
     } else {
       onToast(res.error);
       // The plan on screen is out of date: somebody picked one of these first.
       if (res.code === 'SEAT_TAKEN') {
-        setPicks((p) => ({ ...p, [today.crossing.id]: [] }));
+        setPicks((p) => ({ ...p, [sailingKey(today)]: [] }));
         boats.reload();
       }
     }
@@ -163,10 +170,10 @@ export function BoatScreen({ onBack, onToast, onOpenTrips }: {
               seats={Math.min(party[today.crossing.id] ?? 1, partyCeiling(today.seatsLeft))}
               onSeats={(n) => {
                 setParty((p) => ({ ...p, [today.crossing.id]: n }));
-                setPicks((p) => ({ ...p, [today.crossing.id]: (p[today.crossing.id] ?? []).slice(0, n) }));
+                setPicks((p) => ({ ...p, [sailingKey(today)]: picksFor(today).slice(0, n) }));
               }}
-              picks={picks[today.crossing.id] ?? []}
-              onPicks={(ids) => setPicks((p) => ({ ...p, [today.crossing.id]: ids }))}
+              picks={picksFor(today)}
+              onPicks={(ids) => setPicks((p) => ({ ...p, [sailingKey(today)]: ids }))}
               pay={pay[today.crossing.id] ?? 'cash'}
               onPay={(next) => setPay((p) => ({ ...p, [today.crossing.id]: next }))}
               onAsk={(n) => { void ask(today, n); }}

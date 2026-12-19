@@ -240,6 +240,39 @@ describe('picking a seat on the plan', () => {
     assert.deepEqual(sent.map((c) => (c.body as { seatIds: string[] }).seatIds), [['L1A'], ['L1A']]);
   });
 
+  /** Giving back another hold reloads the list, which is when the page learns what changed. */
+  const afterReload = async (second: Record<string, unknown>) => {
+    let reads = 0;
+    const mounted = await mount({
+      ...routes,
+      'GET /areas/koh-sichang/boats': () => ({ crossings: [reads++ === 0 ? planned() : second], piers: [PIER] }),
+      'GET /boats/holds': { holds: [hold()] },
+      'DELETE /boats/holds/h1': { cancelled: true, because: null },
+    });
+    await mounted.ui.press('Pick the seats you would like');
+    await mounted.ui.press('Lower deck 1A');
+    await mounted.ui.press('Cancel the 16:00 on 2026-12-19');
+    assert.equal(reads, 2, 'the list was not read again');
+    return mounted;
+  };
+
+  test('a seat somebody else picked since shows as theirs and is not sent', async () => {
+    const { ui, calls } = await afterReload(crossing({ seatsPicked: ['L4C', 'L1A'] }));
+    // The list closes the plan when it is read again.
+    await ui.press('Pick the seats you would like');
+    assert.ok(ui.labels().includes('Lower deck 1A, taken'));
+    await ui.press('Hold a seat on the 16:00');
+    const sent = calls.find((c) => c.path === '/boats/x-sichang/holds');
+    assert.deepEqual((sent?.body as { seatIds: string[] }).seatIds, []);
+  });
+
+  test('seats picked for one sailing are not carried to the next', async () => {
+    const { ui, calls } = await afterReload(crossing({ seatsPicked: [], next: { ...crossing().next!, at: '17:00' } }));
+    await ui.press('Hold a seat on the 17:00');
+    const sent = calls.find((c) => c.path === '/boats/x-sichang/holds');
+    assert.deepEqual((sent?.body as { seatIds: string[] }).seatIds, []);
+  });
+
   test('the request lists the seats asked for', async () => {
     const { ui } = await mount({ ...routes, 'GET /boats/holds': { holds: [hold({ seatIds: ['L1A', 'U2F'] })] } });
     assert.match(ui.text(), /Seats you would like: ?Lower deck 1A · Upper deck 2F/);
