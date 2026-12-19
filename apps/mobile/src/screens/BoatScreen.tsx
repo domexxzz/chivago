@@ -23,7 +23,7 @@ import {
   type Bilingual, type BoatPay, type BoatPier, type CrossingToday, type SeatHold,
   pierName, saySeat,
 } from '@chivago/core';
-import { BackDoor } from './boat/BackDoor.tsx';
+import { BackDoor } from '../components/BackDoor.tsx';
 import { BoatTicket, PayChoice } from './boat/BoatTicket.tsx';
 import { SeatPicker } from './boat/SeatPicker.tsx';
 import { TravellerChats, TravellerThread } from './boat/Threads.tsx';

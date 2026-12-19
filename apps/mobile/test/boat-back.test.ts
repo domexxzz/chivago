@@ -10,7 +10,7 @@ import { Linking, Platform } from 'react-native';
 import { BOAT_CROSSINGS, BOAT_PIERS, planBack, wayBack } from '@chivago/core';
 import { cancelBoatAlerts, setBoatAlerts } from '../src/notifications/boat-alerts.ts';
 import { BoatBackScreen } from '../src/screens/BoatBackScreen.tsx';
-import { BackDoor } from '../src/screens/boat/BackDoor.tsx';
+import { BackDoor } from '../src/components/BackDoor.tsx';
 import { __setAreaForTests } from '../src/state/area.ts';
 import { __setLocaleForTests } from '../src/i18n/locale.ts';
 import { __resetServerConfig } from '../src/state/server-config.ts';

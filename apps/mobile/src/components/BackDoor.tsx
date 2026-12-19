@@ -1,15 +1,15 @@
 /**
  * The door to "when do I leave for the boat back", on Home and on the boats page.
  *
- * It names no time: Home's boat row says why (home/sections.tsx). Drawn only
+ * It names no time: Home's boat row says why (screens/home/sections.tsx). Drawn only
  * where somebody has stated a sailing off the island.
  */
 import { Pressable, View } from 'react-native';
 import { ChevronRight, Clock } from 'lucide-react-native';
 import { crossingsIn, piersIn, wayBack, type AreaKey } from '@chivago/core';
-import { Body, Label } from '../../components/Type.tsx';
-import { color } from '../../theme/index.ts';
-import { t } from '../../i18n/locale.ts';
+import { Body, Label } from './Type.tsx';
+import { color } from '../theme/index.ts';
+import { t } from '../i18n/locale.ts';
 
 export function BackDoor({ areaKey, onOpen }: { areaKey: AreaKey; onOpen?: () => void }) {
   if (!onOpen || wayBack(crossingsIn(areaKey), piersIn(areaKey)) === null) return null;

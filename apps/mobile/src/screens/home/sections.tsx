@@ -11,7 +11,7 @@
 import { Pressable, View } from 'react-native';
 import { ChevronRight, Ship } from 'lucide-react-native';
 import { crossingsIn, piersIn, statedSailings, type AreaKey } from '@chivago/core';
-import { BackDoor } from '../boat/BackDoor.tsx';
+import { BackDoor } from '../../components/BackDoor.tsx';
 import { BusStrip } from '../../components/BusStrip.tsx';
 import { DebrisReportCard } from '../../components/DebrisReportCard.tsx';
 import { api } from '../../api/client.ts';
