@@ -4815,6 +4815,40 @@ export function migrate(db: DB): string[] {
     applied.push('organic_handovers');
   }
 
+  /*
+    47: a traveller talking to a boat (packages/core/src/boat-chat.ts).
+
+    ONE THREAD IS A BOAT AND A TRAVELLER, so there is no thread table: the
+    pair is the thread, and a row says which of the two wrote it. Both ends
+    cascade - a traveller who deletes their account takes their words with
+    them, and so does a boat whose owner does.
+
+    NOTHING WRITTEN IS REWRITTEN. The trigger lets exactly one thing change
+    after a message is stored: `read_at`, once, from empty to a time. So
+    "you said there was room for six" means the same thing to both of them
+    later, whoever holds the database.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS boat_messages (
+      id           TEXT PRIMARY KEY,
+      boat_id      TEXT NOT NULL REFERENCES boats(id) ON DELETE CASCADE,
+      traveller_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      from_side    TEXT NOT NULL CHECK (from_side IN ('traveller', 'boat')),
+      body         TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 1000),
+      sent_at      TEXT NOT NULL,
+      read_at      TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_boat_messages_thread ON boat_messages(boat_id, traveller_id, sent_at);
+    CREATE INDEX IF NOT EXISTS idx_boat_messages_traveller ON boat_messages(traveller_id, sent_at);
+    CREATE TRIGGER IF NOT EXISTS boat_messages_are_written_once
+      BEFORE UPDATE ON boat_messages
+      WHEN NEW.id IS NOT OLD.id OR NEW.boat_id IS NOT OLD.boat_id OR NEW.traveller_id IS NOT OLD.traveller_id
+        OR NEW.from_side IS NOT OLD.from_side OR NEW.body IS NOT OLD.body OR NEW.sent_at IS NOT OLD.sent_at
+        OR (OLD.read_at IS NOT NULL AND NEW.read_at IS NOT OLD.read_at)
+      BEGIN SELECT RAISE(ABORT, 'a boat message is written once; only its first reading is recorded'); END;
+  `);
+  applied.push('boat_messages');
+
   return applied;
 }
 

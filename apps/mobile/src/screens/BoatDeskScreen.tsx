@@ -27,6 +27,7 @@ import { color, gutter, shadow } from '../theme/index.ts';
 import { t } from '../i18n/locale.ts';
 import { BoatForm } from './boat/BoatForm.tsx';
 import { DeskBookings } from './boat/DeskBookings.tsx';
+import { DeskChats, DeskThread } from './boat/Threads.tsx';
 
 export function BoatDeskScreen({ onBack, onToast }: {
   onBack: () => void;
@@ -35,6 +36,8 @@ export function BoatDeskScreen({ onBack, onToast }: {
   const desk = useAsync(() => api.boatDesk(), []);
   const [saving, setSaving] = React.useState(false);
   const [editing, setEditing] = React.useState(false);
+  /** The traveller whose thread is open, in place of the desk; Back returns to it. */
+  const [chatWith, setChatWith] = React.useState<{ travellerId: string; guestName: string } | null>(null);
   const title = t({ en: 'My boat', th: 'เรือของฉัน', zh: '我的船' });
 
   const save = async (form: BoatFormValues) => {
@@ -64,6 +67,22 @@ export function BoatDeskScreen({ onBack, onToast }: {
   const { boat, piers, suggestedName } = desk.data;
   const showForm = !boat || editing || boat.status !== 'verified';
 
+  if (chatWith) {
+    return (
+      <ScrollView style={{ flex: 1, backgroundColor: color.bg }} keyboardShouldPersistTaps="handled">
+        <PushHeader context={title} onBack={onBack} />
+        <View style={{ paddingHorizontal: gutter, paddingTop: 8, paddingBottom: 48, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
+          <DeskThread
+            travellerId={chatWith.travellerId}
+            guestName={chatWith.guestName}
+            onBack={() => setChatWith(null)}
+            onToast={onToast}
+          />
+        </View>
+      </ScrollView>
+    );
+  }
+
   return (
     <ScrollView style={{ flex: 1, backgroundColor: color.bg }} keyboardShouldPersistTaps="handled">
       <PushHeader context={title} onBack={onBack} />
@@ -88,6 +107,14 @@ export function BoatDeskScreen({ onBack, onToast }: {
             <Label>{t({ en: 'Bookings', th: 'การจอง', zh: '预订' })}</Label>
             <DeskBookings takesPromptPay={boat.promptPay !== null} onToast={onToast} />
           </View>
+        ) : null}
+
+        {/*
+          Any registered boat, not only a checked one: a boat sent back to the
+          team for a new name still has travellers waiting on an answer.
+        */}
+        {boat ? (
+          <DeskChats onOpen={(c) => setChatWith({ travellerId: c.travellerId, guestName: c.guestName })} />
         ) : null}
 
         <View style={{ marginTop: 26 }}>

@@ -186,6 +186,8 @@ export const TRAVELLER_TABLES = [
   // with seats already held would also be showing an operator a passenger
   // list for a sailing nobody is coming to.
   'seat_holds',
+  // What a traveller and a boat said to each other goes with both of them.
+  'boat_messages',
   // A boat registered from the app belongs to the account that registered
   // it, and accounts go with the reset; a boat left behind would have nobody
   // to answer for it (the same problem PR 452's app-made hosts have).

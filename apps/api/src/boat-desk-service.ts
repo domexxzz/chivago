@@ -36,7 +36,7 @@ export class BoatDeskRefused extends Error {
   }
 }
 
-interface BoatRow {
+export interface BoatRow {
   id: string;
   owner_user_id: string;
   name: string;
@@ -205,7 +205,7 @@ export function decideBoat(
 // The seller's list and the seller's word
 // ---------------------------------------------------------------------------
 
-interface BookingRow {
+export interface BookingRow {
   id: string;
   resource_id: string;
   depart_date: string;
@@ -220,11 +220,11 @@ interface BookingRow {
   created_at: string;
 }
 
-const BOOKING_SELECT = `SELECT h.id, h.resource_id, h.depart_date, h.depart_time, h.seats, u.display_name,
+export const BOOKING_SELECT = `SELECT h.id, h.resource_id, h.depart_date, h.depart_time, h.seats, u.display_name,
     h.pay_method, h.amount_thb, h.ticket, h.status, h.confirmed_at, h.created_at
   FROM seat_holds h LEFT JOIN users u ON u.id = h.user_id`;
 
-const toBooking = (r: BookingRow): BoatDeskBooking => ({
+export const toBooking = (r: BookingRow): BoatDeskBooking => ({
   holdId: r.id,
   direction: registeredBoatIdOf(r.resource_id)?.direction ?? 'out',
   departDate: r.depart_date,
@@ -240,14 +240,14 @@ const toBooking = (r: BookingRow): BoatDeskBooking => ({
 });
 
 /** The caller's own boat, or a refusal that says to register one first. */
-function myBoat(db: DB, userId: string): BoatRow {
+export function myBoat(db: DB, userId: string): BoatRow {
   operatorName(db, userId);
   const boat = boatRowOf(db, userId);
   if (!boat) throw new BoatDeskRefused('NO_BOAT', 'Register your boat first.', 409);
   return boat;
 }
 
-const crossingIdsOf = (boatId: string): [string, string] => [`boat-${boatId}-out`, `boat-${boatId}-back`];
+export const crossingIdsOf = (boatId: string): [string, string] => [`boat-${boatId}-out`, `boat-${boatId}-back`];
 
 /** One island day's bookings on the caller's boat, by sailing time. */
 export function boatBookings(
