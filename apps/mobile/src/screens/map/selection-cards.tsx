@@ -76,7 +76,8 @@ export function MapSelectionCard({
           accessibilityLabel={t({ en: `Navigate to ${title}`, th: `นำทางไป ${title}`, zh: `导航至 ${title}` })}
           onPress={onNavigate}
           style={({ pressed }) => [shadow.md, {
-            alignSelf: 'flex-end',
+            // Left: Chivar Bot floats at the right edge, and sat on the word.
+            alignSelf: 'flex-start',
             marginBottom: 10,
             minHeight: 46,
             paddingHorizontal: 18,

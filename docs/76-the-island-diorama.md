@@ -335,15 +335,21 @@ trick that works on the toolchain this project actually uses.
 Projected from 3D to screen each frame and drawn as DOM. Thai text in a
 texture atlas loses its vowel and tone marks to blurring and misplacement;
 HTML keeps IBM Plex Sans Thai crisp at every zoom and gives a 44 px tap
-target for free. At most seven labels at once, ranked by distance and
-importance; the rest collapse to dots.
+target for free. Eight names at most while the whole island shows, the ones a
+visitor comes for; closer in, as many as fit.
+
+**Since 19 December the app sends the names** (`island-pins.ts`), in the
+reader's language and in its own order. The page used to read them from the
+model's sidecar, in English, and name the seven nearest the camera - which on a
+tilted island is the seven furthest south. Places and quests are separate
+views and never share the screen.
 
 **The dot is the place; the pill is only its name.** Measured on 17 November,
 after a screenshot showed seven labels stacked in a column over the sea: the
 layout sorted by DEPTH and moved each label below the last by a fixed step,
 whatever the horizontal distance between them, so places spread across six
 kilometres collapsed into one row in an order matching nothing a person could
-see. Depth now chooses *which* seven are named; the screen decides *where* the
+see. The app's order now chooses *which* are named; the screen decides *where* the
 names go, and a label only moves when it would cover one already placed -
 which means overlapping on **both** axes.
 
@@ -367,7 +373,7 @@ does:
 
 ## Camera
 
-Constrained, never free. ±35° of orbit from the default, 24°–55° of pitch. The
+Constrained, never free. ±35° of orbit from the default, 24°–60° of pitch. The
 default view looks from the south, because that is how the ferry arrives and it
 is the view anyone who has been will recognise.
 
@@ -388,7 +394,8 @@ all and the only way to use it one-handed. They disable themselves at each end
 of the range, because a control that still looks live at the limit is a small
 lie told every time somebody presses it.
 
-One finger turns the island, two change how close you are. Both gestures come
+With the whole island showing, one finger turns it; closer in, one finger moves
+the map. Two fingers change how close you are, and turn it. Both gestures come
 down the same pointer events, so which one is happening is decided by how many
 are on the glass, never by guessing at the device. When a pinch ends with one
 finger still down, that finger starts a *new* turn from where it is — without
