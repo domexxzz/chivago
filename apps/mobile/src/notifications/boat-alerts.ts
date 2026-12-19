@@ -27,30 +27,50 @@ const words = (plan: BackPlan, pier: string, about: (typeof ABOUT)[number]) => {
   };
 };
 
-/** True when at least one reminder is set. Asks for permission, so call it from a tap. */
-export async function setBoatAlerts(plan: BackPlan, travelMin: number, pier: string, now = new Date()): Promise<boolean> {
+/**
+ * One at a time, in the order they were asked for. Turning it off while the
+ * phone is still showing its permission prompt has to win, and a cancel that
+ * ran in between would leave the reminder it meant to stop.
+ */
+let last: Promise<unknown> = Promise.resolve();
+const inTurn = <T,>(job: () => Promise<T>): Promise<T> => {
+  const mine = last.then(job, job);
+  last = mine;
+  return mine;
+};
+
+/**
+ * Replace whatever was set with this plan. False when the phone will not allow
+ * it. A plan whose moment has passed clears the old reminders and sets none.
+ * `now` is the moment the plan was made, or the two disagree by a minute.
+ */
+export const setBoatAlerts = (plan: BackPlan, pier: string, now: Date): Promise<boolean> =>
+  inTurn(() => schedule(plan, pier, now));
+
+export const cancelBoatAlerts = (): Promise<void> => inTurn(clear);
+
+async function schedule(plan: BackPlan, pier: string, now: Date): Promise<boolean> {
   if (!canRemind()) return false;
   try {
     const granted = (await Notifications.getPermissionsAsync()).status === 'granted'
       || (await Notifications.requestPermissionsAsync()).status === 'granted';
     if (!granted) return false;
-    await cancelBoatAlerts();
-    const due = backReminders(plan, now);
-    for (const { at, about } of due) {
+    await clear();
+    for (const { at, about } of backReminders(plan, now)) {
       await Notifications.scheduleNotificationAsync({
         identifier: alertId(about),
-        content: { ...words(plan, pier, about), data: { sailing: plan.sailing.at, travelMin } },
+        content: { ...words(plan, pier, about), data: { sailing: plan.sailing.at, travelMin: plan.travelMin } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at },
       });
     }
-    return due.length > 0;
+    return true;
   } catch {
     // The screen says there is no reminder, and the time to leave is still on it.
     return false;
   }
 }
 
-export async function cancelBoatAlerts(): Promise<void> {
+async function clear(): Promise<void> {
   if (!canRemind()) return;
   for (const about of ABOUT) {
     try {

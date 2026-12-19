@@ -58,6 +58,8 @@ export function BoatBackScreen({ onBack, onToast }: { onBack: () => void; onToas
   const boats = useAsync(() => api.boats(area.key), [area.key]);
   const [pick, setPick] = React.useState<string | null>(null);
   const [mine, setMine] = React.useState<number | null>(null);
+  /* The way there a waiting reminder was set with. A fresh position beats it; our own default does not. */
+  const [kept, setKept] = React.useState<number | null>(null);
   const [all, setAll] = React.useState(false);
 
   /* A boat that registered itself is another company's, and a ticket may not carry over. */
@@ -83,7 +85,7 @@ export function BoatBackScreen({ onBack, onToast }: { onBack: () => void; onToas
   }
 
   const walk = walkToPier(here, back.pier);
-  const travel = mine ?? walk ?? DEFAULT_TRAVEL_MIN;
+  const travel = mine ?? walk ?? kept ?? DEFAULT_TRAVEL_MIN;
   const plan = planBack(sailing, back.sailings, travel, now);
   const said = sayBack(plan, back.tomorrow);
   const tone = TONE[plan.state];
@@ -102,8 +104,9 @@ export function BoatBackScreen({ onBack, onToast }: { onBack: () => void; onToas
     <ScrollView style={{ flex: 1, backgroundColor: color.bg }}>
       <PushHeader context={title} onBack={onBack} />
       <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: 40, width: '100%', maxWidth: 560, alignSelf: 'center', gap: 12 }}>
-        <View accessibilityLiveRegion="polite" style={{ backgroundColor: tone.bg, borderRadius: CARD, padding: 20 }}>
-          <Body size={14} colour={tone.fg}>{t(said.lead)}</Body>
+        <View style={{ backgroundColor: tone.bg, borderRadius: CARD, padding: 20 }}>
+          {/* Only this line is announced: the one below counts down every minute. */}
+          <View accessibilityLiveRegion="polite"><Body size={14} colour={tone.fg}>{t(said.lead)}</Body></View>
           <Heading size={52} colour={tone.fg} style={{ marginVertical: 2 }}>{said.big}</Heading>
           <Body size={14} colour={tone.fg}>{t(said.note)}</Body>
         </View>
@@ -120,7 +123,7 @@ export function BoatBackScreen({ onBack, onToast }: { onBack: () => void; onToas
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 }}>
             <Round
               label={t({ en: '5 minutes less', th: 'ลด 5 นาที', zh: '减少 5 分钟' })}
-              onPress={() => setMine(Math.max(TRAVEL_STEP_MIN, travel - TRAVEL_STEP_MIN))}
+              onPress={() => setMine(Math.max(0, travel - TRAVEL_STEP_MIN))}
             >
               <Minus size={20} color={color.brand} strokeWidth={2.4} />
             </Round>
@@ -139,7 +142,9 @@ export function BoatBackScreen({ onBack, onToast }: { onBack: () => void; onToas
               ? t({ en: 'Your own number.', th: 'ตัวเลขที่คุณตั้งเอง', zh: '您自行设定的时间。' })
               : walk !== null
                 ? t({ en: 'A rough walk from where you are. Change it if you have a ride.', th: 'เวลาเดินโดยประมาณจากจุดที่อยู่ ถ้ามีรถให้ปรับเอง', zh: '从当前位置步行的大致时间。如有车可自行调整。' })
-                : t({ en: 'We do not know where you are, so set this yourself.', th: 'แอปไม่รู้ว่าคุณอยู่ตรงไหน ปรับเวลาเองได้เลย', zh: '应用不知道您的位置，请自行设定。' })}
+                : kept !== null
+                  ? t({ en: 'The time your reminder was set with.', th: 'เวลาที่ใช้ตอนตั้งเตือนไว้', zh: '设定提醒时使用的时间。' })
+                  : t({ en: 'We do not know where you are, so set this yourself.', th: 'แอปไม่รู้ว่าคุณอยู่ตรงไหน ปรับเวลาเองได้เลย', zh: '应用不知道您的位置，请自行设定。' })}
             {' '}
             {t({
               en: `We add ${PIER_MARGIN_MIN} minutes to be safe.`,
@@ -152,6 +157,15 @@ export function BoatBackScreen({ onBack, onToast }: { onBack: () => void; onToas
         {ahead.length > 0 ? (
           <Card>
             <Label>{t({ en: 'Which boat back', th: 'อยากกลับรอบไหน', zh: '选择返程班次' })}</Label>
+            {pick !== null && pick !== sailing.at ? (
+              <Body size={13} colour={color.coralDeep} style={{ marginTop: 6 }}>
+                {t({
+                  en: `The ${pick} is no longer on the list. This is the ${sailing.at}.`,
+                  th: `รอบ ${pick} ไม่มีในรายการแล้ว ตอนนี้แสดงรอบ ${sailing.at}`,
+                  zh: `${pick} 班次已不在列表中，现显示 ${sailing.at}。`,
+                })}
+              </Body>
+            ) : null}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
               {shown.map((s) => (
                 <Chip
@@ -175,10 +189,10 @@ export function BoatBackScreen({ onBack, onToast }: { onBack: () => void; onToas
           </Card>
         ) : null}
 
-        {plan.state === 'relaxed' || plan.state === 'soon' ? <Remind
-            plan={plan} travel={travel} pier={pier} now={now}
-            onFound={(set) => { setPick(set.sailing); setMine(set.travelMin); }}
-          /> : null}
+        <Remind
+          plan={plan} pier={pier} now={now}
+          onFound={(set) => { setPick(set.sailing); setKept(set.travelMin); }}
+        />
 
         <Card>
           <Label>{t({ en: 'Board at', th: 'ขึ้นเรือที่', zh: '登船地点' })}</Label>
@@ -254,19 +268,28 @@ function Chip({ at, on, last, onPress }: { at: string; on: boolean; last: boolea
   );
 }
 
-/** Off until tapped: the tap is what asks the phone for permission. */
-function Remind({ plan, travel, pier, now, onFound }: {
-  plan: BackPlan; travel: number; pier: string; now: Date;
+/**
+ * Off until tapped: the tap is what asks the phone for permission.
+ *
+ * MOUNTED IN EVERY STATE, drawn only while there is something ahead to remind
+ * about. If it went away with its card, a longer way there would leave the old
+ * reminder ringing at a time that is now too late, with no switch to stop it.
+ */
+function Remind({ plan, pier, now, onFound }: {
+  plan: BackPlan; pier: string; now: Date;
   /** A reminder set on an earlier visit: the screen goes back to that boat. */
   onFound: (set: { sailing: string; travelMin: number }) => void;
 }) {
-  const [on, setOn] = React.useState(false);
+  const day = islandDateKey(now);
+  /* Kept with its day: a screen left open overnight does not set one for the morning nobody asked about. */
+  const [onFor, setOnFor] = React.useState<string | null>(null);
+  const on = onFor === day;
   const [refused, setRefused] = React.useState(false);
-  const key = `${islandDateKey(now)} ${plan.sailing.at} ${plan.leaveAt}`;
+  const key = `${day} ${plan.sailing.at} ${plan.leaveAt}`;
 
   React.useEffect(() => {
     let live = true;
-    void boatAlertsSet().then((set) => { if (live && set) { onFound(set); setOn(true); } });
+    void boatAlertsSet().then((set) => { if (live && set) { onFound(set); setOnFor(day); } });
     return () => { live = false; };
   }, []);
 
@@ -274,11 +297,12 @@ function Remind({ plan, travel, pier, now, onFound }: {
   React.useEffect(() => {
     if (!on) return;
     let live = true;
-    void setBoatAlerts(plan, travel, pier).then((set) => { if (live && !set) { setOn(false); setRefused(true); } });
+    void setBoatAlerts(plan, pier, now).then((set) => { if (live && !set) { setOnFor(null); setRefused(true); } });
     return () => { live = false; };
     // `key` is everything about the plan a reminder depends on; the plan itself is new every tick.
   }, [on, key]);
 
+  if (plan.state === 'go' || plan.state === 'missed') return null;
   if (!canRemind()) {
     return (
       <Card>
@@ -316,7 +340,7 @@ function Remind({ plan, travel, pier, now, onFound }: {
           onPress={() => {
             setRefused(false);
             if (on) void cancelBoatAlerts();
-            setOn(!on);
+            setOnFor(on ? null : day);
           }}
           style={{
             minHeight: 44, minWidth: 72, borderRadius: 22, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14,

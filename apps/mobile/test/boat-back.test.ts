@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, mock, test } from 'node:test';
 import { createElement as h } from 'react';
 import { Linking, Platform } from 'react-native';
 
+import { BOAT_CROSSINGS, BOAT_PIERS, planBack, wayBack } from '@chivago/core';
+import { cancelBoatAlerts, setBoatAlerts } from '../src/notifications/boat-alerts.ts';
 import { BoatBackScreen } from '../src/screens/BoatBackScreen.tsx';
 import { BackDoor } from '../src/screens/boat/BackDoor.tsx';
 import { __setAreaForTests } from '../src/state/area.ts';
@@ -62,7 +64,7 @@ describe('when to leave for the boat back', () => {
   test('an earlier boat that is out of reach offers the next one', async () => {
     const ui = await mountAt('16:40');
     await ui.press('17:00');
-    assert.match(ui.text(), /Too late for the 17:00/);
+    assert.match(ui.text(), /30 min to the pier is too long for the 17:00/);
     await ui.press('Change to the 18:00');
     assert.match(ui.text(), /Get ready/);
     ui.unmount();
@@ -70,7 +72,7 @@ describe('when to leave for the boat back', () => {
 
   test('after the last boat it says tomorrow and rings the operator, with no directions', async () => {
     const ui = await mountAt('19:00');
-    assert.match(ui.text(), /Too late for the 18:00/);
+    assert.match(ui.text(), /The 18:00 has left/);
     assert.match(ui.text(), /06:30/);
     assert.match(ui.text(), /tomorrow/);
     assert.ok(!ui.labels().some((l) => /^Directions/.test(l)));
@@ -119,6 +121,36 @@ describe('the reminder', () => {
     await again.press('Remind me to leave');
     assert.equal(control.scheduled.size, 0, 'turning it off left a reminder behind');
     again.unmount();
+  });
+
+  test('a way there that grows past the time to leave takes the old reminder with it', async () => {
+    Platform.OS = 'android';
+    control.permission = { granted: true, status: 'granted' };
+    control.position = { coords: { latitude: 13.7563, longitude: 100.5018, accuracy: 12 } };
+    const ui = await mountAt('17:00');
+    await ui.press('Remind me to leave');
+    assert.equal(control.scheduled.size, 1);
+    await ui.press('5 minutes more'); await ui.press('5 minutes more'); await ui.press('5 minutes more');
+    assert.match(ui.text(), /Set off now/);
+    assert.equal(control.scheduled.size, 0, 'a reminder is still waiting for a time that is too late');
+    await ui.press('5 minutes less');
+    assert.match(ui.text(), /Set for 17:05/);
+    assert.equal(control.scheduled.size, 1);
+    ui.unmount();
+  });
+
+  test('turning it off while the phone is still asking wins', async () => {
+    Platform.OS = 'android';
+    const now = new Date('2026-12-19T15:00:00+07:00');
+    const back = wayBack(BOAT_CROSSINGS, BOAT_PIERS, now)!;
+    let answer: (v: { granted: boolean; status: string }) => void = () => {};
+    control.permission = new Promise((resolve) => { answer = resolve; }) as never;
+    const setting = setBoatAlerts(planBack(back.sailings.at(-1)!, back.sailings, 30, now), 'the pier', now);
+    const off = cancelBoatAlerts();
+    answer({ granted: true, status: 'granted' });
+    assert.equal(await setting, true);
+    await off;
+    assert.equal(control.scheduled.size, 0);
   });
 
   test('a phone that refuses is said to have refused', async () => {

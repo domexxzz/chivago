@@ -95,6 +95,10 @@ export type BackState = 'relaxed' | 'soon' | 'go' | 'missed';
 export interface BackPlan {
   state: BackState;
   sailing: BoatSailing;
+  /** The way there this was worked out from. A guess more often than not, so the sentences name it. */
+  travelMin: number;
+  /** The stated time has passed, whatever the way there. */
+  departed: boolean;
   /** The clock time to set off, margin included. */
   leaveAt: string;
   /** Until then. Zero or less once it has passed. */
@@ -116,7 +120,7 @@ export function planBack(
     : minutesLeft <= 0 ? 'go'
       : minutesLeft <= SOON_MIN ? 'soon' : 'relaxed';
   return {
-    state, sailing, leaveAt: toClock(leave), minutesLeft, spareMin,
+    state, sailing, travelMin, departed: toMin(sailing.at) < at, leaveAt: toClock(leave), minutesLeft, spareMin,
     instead: state === 'missed' ? sailings.find((s) => toMin(s.at) >= at + travelMin) ?? null : null,
   };
 }
@@ -147,9 +151,13 @@ const sayMinutes = (total: number): Bilingual => {
 export function sayBack(plan: BackPlan, tomorrow: BoatSailing | null): { lead: Bilingual; big: string; note: Bilingual } {
   const boat = plan.sailing.at;
   if (plan.state === 'missed') {
-    const lead: Bilingual = {
-      en: `Too late for the ${boat}`, th: `ไปไม่ทันรอบ ${boat} แล้ว`, zh: `赶不上 ${boat} 的船了`,
-    };
+    const lead: Bilingual = plan.departed
+      ? { en: `The ${boat} has left`, th: `เลยเวลาเรือรอบ ${boat} แล้ว`, zh: `${boat} 的班次已过` }
+      : {
+        en: `${plan.travelMin} min to the pier is too long for the ${boat}`,
+        th: `ถ้าไปท่าเรือใช้ ${plan.travelMin} นาที จะไม่ทันรอบ ${boat}`,
+        zh: `若到码头需 ${plan.travelMin} 分钟，就赶不上 ${boat} 的船`,
+      };
     if (plan.instead) {
       return {
         lead, big: plan.instead.at,
@@ -176,9 +184,9 @@ export function sayBack(plan: BackPlan, tomorrow: BoatSailing | null): { lead: B
       lead: { en: `Set off now for the ${boat}`, th: `ออกเดินทางตอนนี้ เรือรอบ ${boat}`, zh: `现在出发，赶 ${boat} 的船` },
       big: boat,
       note: {
-        en: `You would reach the pier ${plan.spareMin} min before it leaves.`,
-        th: `ออกตอนนี้จะถึงท่าก่อนเรือออก ${plan.spareMin} นาที`,
-        zh: `现在出发可在开船前 ${plan.spareMin} 分钟到达码头。`,
+        en: `If the pier is ${plan.travelMin} min away, you get there ${plan.spareMin} min before it leaves.`,
+        th: `ถ้าใช้เวลา ${plan.travelMin} นาที จะถึงท่าก่อนเรือออก ${plan.spareMin} นาที`,
+        zh: `若路程为 ${plan.travelMin} 分钟，可在开船前 ${plan.spareMin} 分钟到达码头。`,
       },
     };
   }

@@ -70,6 +70,14 @@ describe('when to leave here', () => {
     assert.match(said.note.zh ?? '', /明天/);
   });
 
+  test('too late names the guess it rests on, and a boat that has left is not blamed on it', () => {
+    const late = sayBack(plan('18:00', 30, at('17:45')), null);
+    for (const line of [late.lead.en, late.lead.th, late.lead.zh ?? '']) assert.match(line, /30/);
+    assert.equal(plan('18:00', 0, at('17:45')).state, 'go', 'somebody already at the pier is not late');
+    assert.match(sayBack(plan('18:00', 30, at('17:20')), null).note.en, /30 min away/);
+    assert.equal(sayBack(plan('18:00', 30, at('18:30')), null).lead.en, 'The 18:00 has left');
+  });
+
   test('the clock is the island’s, whatever the phone thinks', () => {
     assert.equal(plan('18:00', 25, new Date('2026-12-19T09:00:00Z')).minutesLeft, 80);
   });
