@@ -977,7 +977,22 @@ export default function App() {
         return <ShopManageScreen initialShopId={nav.shopId} initialBusinessType={signedInBusinessType} initialBusinessName={signedInBusinessName} startNew={operatorSetupRequested} onSetupConsumed={() => setOperatorSetupRequested(false)} onBack={operatorOnly ? () => nav.push('profile') : nav.pop} exitLabel={operatorOnly ? t({ en: 'My account', th: 'บัญชีของฉัน', zh: '我的账户' }) : undefined} onOpenShop={(id) => nav.push('shop', { shopId: id })} onOpenBoatDesk={() => nav.push('boatDesk')} />;
 
       case 'stayDesk':
-        return <StayDeskScreen onBack={nav.pop} onOpenAccount={() => nav.push('profile')} />;
+        return <StayDeskScreen
+          onBack={nav.pop}
+          onOpenAccount={() => nav.push('profile')}
+          /*
+            The listing form, which is the SAME form every other kind of
+            business fills in - a photo, a few lines, a phone number or LINE
+            ID. A hotel used to have no way to reach it from here, so the one
+            screen it landed on could only talk about bookings.
+          */
+          onPromote={(listingId) => {
+            // startNew, so the button lands in the form it names rather than on
+            // one more dashboard with a Manage button on it.
+            setOperatorSetupRequested(listingId === undefined);
+            nav.push('shopManage', { shopId: listingId });
+          }}
+        />;
 
       case 'boatDesk':
         return <BoatDeskScreen onBack={nav.pop} onToast={toast.show} />;

@@ -8,7 +8,7 @@ import { api } from '../src/api/client.ts';
 import { useNav, type Nav } from '../src/state/store.tsx';
 import { mountScreen, server, refuses, offline, settle } from './interact.ts';
 
-const shop = { id: 's1', name: 'Guide A', category: 'ไกด์นำเที่ยว', areaKey: 'samui', description: '', address: '', lat: null, lng: null, phone: '', email: '', openingHours: '', amenities: [], active: true, rating: 5, reviewCount: 1, coverUrl: null, guideProfilePhotoUrl: null, owner: false, serviceType: 'guide', guideLanguages: [], guideSkills: [], guideTourStyles: [], guideLineId: '', guideStatus: 'pending', images: [] };
+const shop = { id: 's1', name: 'Guide A', category: 'ไกด์นำเที่ยว', areaKey: 'samui', description: '', address: '', lat: null, lng: null, phone: '', email: '', openingHours: '', amenities: [], active: true, rating: 5, reviewCount: 1, coverUrl: null, guideProfilePhotoUrl: null, owner: false, serviceType: 'guide', guideLanguages: [], guideSkills: [], guideTourStyles: [], lineId: '', guideStatus: 'pending', images: [] };
 const review = { id: 'r1', author: 'Visitor', rating: 5, body: 'Good', mine: false, createdAt: '2026-01-01', updatedAt: '2026-01-01', photoUrl: null, ownerReply: null };
 const routes = { 'GET /shops/s1': shop, 'GET /shops/s1/reviews': { reviews: [review], nextCursor: null }, 'GET /shops/s1/reviews/mine': { review: null } };
 
