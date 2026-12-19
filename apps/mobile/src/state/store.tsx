@@ -17,12 +17,12 @@ import React from 'react';
 import { api, type InboxItem, type Result } from '../api/client.ts';
 import { ensureAccount } from '../api/account.ts';
 import {
-  onNotificationTap, registerForPush, setBadge, unregisterPush, type DeepLink,
+  currentPushToken, onNotificationTap, registerForPush, setBadge, unregisterPush, type DeepLink,
 } from '../notifications/push.ts';
 import {
-  rememberIdentity, sendFixes, startBackgroundTracking, stopBackgroundTracking,
+  readIdentity, rememberIdentity, sendFixes, startBackgroundTracking, stopBackgroundTracking,
 } from '../location/background.ts';
-import { deviceUserId, setDeviceUser } from '../api/client.ts';
+import { deviceUserId, knownDeviceUser, setDeviceUser } from '../api/client.ts';
 import { deviceLocale } from '../i18n/locale.ts';
 import { motion } from '../theme/index.ts';
 import { t } from '../i18n/locale.ts';
@@ -325,32 +325,55 @@ export const CONSENT_VERSION = '2026-08-01';
 export function useAccount() {
   const [ready, setReady] = React.useState(false);
   const [registered, setRegistered] = React.useState(false);
+  /**
+   * Which turn at this phone it is, or null between accounts.
+   *
+   * Everything the app root holds about a person is loaded for one session and
+   * emptied when it ends, so nothing has to be remembered one by one at logout.
+   * `ready` is separate and never goes back: it gates the loading screen.
+   */
+  const [session, setSession] = React.useState<Session>(null);
+  const turn = React.useRef(0);
 
-  React.useEffect(() => {
+  const end = React.useCallback(() => { turn.current += 1; setSession(null); }, []);
+
+  /** Begin again with whatever key the phone holds now, or a fresh one if none. */
+  const renew = React.useCallback(async () => {
+    turn.current += 1;
+    const mine = turn.current;
+    setSession(null);
+    // Who the key on disk belonged to last time, so an offline launch still
+    // knows whose saved proofs are whose. The server's answer replaces it.
+    const known = await readIdentity();
+    if (known && mine === turn.current && !knownDeviceUser()) setDeviceUser(known);
     // The phone's language, so the server's copy of it is right from the
     // first request. It was 'en' for everybody, and so was every push.
-    void ensureAccount(api, { locale: deviceLocale() }).then(async (res) => {
-      // Learn who this key belongs to. The user id is what the background
-      // task attributes fixes to and what `rememberIdentity` writes to disk;
-      // before this was wired, `deviceUserId()` answered 'demo-user' for the
-      // life of the app, on every phone.
-      if (res.key) {
-        const who = await api.account();
-        if (who.ok) {
-          setDeviceUser(who.data.userId);
-          void rememberIdentity(who.data.userId);
-        }
-      }
-      setRegistered(res.registered);
-      setReady(true);
-    });
+    const res = await ensureAccount(api, { locale: deviceLocale() });
+    // Learn who this key belongs to. The user id is what the background
+    // task attributes fixes to and what `rememberIdentity` writes to disk;
+    // before this was wired, `deviceUserId()` answered 'demo-user' for the
+    // life of the app, on every phone.
+    const who = res.key ? await api.account() : null;
+    if (mine !== turn.current) return;
+    if (who?.ok) {
+      setDeviceUser(who.data.userId);
+      void rememberIdentity(who.data.userId);
+    }
+    setRegistered(res.registered);
+    setReady(true);
+    setSession(mine);
   }, []);
 
-  return { ready, registered };
+  React.useEffect(() => { void renew(); }, [renew]);
+
+  return { ready, registered, session, renew, end };
 }
 
-/** `enabled` gates the first fetch on the account existing. */
-export function useProfile(enabled = true) {
+/** A number while somebody (or an anonymous visitor) has the phone; null between them. */
+export type Session = number | null;
+
+/** Loads once there is a session, and forgets when it ends. */
+export function useProfile(session: Session = 0) {
   const [profile, setProfile] = React.useState<WellnessProfile>(EMPTY_PROFILE);
   /**
    * Whether the server has answered yet.
@@ -362,22 +385,30 @@ export function useProfile(enabled = true) {
   const [loaded, setLoaded] = React.useState(false);
 
   React.useEffect(() => {
-    if (!enabled) return;
+    if (session === null) return undefined;
+    let live = true;
     void api.getProfile().then((res) => {
+      if (!live) return;
       if (res.ok) setProfile(res.data);
       // Loaded either way: a failed request must not hold the app on a
       // spinner. An offline traveller sees onboarding, which is wrong but
       // recoverable; a permanent splash is neither.
       setLoaded(true);
     });
-  }, [enabled]);
+    // `loaded` stays: it opens the app once, and logging out must not close it.
+    return () => { live = false; setProfile(EMPTY_PROFILE); };
+  }, [session]);
+
+  const current = React.useRef(session);
+  current.current = session;
 
   const save = React.useCallback(async (next: Partial<WellnessProfile>) => {
+    const asked = current.current;
     // Optimistic locally - a wellness preference is not money, and the screen
     // must not stall on a slow link. The server remains authoritative.
     setProfile((p) => ({ ...p, ...next }));
     const res = await api.saveProfile({ ...next, consentVersion: CONSENT_VERSION });
-    if (res.ok) setProfile(res.data);
+    if (res.ok && asked === current.current) setProfile(res.data);
     return res;
   }, []);
 
@@ -396,25 +427,34 @@ export function useProfile(enabled = true) {
  * source of truth is the server and this polls it.
  */
 /**
- * `enabled` gates the first fetch on the account existing, like `useProfile`.
+ * `session` gates the first fetch on the account existing, like `useProfile`.
  * On a first-ever launch the hooks that fetch on mount used to run before
  * `ensureAccount` had registered, go out with no key, and be refused once
  * each - three 401s in the server log that the "no 401 anywhere" check of
  * the storage fix never saw, because that check reloaded a phone that
  * already had a key.
  */
-export function useSos(onError: (message: string) => void, enabled = true) {
+/** How long a decision waits to hear whether an SOS is live. */
+const LATEST_SOS_MS = 2500;
+
+export function useSos(onError: (message: string) => void, session: Session = 0) {
   const [alert, setAlert] = React.useState<SosAlertRecord | null>(null);
   const [firing, setFiring] = React.useState(false);
+  const known = React.useRef(alert);
+  known.current = alert;
+  const inFlight = React.useRef<Promise<unknown> | null>(null);
+  const current = React.useRef(session);
+  current.current = session;
 
   const refresh = React.useCallback(async () => {
+    const asked = current.current;
     const res = await api.activeSos();
-    if (res.ok) setAlert(res.data);
+    if (res.ok && asked === current.current) setAlert(res.data);
   }, []);
 
-  // The background task runs outside React and may start in a fresh JS context
-  // after the app was killed, so identity has to be on disk before it needs it.
-  React.useEffect(() => { void rememberIdentity(deviceUserId()); }, []);
+  // The identity the background task reads is written by `useAccount` when it
+  // learns it, and again by `startBackgroundTracking`. Writing it on mount, as
+  // this used to, put the placeholder over the real one on every launch.
 
   /**
    * What the effects below key on.
@@ -431,7 +471,11 @@ export function useSos(onError: (message: string) => void, enabled = true) {
   const live = alertStatus === 'dispatching' || alertStatus === 'acknowledged';
 
   // Once the account exists: is there an alert already running from before?
-  React.useEffect(() => { if (enabled) void refresh(); }, [refresh, enabled]);
+  React.useEffect(() => {
+    if (session === null) return undefined;
+    void refresh();
+    return () => setAlert(null);
+  }, [refresh, session]);
 
   React.useEffect(() => {
     // Poll while an alert is live, so an operator picking it up reaches the
@@ -500,9 +544,13 @@ export function useSos(onError: (message: string) => void, enabled = true) {
 
   const fire = React.useCallback(
     async (pos?: { lat: number; lng: number }, note?: string) => {
+      const asked = current.current;
       setFiring(true);
-      const res = await api.fireSos(pos, note);
+      const sending = api.fireSos(pos, note);
+      inFlight.current = sending;
+      const res = await sending;
       setFiring(false);
+      if (asked !== current.current) return res;
       if (res.ok) setAlert(res.data);
       else onError(res.error);
       return res;
@@ -511,10 +559,34 @@ export function useSos(onError: (message: string) => void, enabled = true) {
   );
 
   const cancel = React.useCallback(async () => {
+    const asked = current.current;
     const res = await api.cancelSos();
+    if (asked !== current.current) return;
     if (res.ok) setAlert(null);
     else onError(res.error);
   }, [onError]);
+
+  /**
+   * The alert as the SERVER has it, for a decision that cannot be taken back.
+   *
+   * What is in memory can be behind: the app opened with no signal and never
+   * heard, or the button was pressed a second ago. With no answer in time, what
+   * was last known stands - refusing to let a phone with no signal log out
+   * would trap everybody for the sake of an alert there is no sign of.
+   */
+  const latest = React.useCallback(async (): Promise<SosAlertRecord | null> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tooLong = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), LATEST_SOS_MS); });
+    const asked = (async () => {
+      await inFlight.current;
+      return api.activeSos();
+    })();
+    const res = await Promise.race([asked, tooLong]);
+    clearTimeout(timer);
+    if (!res?.ok) return known.current;
+    setAlert(res.data);
+    return res.data;
+  }, []);
 
   /**
    * Hand the live link to the OS share sheet.
@@ -536,7 +608,7 @@ ${alert.shareUrl}`,
     }
   }, [alert, onError]);
 
-  return { alert, firing, fire, cancel, refresh, shareLink };
+  return { alert, firing, fire, cancel, refresh, latest, shareLink };
 }
 
 // ---------------------------------------------------------------------------
@@ -567,15 +639,18 @@ export function useLayers() {
  * fetched on launch and after every decision, so the news reaches the user
  * either way.
  */
-export function useNotifications(onOpen: (link: DeepLink) => void, enabled = true) {
+export function useNotifications(onOpen: (link: DeepLink) => void, session: Session = 0) {
   const [items, setItems] = React.useState<InboxItem[]>([]);
   const [unread, setUnread] = React.useState(0);
   const [pushGranted, setPushGranted] = React.useState<boolean | null>(null);
   const tokenRef = React.useRef<string | null>(null);
+  const current = React.useRef(session);
+  current.current = session;
 
   const refresh = React.useCallback(async () => {
+    const asked = current.current;
     const res = await api.notifications();
-    if (!res.ok) return;
+    if (!res.ok || asked !== current.current) return;
     setItems(res.data.items);
     setUnread(res.data.unread);
     void setBadge(res.data.unread);
@@ -583,8 +658,10 @@ export function useNotifications(onOpen: (link: DeepLink) => void, enabled = tru
 
   // Gated on the account for the same reason as useSos: see there.
   React.useEffect(() => {
-    if (enabled) void refresh();
-  }, [refresh, enabled]);
+    if (session === null) return undefined;
+    void refresh();
+    return () => { setItems([]); setUnread(0); void setBadge(0); };
+  }, [refresh, session]);
 
   /**
    * Registration is deferred until AFTER onboarding.
@@ -599,6 +676,17 @@ export function useNotifications(onOpen: (link: DeepLink) => void, enabled = tru
     tokenRef.current = result.token;
     return result;
   }, []);
+
+  /**
+   * Register again where push is ALREADY allowed, and never ask.
+   *
+   * For a sign-in on a phone somebody else was using: the token moves to the
+   * new account, or their news would go to the last one. Also how a change of
+   * language reaches the server.
+   */
+  const resumePush = React.useCallback(async (locale: Lang) => {
+    if (await currentPushToken()) await enablePush(locale);
+  }, [enablePush]);
 
   const disablePush = React.useCallback(async () => {
     if (tokenRef.current) await unregisterPush(tokenRef.current);
@@ -629,5 +717,5 @@ export function useNotifications(onOpen: (link: DeepLink) => void, enabled = tru
     await api.markAllNotificationsRead();
   }, []);
 
-  return { items, unread, pushGranted, refresh, enablePush, disablePush, markRead, markAllRead };
+  return { items, unread, pushGranted, refresh, enablePush, resumePush, disablePush, markRead, markAllRead };
 }

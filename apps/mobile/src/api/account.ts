@@ -185,6 +185,9 @@ export async function ensureAccount(
     // a sign-in wall they never asked for.
     return { key: null, registered: false };
   }
+  // Somebody signed in while this was on its way. Their key is the account;
+  // writing this one over it would sign them out into an empty one.
+  if (cached) return { key: cached, registered: false };
   await write(res.data.deviceKey);
   return { key: res.data.deviceKey, registered: true };
 }

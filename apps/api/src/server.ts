@@ -34,7 +34,7 @@ import {
   // Aliased: `registerDevice` is already the push-token function next door,
   // and two different registrations under one name is how the wrong one gets
   // called at three in the morning.
-  registerDevice as registerAccountDevice, resolveDevice, revokeDevice,
+  logOutDevice, registerDevice as registerAccountDevice, resolveDevice, revokeDevice,
 } from './account-service.ts';
 import { deleteAccount } from './account-deletion.ts';
 import { loginUser, registerUser, UserAuthError } from './user-account-service.ts';
@@ -2066,6 +2066,18 @@ app.post('/account/claim', async (c) => {
     }
     throw err;
   }
+});
+
+/** Log out the phone that is asking, and only that one. See `logOutDevice`. */
+app.post('/account/logout', async (c) => {
+  const deviceKey = c.req.header('x-chivago-device-key');
+  if (!deviceKey) return fail(c, 'UNAUTHENTICATED', 'This device is not signed in.', 401);
+  const body = (await c.req.json().catch(() => null)) as { pushToken?: unknown } | null;
+  logOutDevice(db, {
+    userId: userId(c), deviceKey,
+    pushToken: typeof body?.pushToken === 'string' ? body.pushToken : null,
+  });
+  return ok(c, { loggedOut: true });
 });
 
 /** Stop trusting a phone. Revoked rather than deleted, so the record survives. */
