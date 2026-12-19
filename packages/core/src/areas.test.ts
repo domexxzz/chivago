@@ -6,7 +6,9 @@ import {
   areaByKey, areaOfPlace, areaOfProvince, inArea, isAreaKey, isOnKohSichang,
   navigationProviderFor, nearestArea,
 } from './areas.ts';
-import { CHECKIN_RADIUS_M, SEED_HOSTS, SEED_PLACES, SEED_QUESTS } from './seed.ts';
+import {
+  CHECKIN_RADIUS_M, SEED_HOSTS, SEED_PLACES, SEED_QUESTS, isTeamHostName, namesATeamHost,
+} from './seed.ts';
 import { CAMPUS_LEG_MIN_M, LEG_MIN_M, lowCarbonLeg } from './low-carbon.ts';
 import { QUEST_RADIUS_MAX_M, metresBetween } from './presence.ts';
 import { openProvinces } from './provinces.ts';
@@ -181,19 +183,11 @@ describe('the campus is real, and its seed stays inside it', () => {
 */
 describe('the team hosts name themselves the same way', () => {
   test('every team host reads "ChivarGo team · <where>", with the same lower-case team', () => {
-    /*
-      The brand followed by a place: that is what a team host is. Filtering on
-      the lower-case "team" would make this test agree with whatever it found,
-      and `SEED_HOSTS.platform` is named "ChivarGo" with no place at all, so it
-      is not one of these.
-    */
-    const teamHosts = Object.entries(SEED_HOSTS)
-      .filter(([, h]) => h.name.startsWith('ChivarGo') && h.name.includes('\u00b7'));
+    const teamHosts = Object.entries(SEED_HOSTS).filter(([, h]) => namesATeamHost(h.name));
     assert.ok(teamHosts.length >= 4, 'the team hosts went missing, so this test checks nothing');
     for (const [key, host] of teamHosts) {
-      assert.match(
-        host.name,
-        /^ChivarGo team \u00b7 .+$/,
+      assert.ok(
+        isTeamHostName(host.name),
         `SEED_HOSTS.${key} is named ${JSON.stringify(host.name)}, which does not match the others`,
       );
     }
