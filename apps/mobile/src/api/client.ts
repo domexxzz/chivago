@@ -778,7 +778,7 @@ export const api = {
     them. These are the only two the client has to report; a view is counted
     where the profile is served and is refused from here.
   */
-  recordShopTap: (id: string, kind: 'phone' | 'route') => post<{ counted: boolean }>(`/shops/${encodeURIComponent(id)}/tap`, { kind }),
+  recordShopTap: (id: string, kind: 'phone' | 'route' | 'line') => post<{ counted: boolean }>(`/shops/${encodeURIComponent(id)}/tap`, { kind }),
   shopStats: (id: string) => get<ShopStats>(`/shops/${encodeURIComponent(id)}/stats`),
   // A shop's rewards and its counter (docs: shop-reward-service.ts in the API).
   shopRewards: (id: string) => get<ShopReward[]>(`/shops/${encodeURIComponent(id)}/rewards`),

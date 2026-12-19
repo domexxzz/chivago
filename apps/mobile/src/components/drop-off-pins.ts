@@ -68,7 +68,7 @@ export function dropOffPins(
     guideLanguages: [],
     guideSkills: [],
     guideTourStyles: [],
-    guideLineId: '',
+    lineId: '',
     guideStatus: 'not_required',
     hasGuideDocument: false,
   }));

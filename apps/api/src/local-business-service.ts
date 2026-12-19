@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { AREAS, isAreaKey } from '@chivago/core';
+import { AREAS, LINE_INPUT_MAX, isAreaKey, lineIdProblem, readLineId } from '@chivago/core';
 import { row, rows, type DB } from './db.ts';
 
 export class ShopError extends Error {
@@ -15,7 +15,7 @@ type ShopRow = {
   created_at: string; updated_at: string; rating: number | null; review_count: number;
   cover_id: string | null; guide_profile_photo_id: string | null;
   accommodation_catalog: number;
-  service_type: string; guide_languages: string; guide_skills: string; guide_tour_styles: string; guide_line_id: string; guide_meeting_point: string; guide_status: string;
+  service_type: string; guide_languages: string; guide_skills: string; guide_tour_styles: string; line_id: string; guide_meeting_point: string; guide_status: string;
   guide_document_id?: string | null;
 };
 export type ShopInput = Record<string, unknown>;
@@ -53,7 +53,7 @@ function shopFrom(r: ShopRow, viewer?: string) {
     guideLanguages: r.guide_languages.split(',').map((v) => v.trim()).filter(Boolean),
     guideSkills: (() => { try { const v: unknown = JSON.parse(r.guide_skills); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; } catch { return []; } })(),
     guideTourStyles: (() => { try { const v: unknown = JSON.parse(r.guide_tour_styles); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; } catch { return []; } })(),
-    guideLineId: r.guide_line_id,
+    lineId: r.line_id,
     guideStatus: r.guide_status,
     hasGuideDocument: viewer === r.owner_id && !!r.guide_document_id,
     accommodationCatalog: r.accommodation_catalog > 0,
@@ -73,11 +73,11 @@ export function ownedShop(db: DB, uid: string, id: string) {
 }
 
 /**
- * The three things a shop is told about. `view` is recorded by the server when
- * a profile is served; the other two are the taps a client has to report,
- * because dialling a number and opening a map never reach us.
+ * The four things a shop is told about. `view` is recorded by the server when
+ * a profile is served; the other three are taps a client has to report,
+ * because dialling a number, opening a map and opening LINE never reach us.
  */
-export const SHOP_EVENT_KINDS = ['view', 'phone', 'route'] as const;
+export const SHOP_EVENT_KINDS = ['view', 'phone', 'route', 'line'] as const;
 export type ShopEventKind = (typeof SHOP_EVENT_KINDS)[number];
 
 /** How far back the owner's panel looks. One month reads as "this month" without a date picker. */
@@ -228,7 +228,15 @@ export function saveShop(db: DB, uid: string, input: ShopInput, id?: string) {
   const amenities = Array.isArray(input.amenities) ? input.amenities.map((v) => text(v, 40)).filter(Boolean).slice(0, 12).join(',') : '';
   const guideSkills = Array.isArray(input.guideSkills) ? JSON.stringify([...new Set(input.guideSkills.map((v) => text(v, 80)).filter(Boolean))].slice(0, 20)) : '[]';
   const guideTourStyles = Array.isArray(input.guideTourStyles) ? JSON.stringify([...new Set(input.guideTourStyles.map((v) => text(v, 60)).filter(Boolean))].slice(0, 12)) : '[]';
-  const guideLineId = serviceType === 'guide' ? text(input.guideLineId, 50) : '';
+  /*
+    LINE is asked of every kind of business, not only a guide. A pasted
+    add-friend link is accepted and read back down to the ID, because that is
+    what LINE's own share sheet puts on the clipboard and refusing it would be
+    refusing the easiest way to get this field right. See `readLineId`.
+  */
+  const lineProblem = lineIdProblem(text(input.lineId, LINE_INPUT_MAX + 1));
+  if (lineProblem) throw new ShopError('INVALID_LINE_ID', lineProblem.th);
+  const lineId = readLineId(text(input.lineId, LINE_INPUT_MAX + 1));
   const now = new Date().toISOString();
   const key = id ?? randomUUID();
   const previousServiceType = id
@@ -238,9 +246,9 @@ export function saveShop(db: DB, uid: string, input: ShopInput, id?: string) {
   const reviewedAt = null;
   const reviewedBy = null;
   const values = [name, category, area, text(input.description, 2000), serviceType === 'guide' ? '' : address, lat, lng,
-    phone, email, serviceType === 'guide' ? '' : hours, amenities, input.active === false ? 0 : 1, serviceType, guideLanguages, guideSkills, guideTourStyles, guideLineId, '', guideStatus, reviewedAt, reviewedBy, now];
-  if (id) db.prepare(`UPDATE local_shops SET name=?,category=?,area_key=?,description=?,address=?,lat=?,lng=?,phone=?,email=?,opening_hours=?,amenities=?,active=?,service_type=?,guide_languages=?,guide_skills=?,guide_tour_styles=?,guide_line_id=?,guide_meeting_point=?,guide_status=?,guide_reviewed_at=?,guide_reviewed_by=?,updated_at=? WHERE id=?`).run(...values, id);
-  else db.prepare(`INSERT INTO local_shops(id,owner_id,name,category,area_key,description,address,lat,lng,phone,email,opening_hours,amenities,active,service_type,guide_languages,guide_skills,guide_tour_styles,guide_line_id,guide_meeting_point,guide_status,guide_reviewed_at,guide_reviewed_by,updated_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(key, uid, ...values, now);
+    phone, email, serviceType === 'guide' ? '' : hours, amenities, input.active === false ? 0 : 1, serviceType, guideLanguages, guideSkills, guideTourStyles, lineId, '', guideStatus, reviewedAt, reviewedBy, now];
+  if (id) db.prepare(`UPDATE local_shops SET name=?,category=?,area_key=?,description=?,address=?,lat=?,lng=?,phone=?,email=?,opening_hours=?,amenities=?,active=?,service_type=?,guide_languages=?,guide_skills=?,guide_tour_styles=?,line_id=?,guide_meeting_point=?,guide_status=?,guide_reviewed_at=?,guide_reviewed_by=?,updated_at=? WHERE id=?`).run(...values, id);
+  else db.prepare(`INSERT INTO local_shops(id,owner_id,name,category,area_key,description,address,lat,lng,phone,email,opening_hours,amenities,active,service_type,guide_languages,guide_skills,guide_tour_styles,line_id,guide_meeting_point,guide_status,guide_reviewed_at,guide_reviewed_by,updated_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(key, uid, ...values, now);
   if (id && serviceType !== 'guide' && previousServiceType === 'guide') {
     db.prepare('DELETE FROM local_guide_documents WHERE shop_id=?').run(id);
     db.prepare('DELETE FROM local_guide_profile_photos WHERE shop_id=?').run(id);

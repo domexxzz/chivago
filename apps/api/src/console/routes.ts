@@ -2527,7 +2527,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     if (!session) return c.html(messagePage(localeFor(c), 'moderatorsOnly', 'moderatorsOnlyBlurb'), 403);
     const en = localeFor(c) === 'en';
     const escape = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
-    const guides = db.prepare(`SELECT s.id,s.name,s.area_key,s.description,s.guide_languages,s.guide_skills,s.guide_tour_styles,s.guide_line_id,s.created_at,d.id AS document_id,p.id AS profile_photo_id
+    const guides = db.prepare(`SELECT s.id,s.name,s.area_key,s.description,s.guide_languages,s.guide_skills,s.guide_tour_styles,s.line_id AS guide_line_id,s.created_at,d.id AS document_id,p.id AS profile_photo_id
       FROM local_shops s LEFT JOIN local_guide_documents d ON d.shop_id=s.id LEFT JOIN local_guide_profile_photos p ON p.shop_id=s.id
       WHERE s.service_type='guide' AND s.guide_status='pending' ORDER BY s.created_at ASC LIMIT 100`).all() as unknown as {
       id: string; name: string; area_key: string; description: string; guide_languages: string; guide_skills: string; guide_tour_styles: string; guide_line_id: string; created_at: string; document_id: string | null; profile_photo_id: string | null;

@@ -1,7 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { AREAS, type AreaKey } from '@chivago/core';
+import { AREAS, type AreaKey, type PromoteProfile } from '@chivago/core';
 import { ArrowLeft, Camera, ChevronDown, ChevronRight, MapPin, Plus, Ship, Store, UserRound } from 'lucide-react-native';
 import { api, type OperatorBusinessType } from '../api/client.ts';
 import { SHOP_CATEGORIES, shopImageUri, type Shop, type ShopInput } from '../api/shops.ts';
@@ -9,6 +9,7 @@ import { useAuthedImage } from '../api/authed-image.ts';
 import { PhotoCropper, needsCropper } from '../components/PhotoCropper.tsx';
 import { useAsync } from '../state/store.tsx';
 import { useHere } from '../state/here.ts';
+import { PromoteChecklist } from '../components/PromoteChecklist.tsx';
 import { t } from '../i18n/locale.ts';
 import { GuideLanguageFlag, guideLanguageLabel } from '../components/GuideLanguageFlag.tsx';
 import { SamuiMap } from '../components/SamuiMap.tsx';
@@ -34,7 +35,7 @@ const blank = (areaKey: AreaKey = 'samui', businessType?: OperatorBusinessType |
   const category = categoryForBusinessType(businessType);
   return { name: businessName, category, areaKey, description: '', address: '', lat: Number.NaN,
     lng: Number.NaN, phone: '', email: '', openingHours: '', amenities: [], active: true,
-    serviceType: category === 'ไกด์นำเที่ยว' ? 'guide' : 'business', guideLanguages: [], guideSkills: [], guideTourStyles: [], guideLineId: '', guideStatus: 'not_required', guideProfilePhotoUrl: null };
+    serviceType: category === 'ไกด์นำเที่ยว' ? 'guide' : 'business', guideLanguages: [], guideSkills: [], guideTourStyles: [], lineId: '', guideStatus: 'not_required', guideProfilePhotoUrl: null };
 };
 
 /** Stored as names so existing guide profiles remain compatible; flags are presentation only. */
@@ -457,6 +458,25 @@ export function ShopManageScreen({ initialShopId, initialBusinessType, initialBu
   const profilePreviewSource = pendingCoverPhoto ? { uri: pendingCoverPhoto.uri }
     : savedCoverPhoto ? { uri: shopImageUri(savedCoverPhoto.url) }
       : initialBusinessType === 'restaurant' ? restaurantPreview : null;
+  /*
+    The same four things every kind of business is asked for, from core. The
+    donut below counts eight fields and says 62%; this says which of the four
+    that matter is missing and whether travellers can see the place yet, which
+    is the question an owner on their first day is actually asking.
+  */
+  const promoteProfile: PromoteProfile = {
+    name: form.name,
+    category: form.category,
+    description: form.description,
+    whereLabel: form.address,
+    // A guide has no premises - they meet people - so no address is asked for.
+    needsAddress: form.category !== 'ไกด์นำเที่ยว',
+    hasPhoto: form.category === 'ไกด์นำเที่ยว'
+      ? Boolean(pendingGuidePhoto || form.guideProfilePhotoUrl)
+      : Boolean(pendingCoverPhoto || savedCoverPhoto),
+    phone: form.phone,
+    lineId: form.lineId,
+  };
   const completionFields = [form.name, form.category, form.description, form.address, lat && lng, form.phone, form.email, pendingCoverPhoto || savedCoverPhoto];
   const profileCompletion = Math.round((completionFields.filter(Boolean).length / completionFields.length) * 100);
   const categoryLabel = (category: string) => t({ en: category === 'ไกด์นำเที่ยว' ? 'Tour guide' : category === 'ที่พัก' ? 'Accommodation' : category === 'ร้านอาหาร' ? 'Restaurant' : category === 'ร้านขายของ' ? 'Souvenirs & shopping' : category === 'เช่ารถ' ? 'Car rental' : category === 'เสริมสวย' ? 'Beauty' : category === 'ตัดผม' ? 'Haircut' : 'Other', th: category, zh: category === 'ไกด์นำเที่ยว' ? '导游' : category === 'ที่พัก' ? '住宿' : category === 'ร้านอาหาร' ? '餐厅' : category === 'ร้านขายของ' ? '伴手礼/购物' : category === 'เช่ารถ' ? '租车' : category === 'เสริมสวย' ? '美容' : category === 'ตัดผม' ? '理发' : '其他' });
@@ -521,6 +541,7 @@ export function ShopManageScreen({ initialShopId, initialBusinessType, initialBu
           <View style={{ flexDirection: windowWidth >= 1120 ? 'row' : 'column', alignItems: 'flex-start', gap: 16 }}>
             <View style={{ flex: 1, width: windowWidth >= 1120 ? undefined : '100%', backgroundColor: '#fff', borderRadius: 22, padding: windowWidth >= 700 ? 22 : 16, borderWidth: 1, borderColor: '#CDE3EA', shadowColor: '#123B64', shadowOpacity: 0.06, shadowRadius: 14, shadowOffset: { width: 0, height: 5 } }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 5 }}><View style={{ width: 42, height: 42, borderRadius: 13, backgroundColor: '#DDF4FA', alignItems: 'center', justifyContent: 'center' }}><Store size={22} color="#087DB8" /></View><View style={{ flex: 1 }}><Text style={{ fontSize: 21, fontWeight: '900', color: '#073B77' }}>{t({ en: 'Basic information', th: 'ข้อมูลพื้นฐาน', zh: '基本信息' })}</Text><Text style={{ color: '#60798A', fontSize: 12, marginTop: 2 }}>{t({ en: 'Information travellers will see on your public profile', th: 'ข้อมูลที่นักท่องเที่ยวจะเห็นบนหน้าโปรไฟล์ร้าน', zh: '旅客将在公开资料页看到的信息' })}</Text></View></View>
+        <View style={{ marginBottom: 16 }}><PromoteChecklist profile={promoteProfile} state={editing === 'new' ? 'unsaved' : form.active ? 'live' : 'hidden'} /></View>
         {selectedBusinessLabel && editing === 'new' ? <View style={{ marginBottom: 12 }}><Text style={{ color: '#123B64', fontWeight: '700', marginBottom: 6 }}>{t({ en: 'Registered business type', th: 'ประเภทผู้ประกอบการที่เลือก', zh: '注册商家类型' })}</Text><View style={[inputStyle, { backgroundColor: '#E9F6FA', borderColor: '#8CCFDC' }]}><Text style={{ color: '#005D82', fontWeight: '700' }}>{selectedBusinessLabel}</Text></View></View> : <>
           {dropdownHeader(t({ en: 'Service type', th: 'ประเภทบริการ', zh: '服务类型' }), form.category ? categoryLabel(form.category) : t({ en: 'Select service type', th: 'เลือกประเภทบริการ', zh: '选择服务类型' }), 'category')}
           {openDropdown === 'category' ? <View style={{ backgroundColor: '#F0F9FD', borderRadius: 12, marginBottom: 12, overflow: 'hidden' }}>{SHOP_CATEGORIES.map((category) => <Pressable key={category} onPress={() => { setForm((prev) => ({ ...prev, category, serviceType: category === 'ไกด์นำเที่ยว' ? 'guide' : 'business' })); setOpenDropdown(null); }} accessibilityRole="button" style={{ paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#D7EAF0' }}><Text style={{ color: form.category === category ? blue : '#123B64', fontWeight: form.category === category ? '700' : '400' }}>{categoryLabel(category)}{form.category === category ? ' ✓' : ''}</Text></Pressable>)}</View> : null}
@@ -547,9 +568,18 @@ export function ShopManageScreen({ initialShopId, initialBusinessType, initialBu
           <Pressable onPress={openCoordinatePicker} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, backgroundColor: '#E4F4F8' }}><MapPin size={16} color={blue} /><Text style={{ color: blue, fontWeight: '700' }}>{t({ en: 'Choose on map', th: 'เลือกจากแผนที่', zh: '在地图上选择' })}</Text></Pressable>
           <Pressable onPress={() => { if (here) { setLat(String(here.lat)); setLng(String(here.lng)); } else fail(t({ en: 'Could not get the device location.', th: 'ยังไม่ได้รับตำแหน่งจากอุปกรณ์', zh: '无法获取设备位置。' })); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 10 }}><MapPin size={16} color={blue} /><Text style={{ color: blue }}>{t({ en: 'Use current location', th: 'ใช้ตำแหน่งปัจจุบัน', zh: '使用当前位置' })}</Text></Pressable>
         </View></> : null}
-        {form.category === 'ไกด์นำเที่ยว' ? sectionTitle('Contact information', 'ช่องทางติดต่อ', '联系方式') : null}
-        <View style={{ flexDirection: windowWidth >= 720 ? 'row' : 'column', gap: 12 }}><View style={{ flex: 1 }}>{field(t({ en: 'Contact phone', th: 'เบอร์ติดต่อ', zh: '联系电话' }), 'phone')}</View><View style={{ flex: 1 }}>{field(t({ en: 'Email', th: 'อีเมล', zh: '邮箱' }), 'email')}</View></View>
-        {form.category === 'ไกด์นำเที่ยว' ? field('LINE ID', 'guideLineId', t({ en: 'Your LINE ID', th: 'LINE ID สำหรับติดต่อ', zh: '您的 LINE ID' })) : null}
+        {sectionTitle('Contact information', 'ช่องทางติดต่อ', '联系方式')}
+        {/*
+          LINE SITS BESIDE THE PHONE FOR EVERY KIND OF BUSINESS, not only a
+          guide. It used to be a guide-only field, which on this island is
+          backwards: a rental shop or a homestay answers LINE all day and lets
+          the phone ring. Asking a restaurant for an email address and not for
+          the handle its customers actually message was asking the wrong
+          question politely.
+        */}
+        <View style={{ flexDirection: windowWidth >= 720 ? 'row' : 'column', gap: 12 }}><View style={{ flex: 1 }}>{field(t({ en: 'Contact phone', th: 'เบอร์ติดต่อ', zh: '联系电话' }), 'phone')}</View><View style={{ flex: 1 }}>{field('LINE ID', 'lineId', t({ en: 'LINE ID, or paste your add-friend link', th: 'LINE ID หรือวางลิงก์เพิ่มเพื่อน', zh: 'LINE ID，或粘贴加好友链接' }))}</View></View>
+        <Text style={{ color: '#60798A', fontSize: 12, marginTop: -6, marginBottom: 12 }}>{t({ en: 'Phone or LINE - one is enough. Travellers see a button for each one you fill in.', th: 'ใส่เบอร์โทรหรือ LINE อย่างใดอย่างหนึ่งก็พอ นักท่องเที่ยวจะเห็นปุ่มติดต่อตามช่องทางที่กรอก', zh: '电话或 LINE 填一个即可。你填了哪个，旅客就会看到哪个按钮。' })}</Text>
+        {field(t({ en: 'Email', th: 'อีเมล', zh: '邮箱' }), 'email')}
         {form.category !== 'ไกด์นำเที่ยว' ? field(operatorCopy.hours, 'openingHours', '09:00-18:00') : null}
         {form.category !== 'ไกด์นำเที่ยว' ? <><Text style={{ color: '#123B64', fontWeight: '700', marginBottom: 6 }}>{operatorCopy.amenities}</Text><TextInput value={amenities} onChangeText={setAmenities} style={inputStyle} placeholder="Wi-Fi" /></> : null}
         <View style={{ marginTop: 18, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#D7EAF0' }}>
