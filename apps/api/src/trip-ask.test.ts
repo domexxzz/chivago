@@ -100,11 +100,17 @@ describe('a refusal on either side writes nothing', () => {
   test('the boat home does not take anybody to a room on the island', () => {
     assert.equal(refusal(boat({ crossingId: HOME.id, departTime: times(HOME)[0] })), 'not-to-island');
     nothingWritten();
+    const held = holdSeats(db, {
+      userId: ana, crossingId: HOME.id, departDate: SAILS, departTime: times(HOME)[0]!, seats: 1, now: NOW,
+    }).hold!;
+    assert.equal(refusal({ holdId: held.id }), 'not-to-island');
   });
   test('a boat that already left today', () => {
     const late = new Date('2027-01-19T16:59:00.000Z'); // 23:59
-    assert.equal(refusal(boat(), bed(), late), 'past');
+    assert.equal(refusal(boat(), bed(), late), 'left');
     nothingWritten();
+    const held = holdSeats(db, { userId: ana, ...boat(), now: NOW }).hold!;
+    assert.equal(refusal({ holdId: held.id }, bed(), late), 'left', 'seats held earlier are on the same boat');
   });
   test('somebody else’s seats are unknown, and stay theirs alone', () => {
     const other = `${ana}-b`;

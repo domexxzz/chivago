@@ -11,7 +11,7 @@ import { BedDouble, Ship } from 'lucide-react-native';
 import {
   BOAT_PIERS, CHECK_WHERE_THE_STAY_IS, MAX_MESSAGE, PROBLEM_LABEL, SEATS_PER_HOLD_MAX, TRIP_NIGHTS_MAX,
   TRIP_PAYS_TWO_SELLERS, draftStayMessage, goesToIsland, pierName, sailingsOn, strings,
-  type BoatPay, type CrossingToday, type ListingCard, type SeatHold, type TripBundleView, type Bilingual,
+  type BoatPay, type CrossingToday, type ListingCard, type SeatHold, type Bilingual,
 } from '@chivago/core';
 import { api } from '../../api/client.ts';
 import { Button } from '../../components/Button.tsx';
@@ -35,15 +35,15 @@ const crossingTitle = (today: CrossingToday): string => {
   return today.boat?.name ?? [name(today.crossing.fromPierId), name(today.crossing.toPierId)].filter(Boolean).join(' → ');
 };
 
-/** The boats page's own sentences: the fare, and what asking means on this boat. */
-const crossingLines = (today: CrossingToday): string[] =>
-  [today.says.fare, today.says.holding].filter((s): s is Bilingual => Boolean(s)).map((s) => t(s));
+/** The boats page's own sentences: the fare, and, on the one picked, what asking means. */
+const crossingLines = (today: CrossingToday, picked: boolean): string[] =>
+  [today.says.fare, picked ? today.says.holding : undefined].filter((s): s is Bilingual => Boolean(s)).map((s) => t(s));
 
 export function TripAskForm({ areaKey, holds, onSent, onOpenStays }: {
   areaKey: string;
   /** Seats this traveller already asked for and has not tied to anything. */
   holds: SeatHold[];
-  onSent: (tied: TripBundleView, says: Bilingual) => void;
+  onSent: () => void;
   onOpenStays: () => void;
 }) {
   const requireAccount = useRequireAccount();
@@ -60,9 +60,10 @@ export function TripAskForm({ areaKey, holds, onSent, onOpenStays }: {
   const [listingId, setListingId] = React.useState<string | null>(null);
   const [nights, setNights] = React.useState(1);
   /** Null until they write their own: until then the draft follows the form. */
-  const [ownWords, setOwnWords] = React.useState<string | null>(null);
+  const [own, setOwn] = React.useState<{ words: string; draft: string } | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const [failed, setFailed] = React.useState<string | null>(null);
+  /** A refusal answers what was sent, so it goes when the form moves on. */
+  const [failed, setFailed] = React.useState<{ error: string; unknown: boolean; about: string } | null>(null);
 
   const crossings = (boats.data?.crossings ?? []).filter((c) => goesToIsland(c.crossing));
   const stays = (listings.data ?? []).filter((l) => l.kind === 'stay');
@@ -76,25 +77,32 @@ export function TripAskForm({ areaKey, holds, onSent, onOpenStays }: {
   const date = held?.departDate ?? day;
   const sailsAt = held?.departTime ?? sailing?.at ?? null;
   const party = held?.seats ?? people;
-  const message = ownWords ?? (sailsAt ? t(draftStayMessage({ partySize: party, nights, sailsAt })) : '');
+  const draft = sailsAt ? t(draftStayMessage({ partySize: party, nights, sailsAt })) : '';
+  const message = own?.words ?? draft;
+  // Their words are theirs to change, but they may still name the old boat.
+  const outdated = own !== null && own.draft !== draft;
   const ready = sailsAt !== null && stay !== null && message.trim() !== '';
 
-  const send = async () => {
-    if (!ready || busy) return;
-    if (requireAccount()) return;
-    setBusy(true);
-    setFailed(null);
-    const res = await api.askTrip({
+  const trip = ready ? {
       boat: held ? { holdId: held.id } : {
         crossingId: today!.crossing.id, departDate: day, departTime: sailsAt, seats: people,
         ...(today!.boat ? { pay: pays.includes(pay) ? pay : pays[0] } : {}),
       },
       stay: { listingId: stay.id, forDate: date, partySize: party, message },
-    });
+  } : null;
+  const about = JSON.stringify(trip);
+
+  const send = async () => {
+    if (trip === null || busy) return;
+    if (requireAccount()) return;
+    setBusy(true);
+    setFailed(null);
+    const res = await api.askTrip(trip);
     setBusy(false);
-    if (res.ok) onSent(res.data.tied, res.data.says);
+    if (res.ok) { onSent(); return; }
     // Said here and not in a toast, so it stays beside the button it answers.
-    else setFailed(res.error);
+    // No reply is not a no: the request may have arrived and the answer not.
+    setFailed({ error: res.error, unknown: res.code === 'NETWORK' || res.code === 'TIMEOUT', about });
   };
 
   if (boats.loading || listings.loading) {
@@ -117,6 +125,7 @@ export function TripAskForm({ areaKey, holds, onSent, onOpenStays }: {
   return (
     <View>
       <Part icon={<Ship size={20} color={color.brand} strokeWidth={2.2} />} title={t({ en: '1. The boat', th: '1. เรือ', zh: '1. 船' })}>
+        <View accessibilityRole="radiogroup">
         {holds.map((h) => (
           <Choice
             key={h.id}
@@ -126,15 +135,16 @@ export function TripAskForm({ areaKey, holds, onSent, onOpenStays }: {
             onPress={() => setHoldId(h.id)}
           />
         ))}
-        {crossings.map((c) => (
-          <Choice
-            key={c.crossing.id}
-            title={crossingTitle(c)}
-            lines={crossingLines(c)}
-            on={held === null && today?.crossing.id === c.crossing.id}
-            onPress={() => { setHoldId(null); setCrossingId(c.crossing.id); }}
-          />
-        ))}
+        {crossings.map((c) => {
+          const on = held === null && today?.crossing.id === c.crossing.id;
+          return (
+            <Choice
+              key={c.crossing.id} title={crossingTitle(c)} lines={crossingLines(c, on)} on={on}
+              onPress={() => { setHoldId(null); setCrossingId(c.crossing.id); }}
+            />
+          );
+        })}
+        </View>
         {crossings.length === 0 && holds.length === 0 ? (
           <Body size={14} colour={color.neutral700} style={{ marginTop: 8 }}>
             {t({ en: 'No sailing to the island has been written down for this area yet.', th: 'พื้นที่นี้ยังไม่มีข้อมูลรอบเรือไปเกาะ', zh: '该地区尚无前往岛上的船班记录。' })}
@@ -174,11 +184,13 @@ export function TripAskForm({ areaKey, holds, onSent, onOpenStays }: {
         ) : (
           <>
             <Body size={13} colour={color.neutral700} style={{ marginTop: 8 }}>{t(CHECK_WHERE_THE_STAY_IS)}</Body>
+            <View accessibilityRole="radiogroup">
             {stays.map((s) => (
               <Choice key={s.id} title={t(s.title)} lines={stayLines(s)} on={stay?.id === s.id} onPress={() => setListingId(s.id)}>
                 {s.example ? <ExampleMark /> : null}
               </Choice>
             ))}
+            </View>
             <Count
               label={t({ en: 'Nights', th: 'จำนวนคืน', zh: '晚数' })}
               value={nights} max={TRIP_NIGHTS_MAX} onChange={setNights}
@@ -188,7 +200,7 @@ export function TripAskForm({ areaKey, holds, onSent, onOpenStays }: {
             <Label size={11} tracking={0} style={{ marginTop: 18 }}>{t({ en: 'Your message to them', th: 'ข้อความถึงที่พัก', zh: '给住宿方的留言' })}</Label>
             <TextInput
               value={message}
-              onChangeText={setOwnWords}
+              onChangeText={(words) => setOwn({ words, draft })}
               multiline
               maxLength={MAX_MESSAGE}
               accessibilityLabel={t({ en: 'Your message to them', th: 'ข้อความถึงที่พัก', zh: '给住宿方的留言' })}
@@ -197,12 +209,23 @@ export function TripAskForm({ areaKey, holds, onSent, onOpenStays }: {
                 minHeight: 110, fontSize: 15, lineHeight: 22, color: color.text, textAlignVertical: 'top',
               }}
             />
-            {ownWords !== null && ownWords.trim() === '' ? (
+            {outdated ? (
+              <View accessibilityLiveRegion="polite">
+                <Body size={13} colour={color.accent2} style={{ marginTop: 4 }}>
+                  {t({
+                    en: 'You changed the trip after writing this. Check the boat time, people and nights in it.',
+                    th: 'คุณเปลี่ยนทริปหลังเขียนข้อความนี้ ตรวจเวลาเรือ จำนวนคน และจำนวนคืนในข้อความอีกครั้ง',
+                    zh: '你写完留言后更改了行程，请核对其中的船班时间、人数和晚数。',
+                  })}
+                </Body>
+              </View>
+            ) : null}
+            {own !== null && own.words.trim() === '' ? (
               <Body size={13} colour={color.accent2} style={{ marginTop: 4 }}>{t(PROBLEM_LABEL.message)}</Body>
             ) : null}
-            {ownWords !== null ? (
+            {own !== null ? (
               <Pressable
-                accessibilityRole="button" onPress={() => setOwnWords(null)}
+                accessibilityRole="button" onPress={() => setOwn(null)}
                 accessibilityLabel={t({ en: 'Use the drafted message', th: 'ใช้ข้อความที่ร่างไว้', zh: '使用草稿留言' })}
                 style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }}
               >
@@ -234,10 +257,12 @@ export function TripAskForm({ areaKey, holds, onSent, onOpenStays }: {
           busyLabel={t({ en: 'Sending…', th: 'กำลังส่ง…', zh: '正在发送…' })}
           style={{ marginTop: 14 }}
         />
-        {failed ? (
+        {failed?.about === about ? (
           <View accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ marginTop: 8 }}>
             <Body size={14} colour={color.accent2}>
-              {`${failed} ${t({ en: 'Neither request was sent.', th: 'ยังไม่ได้ส่งคำขอไปทั้งสองฝ่าย', zh: '两边的请求都没有发送。' })}`}
+              {`${failed.error} ${t(failed.unknown
+                ? { en: 'We cannot tell if it was sent. Go back and check Your trips first.', th: 'ยังไม่แน่ใจว่าส่งไปหรือยัง กลับไปดูที่หน้าทริปของคุณก่อน', zh: '无法确定是否已发送，请先返回「你的行程」查看。' }
+                : { en: 'Neither request was sent.', th: 'ยังไม่ได้ส่งคำขอไปทั้งสองฝ่าย', zh: '两边的请求都没有发送。' })}`}
             </Body>
           </View>
         ) : null}

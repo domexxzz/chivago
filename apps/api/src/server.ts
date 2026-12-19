@@ -2522,6 +2522,7 @@ app.post('/trip-packages/ask', async (c) => {
     if (result.refused.because === 'not-to-island') {
       return fail(c, 'BAD_REQUEST', 'That crossing does not go to the island', 400);
     }
+    if (result.refused.because === 'left') return fail(c, 'SAILING_LEFT', 'That sailing has already left', 409);
     return holdRefused(c, result.refused.because);
   } catch (err) {
     if (err instanceof InvalidInquiry) {

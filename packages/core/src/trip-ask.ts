@@ -25,13 +25,18 @@ export const goesToIsland = (crossing: Pick<BoatCrossing, 'toPierId'>, piers: re
 const islandTime = (now: Date): string =>
   new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
 
+/** Whether a sailing is behind us on the island's clock, not the phone's. */
+export function hasLeft(date: string, time: string, now: Date = new Date()): boolean {
+  const today = islandDateKey(now);
+  return date < today || (date === today && time < islandTime(now));
+}
+
 /** The stated sailings still to leave on one island day, earliest first. */
 export function sailingsOn(crossing: BoatCrossing, date: string, now: Date = new Date()): BoatSailing[] {
-  const today = islandDateKey(now);
-  if (!isCalendarDate(date) || date < today) return [];
+  if (!isCalendarDate(date)) return [];
   const noon = new Date(`${date}T12:00:00+07:00`);
   return statedSailings(crossing)
-    .filter((s) => sailsOn(s, noon) && (date > today || s.at >= islandTime(now)))
+    .filter((s) => sailsOn(s, noon) && !hasLeft(date, s.at, now))
     .sort((a, b) => a.at.localeCompare(b.at));
 }
 

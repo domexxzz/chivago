@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import { BOAT_CROSSINGS, type BoatCrossing, type SeatHold } from './boat.ts';
 import type { InquiryState, InquiryView } from './inquiry.ts';
 import {
-  CHECK_WHERE_THE_STAY_IS, TRIP_PAYS_TWO_SELLERS, draftStayMessage, goesToIsland, sailingsOn,
+  CHECK_WHERE_THE_STAY_IS, TRIP_PAYS_TWO_SELLERS, draftStayMessage, goesToIsland, hasLeft, sailingsOn,
   sayAgreed, sayBoatHalf, sayStayHalf,
 } from './trip-ask.ts';
 import { bundleView } from './trip-bundle.ts';
@@ -50,6 +50,11 @@ describe('which boats can start a trip', () => {
     assert.deepEqual(at('2027-01-18'), ['14:00']);
     assert.deepEqual(at('2027-01-19'), ['08:00', '14:00']);
     assert.deepEqual(at('2027-01-23'), ['08:00', '11:00', '14:00'], 'Saturday has its own sailing');
+  });
+  it('a boat leaving this minute has not left', () => {
+    assert.equal(hasLeft('2027-01-18', '10:00', NOW), false);
+    assert.equal(hasLeft('2027-01-18', '09:59', NOW), true);
+    assert.equal(hasLeft('2027-01-19', '00:10', NOW), false);
   });
   it('offers nothing for a day gone by, or a day that is not one', () => {
     assert.deepEqual(at('2027-01-17'), []);

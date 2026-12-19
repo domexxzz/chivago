@@ -26,8 +26,8 @@ import { randomUUID } from 'node:crypto';
 import {
   BUNDLE_IS_NOT_A_BOOKING, BUNDLE_PROBLEM_LABEL, HALF_LABEL,
   boatStanding, bundleProblems, bundleView, stayStanding,
-  BOAT_CROSSINGS, goesToIsland, sailingsOn,
-  type BoatCrossing, type BundleProblem, type Localised, type TripBundle, type TripBundleView,
+  BOAT_CROSSINGS, goesToIsland, hasLeft,
+  type BoatCrossing, type BundleProblem, type Localised, type SeatHold, type TripBundle, type TripBundleView,
 } from '@chivago/core';
 
 import { row, rows, transact, type DB } from './db.ts';
@@ -178,7 +178,7 @@ export type TripBoatAsk =
   | { crossingId: string; departDate: string; departTime: string; seats: number; pay?: unknown };
 
 export type TripAskRefusal =
-  | { from: 'boat'; because: HoldRefusal | 'not-to-island' }
+  | { from: 'boat'; because: HoldRefusal | 'not-to-island' | 'left' }
   | { from: 'trip'; because: BundleRefusal };
 
 export type TripAskResult =
@@ -219,6 +219,8 @@ export function askTrip(
     return transact(db, (): TripAskResult => {
       const holdId = 'holdId' in args.boat
         ? args.boat.holdId : holdForTrip(db, args.userId, args.boat, now, catalogue);
+      const hold = holdsFor(db, args.userId).find((h) => h.id === holdId);
+      if (hold) checkItGetsThere(db, hold, now, catalogue);
       // Before the question is written, so a tour is named as one rather than
       // found out by the tie.
       const listing = listingById(db, args.stay.listingId);
@@ -238,16 +240,20 @@ export function askTrip(
 function holdForTrip(
   db: DB, userId: string, boat: Exclude<TripBoatAsk, { holdId: string }>, now: Date, catalogue: readonly BoatCrossing[],
 ): string {
-  const crossing = allCrossings(db, catalogue).find((c) => c.id === boat.crossingId);
-  if (crossing && !goesToIsland(crossing)) throw new TripNotAsked({ from: 'boat', because: 'not-to-island' });
   const held = holdSeats(db, { ...boat, userId, now }, catalogue);
   if (held.hold === null) throw new TripNotAsked({ from: 'boat', because: held.because! });
-  // `holdSeats` checks the day, not the clock. A boat that left this morning
-  // is no way to reach a room tonight.
-  if (crossing && !sailingsOn(crossing, boat.departDate, now).some((s) => s.at === boat.departTime)) {
-    throw new TripNotAsked({ from: 'boat', because: 'past' });
-  }
   return held.hold.id;
+}
+
+/**
+ * `holdSeats` checks the day and not the clock, and sells the way home too.
+ * Neither a boat that left this morning nor one leaving the island is a way to
+ * a room on it tonight. A crossing no longer offered has no direction to read.
+ */
+function checkItGetsThere(db: DB, hold: SeatHold, now: Date, catalogue: readonly BoatCrossing[]): void {
+  const crossing = allCrossings(db, catalogue).find((c) => c.id === hold.crossingId);
+  if (crossing && !goesToIsland(crossing)) throw new TripNotAsked({ from: 'boat', because: 'not-to-island' });
+  if (hasLeft(hold.departDate, hold.departTime, now)) throw new TripNotAsked({ from: 'boat', because: 'left' });
 }
 
 /**

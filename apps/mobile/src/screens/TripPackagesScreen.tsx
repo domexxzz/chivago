@@ -28,7 +28,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { BedDouble, Ship, Unlink } from 'lucide-react-native';
 import {
   BUNDLE_CANCELS_NEITHER_HALF, BUNDLE_IS_NOT_A_BOOKING,
-  BOAT_CROSSINGS, goesToIsland, islandDateKey, registeredBoatIdOf,
+  BOAT_CROSSINGS, goesToIsland, hasLeft, registeredBoatIdOf,
   type Bilingual, type SeatHold, type TravellerInquiry, type TripBundleView,
 } from '@chivago/core';
 import { api } from '../api/client.ts';
@@ -58,8 +58,8 @@ const tieable = (asked: TravellerInquiry): boolean =>
  * Seats that can still start a trip: not given back, not sailed, and headed
  * for the island. A registered boat's way home ends in `-back` (boat-desk.ts).
  */
-const startsATrip = (hold: SeatHold, today: string): boolean => {
-  if (hold.status !== 'open' || hold.departDate < today) return false;
+const startsATrip = (hold: SeatHold): boolean => {
+  if (hold.status !== 'open' || hasLeft(hold.departDate, hold.departTime)) return false;
   const surveyed = BOAT_CROSSINGS.find((c) => c.id === hold.crossingId);
   return surveyed ? goesToIsland(surveyed) : registeredBoatIdOf(hold.crossingId)?.direction !== 'back';
 };
@@ -88,7 +88,7 @@ export function TripPackagesScreen({ onBack, onToast, onOpenStays }: {
   const [asking, setAsking] = React.useState(false);
   // One already in a trip cannot be in another: the server would refuse it.
   const openHolds = (holds.data?.holds ?? [])
-    .filter((h) => startsATrip(h, islandDateKey(new Date())) && !tied.some((b) => b.holdId === h.id));
+    .filter((h) => startsATrip(h) && !tied.some((b) => b.holdId === h.id));
   const openStays = (asked.data ?? []).filter((i) => tieable(i) && !tied.some((b) => b.inquiryId === i.id));
 
   const untie = async (bundle: TripBundleView) => {
@@ -113,16 +113,15 @@ export function TripPackagesScreen({ onBack, onToast, onOpenStays }: {
     const heading = t({ en: 'A boat and a place to stay', th: 'เรือพร้อมที่พัก', zh: '船票加住宿' });
     return (
       <ScrollView key="ask" style={{ flex: 1, backgroundColor: color.bg }} keyboardShouldPersistTaps="handled">
-        <PushHeader context={title} onBack={() => setAsking(false)} />
+        <PushHeader context={title} onBack={() => { setAsking(false); packages.reload(); holds.reload(); asked.reload(); }} />
         <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: 40, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
           <Heading size={26} tracking={-0.4}>{heading}</Heading>
           <TripAskForm
             areaKey={area.key}
             holds={openHolds}
             onOpenStays={onOpenStays}
-            onSent={(_, says) => {
+            onSent={() => {
               setAsking(false);
-              setSaid(says);
               packages.reload(); holds.reload(); asked.reload();
             }}
           />
@@ -327,6 +326,7 @@ function TieSomething({ holds, stays, busy, onTie }: {
     <View style={{ marginTop: 26 }}>
       <Label>{t({ en: 'Tie two you already asked for', th: 'ผูกสองอย่างที่ขอไว้แล้ว', zh: '绑定已申请的两项' })}</Label>
       <View style={{ marginTop: 10, backgroundColor: color.surface, borderRadius: CARD, padding: 18, ...shadow.sm }}>
+        <View accessibilityRole="radiogroup">
         {holds.map((h) => (
           <Choice
             key={h.id}
@@ -336,13 +336,15 @@ function TieSomething({ holds, stays, busy, onTie }: {
             onPress={() => setHoldId(h.id)}
           />
         ))}
-        <View style={{ height: 10 }} />
+        </View>
+        <View accessibilityRole="radiogroup" style={{ marginTop: 10 }}>
         {stays.map((s) => (
           <Choice
             key={s.id} title={s.listing.operatorName} lines={[dayLabel(s.forDate)]}
             on={s.id === stay.id} onPress={() => setStayId(s.id)}
           />
         ))}
+        </View>
         <Button
           label="Tie these two" thai="ผูกสองส่วนนี้" chinese="绑定这两者" variant="secondary" icon={null}
           accessibilityLabel={t({ en: 'Tie the crossing to the place to stay', th: 'ผูกเรือเข้ากับที่พัก', zh: '把渡船与住宿绑定' })}

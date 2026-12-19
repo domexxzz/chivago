@@ -6,12 +6,13 @@
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement as h } from 'react';
+import { act } from 'react-test-renderer';
 
 import { BOAT_CROSSINGS, BOAT_PIERS, islandDateKey } from '@chivago/core';
 import { TripPackagesScreen } from '../src/screens/TripPackagesScreen.tsx';
 import { __setLocaleForTests } from '../src/i18n/locale.ts';
 import { __resetServerConfig } from '../src/state/server-config.ts';
-import { mountScreen, refuses, server } from './interact.ts';
+import { mountScreen, offline, refuses, server } from './interact.ts';
 
 const words = (en: string) => ({ en, th: en, zh: en });
 const today = (crossing: (typeof BOAT_CROSSINGS)[number]) => ({
@@ -82,7 +83,8 @@ describe('asking for a boat and a room in one press', () => {
     assert.equal(body.stay.partySize, 2);
     assert.match(body.stay.message, /2 people, 2 nights/);
     assert.ok(body.stay.message.includes(body.boat.departTime));
-    assert.match(ui.text(), /Asking is not a booking/);
+    assert.ok(!ui.labels().includes('Ask the boat and the property'), 'the form stayed open');
+    assert.match(ui.text(), /not a booking/);
   });
 
   test('says two sellers are paid, and never a total', async () => {
@@ -100,6 +102,30 @@ describe('asking for a boat and a room in one press', () => {
     await ui.press('Ask the boat and the property');
     assert.match(ui.text(), /Neither request was sent/);
     assert.ok(ui.labels().includes('Ask the boat and the property'), 'the form was lost');
+  });
+
+  test('no reply is not told as not sent', async () => {
+    const { ui } = await open({ 'POST /trip-packages/ask': offline() });
+    await ui.press(/Ask for a boat and a room/);
+    await ui.press(/^Sichang View rooms/);
+    await ui.press('Ask the boat and the property');
+    assert.match(ui.text(), /cannot tell if it was sent/);
+    assert.doesNotMatch(ui.text(), /Neither request was sent/);
+    await ui.press('One night more');
+    assert.doesNotMatch(ui.text(), /cannot tell if it was sent/, 'an old refusal stayed on a changed form');
+  });
+
+  test('their own words are kept, with a warning once the trip moves under them', async () => {
+    const { ui, asked } = await open();
+    await ui.press(/Ask for a boat and a room/);
+    await ui.press(/^Hilltop rooms/);
+    const box = ui.root.findAll((n) => n.props.accessibilityLabel === 'Your message to them' && n.props.onChangeText)[0]!;
+    await act(async () => { box.props.onChangeText('Two of us, late check-in please'); });
+    assert.doesNotMatch(ui.text(), /You changed the trip/);
+    await ui.press('One night more');
+    assert.match(ui.text(), /You changed the trip after writing this/);
+    await ui.press('Ask the boat and the property');
+    assert.equal((asked()[0]!.body as any).stay.message, 'Two of us, late check-in please');
   });
 
   test('seats already asked for are reused, with their own day and party', async () => {
