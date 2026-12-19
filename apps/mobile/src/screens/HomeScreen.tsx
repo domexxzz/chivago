@@ -87,7 +87,7 @@ export { questOrder } from './home/summary.ts';
 export { DOOR_MIN } from './home/doors.tsx';
 
 export function HomeScreen({
-  onOpenMap, onOpenQuests, onOpenWallet, onOpenMarket, onOpenFair, onOpenCampus, onOpenBuildings, onOpenBoats,
+  onOpenMap, onOpenQuests, onOpenWallet, onOpenMarket, onOpenFair, onOpenCampus, onOpenBuildings, onOpenBoats, onOpenBoatBack,
   onOpenImpact, onOpenConcierge, onOpenSafety, onOpenParty, onOpenProfile, onOpenPlace, onOpenStays, onOpenSummon, onOpenCommunity,
   onOpenDebrisReport, onToast, now = new Date(),
 }: {
@@ -124,6 +124,7 @@ export function HomeScreen({
   onOpenCampus?: () => void;
   /** The boats off this area. Absent where nothing about them is known. */
   onOpenBoats?: () => void;
+  onOpenBoatBack?: () => void;
   /** The campus's mapped buildings. Optional, and offered only where some are. */
   onOpenBuildings?: () => void;
   /** Photographing washed-up rubbish. The card draws itself only where somebody reads the reports. */
@@ -254,7 +255,7 @@ export function HomeScreen({
         And the boat, which on an island is not an alternative to the bus but
         the only way in. Draws nothing where no pier has been surveyed.
       */}
-      <Boat areaKey={area.key} onOpen={onOpenBoats} />
+      <Boat areaKey={area.key} onOpen={onOpenBoats} onBack={onOpenBoatBack} />
       <View style={{ height: CLIPS_DOOR_CLEAR }} />
       {/*
         The figures behind the mark: the real card, unfolded, in a sheet. Last

@@ -39,6 +39,7 @@ import { ALL_OF_THE_FAIR, FairScreen, type FairView } from './src/screens/FairSc
 import { ALL_OF_THE_CAMPUS, BuildingsScreen, type BuildingsView } from './src/screens/BuildingsScreen.tsx';
 import { CampusServicesScreen } from './src/screens/CampusServicesScreen.tsx';
 import { BoatScreen } from './src/screens/BoatScreen.tsx';
+import { BoatBackScreen } from './src/screens/BoatBackScreen.tsx';
 import { TripPackagesScreen } from './src/screens/TripPackagesScreen.tsx';
 import { PlaceScreen } from './src/screens/PlaceScreen.tsx';
 import { MissionsScreen } from './src/screens/MissionsScreen.tsx';
@@ -835,6 +836,7 @@ export default function App() {
             onOpenFair={openFair}
             onOpenCampus={() => nav.push('campus')}
             onOpenBoats={() => nav.push('boats')}
+            onOpenBoatBack={() => nav.push('boatBack')}
             onOpenBuildings={openBuildings}
             onOpenImpact={() => nav.push('impact')}
             onOpenConcierge={() => nav.push('concierge')}
@@ -1159,8 +1161,12 @@ export default function App() {
             onBack={nav.pop}
             onToast={toast.show}
             onOpenTrips={() => nav.push('tripPackages')}
+            onOpenBack={() => nav.push('boatBack')}
           />
         );
+
+      case 'boatBack':
+        return <BoatBackScreen onBack={nav.pop} onToast={toast.show} />;
 
       /*
         Reached from the boats page, not from Home. A package needs a seat
