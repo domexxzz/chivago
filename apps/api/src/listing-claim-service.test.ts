@@ -290,3 +290,76 @@ describe("core's field rules, held apart from any database", () => {
     assert.deepEqual(refusedFields(offered).sort(), ['description', 'image', 'rating']);
   });
 });
+
+describe('what the review of these pages found', () => {
+  const refuses = (code: string) => (err: unknown) => err instanceof ListingRefused && err.refusal.code === code;
+  const raw = (id: string) => db.prepare('SELECT * FROM unclaimed_listings WHERE id = ?').get(id) as Record<string, unknown>;
+
+  it('never shows a traveller how to reach the person claiming a page', () => {
+    const { id } = put('A', 'node/31');
+    askToClaim(db, id, { contact: '081-234-5678' }, NOW);
+
+    assert.equal(JSON.stringify(listingsInArea(db, 'koh-sichang')).includes('081-234-5678'), false);
+    assert.equal(claimsAwaitingDecision(db)[0]!.claimant_contact, '081-234-5678');
+  });
+
+  it('keeps the first claim when a second person asks before it is answered', () => {
+    const { id } = put('A', 'node/32');
+    askToClaim(db, id, { contact: 'the owner' }, NOW);
+
+    assert.throws(() => askToClaim(db, id, { contact: 'somebody else' }, NOW), refuses('CLAIM_ALREADY_WAITING'));
+    assert.equal(claimsAwaitingDecision(db)[0]!.claimant_contact, 'the owner');
+  });
+
+  it('only decides a claim that is waiting', () => {
+    const { id } = put('A', 'node/33');
+    assert.throws(() => settleClaim(db, id, 'สมชาย', { granted: true, shopId: null }, NOW), refuses('NO_CLAIM_WAITING'));
+
+    askToClaim(db, id, { contact: '081' }, NOW);
+    settleClaim(db, id, 'สมชาย', { granted: true, shopId: null }, NOW);
+    assert.throws(() => settleClaim(db, id, 'สมชาย', { granted: false, reason: 'late' }, NOW), refuses('NO_CLAIM_WAITING'));
+    assert.equal(raw(id).claim_state, 'claimed');
+  });
+
+  it('drops the contact of somebody whose claim was refused', () => {
+    const { id } = put('A', 'node/34');
+    askToClaim(db, id, { contact: '081' }, NOW);
+    settleClaim(db, id, 'สมชาย', { granted: false, reason: 'not the owner' }, NOW);
+
+    assert.equal(raw(id).claimant_contact, null);
+  });
+
+  it('keeps no way to reach anybody once a page is taken down', () => {
+    const { id } = put('A', 'node/35', { phone: '081-1', website: 'https://a.example', addressLine: '1', openingHours: '9-5' });
+    askToClaim(db, id, { contact: '081-2', note: 'call my brother 081-3' }, NOW);
+    requestRemoval(db, id, '', NOW);
+
+    const row = raw(id);
+    for (const key of ['phone', 'website', 'address_line', 'opening_hours', 'claimant_contact', 'claimant_note']) {
+      assert.equal(row[key], null, key);
+    }
+    assert.equal(row.source_ref, 'node/35');
+  });
+
+  it('refuses a source row with no id, because its removal could not be remembered', () => {
+    assert.throws(() => putUpListing(db, {
+      areaKey: 'koh-sichang',
+      facts: { name: 'R', category: 'amenity:cafe', lat: 13.158, lng: 100.809 },
+      source: { kind: 'register', licence: 'with permission', attribution: 'Municipality', ref: null, readOn: NOW },
+      lawfulBasis: BASIS,
+    }, NOW), refuses('SOURCE_REF_MISSING'));
+  });
+
+  it('refuses a point outside the area, and a page with no name', () => {
+    assert.throws(() => put('Chiang Mai cafe', 'node/36', { lat: 18.79, lng: 98.98 }), refuses('OUTSIDE_THE_AREA'));
+    assert.throws(() => put('  ', 'node/37'), refuses('FACTS_INCOMPLETE'));
+  });
+
+  it('keeps a web address and drops anything else a map calls a website', () => {
+    const bad = put('Bad', 'node/38', { website: 'javascript:alert(1)' });
+    const good = put('Good', 'node/39', { website: 'https://good.example/a' });
+
+    assert.equal(raw(bad.id).website, null);
+    assert.equal(raw(good.id).website, 'https://good.example/a');
+  });
+});

@@ -20,12 +20,16 @@
 
 import {
   REMOVAL_PROMISE_HOURS,
+  AREAS,
   checkSource,
   claimedLabel,
   factsOnly,
+  hasTheFacts,
+  inArea,
   isPublishable,
   unclaimedRefusal,
   refusedFields,
+  webLink,
   type ListingClaimState,
   type ListingFacts,
   type UnclaimedRefusal,
@@ -105,7 +109,10 @@ export function putUpListing(
   if (refusal) throw new ListingRefused(refusal);
 
   const dropped = refusedFields(input.facts);
-  const facts = factsOnly(input.facts) as ListingFacts;
+  const facts = factsOnly(input.facts);
+  if (!hasTheFacts(facts)) throw new ListingRefused(unclaimedRefusal('FACTS_INCOMPLETE'));
+  const area = AREAS.find((one) => one.key === input.areaKey);
+  if (!area || !inArea(area, facts)) throw new ListingRefused(unclaimedRefusal('OUTSIDE_THE_AREA'));
 
   if (input.source.ref !== null) {
     const seen = db.prepare(
@@ -123,19 +130,22 @@ export function putUpListing(
   ).run(
     id, input.areaKey, facts.name, facts.nameTh ?? null, facts.category, facts.lat, facts.lng,
     facts.addressLine ?? null, facts.phone ?? null, facts.openingHours ?? null,
-    facts.website ?? null, input.source.kind, input.source.licence, input.source.attribution,
+    webLink(facts.website), input.source.kind, input.source.licence, input.source.attribution,
     input.source.ref, input.source.readOn, input.lawfulBasis.trim(), now,
   );
   return { id, refused: dropped, alreadyThere: false };
 }
 
-/** What a traveller may see, with its state beside it. Removed pages never appear. */
-export function listingsInArea(db: DB, areaKey: string): (ListingRow & {
-  state: ReturnType<typeof claimedLabel>;
-})[] {
+export type PublicListing = Omit<ListingRow, 'claimant_contact'> & { state: ReturnType<typeof claimedLabel> };
+
+/**
+ * What a traveller may see, with its state beside it. Removed pages never appear,
+ * and neither does how to reach whoever is claiming one: they told us, not everybody.
+ */
+export function listingsInArea(db: DB, areaKey: string): PublicListing[] {
   return rows<ListingRow>(
     db.prepare(`${SELECT} WHERE area_key = ? AND claim_state <> 'removed' ORDER BY name`).all(areaKey),
-  ).map((row) => ({ ...row, state: claimedLabel(row.claim_state) }));
+  ).map(({ claimant_contact: _private, ...row }) => ({ ...row, state: claimedLabel(row.claim_state) }));
 }
 
 /** Every attribution that has to appear wherever this area's listings are shown. */
@@ -169,9 +179,11 @@ export function askToClaim(
 ): { state: ListingClaimState } {
   const row = db.prepare('SELECT claim_state FROM unclaimed_listings WHERE id = ?')
     .get(listingId) as { claim_state: ListingClaimState } | undefined;
-  if (!row) throw new ListingRefused(unclaimedRefusal('ALREADY_REMOVED'));
+  if (!row) throw new ListingRefused(unclaimedRefusal('LISTING_NOT_FOUND'));
   if (row.claim_state === 'removed') throw new ListingRefused(unclaimedRefusal('ALREADY_REMOVED'));
   if (row.claim_state === 'claimed') throw new ListingRefused(unclaimedRefusal('ALREADY_CLAIMED'));
+  // A second request must not write over the first one's contact before anybody answers it.
+  if (row.claim_state === 'claim_pending') throw new ListingRefused(unclaimedRefusal('CLAIM_ALREADY_WAITING'));
   if (input.contact.trim() === '') {
     throw new ListingRefused(unclaimedRefusal('CLAIMANT_IS_NOT_REACHABLE'));
   }
@@ -199,23 +211,26 @@ export function settleClaim(
   outcome: { granted: true; shopId: string | null } | { granted: false; reason: string },
   now: string = new Date().toISOString(),
 ): { state: ListingClaimState } {
-  if (decidedBy.trim() === '') throw new ListingRefused(unclaimedRefusal('NO_LAWFUL_BASIS'));
+  if (decidedBy.trim() === '') throw new ListingRefused(unclaimedRefusal('DECIDER_NOT_NAMED'));
   const row = db.prepare('SELECT claim_state FROM unclaimed_listings WHERE id = ?')
     .get(listingId) as { claim_state: ListingClaimState } | undefined;
-  if (!row || row.claim_state === 'removed') {
-    throw new ListingRefused(unclaimedRefusal('ALREADY_REMOVED'));
-  }
+  if (!row) throw new ListingRefused(unclaimedRefusal('LISTING_NOT_FOUND'));
+  if (row.claim_state === 'removed') throw new ListingRefused(unclaimedRefusal('ALREADY_REMOVED'));
+  // Only a waiting claim can be decided: no page becomes "confirmed by the owner" with no owner asking.
+  if (row.claim_state !== 'claim_pending') throw new ListingRefused(unclaimedRefusal('NO_CLAIM_WAITING'));
 
   const state: ListingClaimState = outcome.granted ? 'claimed' : 'unclaimed';
   db.prepare(
     `UPDATE unclaimed_listings
         SET claim_state = ?, claimed_shop_id = ?, claim_settled_at = ?,
+            claimant_contact = CASE WHEN ? = 'claimed' THEN claimant_contact END,
             claimant_note = coalesce(claimant_note || ' | ', '') || ?
       WHERE id = ?`,
   ).run(
     state,
     outcome.granted ? outcome.shopId : null,
     now,
+    state,
     outcome.granted ? `granted by ${decidedBy.trim()}` : `refused by ${decidedBy.trim()}: ${outcome.reason}`,
     listingId,
   );
@@ -227,7 +242,10 @@ export function settleClaim(
  *
  * No approval step and no reason required from them: a right that needs
  * permission is not a right. The row stays so the next seeding run knows not
- * to put it back.
+ * to put it back, but only as a name and a source id: the phone, the address
+ * and whoever claimed it are the personal data the owner is asking us to drop.
+ *
+ * IT DOES NOT CHECK WHO IS ASKING. A route on top of this has to.
  */
 export function requestRemoval(
   db: DB,
@@ -237,13 +255,15 @@ export function requestRemoval(
 ): { state: ListingClaimState; promisedWithinHours: number } {
   const row = db.prepare('SELECT claim_state FROM unclaimed_listings WHERE id = ?')
     .get(listingId) as { claim_state: ListingClaimState } | undefined;
-  if (!row) throw new ListingRefused(unclaimedRefusal('ALREADY_REMOVED'));
+  if (!row) throw new ListingRefused(unclaimedRefusal('LISTING_NOT_FOUND'));
   if (row.claim_state === 'removed') {
     return { state: 'removed', promisedWithinHours: REMOVAL_PROMISE_HOURS };
   }
   db.prepare(
     `UPDATE unclaimed_listings
-        SET claim_state = 'removed', removed_at = ?, removal_reason = ?
+        SET claim_state = 'removed', removed_at = ?, removal_reason = ?,
+            phone = NULL, website = NULL, address_line = NULL, opening_hours = NULL,
+            claimant_contact = NULL, claimant_note = NULL
       WHERE id = ?`,
   ).run(now, reason.trim() || 'asked by the owner', listingId);
   return { state: 'removed', promisedWithinHours: REMOVAL_PROMISE_HOURS };

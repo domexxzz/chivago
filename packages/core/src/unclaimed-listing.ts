@@ -173,6 +173,18 @@ export function factsOnly(input: Record<string, unknown>): Partial<ListingFacts>
   return out as Partial<ListingFacts>;
 }
 
+/** Whether there is enough here to make a page: a name, a kind and a real point. */
+export function hasTheFacts(facts: Partial<ListingFacts>): facts is ListingFacts {
+  const text = (value: unknown) => typeof value === 'string' && value.trim() !== '';
+  return text(facts.name) && text(facts.category) && Number.isFinite(facts.lat) && Number.isFinite(facts.lng);
+}
+
+/** A link a page may open, or null. A public map can be edited by anybody. */
+export function webLink(value: string | null | undefined): string | null {
+  const link = value?.trim() ?? '';
+  return /^https?:\/\/\S+$/i.test(link) ? link : null;
+}
+
 /** Fields a source offered that this module refuses to store. */
 export function refusedFields(input: Record<string, unknown>): string[] {
   const allowed = new Set<string>(FACT_FIELDS);
@@ -187,7 +199,13 @@ export interface UnclaimedRefusal {
     | 'OUTSIDE_THE_AREA'
     | 'ALREADY_CLAIMED'
     | 'ALREADY_REMOVED'
-    | 'CLAIMANT_IS_NOT_REACHABLE';
+    | 'CLAIMANT_IS_NOT_REACHABLE'
+    | 'CLAIM_ALREADY_WAITING'
+    | 'NO_CLAIM_WAITING'
+    | 'DECIDER_NOT_NAMED'
+    | 'SOURCE_REF_MISSING'
+    | 'FACTS_INCOMPLETE'
+    | 'LISTING_NOT_FOUND';
   message: Bilingual;
 }
 
@@ -227,6 +245,36 @@ const REFUSALS: Record<UnclaimedRefusal['code'], Bilingual> = {
     th: 'คำขอเป็นเจ้าของต้องมีช่องทางติดต่อผู้ขอ',
     zh: '认领申请须留下联系方式。',
   },
+  CLAIM_ALREADY_WAITING: {
+    en: 'Someone has already asked to claim this page. A person has to answer that first.',
+    th: 'มีผู้ขอเป็นเจ้าของหน้านี้อยู่แล้ว ต้องมีคนตอบคำขอนั้นก่อน',
+    zh: '已有人申请认领此页面，须先由人工答复。',
+  },
+  NO_CLAIM_WAITING: {
+    en: 'There is no claim on this page waiting for an answer.',
+    th: 'หน้านี้ไม่มีคำขอเป็นเจ้าของที่รอคำตอบ',
+    zh: '此页面没有待答复的认领申请。',
+  },
+  DECIDER_NOT_NAMED: {
+    en: 'Name the person who decided this claim.',
+    th: 'ต้องระบุชื่อผู้ตัดสินคำขอนี้',
+    zh: '须注明作出决定的人员姓名。',
+  },
+  SOURCE_REF_MISSING: {
+    en: 'This source needs an id for each business, so a page taken down is not put back.',
+    th: 'แหล่งนี้ต้องมีรหัสของแต่ละธุรกิจ เพื่อไม่ให้หน้าที่นำออกแล้วกลับขึ้นมา',
+    zh: '此来源须为每家商户提供编号，以免已下架的页面再次出现。',
+  },
+  FACTS_INCOMPLETE: {
+    en: 'A page needs a name, a kind of business and a point on the map.',
+    th: 'หน้าธุรกิจต้องมีชื่อ ประเภทธุรกิจ และพิกัด',
+    zh: '页面须有名称、商户类型和坐标。',
+  },
+  LISTING_NOT_FOUND: {
+    en: 'There is no such page.',
+    th: 'ไม่พบหน้านี้',
+    zh: '找不到此页面。',
+  },
 };
 
 export function unclaimedRefusal(code: UnclaimedRefusal['code']): UnclaimedRefusal {
@@ -244,9 +292,11 @@ export function checkSource(source: ListingSource, lawfulBasis: string): Unclaim
   if (!(SOURCE_KINDS as readonly string[]).includes(source.kind)) {
     return unclaimedRefusal('SOURCE_NOT_ALLOWED');
   }
-  if (source.kind !== 'owner' && source.attribution.trim() === '') {
+  if (source.kind !== 'owner' && (source.attribution.trim() === '' || source.licence.trim() === '')) {
     return unclaimedRefusal('MISSING_ATTRIBUTION');
   }
+  // Without an id a removed page cannot be recognised when the source is read again.
+  if (source.kind !== 'owner' && !source.ref?.trim()) return unclaimedRefusal('SOURCE_REF_MISSING');
   if (lawfulBasis.trim().length < 10) return unclaimedRefusal('NO_LAWFUL_BASIS');
   return null;
 }
