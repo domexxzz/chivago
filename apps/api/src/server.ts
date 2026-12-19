@@ -2290,7 +2290,7 @@ app.get('/boats/holds', (c) => ok(c, { holds: holdsFor(db, userId(c)) }));
  */
 app.post('/boats/:crossingId/holds', async (c) => {
   const body = await c.req.json().catch(() => ({})) as {
-    departDate?: unknown; departTime?: unknown; seats?: unknown; pay?: unknown;
+    departDate?: unknown; departTime?: unknown; seats?: unknown; pay?: unknown; seatIds?: unknown;
   };
   if (typeof body.departDate !== 'string' || typeof body.departTime !== 'string') {
     return fail(c, 'BAD_REQUEST', 'departDate and departTime are required', 400);
@@ -2302,6 +2302,7 @@ app.post('/boats/:crossingId/holds', async (c) => {
     departTime: body.departTime,
     seats: typeof body.seats === 'number' ? body.seats : 1,
     pay: body.pay,
+    seatIds: body.seatIds,
   });
   switch (result.because) {
     case 'unknown-crossing': return fail(c, 'NOT_FOUND', 'No such crossing', 404);
@@ -2313,6 +2314,8 @@ app.post('/boats/:crossingId/holds', async (c) => {
     case 'full': return fail(c, 'SAILING_FULL', 'That sailing is full', 409);
     case 'already-held': return fail(c, 'ALREADY_HELD', 'You already hold seats on that sailing', 409);
     case 'bad-pay': return fail(c, 'BAD_PAY', 'This boat does not take that way of paying', 400);
+    case 'bad-seats': return fail(c, 'BAD_REQUEST', 'seatIds must be different seats on this boat, no more than the party', 400);
+    case 'seat-taken': return fail(c, 'SEAT_TAKEN', 'Somebody else picked one of those seats', 409);
     default: return ok(c, result);
   }
 });

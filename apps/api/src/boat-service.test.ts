@@ -84,6 +84,52 @@ describe('the shipped catalogue serves one island and invents nothing for the re
   });
 });
 
+describe('picking a seat on a boat whose layout is known', () => {
+  const ferry = { crossingId: 'xing-ko-loy-to-sichang', departTime: '16:00' };
+  const picked = () => crossingsForArea(db, 'koh-sichang', new Date('2026-12-19T08:30:00.000Z'))
+    .find((x) => x.crossing.id === ferry.crossingId)!;
+
+  test('the pick is kept, shown to the next traveller, and still only a request', () => {
+    const { hold, says } = holdSeats(db, ask({ ...ferry, seatIds: ['L4C', 'L4D'] }));
+    assert.deepEqual(hold?.seatIds, ['L4C', 'L4D']);
+    assert.equal(hold?.wasCounted, false, 'a pick turned a request into a reservation');
+    assert.match(says.en, /not a reserved seat/);
+    assert.deepEqual(holdsFor(db, 'rider-a')[0]?.seatIds, ['L4C', 'L4D']);
+    assert.equal(picked().next?.at, '16:00');
+    assert.deepEqual(picked().seatsPicked, ['L4C', 'L4D']);
+  });
+
+  test('two travellers cannot be given the same seat, and a refusal stores nothing', () => {
+    holdSeats(db, ask({ ...ferry, seatIds: ['L4C'] }));
+    const second = holdSeats(db, ask({ ...ferry, userId: 'rider-b', seatIds: ['L4D', 'L4C'] }));
+    assert.equal(second.because, 'seat-taken');
+    assert.deepEqual(holdsFor(db, 'rider-b'), []);
+  });
+
+  test('the same seat is free on another sailing, another day and the way back', () => {
+    holdSeats(db, ask({ ...ferry, seatIds: ['L4C'] }));
+    for (const other of [
+      { departTime: '17:00' }, { departDate: '2026-12-20' }, { crossingId: 'xing-sichang-to-ko-loy' },
+    ]) {
+      assert.equal(holdSeats(db, ask({ ...ferry, userId: 'rider-b', seatIds: ['L4C'], ...other })).because, null);
+    }
+  });
+
+  test('giving the seats back frees the pick', () => {
+    const { hold } = holdSeats(db, ask({ ...ferry, seatIds: ['U1A'] }));
+    cancelHold(db, { userId: 'rider-a', holdId: hold!.id, now: noon });
+    assert.equal(holdSeats(db, ask({ ...ferry, userId: 'rider-b', seatIds: ['U1A'] })).because, null);
+  });
+
+  test('seats that are not on the boat are refused, and no pick is still fine', () => {
+    for (const seatIds of [['L14A'], ['L1A', 'L1A'], ['L1A', 'L1B', 'L1C'], 'L1A', { 0: 'L1A' }]) {
+      assert.equal(holdSeats(db, ask({ ...ferry, seatIds })).because, 'bad-seats', JSON.stringify(seatIds));
+    }
+    assert.equal(holdSeats(db, ask({ seatIds: ['L1A'] }), [crossing()]).because, 'bad-seats');
+    assert.deepEqual(holdSeats(db, ask(ferry)).hold?.seatIds, []);
+  });
+});
+
 describe('what a screen is told about a crossing today', () => {
   test('the next stated sailing, who said it, and that payment is at the pier', () => {
     const [today] = crossingsForArea(db, 'koh-sichang', noon, [crossing()]);

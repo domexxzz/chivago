@@ -10,27 +10,21 @@
  * write a friendlier one. The friendlier one is the one that leaves somebody
  * at a pier holding a seat that was never held.
  *
- * WHAT IT LOOKS LIKE TODAY: an empty list, because nobody on this team has
- * stood at the Si Racha pier and written the sailings down yet - the field
- * trip is 18-20 December (docs/87). So the screen's most important state is
- * the one with no crossings in it, and the thing it must not say there is
- * "no boats". It has not looked. The pier it HAS surveyed is shown, with its
- * position, because that much is known and checkable.
- *
- * The screen exists before the data on purpose: on the 20th somebody adds
- * rows to `BOAT_CROSSINGS` and this fills in, rather than a screen being
- * written in a hurry against data that has just arrived.
+ * AN AREA WITH NO CROSSINGS MUST NOT SAY "NO BOATS". Nobody has looked, which
+ * is a different thing. Any pier that has been surveyed is still shown, with
+ * its position, because that much is known and checkable.
  */
 
 import React from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
-import { Anchor, ArrowRight, Ship, Clock, MapPin, MessageCircle, Users } from 'lucide-react-native';
+import { Linking, Pressable, ScrollView, View } from 'react-native';
+import { Anchor, ArrowRight, Ship, Clock, MapPin, MessageCircle, Phone, Ticket, Users } from 'lucide-react-native';
 import {
   SEATS_PER_HOLD_MAX, islandDateKey, registeredBoatIdOf,
   type Bilingual, type BoatPay, type BoatPier, type CrossingToday, type SeatHold,
-  pierName,
+  pierName, saySeat,
 } from '@chivago/core';
 import { BoatTicket, PayChoice } from './boat/BoatTicket.tsx';
+import { SeatPicker } from './boat/SeatPicker.tsx';
 import { TravellerChats, TravellerThread } from './boat/Threads.tsx';
 import { api } from '../api/client.ts';
 import { PushHeader } from '../components/Shell.tsx';
@@ -79,6 +73,15 @@ export function BoatScreen({ onBack, onToast, onOpenTrips }: {
     something true - so it reads as a line of text, not a red banner.
   */
   const [said, setSaid] = React.useState<Bilingual | null>(null);
+  /*
+    Seats tapped on the plan. Optional. Per SAILING: when the 08:00 leaves and
+    the screen moves on to the 09:00, its seats are a different plan. A seat
+    somebody else has since picked is dropped, so it shows as theirs.
+  */
+  const [picks, setPicks] = React.useState<Record<string, string[]>>({});
+  const sailingKey = (today: CrossingToday) => `${today.crossing.id} ${today.next?.at ?? ''}`;
+  const picksFor = (today: CrossingToday) =>
+    (picks[sailingKey(today)] ?? []).filter((id) => !today.seatsPicked?.includes(id));
   /** How each registered boat will be paid, per crossing like the party. */
   const [pay, setPay] = React.useState<Record<string, BoatPay>>({});
   /**
@@ -99,14 +102,23 @@ export function BoatScreen({ onBack, onToast, onOpenTrips }: {
     const res = await api.holdSeats(
       today.crossing.id, islandDateKey(new Date()), sailing.at, seats,
       today.boat ? pay[today.crossing.id] ?? 'cash' : undefined,
+      picksFor(today),
     );
     setWorking(null);
     // A refusal arrives with `says` in the body; a transport failure does not.
     if (res.ok) {
       setSaid(res.data.says);
-      if (res.data.hold) { holds.reload(); boats.reload(); }
+      if (res.data.hold) {
+        setPicks((p) => ({ ...p, [sailingKey(today)]: [] }));
+        holds.reload(); boats.reload();
+      }
     } else {
       onToast(res.error);
+      // The plan on screen is out of date: somebody picked one of these first.
+      if (res.code === 'SEAT_TAKEN') {
+        setPicks((p) => ({ ...p, [sailingKey(today)]: [] }));
+        boats.reload();
+      }
     }
   };
 
@@ -156,7 +168,12 @@ export function BoatScreen({ onBack, onToast, onOpenTrips }: {
               piers={piers}
               busy={working === today.crossing.id}
               seats={Math.min(party[today.crossing.id] ?? 1, partyCeiling(today.seatsLeft))}
-              onSeats={(n) => setParty((p) => ({ ...p, [today.crossing.id]: n }))}
+              onSeats={(n) => {
+                setParty((p) => ({ ...p, [today.crossing.id]: n }));
+                setPicks((p) => ({ ...p, [sailingKey(today)]: picksFor(today).slice(0, n) }));
+              }}
+              picks={picksFor(today)}
+              onPicks={(ids) => setPicks((p) => ({ ...p, [sailingKey(today)]: ids }))}
               pay={pay[today.crossing.id] ?? 'cash'}
               onPay={(next) => setPay((p) => ({ ...p, [today.crossing.id]: next }))}
               onAsk={(n) => { void ask(today, n); }}
@@ -290,9 +307,9 @@ function Direction({ from, to }: { from: BoatPier | undefined; to: BoatPier | un
   );
 }
 
-function Crossing({ today, piers, busy, seats, onSeats, pay, onPay, onAsk, onChat }: {
+function Crossing({ today, piers, busy, seats, onSeats, picks, onPicks, pay, onPay, onAsk, onChat }: {
   today: CrossingToday; piers: BoatPier[]; busy: boolean; seats: number;
-  onSeats: (n: number) => void; pay: BoatPay; onPay: (pay: BoatPay) => void; onAsk: (n: number) => void;
+  onSeats: (n: number) => void; picks: string[]; onPicks: (ids: string[]) => void; pay: BoatPay; onPay: (pay: BoatPay) => void; onAsk: (n: number) => void;
   onChat: (boat: { id: string; name: string }) => void;
 }) {
   /* Only a registered boat has somebody to answer; the catalogue's crossings have nobody. */
@@ -336,6 +353,8 @@ function Crossing({ today, piers, busy, seats, onSeats, pay, onPay, onAsk, onCha
         <Clock size={18} color={color.brand} strokeWidth={2.2} />
         <Label>{t(today.says.departures)}</Label>
       </View>
+
+      <FareAndSeller today={today} />
 
       {/*
         The seat line. A number ONLY when the server sent one: `seatsLeft` is
@@ -384,6 +403,10 @@ function Crossing({ today, piers, busy, seats, onSeats, pay, onPay, onAsk, onCha
             */
             limitIsTheRequest={today.seatsLeft === null && seats >= ceiling}
           />
+          {/* Sent only for a boat whose layout is known. */}
+          {today.seatsPicked ? (
+            <SeatPicker taken={today.seatsPicked} picks={picks} party={seats} onPicks={onPicks} />
+          ) : null}
           <Button
             /*
               "a seat" at one, never "1 seats". The count also goes in the
@@ -401,6 +424,46 @@ function Crossing({ today, piers, busy, seats, onSeats, pay, onPay, onAsk, onCha
         </>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * What it costs and who to ring, each only when somebody has stated it. An
+ * unstated fare draws nothing: "fare unknown" on a boat people pay for every
+ * day reads as a fault, and a guess is worse.
+ */
+function FareAndSeller({ today }: { today: CrossingToday }) {
+  const { operator } = today;
+  const seller = operator ? t(pierName(operator)) : '';
+  return (
+    <>
+      {today.says.fare ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 }}>
+          <Ticket size={16} color={color.neutral700} strokeWidth={2} />
+          <Body size={14} colour={color.text} style={{ flex: 1 }}>{t(today.says.fare)}</Body>
+        </View>
+      ) : null}
+      {operator ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t({
+            en: `Call ${seller} ${operator.contact}`,
+            th: `โทรหา ${seller} ${operator.contact}`,
+            zh: `致电 ${seller} ${operator.contact}`,
+          })}
+          onPress={() => void Linking.openURL(`tel:${operator.contact.replace(/\D/g, '')}`)}
+          style={({ pressed }) => ({
+            flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, marginTop: 4, opacity: pressed ? 0.6 : 1,
+          })}
+        >
+          <Phone size={16} color={color.brand} strokeWidth={2.2} />
+          <View style={{ flex: 1 }}>
+            <Body size={14} colour={color.text}>{seller}</Body>
+            <Body size={14} colour={color.brand}>{operator.contact}</Body>
+          </View>
+        </Pressable>
+      ) : null}
+    </>
   );
 }
 
@@ -442,16 +505,15 @@ function Party({ at, seats, ceiling, limitIsTheRequest, onSeats }: {
       </View>
       {limitIsTheRequest ? (
         /*
-          THE SENTENCE THAT KEEPS TWELVE OFF THE BOAT. Nobody has counted
-          this boat, so the only honest thing twelve can be about is the
-          request. Worded so it cannot be read as "the boat takes twelve",
-          which is the number this app does not have.
+          THE SENTENCE THAT KEEPS TWELVE OFF THE BOAT. Nobody holds seats
+          here, so the only honest thing twelve can be about is the request.
+          Worded so it cannot be read as "the boat takes twelve".
         */
         <Body size={13} colour={color.neutral700} style={{ marginTop: 8 }}>
           {t({
-            en: `You can ask for up to ${SEATS_PER_HOLD_MAX} people at a time. That is a limit on the request, not on the boat — nobody has counted this one.`,
-            th: `ขอได้ครั้งละไม่เกิน ${SEATS_PER_HOLD_MAX} คน เป็นข้อจำกัดของการขอ ไม่ใช่ของเรือ — เรือลำนี้ยังไม่มีใครนับ`,
-            zh: `每次最多可请求 ${SEATS_PER_HOLD_MAX} 人。这是请求的上限，不是船的上限 — 这条船无人清点过。`,
+            en: `You can ask for up to ${SEATS_PER_HOLD_MAX} people at a time. That is a limit on the request, not on the boat.`,
+            th: `ขอได้ครั้งละไม่เกิน ${SEATS_PER_HOLD_MAX} คน เป็นข้อจำกัดของการขอ ไม่ใช่ของเรือ`,
+            zh: `每次最多可请求 ${SEATS_PER_HOLD_MAX} 人。这是请求的上限，不是船的上限。`,
           })}
         </Body>
       ) : null}
@@ -532,6 +594,12 @@ function MyHolds({ holds, busy, onGive }: {
                     zh: `已请求 ${held.seats} 个 — 这是请求，而非已预留座位。请在码头付款。`,
                   })}
             </Body>
+            {open && held.seatIds?.length ? (
+              <Body size={14} colour={color.text} style={{ marginTop: 6 }}>
+                {t({ en: 'Seats you would like: ', th: 'ที่นั่งที่อยากได้: ', zh: '想要的座位：' })}
+                {held.seatIds.map((id) => t(saySeat(id))).join(' · ')}
+              </Body>
+            ) : null}
             <BoatTicket held={held} />
             {/*
               Giving seats back cannot give money back: the app never had it.

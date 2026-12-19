@@ -87,16 +87,14 @@ export type Baseline = typeof BASELINE;
  * WHICH AREAS HAVE A SOURCED BASELINE. Samui, and only Samui.
  *
  * Koh Sichang is absent on purpose, and absence is the answer rather than a
- * gap waiting to be filled with something plausible. The crossings in
- * `boat.ts` already carry `fare: null` because the provincial page states no
- * fare and the 40 / 50 / 60-baht figures in circulation come from blogs that
- * contradict each other. Putting any of them here would turn a number nobody
- * published into a band the traveller books on - and `esg.ts` refuses to
+ * gap waiting to be filled with something plausible. `boat.ts` carries one
+ * stated fare, 60 baht going over, off a ticket read on 19 Dec 2026. One
+ * ticket on one day is a price, not a season: putting it here would turn it
+ * into a forecast band the traveller books on - and `esg.ts` refuses to
  * print a carbon figure for exactly this reason.
  *
- * Filling this in needs somebody to come back from the island with a stated
- * fare and a stated room rate, which is what the 18-20 December field trip is
- * for. Until then the honest answer is that we do not know.
+ * Filling this in still needs a stated room rate and prices from more than one
+ * day. Until then the honest answer is that we do not know.
  */
 export const BASELINE_BY_AREA: Partial<Record<AreaKey, Baseline>> = {
   samui: BASELINE,

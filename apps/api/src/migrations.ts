@@ -4903,6 +4903,13 @@ export function migrate(db: DB): string[] {
   `);
   applied.push('boat_messages');
 
+  /*
+    49: the seats a traveller would like (packages/core/src/boat-seats.ts), as
+    a JSON list of seat ids. Null is nobody picked, which is every hold made
+    before this and most made after.
+  */
+  if (hasTable(db, 'seat_holds') && addColumn(db, 'seat_holds', 'seat_ids', 'TEXT')) applied.push('seat_holds.seat_ids');
+
   return applied;
 }
 

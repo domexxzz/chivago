@@ -63,18 +63,23 @@ describe('what an area says about its boats', () => {
     }
 
     const crossings = res.data.crossings as {
-      crossing: { id: string; fare: unknown; seats: unknown };
+      crossing: { id: string; fare: { value: { adultThb: number } } | null; seats: unknown };
+      says: { fare?: { th: string } };
+      operator: { contact: string } | null;
       bookability: string;
       seatsLeft: number | null;
     }[];
     assert.equal(crossings.length, 2, 'a direction went missing on the wire');
     /*
       The wire is the last place a price could appear from nowhere, so it is
-      checked here as well as in core: the source page states no fare and no
-      capacity, and a screen must not be handed either.
+      checked here as well as in core: one fare is stated, on the ticket going
+      over, and no capacity is. A screen must not be handed anything else.
     */
     for (const c of crossings) {
-      assert.equal(c.crossing.fare, null, `${c.crossing.id} sent a fare nobody stated`);
+      const over = c.crossing.id === 'xing-ko-loy-to-sichang';
+      assert.equal(c.crossing.fare?.value.adultThb, over ? 60 : undefined, `${c.crossing.id} sent the wrong fare`);
+      assert.equal(/60 บาท/.test(c.says.fare?.th ?? ''), over);
+      assert.equal(c.operator?.contact, '062-629-8915');
       assert.equal(c.crossing.seats, null, `${c.crossing.id} sent a capacity nobody counted`);
       assert.equal(c.bookability, 'request-only');
       assert.equal(c.seatsLeft, null);

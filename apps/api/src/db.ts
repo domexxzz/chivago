@@ -417,7 +417,8 @@ CREATE TABLE IF NOT EXISTS camera_incident_evidence (
 // 49: local_shops.line_id - a LINE id is how half of Thailand is contacted, so
 //     it belongs to every kind of business and not only to a guide; and the tap
 //     counter learns 'line' beside 'view', 'phone' and 'route'.
-export const SCHEMA_VERSION = 49;
+// 50: seat_holds.seat_ids - the seats a traveller would like on a boat with a known layout.
+export const SCHEMA_VERSION = 50;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and
