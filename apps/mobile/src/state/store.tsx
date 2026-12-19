@@ -60,6 +60,8 @@ export type ScreenKey =
   | 'debrisReport'
   /** Boats and piers (CHV-30). Reached from Home, only where a pier has been surveyed. */
   | 'boats'
+  /** When to leave here for the boat back. Reached from the boats page and from Home's boat row. */
+  | 'boatBack'
   /**
    * A crossing tied to a question about a bed (CHV-31). Reached from the
    * boats page, because the seat is the half a traveller gets first.
@@ -147,7 +149,7 @@ const OWNING_TAB: Record<ScreenKey, TabKey> = {
   // The debris report is a card on Home too.
   debrisReport: 'home',
   // Opened from the "how to get here" part of Home, so Home stays lit.
-  boats: 'home',
+  boats: 'home', boatBack: 'home',
   // Pushed from the boats page, which Home owns, so Home keeps the tab lit
   // the whole way down rather than handing it over one screen in.
   tripPackages: 'home',

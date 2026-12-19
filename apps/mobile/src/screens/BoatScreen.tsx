@@ -23,6 +23,7 @@ import {
   type Bilingual, type BoatPay, type BoatPier, type CrossingToday, type SeatHold,
   pierName, saySeat,
 } from '@chivago/core';
+import { BackDoor } from './boat/BackDoor.tsx';
 import { BoatTicket, PayChoice } from './boat/BoatTicket.tsx';
 import { SeatPicker } from './boat/SeatPicker.tsx';
 import { TravellerChats, TravellerThread } from './boat/Threads.tsx';
@@ -49,11 +50,13 @@ const CARD = 24;
 const partyCeiling = (seatsLeft: number | null): number =>
   seatsLeft === null ? SEATS_PER_HOLD_MAX : Math.max(1, Math.min(seatsLeft, SEATS_PER_HOLD_MAX));
 
-export function BoatScreen({ onBack, onToast, onOpenTrips }: {
+export function BoatScreen({ onBack, onToast, onOpenTrips, onOpenBack }: {
   onBack: () => void;
   onToast: (m: string) => void;
   /** The door to packages (CHV-31). Absent in tests that do not care. */
   onOpenTrips?: () => void;
+  /** The door to "when do I leave for the boat back". */
+  onOpenBack?: () => void;
 }) {
   const area = useArea();
   const boats = useAsync(() => api.boats(area.key), [area.key]);
@@ -145,6 +148,7 @@ export function BoatScreen({ onBack, onToast, onOpenTrips }: {
       <PushHeader context={title} onBack={onBack} />
       <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: 40, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
         <Heading size={26} tracking={-0.4}>{t(area.name)}</Heading>
+        <BackDoor areaKey={area.key} onOpen={onOpenBack} />
 
         {boats.loading ? (
           <Body size={14} colour={color.neutral700} style={{ marginTop: 10 }}>

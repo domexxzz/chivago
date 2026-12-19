@@ -11,6 +11,7 @@
 import { Pressable, View } from 'react-native';
 import { ChevronRight, Ship } from 'lucide-react-native';
 import { crossingsIn, piersIn, statedSailings, type AreaKey } from '@chivago/core';
+import { BackDoor } from '../boat/BackDoor.tsx';
 import { BusStrip } from '../../components/BusStrip.tsx';
 import { DebrisReportCard } from '../../components/DebrisReportCard.tsx';
 import { api } from '../../api/client.ts';
@@ -57,7 +58,7 @@ export function Bus({ areaKey, onToast }: { areaKey: AreaKey; onToast?: (m: stri
  * fact about the data instead of asking it. Anything this row says about how
  * much is known now comes from the seed it is describing.
  */
-export function Boat({ areaKey, onOpen }: { areaKey: AreaKey; onOpen?: () => void }) {
+export function Boat({ areaKey, onOpen, onBack }: { areaKey: AreaKey; onOpen?: () => void; onBack?: () => void }) {
   const piers = piersIn(areaKey);
   if (piers.length === 0 || !onOpen) return null;
 
@@ -95,6 +96,7 @@ export function Boat({ areaKey, onOpen }: { areaKey: AreaKey; onOpen?: () => voi
         </View>
         <ChevronRight size={18} color={color.neutral400} strokeWidth={2} />
       </Pressable>
+      <BackDoor areaKey={areaKey} onOpen={onBack} />
     </View>
   );
 }

@@ -36,6 +36,8 @@ export const control = {
   push: { granted: false, token: 'ExponentPushToken[test-phone]', asked: 0, badge: null },
   /** Background location tasks the OS is running, by name. */
   tasks: new Set(),
+  /** Local notifications waiting, by identifier. */
+  scheduled: new Map(),
 };
 
 /** Put the defaults back. Call it in a finally, like restoring fetch. */
@@ -47,6 +49,7 @@ export const resetControl = () => {
   control.emit = null;
   control.push = { granted: false, token: 'ExponentPushToken[test-phone]', asked: 0, badge: null };
   control.tasks = new Set();
+  control.scheduled = new Map();
 };
 /** expo-device: the harness stands in for a phone, not a simulator. */
 export const isDevice = true;
@@ -58,6 +61,11 @@ export const requestPermissionsAsync = async () => { control.push.asked += 1; re
 export const getExpoPushTokenAsync = async () => ({ data: control.push.token });
 export const addNotificationResponseReceivedListener = () => ({ remove: () => {} });
 export const getLastNotificationResponseAsync = noop;
+/** Local reminders, held so a test can read what a screen asked the phone to do. */
+export const SchedulableTriggerInputTypes = { DATE: 'date' };
+export const scheduleNotificationAsync = async (n) => { control.scheduled.set(n.identifier, n); return n.identifier; };
+export const cancelScheduledNotificationAsync = async (id) => { control.scheduled.delete(id); };
+export const getAllScheduledNotificationsAsync = async () => [...control.scheduled.values()];
 export const setBadgeCountAsync = async (n) => { control.push.badge = n; };
 export const requestForegroundPermissionsAsync = async () => control.permission;
 /**
