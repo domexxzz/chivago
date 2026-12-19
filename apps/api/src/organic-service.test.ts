@@ -62,18 +62,33 @@ describe('a kitchen weighs its own bin, and somebody else says what was in it', 
     assert.equal(organicPeriod(db, '2026-12-01', '2026-12-31').awaitingAttestation, 1);
   });
 
-  it('refuses to let the premises grade its own bin', () => {
+  /*
+    A shop is owned by a user and a bin is graded by a host, and those ids never
+    match. The join is `user_accounts.host_id`, so this grades as the host row
+    the owner really holds rather than passing a user id no grader would carry.
+  */
+  it('refuses to let the premises grade its own bin through the host its owner holds', () => {
     // Arrange
+    db.prepare("INSERT INTO hosts (id,name,type) VALUES ('h_app_owner-1','ร้านป้าแดง','operator')").run();
+    db.prepare(
+      `INSERT INTO user_accounts (id, password_hash, account_type, host_id, created_at, updated_at)
+       VALUES ('owner-1','x','operator','h_app_owner-1',?,?)`,
+    ).run(NOW, NOW);
     const { id } = log('shop-1', '2026-12-19', 28.4);
 
     // Act / Assert
     assert.throws(
       () => attestHandover(db, id, {
-        grade: 'A', attestedBy: 'เจ้าของร้านเอง', attestedHostId: 'owner-1',
+        grade: 'A', attestedBy: 'เจ้าของร้านเอง', attestedHostId: 'h_app_owner-1',
       }, NOW),
       (err: unknown) => err instanceof HandoverRefused
         && err.refusal.code === 'ATTESTOR_IS_THE_PREMISES',
     );
+    // the same host may still grade a kitchen it does not own
+    const other = log('shop-2', '2026-12-19', 18);
+    assert.doesNotThrow(() => attestHandover(db, other.id, {
+      grade: 'A', attestedBy: 'ป้าแดง', attestedHostId: 'h_app_owner-1',
+    }, NOW));
   });
 
   it('credits a graded handover, and counts a refusal as nothing', () => {
@@ -199,9 +214,9 @@ describe('a percentage is never printed without the number it was divided by', (
 
   /*
     THE FIGURE THE PITCH TURNS ON. One medium kitchen separating properly is
-    about 30 kg a day, which against 15 tonnes is 0.2% of the island - and the
-    same 30 kg is the entire daily throughput the island's larvae shed was
-    reported to manage. Small share, and it doubles the destination.
+    about 30 kg a day, which against 15 tonnes is 0.2% of the island - and
+    about what the island's larvae shed was reported to take in on an average
+    day in 2023. What it could take at most, nobody has told us.
   */
   it('reports one kitchen at 30 kg a day as 0.2% of a 15-tonne island', () => {
     // Arrange
