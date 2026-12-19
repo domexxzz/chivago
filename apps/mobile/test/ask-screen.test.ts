@@ -32,7 +32,7 @@ const hotel = (over: Record<string, unknown> = {}) => ({
   phone:'',email:'',openingHours:'00:00-23:59',amenities:['Wi-Fi','สระว่ายน้ำ'],active:true,
   rating:null,reviewCount:0,coverUrl:null,guideProfilePhotoUrl:null,owner:false,
   createdAt:'2026-01-01T00:00:00.000Z',updatedAt:'2026-01-01T00:00:00.000Z',serviceType:'business',
-  guideLanguages:[],guideSkills:[],guideTourStyles:[],guideLineId:'',guideStatus:'not_required',
+  guideLanguages:[],guideSkills:[],guideTourStyles:[],lineId:'',guideStatus:'not_required',
   hasGuideDocument:false,accommodationCatalog:true,...over,
 });
 

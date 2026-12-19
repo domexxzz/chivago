@@ -138,7 +138,7 @@ export const shop = (over: Partial<Shop> = {}): Shop => ({
   guideLanguages: [],
   guideSkills: [],
   guideTourStyles: [],
-  guideLineId: '',
+  lineId: '',
   guideStatus: 'not_required',
   hasGuideDocument: false,
   ...over,

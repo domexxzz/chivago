@@ -2622,6 +2622,26 @@ export function migrate(db: DB): string[] {
     db.exec('PRAGMA foreign_keys = ON');
     applied.push('local_shops.lat/lng nullable');
   }
+  /*
+    LINE, for every kind of business rather than only a guide. AFTER the
+    rebuild above, which recreates `local_shops` from a fixed column list and
+    would drop a column added before it.
+
+    `guide_line_id` held the same thing and was written for guides alone, which
+    is backwards on this island: a noodle shop or a bike-rental answers LINE
+    far more reliably than it answers the phone, and a contact field only one
+    category could fill left the rest nowhere to put the handle their customers
+    actually use.
+
+    The old column keeps its rows and is backfilled into the new one, so a
+    guide who typed an ID last month still has it. Nothing writes
+    `guide_line_id` after this; the console's guide page reads `line_id` under
+    the old alias.
+  */
+  if (addColumn(db, 'local_shops', 'line_id', "TEXT NOT NULL DEFAULT ''")) {
+    applied.push('local_shops.line_id');
+    db.exec("UPDATE local_shops SET line_id = guide_line_id WHERE line_id = '' AND guide_line_id <> ''");
+  }
   applied.push('local_guide_documents');
   applied.push('local_guide_profile_photos');
   applied.push('local_shops');
@@ -2964,12 +2984,46 @@ export function migrate(db: DB): string[] {
       CREATE TABLE local_shop_daily_stats (
         shop_id TEXT NOT NULL REFERENCES local_shops(id) ON DELETE CASCADE,
         day     TEXT NOT NULL,
-        kind    TEXT NOT NULL CHECK(kind IN ('view','phone','route')),
+        kind    TEXT NOT NULL CHECK(kind IN ('view','phone','route','line')),
         count   INTEGER NOT NULL DEFAULT 0 CHECK(count >= 0),
         PRIMARY KEY (shop_id, day, kind)
       );
     `);
     applied.push('local_shop_daily_stats');
+  }
+  /*
+    Counting taps on LINE, the same as taps on the phone number.
+
+    The CHECK above names the kinds, so adding one means rebuilding the table -
+    there is no ALTER for a CHECK in SQLite. It is three columns and a counter,
+    and every row survives the copy.
+
+    Leaving it out was the alternative, and it is worse than it sounds: the
+    owner's panel would show "Call taps 0" beside a LINE button that half their
+    customers had pressed, which is not a missing number but a wrong one.
+  */
+  const statsKinds = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='local_shop_daily_stats'")
+    .get() as { sql?: string } | undefined;
+  if (statsKinds?.sql && !statsKinds.sql.includes("'line'")) {
+    db.exec('PRAGMA foreign_keys = OFF');
+    db.exec(`
+      BEGIN;
+      CREATE TABLE local_shop_daily_stats_rebuilt (
+        shop_id TEXT NOT NULL REFERENCES local_shops(id) ON DELETE CASCADE,
+        day     TEXT NOT NULL,
+        kind    TEXT NOT NULL CHECK(kind IN ('view','phone','route','line')),
+        count   INTEGER NOT NULL DEFAULT 0 CHECK(count >= 0),
+        PRIMARY KEY (shop_id, day, kind)
+      );
+      INSERT INTO local_shop_daily_stats_rebuilt (shop_id, day, kind, count)
+        SELECT shop_id, day, kind, count FROM local_shop_daily_stats;
+      DROP TABLE local_shop_daily_stats;
+      ALTER TABLE local_shop_daily_stats_rebuilt RENAME TO local_shop_daily_stats;
+      COMMIT;
+    `);
+    db.exec('PRAGMA foreign_keys = ON');
+    applied.push('local_shop_daily_stats.line');
   }
 
   /* One fixed-size bucket protects the shared Groq credential across users. */

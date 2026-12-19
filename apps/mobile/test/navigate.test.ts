@@ -936,7 +936,7 @@ describe('the way in, from a business', () => {
     phone: '09999999', email: 'milk4ta@example.com', openingHours: '', amenities: ['เยอะแยะ'],
     active: true, rating: 0, reviewCount: 0, coverUrl: null, guideProfilePhotoUrl: null,
     owner: false, serviceType: 'shop', guideLanguages: [], guideSkills: [], guideTourStyles: [],
-    guideLineId: '', guideStatus: 'approved', images: [],
+    lineId: '', guideStatus: 'approved', images: [],
   };
   const routes = {
     'GET /shops/s1': shop,
