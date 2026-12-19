@@ -170,8 +170,11 @@ export interface AttestationInput {
   attestedBy: string;
   attestedHostId: string;
   rejectNote?: string | null;
-  /** The owner of the premises, so the rule below can be enforced. */
-  premisesOwnerId: string;
+  /**
+   * The host the premises' owner holds, or null when they hold none. A host id
+   * and not the owner's user id: graders are hosts, and the two never match.
+   */
+  premisesHostId: string | null;
 }
 
 /**
@@ -186,7 +189,7 @@ export function checkAttestation(
   existing: { attestedAt: string | null },
 ): HandoverRefusal | null {
   if (existing.attestedAt !== null) return handoverRefusal('ALREADY_ATTESTED');
-  if (input.attestedHostId === input.premisesOwnerId) {
+  if (input.attestedHostId === input.premisesHostId) {
     return handoverRefusal('ATTESTOR_IS_THE_PREMISES');
   }
   if (input.grade === 'C' && (input.rejectNote ?? '').trim() === '') {
