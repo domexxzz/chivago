@@ -94,6 +94,10 @@ function withRegistered(catalogue: BoatCatalogue, boats: readonly RegisteredBoat
   return [...catalogue, ...boats.flatMap((boat) => registeredCrossings(boat))];
 }
 
+/** Every crossing a traveller can ask for right now. */
+export const allCrossings = (db: DB, catalogue: BoatCatalogue = BOAT_CROSSINGS): BoatCrossing[] =>
+  withRegistered(catalogue, verifiedBoats(db));
+
 function registeredBoatOf(crossingId: string, boats: readonly RegisteredBoat[]): RegisteredBoat | null {
   const id = registeredBoatIdOf(crossingId);
   return id ? boats.find((b) => b.id === id.boatId) ?? null : null;

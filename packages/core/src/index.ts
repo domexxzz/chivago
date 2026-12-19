@@ -82,6 +82,7 @@ export * from './boat-chat.ts';
 export * from './promptpay.ts';
 export * from './trash-trap.ts';
 export * from './trip-bundle.ts';
+export * from './trip-ask.ts';
 export * from './host-quest.ts';
 export * from './creator-quests.ts';
 export * from './campus-services.ts';

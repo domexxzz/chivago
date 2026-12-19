@@ -205,9 +205,9 @@ export function BoatScreen({ onBack, onToast, onOpenTrips, onOpenBack }: {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t({
-              en: 'Your trips: a crossing and a place to stay',
-              th: 'ทริปของคุณ: เรือกับที่พัก',
-              zh: '你的行程：渡船与住宿',
+              en: 'Ask for a boat and a place to stay together',
+              th: 'ขอเรือพร้อมที่พักในครั้งเดียว',
+              zh: '一次申请船票和住宿',
             })}
             onPress={onOpenTrips}
             style={({ pressed }) => ({
@@ -219,9 +219,9 @@ export function BoatScreen({ onBack, onToast, onOpenTrips, onOpenBack }: {
           >
             <Body size={14} colour={color.neutral800}>
               {t({
-                en: 'Your trips: a crossing and a place to stay',
-                th: 'ทริปของคุณ: เรือกับที่พัก',
-                zh: '你的行程：渡船与住宿',
+                en: 'Ask for a boat and a place to stay together',
+                th: 'ขอเรือพร้อมที่พักในครั้งเดียว',
+                zh: '一次申请船票和住宿',
               })}
             </Body>
           </Pressable>

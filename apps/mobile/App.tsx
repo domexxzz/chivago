@@ -1179,7 +1179,6 @@ export default function App() {
           <TripPackagesScreen
             onBack={nav.pop}
             onToast={toast.show}
-            onOpenBoats={() => nav.push('boats')}
             onOpenStays={() => nav.push('stays')}
           />
         );

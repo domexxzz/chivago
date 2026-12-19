@@ -97,14 +97,14 @@ import { debrisReader, fenceOff, publicConfig } from './fence.ts';
 import { boardFeed, type BoardEntry } from '@chivago/core';
 import { monstersInArea } from './monster-service.ts';
 import { reportSighting, routesForArea } from './transit-service.ts';
-import { SEATS_PER_HOLD_MAX, cancelHold, crossingsForArea, holdSeats, holdsFor } from './boat-service.ts';
+import { SEATS_PER_HOLD_MAX, cancelHold, crossingsForArea, holdSeats, holdsFor, type HoldRefusal } from './boat-service.ts';
 import {
   BoatDeskRefused, boatBookings, boatDesk, boatsWaiting, confirmBooking, decideBoat, saveBoat,
 } from './boat-desk-service.ts';
 import {
   BoatChatRefused, deskChats, deskThread, replyFromBoat, sendToBoat, travellerChats, travellerThread,
 } from './boat-chat-service.ts';
-import { bundlesFor, tieTrip, untie } from './trip-bundle-service.ts';
+import { askTrip, bundlesFor, tieTrip, untie, type BundleRefusal, type TripBoatAsk } from './trip-bundle-service.ts';
 import { queueFor, reportQueue, takesQueueReports } from './canteen-service.ts';
 import { forgetStudent, saveStudent, studentOf } from './student-service.ts';
 import { hostQuestById, setHostCampus } from './host-quest-service.ts';
@@ -2268,6 +2268,23 @@ app.get('/areas/:key/boats', (c) => {
 /** This traveller's own held seats, newest first. */
 app.get('/boats/holds', (c) => ok(c, { holds: holdsFor(db, userId(c)) }));
 
+/** One answer per refusal, for the two routes that can hold a seat. */
+function holdRefused(c: Context, because: HoldRefusal) {
+  switch (because) {
+    case 'unknown-crossing': return fail(c, 'NOT_FOUND', 'No such crossing', 404);
+    case 'unknown-sailing': return fail(c, 'NOT_FOUND', 'That is not a stated sailing on this crossing', 404);
+    case 'none-stated': return fail(c, 'NO_SAILING_STATED', 'No sailing has been stated for this crossing yet', 409);
+    case 'not-that-day': return fail(c, 'BAD_REQUEST', 'That sailing does not run on that day', 400);
+    case 'past': return fail(c, 'BAD_REQUEST', 'departDate must be today or later, and departTime HH:MM', 400);
+    case 'bad-party': return fail(c, 'BAD_REQUEST', `seats must be a whole number from 1 to ${SEATS_PER_HOLD_MAX}`, 400);
+    case 'full': return fail(c, 'SAILING_FULL', 'That sailing is full', 409);
+    case 'already-held': return fail(c, 'ALREADY_HELD', 'You already hold seats on that sailing', 409);
+    case 'bad-pay': return fail(c, 'BAD_PAY', 'This boat does not take that way of paying', 400);
+    case 'bad-seats': return fail(c, 'BAD_REQUEST', 'seatIds must be different seats on this boat, no more than the party', 400);
+    case 'seat-taken': return fail(c, 'SEAT_TAKEN', 'Somebody else picked one of those seats', 409);
+  }
+}
+
 /**
  * Hold seats on a stated sailing.
  *
@@ -2304,20 +2321,7 @@ app.post('/boats/:crossingId/holds', async (c) => {
     pay: body.pay,
     seatIds: body.seatIds,
   });
-  switch (result.because) {
-    case 'unknown-crossing': return fail(c, 'NOT_FOUND', 'No such crossing', 404);
-    case 'unknown-sailing': return fail(c, 'NOT_FOUND', 'That is not a stated sailing on this crossing', 404);
-    case 'none-stated': return fail(c, 'NO_SAILING_STATED', 'No sailing has been stated for this crossing yet', 409);
-    case 'not-that-day': return fail(c, 'BAD_REQUEST', 'That sailing does not run on that day', 400);
-    case 'past': return fail(c, 'BAD_REQUEST', 'departDate must be today or later, and departTime HH:MM', 400);
-    case 'bad-party': return fail(c, 'BAD_REQUEST', `seats must be a whole number from 1 to ${SEATS_PER_HOLD_MAX}`, 400);
-    case 'full': return fail(c, 'SAILING_FULL', 'That sailing is full', 409);
-    case 'already-held': return fail(c, 'ALREADY_HELD', 'You already hold seats on that sailing', 409);
-    case 'bad-pay': return fail(c, 'BAD_PAY', 'This boat does not take that way of paying', 400);
-    case 'bad-seats': return fail(c, 'BAD_REQUEST', 'seatIds must be different seats on this boat, no more than the party', 400);
-    case 'seat-taken': return fail(c, 'SEAT_TAKEN', 'Somebody else picked one of those seats', 409);
-    default: return ok(c, result);
-  }
+  return result.because === null ? ok(c, result) : holdRefused(c, result.because);
 });
 
 /**
@@ -2470,7 +2474,12 @@ app.post('/trip-packages', async (c) => {
     return fail(c, 'BAD_REQUEST', 'holdId and inquiryId are required', 400);
   }
   const result = tieTrip(db, { userId: userId(c), holdId: body.holdId, inquiryId: body.inquiryId });
-  switch (result.because) {
+  return result.because === null ? ok(c, result) : tieRefused(c, result.because);
+});
+
+/** One answer per refusal, for the two routes that can tie a trip. */
+function tieRefused(c: Context, because: BundleRefusal) {
+  switch (because) {
     case 'unknown-hold': return fail(c, 'NOT_FOUND', 'No such hold', 404);
     case 'unknown-inquiry': return fail(c, 'NOT_FOUND', 'No such inquiry', 404);
     case 'not-a-stay': return fail(c, 'NOT_A_STAY', 'That inquiry is not about a place to stay', 400);
@@ -2480,9 +2489,56 @@ app.post('/trip-packages', async (c) => {
     case 'stay-before-sailing':
       return fail(c, 'STAY_BEFORE_SAILING', 'The room is for a day before the crossing arrives', 400);
     case 'stay-date-format': return fail(c, 'BAD_REQUEST', 'That inquiry has no usable date', 400);
-    default: return ok(c, result);
+  }
+}
+
+/**
+ * Ask for the seats and about the bed in one press: both, or neither.
+ *
+ * Two requests leave here, to two operators. `boat` is either `{ holdId }` for
+ * seats already asked for, or a sailing. There is no price in or out: each
+ * operator is paid directly (docs/83 §9).
+ */
+app.post('/trip-packages/ask', async (c) => {
+  const body = await c.req.json().catch(() => null) as { boat?: unknown; stay?: unknown } | null;
+  const boat = readTripBoat(body?.boat);
+  const stay = (body?.stay ?? null) as Record<string, unknown> | null;
+  if (boat === null || stay === null || typeof stay.listingId !== 'string') {
+    return fail(c, 'BAD_REQUEST', 'boat and stay.listingId are required', 400);
+  }
+  try {
+    const result = askTrip(db, {
+      userId: userId(c),
+      boat,
+      stay: {
+        listingId: stay.listingId,
+        forDate: String(stay.forDate ?? ''),
+        partySize: Number(stay.partySize),
+        message: String(stay.message ?? ''),
+      },
+    });
+    if (result.refused === null) return ok(c, { tied: result.tied, says: result.says });
+    if (result.refused.from === 'trip') return tieRefused(c, result.refused.because);
+    if (result.refused.because === 'not-to-island') {
+      return fail(c, 'BAD_REQUEST', 'That crossing does not go to the island', 400);
+    }
+    return holdRefused(c, result.refused.because);
+  } catch (err) {
+    if (err instanceof InvalidInquiry) {
+      return c.json({ ok: false, code: 'INVALID_INQUIRY', error: err.message, problems: err.problems }, 400);
+    }
+    throw err;
   }
 });
+
+function readTripBoat(raw: unknown): TripBoatAsk | null {
+  if (raw === null || typeof raw !== 'object') return null;
+  const b = raw as Record<string, unknown>;
+  if (typeof b.holdId === 'string') return { holdId: b.holdId };
+  if (typeof b.crossingId !== 'string' || typeof b.departDate !== 'string' || typeof b.departTime !== 'string'
+    || typeof b.seats !== 'number') return null;
+  return { crossingId: b.crossingId, departDate: b.departDate, departTime: b.departTime, seats: b.seats, pay: b.pay };
+}
 
 /**
  * Stop reading the two halves together. CANCELS NEITHER OF THEM.

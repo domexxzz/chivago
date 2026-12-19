@@ -18,12 +18,9 @@
  * yes, through the half's own door - and the screen keeps it visible rather
  * than offering a tidier button that would do both at once.
  *
- * WHAT IT LOOKS LIKE TODAY: an empty list, and no way to tie anything,
- * because `BOAT_CROSSINGS` is empty until somebody stands at the Si Racha
- * pier (docs/87) and there is therefore no seat to tie. So the state that
- * matters most is the one with nothing in it, and what it must NOT say is
- * "no boats" or "nothing available" - it is a fact about this traveller's
- * own trips, not about the island.
+ * TWO WAYS TO A TRIP. The form (`trip/TripAskForm.tsx`) asks a boat and a
+ * property in one press. Somebody who already did those separately ties any
+ * seat to any open question below, and chooses which.
  */
 
 import React from 'react';
@@ -31,17 +28,20 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { BedDouble, Ship, Unlink } from 'lucide-react-native';
 import {
   BUNDLE_CANCELS_NEITHER_HALF, BUNDLE_IS_NOT_A_BOOKING,
+  BOAT_CROSSINGS, goesToIsland, islandDateKey, registeredBoatIdOf,
   type Bilingual, type SeatHold, type TravellerInquiry, type TripBundleView,
 } from '@chivago/core';
 import { api } from '../api/client.ts';
 import { PushHeader } from '../components/Shell.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { useAsync } from '../state/store.tsx';
+import { Button } from '../components/Button.tsx';
+import { useArea } from '../state/area.ts';
 import { color, gutter, shadow } from '../theme/index.ts';
 import { t } from '../i18n/locale.ts';
-
-/** A card, as on the boat and quest pages. */
-const CARD = 24;
+import { dayLabel } from './ask/days.ts';
+import { TripAskForm, holdLine } from './trip/TripAskForm.tsx';
+import { CARD, Choice } from './trip/parts.tsx';
 
 /**
  * A question this traveller could still tie to a crossing.
@@ -54,10 +54,19 @@ const CARD = 24;
 const tieable = (asked: TravellerInquiry): boolean =>
   asked.listing.kind === 'stay' && (asked.now === 'sent' || asked.now === 'answered');
 
-export function TripPackagesScreen({ onBack, onToast, onOpenBoats, onOpenStays }: {
+/**
+ * Seats that can still start a trip: not given back, not sailed, and headed
+ * for the island. A registered boat's way home ends in `-back` (boat-desk.ts).
+ */
+const startsATrip = (hold: SeatHold, today: string): boolean => {
+  if (hold.status !== 'open' || hold.departDate < today) return false;
+  const surveyed = BOAT_CROSSINGS.find((c) => c.id === hold.crossingId);
+  return surveyed ? goesToIsland(surveyed) : registeredBoatIdOf(hold.crossingId)?.direction !== 'back';
+};
+
+export function TripPackagesScreen({ onBack, onToast, onOpenStays }: {
   onBack: () => void;
   onToast: (m: string) => void;
-  onOpenBoats: () => void;
   onOpenStays: () => void;
 }) {
   const packages = useAsync(() => api.tripPackages(), []);
@@ -75,8 +84,12 @@ export function TripPackagesScreen({ onBack, onToast, onOpenBoats, onOpenStays }
 
   const title = t({ en: 'Your trips', th: 'ทริปของคุณ', zh: '你的行程' });
   const tied = packages.data?.packages ?? [];
-  const openHolds = (holds.data?.holds ?? []).filter((h) => h.status === 'open');
-  const openStays = (asked.data ?? []).filter(tieable);
+  const area = useArea();
+  const [asking, setAsking] = React.useState(false);
+  // One already in a trip cannot be in another: the server would refuse it.
+  const openHolds = (holds.data?.holds ?? [])
+    .filter((h) => startsATrip(h, islandDateKey(new Date())) && !tied.some((b) => b.holdId === h.id));
+  const openStays = (asked.data ?? []).filter((i) => tieable(i) && !tied.some((b) => b.inquiryId === i.id));
 
   const untie = async (bundle: TripBundleView) => {
     setWorking(bundle.id);
@@ -96,8 +109,30 @@ export function TripPackagesScreen({ onBack, onToast, onOpenBoats, onOpenStays }
     } else onToast(res.error);
   };
 
+  if (asking) {
+    const heading = t({ en: 'A boat and a place to stay', th: 'เรือพร้อมที่พัก', zh: '船票加住宿' });
+    return (
+      <ScrollView key="ask" style={{ flex: 1, backgroundColor: color.bg }} keyboardShouldPersistTaps="handled">
+        <PushHeader context={title} onBack={() => setAsking(false)} />
+        <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: 40, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
+          <Heading size={26} tracking={-0.4}>{heading}</Heading>
+          <TripAskForm
+            areaKey={area.key}
+            holds={openHolds}
+            onOpenStays={onOpenStays}
+            onSent={(_, says) => {
+              setAsking(false);
+              setSaid(says);
+              packages.reload(); holds.reload(); asked.reload();
+            }}
+          />
+        </View>
+      </ScrollView>
+    );
+  }
+
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: color.bg }}>
+    <ScrollView key="list" style={{ flex: 1, backgroundColor: color.bg }}>
       <PushHeader context={title} onBack={onBack} />
       <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: 40, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
         <Heading size={26} tracking={-0.4}>{title}</Heading>
@@ -110,6 +145,12 @@ export function TripPackagesScreen({ onBack, onToast, onOpenBoats, onOpenStays }
         <Body size={14} colour={color.neutral700} style={{ marginTop: 10 }}>
           {t(BUNDLE_IS_NOT_A_BOOKING)}
         </Body>
+
+        <Button
+          label="Ask for a boat and a room" thai="ขอเรือพร้อมที่พัก" chinese="申请船票加住宿"
+          onPress={() => { setSaid(null); setAsking(true); }}
+          style={{ marginTop: 16 }}
+        />
 
         {packages.loading ? (
           <Body size={14} colour={color.neutral700} style={{ marginTop: 14 }}>
@@ -145,8 +186,6 @@ export function TripPackagesScreen({ onBack, onToast, onOpenBoats, onOpenStays }
           stays={openStays}
           busy={working}
           onTie={(hold, stay) => { void tie(hold, stay); }}
-          onOpenBoats={onOpenBoats}
-          onOpenStays={onOpenStays}
         />
       </View>
     </ScrollView>
@@ -168,13 +207,16 @@ function Package({ bundle, busy, onUntie }: {
       <Half
         icon={<Ship size={18} color={color.brand} strokeWidth={2.2} />}
         heading={t({ en: 'The crossing', th: 'เรือข้ามฝาก', zh: '渡船' })}
-        line={`${bundle.boat.departDate} · ${bundle.boat.departTime}`}
+        line={holdLine(bundle.boat)}
+        says={bundle.halves?.boat}
         ended={bundle.standing.boat === 'ended'}
       />
       <Half
         icon={<BedDouble size={18} color={color.brand} strokeWidth={2.2} />}
         heading={t({ en: 'The place to stay', th: 'ที่พัก', zh: '住宿' })}
-        line={`${bundle.stayName} · ${bundle.stay.forDate}`}
+        line={`${bundle.stayName} · ${dayLabel(bundle.stay.forDate)}`}
+        says={bundle.halves?.stay}
+        answer={bundle.stay.answer}
         ended={bundle.standing.stay === 'ended'}
       />
 
@@ -216,8 +258,12 @@ function Package({ bundle, busy, onUntie }: {
 }
 
 /** One half of a package. A half that has ended is dimmed, never removed. */
-function Half({ icon, heading, line, ended }: {
+function Half({ icon, heading, line, says, answer, ended }: {
   icon: React.ReactNode; heading: string; line: string; ended: boolean;
+  /** Where this half stands with its own operator, from core. */
+  says?: Bilingual;
+  /** The property's own words, when it has written any. */
+  answer?: string | null;
 }) {
   return (
     <View style={{ marginTop: 10, opacity: ended ? 0.55 : 1 }}>
@@ -228,6 +274,12 @@ function Half({ icon, heading, line, ended }: {
       <Body size={14} colour={ended ? color.neutral700 : color.text} style={{ marginTop: 4 }}>
         {line}
       </Body>
+      {says ? <Body size={14} colour={color.neutral700} style={{ marginTop: 2 }}>{t(says)}</Body> : null}
+      {answer ? (
+        <View style={{ marginTop: 6, paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: color.neutral300 }}>
+          <Body size={14} colour={color.neutral800}>{answer}</Body>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -248,9 +300,9 @@ function NothingTiedYet() {
       </View>
       <Body size={14} colour={color.neutral700} style={{ marginTop: 8 }}>
         {t({
-          en: 'You have not tied a crossing to a place to stay. When you have seats on a boat and a question open with somewhere to stay, you can read them together here.',
-          th: 'คุณยังไม่ได้ผูกเรือเข้ากับที่พัก เมื่อมีที่นั่งบนเรือและมีคำถามที่ค้างอยู่กับที่พัก คุณจะอ่านทั้งสองอย่างรวมกันได้ที่นี่',
-          zh: '你还没有把渡船和住宿绑在一起。当你持有船上座位、并且有一条住宿咨询仍在等待回复时，就可以在这里一起查看。',
+          en: 'You have not tied a crossing to a place to stay. Ask for both with the button above, and where each one stands is shown here.',
+          th: 'คุณยังไม่ได้ขอเรือคู่กับที่พัก กดปุ่มด้านบนเพื่อขอทั้งสองอย่าง แล้วดูได้ที่นี่ว่าแต่ละฝ่ายตอบว่าอะไร',
+          zh: '你还没有把渡船和住宿放在一起。用上面的按钮同时申请，双方的进展会显示在这里。',
         })}
       </Body>
     </View>
@@ -258,128 +310,45 @@ function NothingTiedYet() {
 }
 
 /**
- * The picker, and the two reasons it usually is not one.
- *
- * A form offering to tie nothing to nothing is worse than no form: it tells
- * the reader the feature is broken rather than that they have not got there
- * yet. So when a half is missing, this says WHICH half and where it comes
- * from, and nothing is pressable that would fail.
+ * Tying two things already asked for separately. Drawn only when there is at
+ * least one of each: with a half missing, the form above is the way.
  */
-function TieSomething({ holds, stays, busy, onTie, onOpenBoats, onOpenStays }: {
-  holds: SeatHold[];
-  stays: TravellerInquiry[];
-  busy: string | null;
+function TieSomething({ holds, stays, busy, onTie }: {
+  holds: SeatHold[]; stays: TravellerInquiry[]; busy: string | null;
   onTie: (hold: SeatHold, stay: TravellerInquiry) => void;
-  onOpenBoats: () => void;
-  onOpenStays: () => void;
 }) {
-  if (holds.length === 0 || stays.length === 0) {
-    return (
-      <View style={{ marginTop: 26 }}>
-        <Label>{t({ en: 'To tie a trip', th: 'ถ้าจะผูกทริป', zh: '要绑定行程' })}</Label>
-        {holds.length === 0 ? (
-          <Missing
-            words={t({
-              en: 'You hold no seats on a crossing. Seats are asked for on the boats page.',
-              th: 'คุณยังไม่ได้ถือที่นั่งบนเรือ ขอที่นั่งได้ที่หน้าเรือ',
-              zh: '你还没有持有渡船座位。可在船班页面提出请求。',
-            })}
-            label={t({ en: 'Open the boats page', th: 'เปิดหน้าเรือ', zh: '打开船班页面' })}
-            onPress={onOpenBoats}
-          />
-        ) : null}
-        {stays.length === 0 ? (
-          <Missing
-            words={t({
-              en: 'You have no question open with a place to stay. Questions are asked from Stays & tours.',
-              th: 'คุณยังไม่มีคำถามที่ค้างอยู่กับที่พัก ถามได้จากหน้าที่พักและทัวร์',
-              zh: '你还没有向住宿方提出仍在等待回复的咨询。可从「住宿与行程」页面提问。',
-            })}
-            label={t({ en: 'Open Stays & tours', th: 'เปิดหน้าที่พักและทัวร์', zh: '打开住宿与行程' })}
-            onPress={onOpenStays}
-          />
-        ) : null}
-      </View>
-    );
-  }
+  const [holdId, setHoldId] = React.useState<string | null>(null);
+  const [stayId, setStayId] = React.useState<string | null>(null);
+  const hold = holds.find((h) => h.id === holdId) ?? holds[0];
+  const stay = stays.find((s) => s.id === stayId) ?? stays[0];
+  if (!hold || !stay) return null;
 
-  /*
-    Both halves exist, so the simplest honest offer: the newest seat and the
-    newest question, named in full, tied in one press. A pair of dropdowns
-    would be the right answer for somebody holding four of each.
-
-    THIS BRANCH NOW RENDERS. It was written when the crossings catalogue was
-    empty and the comment said so - "today this branch renders for no one" -
-    and the Ko Loy ferry went in on 12 December 2026 with 24 sailings. So a
-    traveller CAN hold three seats now, and this takes `holds[0]` and
-    `stays[0]`, the newest of each, with no way on the screen to choose
-    another. That is a real limit, named here rather than left for somebody to
-    find at the pier. No seat is lost by it - `MyHolds` on the boats page
-    lists every hold a traveller has, and each can be given back from there -
-    but a second or third seat cannot be TIED from this screen at all.
-    Dropdowns are the fix, and they are not pretended to exist.
-  */
-  const hold = holds[0]!;
-  const stay = stays[0]!;
   return (
     <View style={{ marginTop: 26 }}>
-      <Label>{t({ en: 'Tie a trip', th: 'ผูกทริป', zh: '绑定行程' })}</Label>
+      <Label>{t({ en: 'Tie two you already asked for', th: 'ผูกสองอย่างที่ขอไว้แล้ว', zh: '绑定已申请的两项' })}</Label>
       <View style={{ marginTop: 10, backgroundColor: color.surface, borderRadius: CARD, padding: 18, ...shadow.sm }}>
-        <Half
-          icon={<Ship size={18} color={color.brand} strokeWidth={2.2} />}
-          heading={t({ en: 'The crossing', th: 'เรือข้ามฝาก', zh: '渡船' })}
-          line={`${hold.departDate} · ${hold.departTime}`}
-          ended={false}
+        {holds.map((h) => (
+          <Choice
+            key={h.id}
+            title={h.boat?.name ?? t({ en: 'The crossing', th: 'เรือข้ามฝาก', zh: '渡船' })}
+            lines={[holdLine(h)]}
+            on={h.id === hold.id}
+            onPress={() => setHoldId(h.id)}
+          />
+        ))}
+        <View style={{ height: 10 }} />
+        {stays.map((s) => (
+          <Choice
+            key={s.id} title={s.listing.operatorName} lines={[dayLabel(s.forDate)]}
+            on={s.id === stay.id} onPress={() => setStayId(s.id)}
+          />
+        ))}
+        <Button
+          label="Tie these two" thai="ผูกสองส่วนนี้" chinese="绑定这两者" variant="secondary" icon={null}
+          accessibilityLabel={t({ en: 'Tie the crossing to the place to stay', th: 'ผูกเรือเข้ากับที่พัก', zh: '把渡船与住宿绑定' })}
+          onPress={() => onTie(hold, stay)} busy={busy === hold.id} style={{ marginTop: 14 }}
         />
-        <Half
-          icon={<BedDouble size={18} color={color.brand} strokeWidth={2.2} />}
-          heading={t({ en: 'The place to stay', th: 'ที่พัก', zh: '住宿' })}
-          line={`${stay.listing.operatorName} · ${stay.forDate}`}
-          ended={false}
-        />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t({
-            en: 'Tie the crossing to the place to stay',
-            th: 'ผูกเรือเข้ากับที่พัก',
-            zh: '把渡船与住宿绑定',
-          })}
-          onPress={() => onTie(hold, stay)}
-          disabled={busy === hold.id}
-          style={({ pressed }) => ({
-            marginTop: 14, minHeight: 44, borderRadius: 22, paddingHorizontal: 16,
-            alignSelf: 'flex-start', justifyContent: 'center',
-            backgroundColor: pressed ? color.brandSoft : color.brand,
-            opacity: busy === hold.id ? 0.5 : 1,
-          })}
-        >
-          <Body size={14} colour={color.surface}>
-            {t({ en: 'Tie these two', th: 'ผูกสองส่วนนี้', zh: '绑定这两者' })}
-          </Body>
-        </Pressable>
       </View>
-    </View>
-  );
-}
-
-/** A half the traveller has not got yet, and the door it comes from. */
-function Missing({ words, label, onPress }: { words: string; label: string; onPress: () => void }) {
-  return (
-    <View style={{ marginTop: 10, backgroundColor: color.surface, borderRadius: CARD, padding: 16, ...shadow.sm }}>
-      <Body size={14} colour={color.neutral700}>{words}</Body>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        onPress={onPress}
-        style={({ pressed }) => ({
-          marginTop: 10, minHeight: 44, borderRadius: 22, paddingHorizontal: 14,
-          alignSelf: 'flex-start', justifyContent: 'center',
-          backgroundColor: pressed ? color.bg : color.neutral100,
-          borderWidth: 1, borderColor: color.neutral300,
-        })}
-      >
-        <Body size={14} colour={color.neutral800}>{label}</Body>
-      </Pressable>
     </View>
   );
 }

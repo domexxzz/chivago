@@ -1429,6 +1429,11 @@ export const api = {
       problems: string[];
       says: Bilingual;
     }>('/trip-packages', { holdId, inquiryId }),
+  /** Ask for the seats and about the bed at once: the server writes both or neither. */
+  askTrip: (trip: {
+    boat: { holdId: string } | { crossingId: string; departDate: string; departTime: string; seats: number; pay?: BoatPay };
+    stay: { listingId: string; forDate: string; partySize: number; message: string };
+  }) => post<{ tied: TripBundleView; says: Bilingual }>('/trip-packages/ask', trip),
   untieTrip: (bundleId: string) =>
     post<{ untied: boolean; because: string | null; says: Bilingual }>(
       `/trip-packages/${encodeURIComponent(bundleId)}/untie`,

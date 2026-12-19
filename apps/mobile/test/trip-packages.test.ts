@@ -67,7 +67,7 @@ const pack = (over: Partial<TripBundleView> = {}): TripBundleView => ({
 });
 
 let restore: () => void = () => {};
-const props = () => ({ onBack: () => {}, onToast: () => {}, onOpenBoats: () => {}, onOpenStays: () => {} });
+const props = () => ({ onBack: () => {}, onToast: () => {}, onOpenStays: () => {} });
 
 const mount = async (routes: Record<string, unknown> = {}) => {
   const s = server({
@@ -199,7 +199,7 @@ describe('AN EMPTY LIST MEANS NOTHING IS TIED, NOT THAT NOTHING IS AVAILABLE', (
     );
   });
 
-  test('with no seats held, it points at the boats rather than offering a dead form', async () => {
+  test('with no seats held, it does not offer a dead form', async () => {
     const { ui } = await mount();
     const tie = ui.labels().filter((l) => /^tie\b/i.test(l));
     assert.deepEqual(tie, [], `the screen offered to tie with nothing to tie: ${tie.join(', ')}`);
