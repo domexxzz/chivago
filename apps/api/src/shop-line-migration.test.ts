@@ -13,6 +13,7 @@ import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 
 import { SCHEMA, SCHEMA_2 } from './db.ts';
+import { saveShop } from './local-business-service.ts';
 import { migrate } from './migrations.ts';
 
 /**
@@ -138,5 +139,29 @@ test('RUNNING THE MIGRATION TWICE CHANGES NOTHING THE SECOND TIME', () => {
 
   const after = db.prepare('SELECT line_id FROM local_shops WHERE id=?').get('s-guide') as { line_id: string };
   assert.equal(after.line_id, '@somchai.official');
+  db.close();
+});
+
+test("A GUIDE'S OLD FREE TEXT DOES NOT BLOCK A SAVE, but new text is still checked", () => {
+  /*
+    The old field took anything, and the form sends it back on every save. A
+    guide changing only their bio must not be refused over it.
+  */
+  const db = pilotDatabase();
+  migrate(db);
+  db.exec(`INSERT INTO user_accounts (id, password_hash, account_type, created_at, updated_at)
+    VALUES ('u-somchai', 'unused', 'operator', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`);
+  const save = (over: Record<string, unknown>) => saveShop(db, 'u-somchai', {
+    name: 'Somchai Guide', category: 'ไกด์นำเที่ยว', serviceType: 'guide', areaKey: 'koh-sichang',
+    guideLanguages: ['English'], ...over,
+  }, 's-guide');
+  db.prepare('UPDATE local_shops SET line_id=? WHERE id=?').run('Line: Somchai', 's-guide');
+
+  const kept = save({ description: 'New bio', lineId: 'Line: Somchai' });
+  assert.equal(kept.description, 'New bio');
+  assert.equal(kept.lineId, 'Line: Somchai');
+
+  assert.throws(() => save({ lineId: 'Line: Somebody' }), { code: 'INVALID_LINE_ID' });
+  assert.equal(save({ lineId: 'Somchai.Guide' }).lineId, 'somchai.guide');
   db.close();
 });

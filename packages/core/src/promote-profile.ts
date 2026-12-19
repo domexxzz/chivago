@@ -52,6 +52,27 @@ export const LINE_INPUT_MAX = 200;
 /** What LINE permits in a personal ID, and all this file will store. */
 const LINE_ID_SHAPE = /^[a-z0-9._-]{2,20}$/;
 
+/** Anything on LINE's own hosts, whether or not there is an ID in it. */
+const LINE_LINK = /(?:^|[/.])(?:line\.me|lin\.ee)\//i;
+
+/** The ID in an add-friend link, '@' kept and '~' dropped, or null when it holds none. */
+function idInLink(link: string): string | null {
+  const segment = /line\.me\/(?:R\/)?ti\/p\/([^/?#\s]+)/i.exec(link)?.[1];
+  if (!segment) return null;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(segment);
+  } catch {
+    // A stray '%' is not an ID, and must not become a server error either.
+    return null;
+  }
+  if (decoded.startsWith('~')) return decoded.slice(1);
+  return decoded.startsWith('@') ? decoded : null;
+}
+
+/** True for a LINE link that names nobody we could store. */
+const linkWithoutId = (value: string): boolean => LINE_LINK.test(value) && idInLink(value) === null;
+
 /**
  * The ID inside whatever the owner pasted, lower-cased, or ''.
  *
@@ -63,13 +84,17 @@ const LINE_ID_SHAPE = /^[a-z0-9._-]{2,20}$/;
  * An official account keeps its leading '@': the two kinds of ID open
  * different URLs, and dropping the '@' would quietly turn a shop's official
  * account into a personal ID that does not exist.
+ *
+ * A LINK WITH NO ID IN IT COMES BACK AS IT WAS. LINE's "share my QR" link is
+ * `line.me/ti/p/` and then a case-sensitive code, not an ID, and `lin.ee` short
+ * links are the same. Lower-casing that code and calling it an ID would draw a
+ * Chat button that opens nobody. `lineIdProblem` asks for the ID instead.
  */
 export function readLineId(raw: string): string {
   const value = (raw ?? '').trim();
   if (!value) return '';
-  // Any line.me link: the ID is the last path segment, after a ~ or an @.
-  const link = /line\.me\/(?:R\/)?ti\/p\/([~@]?)([^/?#\s]+)/i.exec(value);
-  const body = link ? `${link[1] === '@' ? '@' : ''}${decodeURIComponent(link[2])}` : value;
+  const body = LINE_LINK.test(value) ? idInLink(value) : value;
+  if (body === null) return value;
   const bare = body.startsWith('@') ? body.slice(1) : body;
   const official = body.startsWith('@');
   const id = bare.trim().toLowerCase();
@@ -92,6 +117,13 @@ export function lineIdProblem(raw: string): Bilingual | null {
       zh: `LINE ID 请控制在 ${LINE_INPUT_MAX} 个字符以内。`,
     };
   }
+  if (linkWithoutId(value)) {
+    return {
+      en: 'This link does not contain your LINE ID. Type the ID itself; an official account starts with @.',
+      th: 'ลิงก์นี้ไม่มี LINE ID อยู่ข้างใน กรุณาพิมพ์ LINE ID โดยตรง บัญชีทางการขึ้นต้นด้วย @',
+      zh: '此链接不包含 LINE ID。请直接输入 ID，官方账号以 @ 开头。',
+    };
+  }
   const id = readLineId(value);
   const bare = id.startsWith('@') ? id.slice(1) : id;
   if (!LINE_ID_SHAPE.test(bare)) {
@@ -107,14 +139,14 @@ export function lineIdProblem(raw: string): Bilingual | null {
 /**
  * The add-friend link for a stored ID, or null when there is nothing to open.
  *
- * The ID is percent-encoded even though `lineIdProblem` has already refused
- * everything that would need encoding. It costs nothing, and it means a row
- * written before this validation existed - or by any future caller that skips
- * it - cannot put its own characters into a URL the app then opens.
+ * Nothing to open includes a row written before `lineIdProblem` existed: a
+ * guide could type "Line: Somchai" there, and a button made from that opens
+ * nobody. The ID is percent-encoded as well, which costs nothing.
  */
 export function lineUrl(lineId: string): string | null {
   const id = readLineId(lineId);
-  if (!id) return null;
+  // Free text kept from before this check names nobody, so it gets no button.
+  if (!id || lineIdProblem(id)) return null;
   return id.startsWith('@')
     ? `https://line.me/R/ti/p/@${encodeURIComponent(id.slice(1))}`
     : `https://line.me/R/ti/p/~${encodeURIComponent(id)}`;

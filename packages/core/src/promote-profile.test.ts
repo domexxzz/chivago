@@ -44,21 +44,40 @@ test("AN OFFICIAL ACCOUNT KEEPS ITS @, because the two open different URLs", () 
   assert.equal(lineUrl('baansuan'), 'https://line.me/R/ti/p/~baansuan');
 });
 
+test('AN ENCODED @ OR ~ IN A LINK IS STILL READ', () => {
+  assert.equal(readLineId('https://line.me/R/ti/p/%40baansuan'), '@baansuan');
+  assert.equal(readLineId('https://line.me/ti/p/%7Esomchai'), 'somchai');
+});
+
+test('A LINK WITH NO ID IN IT IS REFUSED, not stored as an ID that opens nobody', () => {
+  /*
+    The "share my QR" link carries a case-sensitive code. Read as an ID it was
+    lower-cased and saved, and the Chat button opened a stranger or nothing.
+  */
+  for (const link of [
+    'https://line.me/ti/p/AbCdEf123_', 'line.me/ti/p/AbCdEf123_', 'https://lin.ee/abc123',
+    'https://line.me/ti/g/AbCdEf', 'https://line.me/ti/p/~50%off',
+  ]) {
+    const problem = lineIdProblem(link);
+    assert.ok(problem, link);
+    assert.ok((problem.zh ?? '').length > 0);
+    assert.match(problem.en, /does not contain your LINE ID/, link);
+    assert.equal(lineUrl(link), null, link);
+  }
+});
+
 test('A LINE ID IS LOWER-CASED AND TRIMMED', () => {
   assert.equal(readLineId('  BaanSuan  '), 'baansuan');
 });
 
-test('NOTHING IN AN ID CAN REACH THE URL UNENCODED', () => {
+test('WHAT IS NOT AN ID NEVER BECOMES A LINK', () => {
   /*
-    `lineIdProblem` refuses this shape, so a row like it can only come from
-    before this file existed. `lineUrl` still must not hand the characters
-    straight to whatever opens the link.
+    `lineIdProblem` refuses these, so a row like them can only be free text a
+    guide typed before it existed. A button made from one opens nobody.
   */
-  const url = lineUrl('a b/c');
-  assert.ok(url !== null);
-  assert.ok(!url.includes(' '), url);
-  // The slash is encoded rather than starting a new path segment.
-  assert.ok(!url.slice('https://line.me/R/ti/p/~'.length).includes('/'), url);
+  for (const old of ['a b/c', 'Line: Somchai', 'ไกด์สมชาย', '@@x', '~abc']) {
+    assert.equal(lineUrl(old), null, old);
+  }
 });
 
 test('BLANK IS NOT A PROBLEM: a shop that only takes phone calls is a shop', () => {

@@ -234,14 +234,22 @@ export function saveShop(db: DB, uid: string, input: ShopInput, id?: string) {
     what LINE's own share sheet puts on the clipboard and refusing it would be
     refusing the easiest way to get this field right. See `readLineId`.
   */
-  const lineProblem = lineIdProblem(text(input.lineId, LINE_INPUT_MAX + 1));
+  const previous = id
+    ? row<{ service_type: string; line_id: string }>(db.prepare('SELECT service_type, line_id FROM local_shops WHERE id=?').get(id))
+    : undefined;
+  const previousServiceType = previous?.service_type;
+  const typedLine = text(input.lineId, LINE_INPUT_MAX + 1);
+  /*
+    A guide's old free text ("Line: Somchai") comes back with every save of the
+    form. Left as it was it is kept, so changing a bio is not refused over a
+    field nobody touched; anything newly typed is checked.
+  */
+  const lineUnchanged = previous !== undefined && typedLine === previous.line_id.trim();
+  const lineProblem = lineUnchanged ? null : lineIdProblem(typedLine);
   if (lineProblem) throw new ShopError('INVALID_LINE_ID', lineProblem.th);
-  const lineId = readLineId(text(input.lineId, LINE_INPUT_MAX + 1));
+  const lineId = lineUnchanged ? previous.line_id : readLineId(typedLine);
   const now = new Date().toISOString();
   const key = id ?? randomUUID();
-  const previousServiceType = id
-    ? row<{ service_type: string }>(db.prepare('SELECT service_type FROM local_shops WHERE id=?').get(id))?.service_type
-    : undefined;
   const guideStatus = 'not_required';
   const reviewedAt = null;
   const reviewedBy = null;

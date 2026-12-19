@@ -230,6 +230,32 @@ describe('a traveller can reach the business on LINE', () => {
     } finally { net.restore(); }
   });
 
+  it('a guide has the same LINE button, and its tap is counted', async () => {
+    /* #460 took the guide's old line out and drew the new row for everybody but guides. */
+    let tapped: unknown = null;
+    const net = server({
+      ...routesFor({ serviceType: 'guide', category: 'ไกด์นำเที่ยว', lineId: 'somchai.guide' }),
+      'POST /shops/shop-1/tap': (body: unknown) => { tapped = body; return { counted: true }; },
+    });
+    try {
+      const ui = await mountScreen(h(ShopProfileScreen, { shopId: 'shop-1', onBack() {}, onEdit() {} }));
+      assert.match(ui.text(), /somchai\.guide/);
+      await ui.pressText('แชทผ่าน LINE');
+      assert.deepEqual(tapped, { kind: 'line' });
+      ui.unmount();
+    } finally { net.restore(); }
+  });
+
+  it("a guide's old LINE link that holds no ID is text, not a dead button", async () => {
+    const net = server(routesFor({ serviceType: 'guide', category: 'ไกด์นำเที่ยว', lineId: 'https://line.me/ti/p/AbCdEf123_' }));
+    try {
+      const ui = await mountScreen(h(ShopProfileScreen, { shopId: 'shop-1', onBack() {}, onEdit() {} }));
+      assert.match(ui.text(), /AbCdEf123_/);
+      assert.doesNotMatch(ui.text(), /แชทผ่าน LINE/);
+      ui.unmount();
+    } finally { net.restore(); }
+  });
+
   it('reports the tap, so the owner can see LINE working', async () => {
     let tapped: unknown = null;
     const net = server({
