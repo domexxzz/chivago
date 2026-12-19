@@ -24,13 +24,14 @@
 
 import React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { Anchor, ArrowRight, Ship, Clock, MapPin, Users } from 'lucide-react-native';
+import { Anchor, ArrowRight, Ship, Clock, MapPin, MessageCircle, Users } from 'lucide-react-native';
 import {
-  SEATS_PER_HOLD_MAX, islandDateKey,
+  SEATS_PER_HOLD_MAX, islandDateKey, registeredBoatIdOf,
   type Bilingual, type BoatPay, type BoatPier, type CrossingToday, type SeatHold,
   pierName,
 } from '@chivago/core';
 import { BoatTicket, PayChoice } from './boat/BoatTicket.tsx';
+import { TravellerChats, TravellerThread } from './boat/Threads.tsx';
 import { api } from '../api/client.ts';
 import { PushHeader } from '../components/Shell.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
@@ -80,6 +81,12 @@ export function BoatScreen({ onBack, onToast, onOpenTrips }: {
   const [said, setSaid] = React.useState<Bilingual | null>(null);
   /** How each registered boat will be paid, per crossing like the party. */
   const [pay, setPay] = React.useState<Record<string, BoatPay>>({});
+  /**
+   * The boat the traveller is talking to, if any. The thread opens in place
+   * of the page rather than as a screen of its own, and Back returns here -
+   * the crossing they were looking at is still where they left it.
+   */
+  const [chatWith, setChatWith] = React.useState<{ id: string; name: string } | null>(null);
 
   const title = t({ en: 'Boats', th: 'เรือ', zh: '船班' });
   const crossings = boats.data?.crossings ?? [];
@@ -109,6 +116,17 @@ export function BoatScreen({ onBack, onToast, onOpenTrips }: {
     setWorking(null);
     if (res.ok) { holds.reload(); boats.reload(); } else onToast(res.error);
   };
+
+  if (chatWith) {
+    return (
+      <ScrollView style={{ flex: 1, backgroundColor: color.bg }} keyboardShouldPersistTaps="handled">
+        <PushHeader context={title} onBack={onBack} />
+        <View style={{ paddingHorizontal: gutter, paddingTop: 8, paddingBottom: 40, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
+          <TravellerThread boatId={chatWith.id} boatName={chatWith.name} onBack={() => setChatWith(null)} onToast={onToast} />
+        </View>
+      </ScrollView>
+    );
+  }
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: color.bg }}>
@@ -142,6 +160,7 @@ export function BoatScreen({ onBack, onToast, onOpenTrips }: {
               pay={pay[today.crossing.id] ?? 'cash'}
               onPay={(next) => setPay((p) => ({ ...p, [today.crossing.id]: next }))}
               onAsk={(n) => { void ask(today, n); }}
+              onChat={(boat) => setChatWith(boat)}
             />
           ))
         )}
@@ -151,6 +170,8 @@ export function BoatScreen({ onBack, onToast, onOpenTrips }: {
         ) : null}
 
         <MyHolds holds={holds.data?.holds ?? []} busy={working} onGive={(held) => { void give(held); }} />
+
+        <TravellerChats onOpen={(c) => setChatWith({ id: c.boatId, name: c.boatName })} />
 
         {/*
           The door to packages (CHV-31), and it is here rather than on Home
@@ -269,10 +290,13 @@ function Direction({ from, to }: { from: BoatPier | undefined; to: BoatPier | un
   );
 }
 
-function Crossing({ today, piers, busy, seats, onSeats, pay, onPay, onAsk }: {
+function Crossing({ today, piers, busy, seats, onSeats, pay, onPay, onAsk, onChat }: {
   today: CrossingToday; piers: BoatPier[]; busy: boolean; seats: number;
   onSeats: (n: number) => void; pay: BoatPay; onPay: (pay: BoatPay) => void; onAsk: (n: number) => void;
+  onChat: (boat: { id: string; name: string }) => void;
 }) {
+  /* Only a registered boat has somebody to answer; the catalogue's crossings have nobody. */
+  const boatId = today.boat ? registeredBoatIdOf(today.crossing.id)?.boatId ?? null : null;
   const canAsk = today.bookability !== 'not-yet' && today.next !== null;
   const ceiling = partyCeiling(today.seatsLeft);
   const at = today.next?.at ?? '';
@@ -286,7 +310,21 @@ function Crossing({ today, piers, busy, seats, onSeats, pay, onPay, onAsk }: {
       {today.boat ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
           <Ship size={18} color={color.brand} strokeWidth={2.2} />
-          <Heading size={18}>{today.boat.name}</Heading>
+          <Heading size={18} style={{ flex: 1 }}>{today.boat.name}</Heading>
+          {boatId ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t({ en: `Message ${today.boat.name}`, th: `ส่งข้อความถึง ${today.boat.name}`, zh: `给 ${today.boat.name} 发消息` })}
+              onPress={() => onChat({ id: boatId, name: today.boat!.name })}
+              style={({ pressed }) => ({
+                minHeight: 40, borderRadius: 20, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 6,
+                backgroundColor: pressed ? color.brandSoft : color.neutral100, borderWidth: 1, borderColor: color.neutral300,
+              })}
+            >
+              <MessageCircle size={16} color={color.brand} strokeWidth={2.2} />
+              <Label size={10} colour={color.brand}>{t({ en: 'Message', th: 'แชท', zh: '聊天' })}</Label>
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
       <Direction

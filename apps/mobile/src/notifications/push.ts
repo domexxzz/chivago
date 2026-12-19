@@ -101,8 +101,12 @@ export interface DeepLink {
    * `inquiry`, the screen that shows the thread is `stays`; `parseDeepLink`
    * maps one to the other so a new server word never strands a traveller.
    * Not `ask`: Home already has a door called "Ask" that opens the concierge.
+   *
+   * `boats` and `boatDesk` are the two ends of a boat chat: a boat answered
+   * the traveller, or a traveller wrote to the boat. Each opens the page the
+   * thread lives on, whose list shows it with its unread count.
    */
-  screen: 'quest' | 'wallet' | 'map' | 'stays';
+  screen: 'quest' | 'wallet' | 'map' | 'stays' | 'boats' | 'boatDesk';
   questId?: string;
   notificationId?: string;
 }
@@ -115,7 +119,10 @@ export function parseDeepLink(data: unknown): DeepLink | null {
   // through to Home, and a traveller told "the boat co-op answered" would
   // land somewhere with no answer on it.
   const screen = d.screen === 'inquiry' ? 'stays' : d.screen;
-  if (screen !== 'quest' && screen !== 'wallet' && screen !== 'map' && screen !== 'stays') return null;
+  if (
+    screen !== 'quest' && screen !== 'wallet' && screen !== 'map' && screen !== 'stays'
+    && screen !== 'boats' && screen !== 'boatDesk'
+  ) return null;
   return {
     screen,
     questId: typeof d.questId === 'string' ? d.questId : undefined,

@@ -9,7 +9,8 @@
 import { strings } from '@chivago/core';
 import type { DrawnItem, Lang, QueueLevel, QueueReading } from '@chivago/core';
 import type {
-  BoatDeskBooking, BoatPay, BoatPier, CrossingToday, RegisteredBoat, SeatHold, TripBundleView,
+  BoatChatMessage, BoatDeskBooking, BoatDeskChat, BoatPay, BoatPier, CrossingToday, RegisteredBoat, SeatHold,
+  TravellerBoatChat, TripBundleView,
 } from '@chivago/core';
 import type { DebrisAccess, DebrisAmount, DebrisKind, DebrisReportView } from '@chivago/core';
 import { Platform } from 'react-native';
@@ -1350,6 +1351,24 @@ export const api = {
     ),
   confirmBoatTicket: (ticket: string, method?: BoatPay) =>
     post<{ booking: BoatDeskBooking; alreadyConfirmed: boolean }>('/boat-desk/tickets', { ticket, method }),
+
+  /*
+    Talking to a boat (apps/api/src/boat-chat-service.ts). The traveller's
+    calls name the boat; the desk's name the traveller and always mean the
+    caller's own boat. Only the traveller opens a thread.
+  */
+  boatChats: () => get<{ chats: TravellerBoatChat[] }>('/boats/chats'),
+  boatThread: (boatId: string) =>
+    get<{ boat: BoatChatBoat; messages: BoatChatMessage[] }>(`/boats/${encodeURIComponent(boatId)}/chat`),
+  sendBoatMessage: (boatId: string, body: string) =>
+    post<{ message: BoatChatMessage }>(`/boats/${encodeURIComponent(boatId)}/chat`, { body }),
+  deskChats: () => get<{ chats: BoatDeskChat[] }>('/boat-desk/chats'),
+  deskThread: (travellerId: string) =>
+    get<{ travellerId: string; guestName: string; messages: BoatChatMessage[]; bookings: BoatDeskBooking[] }>(
+      `/boat-desk/chats/${encodeURIComponent(travellerId)}`,
+    ),
+  replyAsBoat: (travellerId: string, body: string) =>
+    post<{ message: BoatChatMessage }>(`/boat-desk/chats/${encodeURIComponent(travellerId)}`, { body }),
   cancelHold: (holdId: string) =>
     del<{ cancelled: boolean; because: string | null }>(`/boats/holds/${encodeURIComponent(holdId)}`),
 
@@ -1671,4 +1690,12 @@ export interface BoatForm {
   fareThb: number | string;
   promptPay: string;
   contact: string;
+}
+
+/** The boat at the other end of a traveller's thread. `open`: it takes new messages. */
+export interface BoatChatBoat {
+  id: string;
+  name: string;
+  contact: string | null;
+  open: boolean;
 }

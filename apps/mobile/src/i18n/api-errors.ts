@@ -63,6 +63,18 @@ const EXACT: Readonly<Record<string, Localised>> = {
   BOOKING_CANCELLED: message('That booking was cancelled.', 'การจองนี้ถูกยกเลิกแล้ว', '该预订已取消。'),
   INVALID_BOAT: message('Some of the boat details need fixing.', 'ข้อมูลเรือบางช่องต้องแก้ไข', '部分船只信息需要修改。'),
   NO_BOAT: message('Register your boat first.', 'ลงทะเบียนเรือก่อน', '请先登记您的船。'),
+  INVALID_MESSAGE: message('Write a message first, up to 1000 characters.', 'พิมพ์ข้อความก่อน ยาวได้ไม่เกิน 1000 ตัวอักษร', '请先输入消息，最多 1000 个字符。'),
+  BOAT_NOT_CHECKED: message(
+    'This boat is waiting for the ChivarGo team to check it. Try again later.',
+    'เรือลำนี้รอทีม ChivarGo ตรวจอยู่ ลองใหม่ภายหลัง',
+    '这艘船正在等待 ChivarGo 团队核实，请稍后再试。',
+  ),
+  OWN_BOAT: message('This is your own boat.', 'นี่คือเรือของคุณเอง', '这是您自己的船。'),
+  TOO_MANY_MESSAGES: message(
+    'That is a lot of messages. Wait a little and try again.',
+    'ส่งข้อความถี่เกินไป รอสักครู่แล้วลองใหม่',
+    '消息太多了，请稍等再试。',
+  ),
   NOT_A_TICKET: message('That is not a ChivarGo boat ticket.', 'นี่ไม่ใช่ตั๋วเรือของ ChivarGo', '这不是 ChivarGo 船票。'),
   ALREADY_HELD: message(
     'You already have seats on this sailing.',
