@@ -104,23 +104,29 @@ export function recordHandover(
  *
  * The owner check reads the premises row rather than trusting a caller's claim
  * about who owns it, because the one rule this module exists to enforce is not
- * a rule worth enforcing against an argument.
+ * a rule worth enforcing against an argument. A shop belongs to a user and a
+ * grader is a host, so the owner is followed to their host through
+ * `user_accounts.host_id`. A host made for the owner by hand and never linked
+ * there is not caught: nothing in the database says it is theirs.
  */
 export function attestHandover(
   db: DB,
   handoverId: string,
-  input: Omit<AttestationInput, 'premisesOwnerId'>,
+  input: Omit<AttestationInput, 'premisesHostId'>,
   now: string = new Date().toISOString(),
 ): { grade: OrganicGrade; creditedKg: number } {
   const row = db.prepare(
-    `SELECT h.weight_kg, h.attested_at, s.owner_id
-       FROM organic_handovers h JOIN local_shops s ON s.id = h.shop_id
+    `SELECT h.weight_kg, h.attested_at, a.host_id AS premises_host_id
+       FROM organic_handovers h
+       JOIN local_shops s ON s.id = h.shop_id
+       LEFT JOIN user_accounts a ON a.id = s.owner_id
       WHERE h.id = ?`,
-  ).get(handoverId) as { weight_kg: number; attested_at: string | null; owner_id: string } | undefined;
+  ).get(handoverId) as
+    { weight_kg: number; attested_at: string | null; premises_host_id: string | null } | undefined;
   if (!row) throw new HandoverRefused(handoverRefusal('ALREADY_ATTESTED'));
 
   const refusal = checkAttestation(
-    { ...input, premisesOwnerId: row.owner_id },
+    { ...input, premisesHostId: row.premises_host_id },
     { attestedAt: row.attested_at },
   );
   if (refusal) throw new HandoverRefused(refusal);
