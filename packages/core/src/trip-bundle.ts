@@ -5,12 +5,11 @@
  * smaller than the word "package" sounds, and the three rules below are why.
  *
  * A PACKAGE OF TWO REQUESTS IS STILL TWO REQUESTS. Neither half is a
- * reservation this app can make. The boat half is a seat hold, and
- * `bookability` is `request-only` for every crossing this island has
- * (`boat.ts`) because nobody has published how many people the Si Racha
- * boats take. The stay half is an inquiry, and `docs/61` decided that an
- * inquiry reserves nothing and moves no money. Tying two things that
- * reserve nothing does not produce one thing that does.
+ * reservation this app can make. The boat half is a seat hold, which only a
+ * registered boat's own seller can confirm. The stay half is an inquiry, and
+ * `docs/61` decided that an inquiry reserves nothing and moves no money; the
+ * property records it when the two of them agree. Where each one stands is
+ * said per half (`trip-ask.ts`), never as one answer for the pair.
  *
  * NEITHER HALF IS CONDITIONAL ON THE OTHER, which is the ticket's own
  * question - can half be cancelled? - and the answer is YES, necessarily.
@@ -33,6 +32,7 @@
 import { isCalendarDate } from './accommodation.ts';
 import type { SeatHold } from './boat.ts';
 import type { InquiryState, InquiryView } from './inquiry.ts';
+import { boatAgreed, sayAgreed, sayBoatHalf, sayStayHalf, stayAgreed } from './trip-ask.ts';
 import type { Localised } from './types.ts';
 
 /** The two halves a package is ever made of. */
@@ -181,13 +181,13 @@ export const BUNDLE_CANCELS_NEITHER_HALF: Localised = {
  * `INQUIRY_IS_NOT_A_BOOKING` it is a refusal.
  */
 export const BUNDLE_IS_NOT_A_BOOKING: Localised = {
-  en: 'Asking for a crossing and a room together is not a booking. Nothing is reserved, no money '
-    + 'moves through ChivarGo, and the two are answered by two different operators who are not '
-    + 'bound to each other.',
-  th: 'การขอเรือและห้องพักพร้อมกันไม่ใช่การจอง ยังไม่มีการจองใดๆ ไม่มีเงินผ่าน ChivarGo '
-    + 'และทั้งสองส่วนตอบโดยผู้ประกอบการสองรายที่ไม่ได้ผูกพันกัน',
-  zh: '同时提出渡船与房间的请求不是预订。没有任何预留，没有款项经过 ChivarGo，'
-    + '两边由互不相干的两位经营者各自回复。',
+  en: 'Asking for a crossing and a room together is not a booking. Nothing is reserved until each '
+    + 'operator says yes, no money moves through ChivarGo, and the two operators are not bound to '
+    + 'each other.',
+  th: 'การขอเรือและห้องพักพร้อมกันไม่ใช่การจอง จะยังไม่มีการจองจนกว่าแต่ละฝ่ายจะยืนยัน '
+    + 'ไม่มีเงินผ่าน ChivarGo และผู้ประกอบการทั้งสองรายไม่ได้ผูกพันกัน',
+  zh: '同时提出渡船与房间的请求不是预订。在双方各自同意之前没有任何预留，'
+    + '没有款项经过 ChivarGo，两位经营者互不相干。',
 };
 
 /**
@@ -209,6 +209,8 @@ export interface TripBundleView extends TripBundle {
   /** DERIVED from the two halves, never stored. */
   state: BundleState;
   says: Localised;
+  /** Where each half stands with its own operator. Optional: an older server does not send it. */
+  halves?: { boat: Localised; stay: Localised };
 }
 
 /**
@@ -230,7 +232,9 @@ export function bundleView(parts: {
     stayName: parts.stayName,
     standing,
     state,
-    says: sayBundle(state, { stayName: parts.stayName }),
+    says: sayAgreed(state, { boat: boatAgreed(parts.boat), stay: stayAgreed(parts.stay) }, parts.stayName)
+      ?? sayBundle(state, { stayName: parts.stayName }),
+    halves: { boat: sayBoatHalf(parts.boat), stay: sayStayHalf(parts.stay, parts.stayName) },
   };
 }
 

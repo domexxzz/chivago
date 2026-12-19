@@ -51,6 +51,7 @@ const EXACT: Readonly<Record<string, Localised>> = {
     'ยังไม่มีผู้ให้บริการเรือลำนี้บอกเวลารอบมา ถามที่ท่าเรือได้เลย',
     '尚无船家提供此航班时间，请到码头询问。',
   ),
+  SAILING_LEFT: message('That boat has already left. Pick another sailing.', 'เรือรอบนี้ออกไปแล้ว เลือกรอบอื่น', '这班船已经开走，请选择其他班次。'),
   SAILING_FULL: message(
     'This sailing is full. Try another time, or ask at the pier.',
     'รอบนี้เต็มแล้ว ลองรอบอื่น หรือถามที่ท่าเรือ',

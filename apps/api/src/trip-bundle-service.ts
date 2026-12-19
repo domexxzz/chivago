@@ -26,12 +26,13 @@ import { randomUUID } from 'node:crypto';
 import {
   BUNDLE_IS_NOT_A_BOOKING, BUNDLE_PROBLEM_LABEL, HALF_LABEL,
   boatStanding, bundleProblems, bundleView, stayStanding,
-  type BundleProblem, type Localised, type TripBundle, type TripBundleView,
+  BOAT_CROSSINGS, goesToIsland, hasLeft,
+  type BoatCrossing, type BundleProblem, type Localised, type SeatHold, type TripBundle, type TripBundleView,
 } from '@chivago/core';
 
 import { row, rows, transact, type DB } from './db.ts';
-import { holdsFor } from './boat-service.ts';
-import { inquiryById, listingById } from './inquiry-service.ts';
+import { allCrossings, holdSeats, holdsFor, type HoldRefusal } from './boat-service.ts';
+import { inquiryById, listingById, sendInquiry } from './inquiry-service.ts';
 
 export type { TripBundle, TripBundleView };
 
@@ -100,9 +101,8 @@ const toBundle = (r: BundleRow): TripBundle => ({
 /**
  * Tie one held seat to one question about a bed.
  *
- * Both halves must already be this traveller's: nothing here creates a hold
- * or sends a question, so a package cannot come into being without the two
- * separate acts that made its halves. Somebody else's hold reads as
+ * Both halves must already be this traveller's: this function creates neither
+ * (`askTrip` below does, then ends here). Somebody else's hold reads as
  * `unknown-hold` rather than as a refusal of its own, the same discipline
  * `cancelHold` keeps - telling a caller that a hold exists but is not theirs
  * is an answer about another person's travel.
@@ -170,6 +170,90 @@ export function tieTrip(
       says: BUNDLE_IS_NOT_A_BOOKING,
     };
   });
+}
+
+/** New seats on a stated sailing, or seats this traveller already asked for. */
+export type TripBoatAsk =
+  | { holdId: string }
+  | { crossingId: string; departDate: string; departTime: string; seats: number; pay?: unknown };
+
+export type TripAskRefusal =
+  | { from: 'boat'; because: HoldRefusal | 'not-to-island' | 'left' }
+  | { from: 'trip'; because: BundleRefusal };
+
+export type TripAskResult =
+  | { tied: TripBundleView; refused: null; says: Localised }
+  | { tied: null; refused: TripAskRefusal; says: null };
+
+/** Thrown to undo the half already written, and caught by `askTrip` alone. */
+class TripNotAsked extends Error {
+  readonly refused: TripAskRefusal;
+
+  constructor(refused: TripAskRefusal) {
+    super(refused.because);
+    this.refused = refused;
+  }
+}
+
+/**
+ * Ask for the seats and ask about the bed, then tie the two.
+ *
+ * ALL OF IT OR NONE OF IT. A traveller pressed one button, so a question that
+ * cannot be sent must not leave seats held that they were never shown, and a
+ * full boat must not leave a property answering about a trip that is off.
+ * Each half goes through its own door and keeps every one of its own checks.
+ *
+ * A bad question throws `InvalidInquiry`, as `sendInquiry` does for everybody.
+ */
+export function askTrip(
+  db: DB,
+  args: {
+    userId: string;
+    boat: TripBoatAsk;
+    stay: { listingId: string; forDate: string; partySize: number; message: string };
+  },
+  now: Date = new Date(),
+  catalogue: readonly BoatCrossing[] = BOAT_CROSSINGS,
+): TripAskResult {
+  try {
+    return transact(db, (): TripAskResult => {
+      const holdId = 'holdId' in args.boat
+        ? args.boat.holdId : holdForTrip(db, args.userId, args.boat, now, catalogue);
+      const hold = holdsFor(db, args.userId).find((h) => h.id === holdId);
+      if (hold) checkItGetsThere(db, hold, now, catalogue);
+      // Before the question is written, so a tour is named as one rather than
+      // found out by the tie.
+      const listing = listingById(db, args.stay.listingId);
+      if (listing !== null && listing.kind !== 'stay') throw new TripNotAsked({ from: 'trip', because: 'not-a-stay' });
+
+      const stay = sendInquiry(db, { ...args.stay, userId: args.userId }, now);
+      const result = tieTrip(db, { userId: args.userId, holdId, inquiryId: stay.id }, now);
+      if (result.tied === null) throw new TripNotAsked({ from: 'trip', because: result.because! });
+      return { tied: result.tied, refused: null, says: result.says };
+    });
+  } catch (err) {
+    if (err instanceof TripNotAsked) return { tied: null, refused: err.refused, says: null };
+    throw err;
+  }
+}
+
+function holdForTrip(
+  db: DB, userId: string, boat: Exclude<TripBoatAsk, { holdId: string }>, now: Date, catalogue: readonly BoatCrossing[],
+): string {
+  const held = holdSeats(db, { ...boat, userId, now }, catalogue);
+  if (held.hold === null) throw new TripNotAsked({ from: 'boat', because: held.because! });
+  return held.hold.id;
+}
+
+/**
+ * `holdSeats` checks the day and not the clock, and sells the way home too.
+ * Neither a boat that left this morning nor one leaving the island is a way to
+ * a room on it tonight. A crossing no longer offered has no direction to read.
+ */
+function checkItGetsThere(db: DB, hold: SeatHold, now: Date, catalogue: readonly BoatCrossing[]): void {
+  const crossing = allCrossings(db, catalogue).find((c) => c.id === hold.crossingId);
+  if (crossing && !goesToIsland(crossing)) throw new TripNotAsked({ from: 'boat', because: 'not-to-island' });
+  if (hasLeft(hold.departDate, hold.departTime, now)) throw new TripNotAsked({ from: 'boat', because: 'left' });
 }
 
 /**

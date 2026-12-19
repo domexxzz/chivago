@@ -40,6 +40,7 @@ export const ChevronRight = Icon;
 export const ChevronUp = Icon;
 export const Circle = Icon;
 export const CircleDashed = Icon;
+export const CircleDot = Icon;
 export const Clapperboard = Icon;
 export const Clock = Icon;
 export const Clock3 = Icon;

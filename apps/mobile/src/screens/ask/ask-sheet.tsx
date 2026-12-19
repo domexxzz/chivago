@@ -169,7 +169,7 @@ function AnswerWindow({ listing, forDate }: { listing: ListingCard; forDate: str
   );
 }
 
-function Stepper({
+export function Stepper({
   sign, label, onPress, disabled,
 }: { sign: string; label: string; onPress: () => void; disabled: boolean }) {
   return (
@@ -190,7 +190,7 @@ function Stepper({
   );
 }
 
-function DayChips({ days, forDate, onPick }: { days: string[]; forDate: string; onPick: (d: string) => void }) {
+export function DayChips({ days, forDate, onPick }: { days: string[]; forDate: string; onPick: (d: string) => void }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
       <View style={{ flexDirection: 'row', gap: 8 }}>
