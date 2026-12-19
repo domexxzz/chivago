@@ -108,6 +108,27 @@ describe('AN EMPTY LIST MEANS NOBODY HAS LOOKED, NOT THAT THERE ARE NO BOATS', (
   });
 });
 
+describe('the fare and the seller, only when somebody stated them', () => {
+  const routes = (today: CrossingToday) => ({ 'GET /areas/koh-sichang/boats': { crossings: [today], piers: [PIER] } });
+
+  test('a stated fare is shown in the server’s words, with a number to ring', async () => {
+    const base = crossing();
+    const { ui } = await mount(routes(crossing({
+      says: { ...base.says, fare: { en: 'Fare ฿60, according to the operator.', th: 'ค่าโดยสาร 60 บาท', zh: '票价 60 泰铢' } },
+      operator: { name: { th: 'บริษัท เรือทดสอบ จำกัด', en: null }, contact: '02-000-0000' },
+    })));
+    assert.match(ui.text(), /Fare ฿60, according to the operator/);
+    assert.match(ui.text(), /บริษัท เรือทดสอบ จำกัด/);
+    assert.ok(ui.labels().some((l) => /^Call .*02-000-0000/.test(l)), 'there is no button to ring the seller');
+  });
+
+  test('an unstated fare and an unknown seller draw nothing', async () => {
+    const { ui } = await mount(routes(crossing()));
+    assert.doesNotMatch(ui.text(), /฿|fare/i);
+    assert.ok(!ui.labels().some((l) => /^Call/.test(l)));
+  });
+});
+
 describe('A SEAT NOBODY COUNTED IS A REQUEST, AND THE SCREEN SAYS SO IN THE SERVER’S WORDS', () => {
   test('the holding sentence is the server’s, not one the screen wrote', async () => {
     const { ui } = await mount({
@@ -166,6 +187,62 @@ describe('THIS APP TAKES NO MONEY, AND THE SCREEN MUST NOT LOOK LIKE IT DOES', (
     assert.doesNotMatch(said, /฿|THB|\bbaht\b|\btotal\b|\bcheckout\b|\bpay now\b/i);
     const paying = ui.labels().filter((l) => /\bpay\b|\bcheckout\b|\bcard\b/i.test(l) && !/pier/i.test(l));
     assert.deepEqual(paying, [], `found something that reads like paying: ${paying.join(', ')}`);
+  });
+});
+
+describe('picking a seat on the plan', () => {
+  const planned = () => crossing({ seatsPicked: ['L4C'] });
+  const routes = {
+    'GET /areas/koh-sichang/boats': { crossings: [planned()], piers: [PIER] },
+    'POST /boats/x-sichang/holds': { hold: hold(), because: null, says: { en: 'Asked for.', th: 'ส่งแล้ว', zh: '已请求。' } },
+  };
+
+  test('the seats tapped are sent, on either deck, and say they are not reserved', async () => {
+    const { ui, calls } = await mount(routes);
+    await ui.press('One more person on the 16:00');
+    await ui.press('Pick the seats you would like');
+    assert.match(ui.text(), /not keeping these seats for you/);
+    await ui.press('Lower deck 1A');
+    await ui.press('Upper deck');
+    await ui.press('Upper deck 2F');
+    await ui.press('Hold 2 seats on the 16:00');
+    const sent = calls.find((c) => c.path === '/boats/x-sichang/holds');
+    assert.deepEqual((sent?.body as { seatIds: string[] }).seatIds, ['L1A', 'U2F']);
+  });
+
+  test('there are never more seats picked than people', async () => {
+    const { ui, calls } = await mount(routes);
+    await ui.press('Pick the seats you would like');
+    await ui.press('Lower deck 1A');
+    await ui.press('Lower deck 1B');
+    await ui.press('Hold a seat on the 16:00');
+    const sent = calls.find((c) => c.path === '/boats/x-sichang/holds');
+    assert.deepEqual((sent?.body as { seatIds: string[] }).seatIds, ['L1B']);
+  });
+
+  test('a seat somebody picked says so, and a boat with no plan offers none', async () => {
+    const { ui } = await mount(routes);
+    await ui.press('Pick the seats you would like');
+    assert.ok(ui.labels().includes('Lower deck 4C, taken'));
+    assert.ok(!ui.labels().includes('Lower deck 4C'));
+    restore();
+    const other = await mount({ 'GET /areas/koh-sichang/boats': { crossings: [crossing()], piers: [PIER] } });
+    assert.ok(!other.ui.labels().includes('Pick the seats you would like'));
+  });
+
+  test('a request that did not get through keeps the seats that were picked', async () => {
+    const { ui, calls } = await mount({ 'GET /areas/koh-sichang/boats': { crossings: [planned()], piers: [PIER] } });
+    await ui.press('Pick the seats you would like');
+    await ui.press('Lower deck 1A');
+    await ui.press('Hold a seat on the 16:00');
+    await ui.press('Hold a seat on the 16:00');
+    const sent = calls.filter((c) => c.path === '/boats/x-sichang/holds');
+    assert.deepEqual(sent.map((c) => (c.body as { seatIds: string[] }).seatIds), [['L1A'], ['L1A']]);
+  });
+
+  test('the request lists the seats asked for', async () => {
+    const { ui } = await mount({ ...routes, 'GET /boats/holds': { holds: [hold({ seatIds: ['L1A', 'U2F'] })] } });
+    assert.match(ui.text(), /Seats you would like: ?Lower deck 1A · Upper deck 2F/);
   });
 });
 

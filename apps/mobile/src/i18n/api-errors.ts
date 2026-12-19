@@ -56,6 +56,17 @@ const EXACT: Readonly<Record<string, Localised>> = {
     'รอบนี้เต็มแล้ว ลองรอบอื่น หรือถามที่ท่าเรือ',
     '此班次已满，请换其他时间或到码头询问。',
   ),
+  /* A visitor's copy answers on the phone and has no server to send this to. */
+  DEMO_ROUTE: message(
+    'Visitors cannot do this. Sign in first.',
+    'ผู้เยี่ยมชมยังทำส่วนนี้ไม่ได้ เข้าสู่ระบบก่อน',
+    '访客无法执行此操作，请先登录。',
+  ),
+  SEAT_TAKEN: message(
+    'Somebody else just picked one of those seats. Pick again.',
+    'มีคนเพิ่งเลือกที่นั่งนี้ไป เลือกใหม่อีกครั้ง',
+    '您选的座位刚被他人选走，请重新选择。',
+  ),
   NOT_AN_OPERATOR: message('Sign in as a business to open this.', 'เข้าสู่ระบบด้วยบัญชีธุรกิจเพื่อเปิดหน้านี้', '请使用商家账户登录后打开。'),
   ALREADY_CONFIRMED: message('The boat has confirmed this booking. Talk to the seller at the pier.', 'เรือยืนยันการจองนี้แล้ว ถ้าจะยกเลิกให้คุยกับคนขายตั๋วที่ท่าเรือ', '船家已确认此预订。如需取消，请到码头与售票员沟通。'),
   BAD_PAY: message('This boat does not take that way of paying.', 'เรือลำนี้ไม่รับวิธีจ่ายนี้', '这艘船不接受这种付款方式。'),

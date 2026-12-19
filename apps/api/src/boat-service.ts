@@ -25,7 +25,8 @@
 
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
-  BOAT_CROSSINGS, SEATS_PER_HOLD_MAX, bookability, canHold, crossingsIn, isSailingTime,
+  BOAT_CROSSINGS, SEATS_PER_HOLD_MAX, bookability, canHold, crossingsIn, hasSeatPlan, isSailingTime, operatorOf,
+  readSeatPick, sayFare,
   islandDateKey, nextSailing, paysOf, registeredBoatIdOf, registeredCrossings, sailsOn, sayBookability,
   sayDepartures, sayRegisteredBooking, seatsLeft, statedSailings, ticketCodeFrom,
   type AreaKey, type Bilingual, type BoatCrossing, type BoatPay, type BoatSailing,
@@ -69,11 +70,16 @@ export function crossingsForArea(
       crossing,
       next,
       seatsLeft: next === null ? null : seatsLeft(crossing, taken),
+      ...(hasSeatPlan(crossing)
+        ? { seatsPicked: next === null ? [] : seatsPicked(db, crossing.id, islandDateKey(now), next.at) }
+        : {}),
       bookability: bookability(crossing),
       says: {
         departures: sayDepartures(crossing, now),
+        fare: sayFare(crossing) ?? undefined,
         holding: boat ? sayRegisteredBooking(paysOf(boat)) : sayBookability(crossing),
       },
+      operator: operatorOf(crossing),
       boat: boat ? { name: boat.name, pays: paysOf(boat), contact: boat.contact } : null,
     };
   });
@@ -102,6 +108,18 @@ export function seatsTaken(db: DB, crossingId: string, departDate: string, depar
   )?.n ?? 0;
 }
 
+/** A stored pick, read back. Null in the column is nobody picked. */
+const readIds = (stored: string | null): string[] => (stored === null ? [] : JSON.parse(stored) as string[]);
+
+/** Seats somebody here already picked on one sailing. A cancelled hold frees them. */
+export function seatsPicked(db: DB, crossingId: string, departDate: string, departTime: string): string[] {
+  return rows<{ seat_ids: string }>(
+    db.prepare(`SELECT seat_ids FROM seat_holds
+      WHERE resource_kind = 'boat' AND resource_id = ? AND depart_date = ? AND depart_time = ?
+        AND status = 'open' AND seat_ids IS NOT NULL`).all(crossingId, departDate, departTime),
+  ).flatMap((r) => readIds(r.seat_ids));
+}
+
 export type HoldRefusal =
   /** No crossing with that id in the catalogue. */
   | 'unknown-crossing'
@@ -120,7 +138,11 @@ export type HoldRefusal =
   /** This traveller already holds seats on this sailing. */
   | 'already-held'
   /** A way to pay this boat does not take. */
-  | 'bad-pay';
+  | 'bad-pay'
+  /** Seats that are not on this boat, repeated, or more than the party. */
+  | 'bad-seats'
+  /** Another traveller here picked one of those seats first. */
+  | 'seat-taken';
 
 export interface HoldResult {
   hold: SeatHold | null;
@@ -148,6 +170,8 @@ export function holdSeats(
     userId: string; crossingId: string; departDate: string; departTime: string; seats: number;
     /** How the traveller will pay. Only a registered boat asks; cash when left out. */
     pay?: unknown;
+    /** The seats they would like, on a boat whose layout is known. */
+    seatIds?: unknown;
     now?: Date;
   },
   catalogue: BoatCatalogue = BOAT_CROSSINGS,
@@ -179,6 +203,9 @@ export function holdSeats(
   const pay: BoatPay | null = boat === null ? null : args.pay === undefined || args.pay === null ? 'cash' : args.pay as BoatPay;
   if (boat !== null && !paysOf(boat).includes(pay as BoatPay)) return refuse('bad-pay');
 
+  const seatIds = readSeatPick(crossing, args.seatIds, args.seats);
+  if (seatIds === null) return refuse('bad-seats');
+
   return transact(db, (): HoldResult => {
     const mine = row<{ id: string }>(
       db.prepare(`SELECT id FROM seat_holds
@@ -191,6 +218,11 @@ export function holdSeats(
     const taken = seatsTaken(db, crossing.id, args.departDate, args.departTime);
     if (!canHold(crossing, taken, args.seats)) return refuse('full');
 
+    if (seatIds.length > 0) {
+      const gone = new Set(seatsPicked(db, crossing.id, args.departDate, args.departTime));
+      if (seatIds.some((id) => gone.has(id))) return refuse('seat-taken');
+    }
+
     const id = randomUUID();
     const createdAt = now.toISOString();
     const wasCounted = crossing.seats !== null;
@@ -200,15 +232,15 @@ export function holdSeats(
     const ticket = boat === null ? null : freeTicket(db);
     db.prepare(`INSERT INTO seat_holds
       (id, resource_kind, resource_id, user_id, depart_date, depart_time, seats, was_counted, status, created_at,
-       pay_method, amount_thb, ticket)
-      VALUES (?, 'boat', ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`)
+       pay_method, amount_thb, ticket, seat_ids)
+      VALUES (?, 'boat', ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)`)
       .run(id, crossing.id, args.userId, args.departDate, args.departTime, args.seats, wasCounted ? 1 : 0, createdAt,
-        pay, amountThb, ticket);
+        pay, amountThb, ticket, seatIds.length > 0 ? JSON.stringify(seatIds) : null);
 
     return {
       hold: {
         id, crossingId: crossing.id, departDate: args.departDate, departTime: args.departTime,
-        seats: args.seats, wasCounted, status: 'open', createdAt, cancelledAt: null, cancelledBy: null,
+        seats: args.seats, seatIds, wasCounted, status: 'open', createdAt, cancelledAt: null, cancelledBy: null,
         pay, amountThb, ticket, confirmedAt: null, boat: boat === null ? null : boatOnHold(boat),
       },
       because: null,
@@ -268,9 +300,10 @@ export function holdsFor(db: DB, userId: string): SeatHold[] {
     id: string; resource_id: string; depart_date: string; depart_time: string; seats: number;
     was_counted: number; status: string; created_at: string; cancelled_at: string | null; cancelled_by: string | null;
     pay_method: BoatPay | null; amount_thb: number | null; ticket: string | null; confirmed_at: string | null;
+    seat_ids: string | null;
   }>(
     db.prepare(`SELECT id, resource_id, depart_date, depart_time, seats, was_counted, status,
-      created_at, cancelled_at, cancelled_by, pay_method, amount_thb, ticket, confirmed_at FROM seat_holds
+      created_at, cancelled_at, cancelled_by, pay_method, amount_thb, ticket, confirmed_at, seat_ids FROM seat_holds
       WHERE user_id = ? AND resource_kind = 'boat' ORDER BY created_at DESC`).all(userId),
   ).map((r) => ({
     id: r.id,
@@ -278,6 +311,7 @@ export function holdsFor(db: DB, userId: string): SeatHold[] {
     departDate: r.depart_date,
     departTime: r.depart_time,
     seats: r.seats,
+    seatIds: readIds(r.seat_ids),
     wasCounted: r.was_counted === 1,
     status: r.status === 'cancelled' ? 'cancelled' : 'open',
     createdAt: r.created_at,

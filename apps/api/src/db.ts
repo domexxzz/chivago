@@ -414,7 +414,8 @@ CREATE TABLE IF NOT EXISTS camera_incident_evidence (
 // 47: a traveller talking to a boat (boat_messages), written once.
 // 48: organic_handovers - a premises' separated food waste, weighed daily by
 //     the kitchen and graded by somebody who is not the kitchen.
-export const SCHEMA_VERSION = 48;
+// 49: seat_holds.seat_ids - the seats a traveller would like on a boat with a known layout.
+export const SCHEMA_VERSION = 49;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and

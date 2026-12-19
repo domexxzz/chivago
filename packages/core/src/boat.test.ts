@@ -4,7 +4,7 @@ import { test, describe } from 'node:test';
 import {
   BOAT_CROSSINGS, BOAT_OPERATORS, BOAT_PIERS, bookability, canHold, crossingsIn,
   isFromTheOperator, isSailingTime, lastSeenMinAgo, nextSailing, piersIn, sailsOn,
-  sayBookability, sayDepartures, sayWho, seatsLeft, statedSailings,
+  operatorOf, sayBookability, sayDepartures, sayFare, sayWho, seatsLeft, statedSailings,
   type BoatCrossing, type BoatSailing, type BoatSighting,
   pierName,
 } from './boat.ts';
@@ -259,18 +259,66 @@ describe('the seed carries what is surveyed and nothing else', () => {
   /*
     THE GUARD THAT MATTERS MOST HERE.
 
-    The page these times came from gives no fare and no capacity. Numbers for
-    both are in circulation on travel blogs and they disagree with each other.
-    If one ever lands in this seed, the screen stops saying "nobody has stated
-    one" and starts quoting a price the reader may be asked to pay.
+    One fare has been stated: 60 baht, on the operator's own receipt, bought
+    going over to the island. Blogs give 40 and 50 as well. The way back and
+    the number of seats have been stated by nobody, and a figure that turns up
+    in either did not come from a ticket.
   */
-  test('no fare and no capacity were invented to fill the gap', () => {
+  test('the one stated fare is the ticket, and nothing was invented beside it', () => {
+    const out = BOAT_CROSSINGS.find((c) => c.fromPierId === 'pier-ko-loy')!;
+    const back = BOAT_CROSSINGS.find((c) => c.fromPierId === 'pier-tha-lang')!;
+    assert.deepEqual(out.fare?.value, { adultThb: 60, childThb: null, wholeBoatThb: null, excludes: null });
+    assert.equal(out.fare?.readOn, '2026-12-19');
+    assert.match(out.fare?.source ?? '', /receipt/, 'the fare does not say it came off a ticket');
+    assert.equal(back.fare, null, 'the return leg grew a fare nobody has held a ticket for');
     for (const c of BOAT_CROSSINGS) {
-      assert.equal(c.fare, null, `${c.id} grew a fare the source page does not state`);
       assert.equal(c.seats, null, `${c.id} grew a capacity nobody counted`);
       assert.equal(bookability(c), 'request-only',
         `${c.id} is offering something firmer than a request`);
     }
+  });
+
+  test('the boat carries 158, and that never becomes 158 seats to hold', () => {
+    for (const c of BOAT_CROSSINGS) {
+      const boat = c.carries!.value;
+      assert.equal(boat.total, 158);
+      assert.equal(boat.lowerDeck + boat.upperDeck, boat.total, 'the decks do not add up');
+      assert.equal(seatsLeft(c, 0), null, 'a hull size was counted down as seats for sale');
+      const said = sayBookability(c);
+      for (const line of [said.en, said.th, said.zh]) assert.match(line ?? '', /158.*79.*79/);
+      assert.match(said.en, /a request, not a reserved seat\. Pay at the pier/);
+      assert.match(said.th, /ไม่ใช่ที่นั่งที่กันไว้แล้ว จ่ายที่ท่าเรือ/);
+      assert.doesNotMatch(said.en, /Nobody has stated/);
+    }
+  });
+
+  test('only the sailings the ticket prints carry its date', () => {
+    for (const c of BOAT_CROSSINGS) {
+      const sailings = statedSailings(c);
+      const fromTicket = sailings.filter((s) => s.readOn === '2026-12-19').map((s) => s.at);
+      assert.deepEqual(fromTicket, [c.fromPierId === 'pier-ko-loy' ? '07:00' : '06:30', '18:00']);
+      assert.ok(sailings.filter((s) => !fromTicket.includes(s.at)).every((s) => s.readOn === '2022-12-26'),
+        `${c.id} dates an hour the ticket does not print as if it did`);
+    }
+  });
+
+  test('the fare names who said it and when, and an unstated one says nothing', () => {
+    const out = BOAT_CROSSINGS.find((c) => c.fromPierId === 'pier-ko-loy')!;
+    const said = sayFare(out);
+    for (const line of [said?.en, said?.th, said?.zh]) {
+      assert.match(line ?? '', /60/);
+      assert.match(line ?? '', /2026-12-19/);
+    }
+    assert.equal(sayFare(crossing({ fare: null })), null);
+  });
+
+  test('the seller is named with the number on the ticket, or not at all', () => {
+    for (const c of BOAT_CROSSINGS) {
+      assert.deepEqual(operatorOf(c), { name: { th: 'บริษัท นาวาโชคนำทรัพย์ จำกัด', en: null, zh: 'บริษัท นาวาโชคนำทรัพย์ จำกัด' }, contact: '062-629-8915' });
+    }
+    assert.equal(operatorOf(crossing()), null, 'an unknown operator was given a name');
+    const silent = [{ ...BOAT_OPERATORS[0]!, id: 'op-1', contact: null }];
+    assert.equal(operatorOf(crossing(), silent), null, 'a seller with no number was offered as a contact');
   });
 
   test('every seeded sailing is dated, and none of them is a passenger talking', () => {

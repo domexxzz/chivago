@@ -127,7 +127,7 @@ export interface BoatPier {
  * the only honest answer: it is the name somebody standing at the pier
  * actually said.
  */
-export const pierName = (pier: BoatPier): { th: string; en: string; zh: string } => ({
+export const pierName = (pier: Pick<BoatPier, 'name'>): { th: string; en: string; zh: string } => ({
   th: pier.name.th,
   en: pier.name.en ?? pier.name.th,
   zh: pier.name.zh ?? pier.name.th,
@@ -237,6 +237,14 @@ export interface BoatCrossing {
   crossingMinutes: Stated<number> | null;
   /** Seats per sailing. Null until an operator states a number - see `seatsLeft`. */
   seats: Stated<number> | null;
+  /**
+   * How many people the boat itself carries, when that is all that is known.
+   *
+   * NOT `seats`. `seats` is what this app may count down and hold, so putting a
+   * hull's capacity there would print "158 left" on a boat that is selling
+   * tickets at the pier to people this app never sees. This is only shown.
+   */
+  carries?: Stated<{ total: number; lowerDeck: number; upperDeck: number }> | null;
   fare: Stated<BoatFare> | null;
   source: string;
 }
@@ -371,8 +379,13 @@ export interface CrossingToday {
   next: BoatSailing | null;
   /** Seats free on `next`, or null when nobody has counted them. */
   seatsLeft: number | null;
+  /** Seats other travellers here already picked on `next` (boat-seats.ts). Absent without a seat plan. */
+  seatsPicked?: string[];
   bookability: Bookability;
-  says: { departures: Bilingual; holding: Bilingual };
+  /** `fare` is absent when nobody has stated one, and from an older server. */
+  says: { departures: Bilingual; holding: Bilingual; fare?: Bilingual };
+  /** Who sells the ticket, when they are known by name. Absent from an older server. */
+  operator?: { name: BoatOperator['name']; contact: string } | null;
   /**
    * The boat that registered this crossing itself (boat-desk.ts), with the
    * ways it takes payment. Null for the surveyed catalogue, which is paid at
@@ -388,6 +401,8 @@ export interface SeatHold {
   departDate: string;
   departTime: string;
   seats: number;
+  /** The seats they would like, by id. A wish, never a reservation: see boat-seats.ts. */
+  seatIds?: string[];
   /**
    * Whether an operator had stated a capacity when this was taken.
    *
@@ -492,6 +507,36 @@ export function sayDepartures(c: BoatCrossing, now: Date = new Date()): Bilingua
   };
 }
 
+/** The fare, with who stated it and when. Null when nobody has. */
+export function sayFare(c: BoatCrossing): Bilingual | null {
+  if (c.fare === null) return null;
+  const { value, saidBy, readOn } = c.fare;
+  const who = sayWho(saidBy);
+  return {
+    en: `Fare ฿${value.adultThb}, according to ${who.en} on ${readOn}.`,
+    th: `ค่าโดยสาร ${value.adultThb} บาท ตาม${who.th} อ่านเมื่อ ${readOn}`,
+    zh: `票价 ${value.adultThb} 泰铢，据${who.zh}于 ${readOn} 所述。`,
+  };
+}
+
+/**
+ * The seller a traveller can ring: a surveyed operator with a published number.
+ * Null otherwise, so a screen never shows half a contact.
+ */
+export function operatorOf(
+  c: BoatCrossing, operators: readonly BoatOperator[] = BOAT_OPERATORS,
+): { name: BoatOperator['name']; contact: string } | null {
+  const found = operators.find((o) => o.id === c.operatorId);
+  return found?.contact ? { name: found.name, contact: found.contact } : null;
+}
+
+/** A known boat whose seller keeps no seats for this app: the size, then the truth. */
+const sayCarries = ({ value, readOn }: NonNullable<BoatCrossing['carries']>): Bilingual => ({
+  en: `The boat our team rode on ${readOn} carries ${value.total} people: ${value.lowerDeck} on the lower deck, ${value.upperDeck} on the upper. The boat does not keep seats for this app, so this sends a request, not a reserved seat. Pay at the pier.`,
+  th: `เรือที่ทีมเรานั่งเมื่อ ${readOn} รับได้ ${value.total} คน (ชั้นล่าง ${value.lowerDeck} ชั้นบน ${value.upperDeck}) เรือยังไม่ได้กันที่นั่งให้แอปนี้ อันนี้จึงเป็นการแจ้งความต้องการ ไม่ใช่ที่นั่งที่กันไว้แล้ว จ่ายที่ท่าเรือ`,
+  zh: `我们团队于 ${readOn} 乘坐的船可载 ${value.total} 人（下层 ${value.lowerDeck} 人，上层 ${value.upperDeck} 人）。船方并未为本应用保留座位，因此这是一次请求，而不是已预留的座位。到码头付款。`,
+});
+
 /** What holding a seat on this crossing actually gets you. */
 export function sayBookability(c: BoatCrossing): Bilingual {
   switch (bookability(c)) {
@@ -502,6 +547,7 @@ export function sayBookability(c: BoatCrossing): Bilingual {
         zh: '可在此预留座位，到码头付款。本应用不收款。',
       };
     case 'request-only':
+      if (c.carries) return sayCarries(c.carries);
       return {
         en: 'Nobody has stated how many seats this boat takes, so this sends a request, not a reserved seat. Pay at the pier.',
         th: 'ยังไม่มีใครบอกว่าเรือลำนี้รับได้กี่ที่ อันนี้จึงเป็นการแจ้งความต้องการ ไม่ใช่ที่นั่งที่กันไว้แล้ว จ่ายที่ท่าเรือ',
@@ -584,19 +630,30 @@ export const BOAT_PIERS: readonly BoatPier[] = [
   argument is that who said so is a field: a later reader deserves to know
   that this particular `operator` is a government page, not a ticket seller.
 
-  WHAT THE PAGE DOES NOT SAY IS STILL NULL. No fare appears on it anywhere -
-  the 40, 50 and 60 baht figures in circulation come from travel blogs and
-  contradict each other - so `fare` stays null and the screen goes on saying
-  nobody has stated one. No capacity either, so `seats` is null and
-  `bookability` stays `request-only`, which is the honest state.
+  THEN A TICKET ARRIVED. On 19 Dec 2026 the owner, on the boat from Ko Loy,
+  sent a photo of two receipts from the company that runs it. A receipt is the
+  operator's own word, and it states the first and last sailing each way, the
+  fare, the company's name and a number to ring. Those facts carry `TICKET`
+  and its date; the hours in between are not printed on it, so they keep the
+  provincial page and its 2022 date.
+
+  THE FARE IS ON THE OUTBOUND LEG ONLY. The receipt says 60 baht and does not
+  say one way, return, or what a child pays, and it was bought going over.
+  Nobody has held a ticket for the way back, so that fare stays null.
+
+  THE BOAT CARRIES 158, AND THAT IS NOT 158 SEATS TO SELL. The owner reported
+  79 on each deck from on board, without saying what it was read from, so it is
+  recorded as a passenger's word. It lives in `carries`. `seats` stays null and
+  `bookability` stays `request-only`: no company has agreed to hold a seat for
+  this app, and other boats on the route may be another size.
 
   THE RETURN LIST IS NOT THE OUTBOUND LIST REVERSED. The page gives 06.30
   and then 08.00 coming back, with no 07.00 - an hour-long gap at exactly the
   time somebody would assume one. Blogs flatten this into "hourly from
   06.00". Transcribed here as printed, because that gap is the difference
-  between catching a boat and waiting ninety minutes for one.
-
-  The field trip replaces all of it with sailings an actual operator states.
+  between catching a boat and waiting ninety minutes for one. The ticket says
+  "boats leave every hour", which does not settle it: 06.30 plus an hour is
+  07.30, and neither that nor 07.00 is printed anywhere. Ask at the island pier.
 */
 
 const KO_LOY_PAGE = 'https://www.chonburi.go.th/travel_guide/detail/3/data.html';
@@ -604,13 +661,28 @@ const KO_LOY_PAGE = 'https://www.chonburi.go.th/travel_guide/detail/3/data.html'
 /** The day that page gives as its own: 26 ธันวาคม 2565. */
 const KO_LOY_STATED_ON = '2022-12-26';
 
-/** Transcribe a printed list of times, each carrying the page it was printed on. */
+/** The operator's receipt, and the day its photo was read. */
+const TICKET = 'receipt of บริษัท นาวาโชคนำทรัพย์ จำกัด, photographed on board';
+const TICKET_READ_ON = '2026-12-19';
+
+/** The boat the owner was on. See the note above for why this is not `seats`. */
+const BOAT_WE_RODE = {
+  value: { total: 158, lowerDeck: 79, upperDeck: 79 },
+  saidBy: 'passenger',
+  readOn: TICKET_READ_ON,
+  source: 'reported by the project owner from on board; what it was read from was not recorded',
+} as const;
+
+/**
+ * Transcribe a printed list of times, each carrying the day of its source. The
+ * first and the last are the two the ticket prints as well, so they are newer.
+ */
 const asPrinted = (times: readonly string[]): BoatSailing[] =>
-  times.map((at) => ({
+  times.map((at, i) => ({
     at,
     days: 'daily' as const,
     saidBy: 'operator' as const,
-    readOn: KO_LOY_STATED_ON,
+    readOn: i === 0 || i === times.length - 1 ? TICKET_READ_ON : KO_LOY_STATED_ON,
     note: null,
   }));
 
@@ -618,20 +690,22 @@ export const BOAT_OPERATORS: readonly BoatOperator[] = [
   {
     id: 'op-ko-loy-ferry',
     /*
-      DESCRIBED BY ITS ROUTE, BECAUSE NOBODY PUBLISHED A NAME.
+      THE NAME ON THE RECEIPT. `en` is null for the same reason
+      `BoatPier.name` allows it: inventing an English name for a business that
+      has not given one is how a wrong name enters the world. `zh` repeats the
+      registered Thai name for the same reason.
 
-      `en` is null for the same reason `BoatPier.name` allows it: inventing
-      an English name for a business that has not given one is how a wrong
-      name enters the world. The Thai is the route, not a company.
+      docs/83 counts four companies on this route and names none of them. This
+      is the one whose ticket somebody has held, not a claim that it is the
+      only one. The number is the one the receipt prints for passengers.
     */
-    name: { th: 'เรือเฟอร์รี่ ท่าเรือเกาะลอย–เกาะสีชัง', en: null, zh: '罗伊岛码头—锡昌岛渡轮' },
-    contact: null,
+    name: { th: 'บริษัท นาวาโชคนำทรัพย์ จำกัด', en: null, zh: 'บริษัท นาวาโชคนำทรัพย์ จำกัด' },
+    contact: '062-629-8915',
     // Nobody has stood at this pier and asked either question. Both stay null
     // until the 18-20 December trip answers them: see docs/87 §1.
     capacityTonnes: null,
     licence: null,
-    source:
-      `No operator is named on ${KO_LOY_PAGE} (read 2026-12-12); that page gives เทศบาลตำบลเกาะสีชัง 038 216 532 for enquiries, which is the municipality's office line and not this operator's`,
+    source: `${TICKET}, read ${TICKET_READ_ON}`,
   },
 ];
 
@@ -656,8 +730,14 @@ export const BOAT_CROSSINGS: readonly BoatCrossing[] = [
       source: `"ใช้เวลาประมาณ 45 นาที" on ${KO_LOY_PAGE}`,
     },
     seats: null,
-    fare: null,
-    source: `${KO_LOY_PAGE}, list 1 ("เรือเฟอร์รี่จากท่าเทียบเรือเกาะลอย ถึงเกาะสีชัง"), read 2026-12-12`,
+    carries: BOAT_WE_RODE,
+    fare: {
+      value: { adultThb: 60, childThb: null, wholeBoatThb: null, excludes: null },
+      saidBy: 'operator',
+      readOn: TICKET_READ_ON,
+      source: TICKET,
+    },
+    source: `${KO_LOY_PAGE}, list 1 ("เรือเฟอร์รี่จากท่าเทียบเรือเกาะลอย ถึงเกาะสีชัง"), read 2026-12-12; first and last sailing also on the ${TICKET}`,
   },
   {
     id: 'xing-sichang-to-ko-loy',
@@ -680,8 +760,9 @@ export const BOAT_CROSSINGS: readonly BoatCrossing[] = [
       source: `"ใช้เวลาประมาณ 45 นาที" on ${KO_LOY_PAGE}`,
     },
     seats: null,
+    carries: BOAT_WE_RODE,
     fare: null,
-    source: `${KO_LOY_PAGE}, list 2 ("เรือเฟอร์รี่จากเกาะสีชัง ถึงท่าเทียบเรือเกาะลอย"), read 2026-12-12`,
+    source: `${KO_LOY_PAGE}, list 2 ("เรือเฟอร์รี่จากเกาะสีชัง ถึงท่าเทียบเรือเกาะลอย"), read 2026-12-12; first and last sailing also on the ${TICKET}`,
   },
 ];
 

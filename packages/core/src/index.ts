@@ -75,6 +75,7 @@ export * from './greeting.ts';
 export * from './medals.ts';
 export * from './transit.ts';
 export * from './boat.ts';
+export * from './boat-seats.ts';
 export * from './boat-desk.ts';
 export * from './boat-chat.ts';
 export * from './promptpay.ts';

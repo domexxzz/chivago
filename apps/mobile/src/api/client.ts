@@ -1366,9 +1366,11 @@ export const api = {
     get<{ crossings: CrossingToday[]; piers: BoatPier[] }>(`/areas/${areaKey}/boats`),
   /** This traveller's own held seats, newest first. */
   boatHolds: () => get<{ holds: SeatHold[] }>('/boats/holds'),
-  holdSeats: (crossingId: string, departDate: string, departTime: string, seats: number, pay?: BoatPay) =>
+  holdSeats: (
+    crossingId: string, departDate: string, departTime: string, seats: number, pay?: BoatPay, seatIds?: string[],
+  ) =>
     post<{ hold: SeatHold | null; because: string | null; says: Bilingual }>(
-      `/boats/${encodeURIComponent(crossingId)}/holds`, { departDate, departTime, seats, pay },
+      `/boats/${encodeURIComponent(crossingId)}/holds`, { departDate, departTime, seats, pay, seatIds },
     ),
 
   /*

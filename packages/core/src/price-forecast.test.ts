@@ -168,10 +168,9 @@ describe('ordinary and festival are genuinely separated', () => {
 describe('an island nobody has priced gets no band at all', () => {
   /*
     Koh Sichang is `DEFAULT_AREA`, and `/prices` answered for it with Samui's
-    rates until 13 December 2026. There is no published room rate and no
-    published fare: `boat.ts` keeps `fare: null` on both Ko Loy crossings
-    because the figures in circulation come from blogs that contradict each
-    other. Refusing is the answer, not a gap to fill later with a plausible
+    rates until 13 December 2026. There is no published room rate, and the
+    one stated fare in `boat.ts` is a single ticket from a single day, which
+    is not a season to forecast from. Refusing is the answer, not a gap to fill later with a plausible
     number.
   */
   test('every category refuses, not just the ferry', () => {
