@@ -17,11 +17,11 @@ is not the demo island.
 
 ```
 main:    see `git log origin/main -1` — teammates merge straight to main, often several times an hour
-live:    Worker version 6aaed76f, deployed 19 Dec 17:35 UTC (20 Dec 00:35 Thai) from main 804cd00 (PRs #467 #468)
-before:  d05ea4d2 (main 78aa79c, PRs #460 #466, schema 49) · 30197597 (main a9530b7, PR #464, schema 48)
-         Both are on OLDER schemas, so a rollback is untried. The newer columns would stay; prefer a fix forward
-schema:  SCHEMA_VERSION = 50 (apps/api/src/db.ts) — 48 organic_handovers, 49 local_shops.line_id,
-         50 seat_holds.seat_ids
+live:    Worker version 0c1b7c8c, deployed 20 Dec 04:30 UTC (11:30 Thai) from main d8b3bfd (PR #472, with #471 inside it)
+before:  5fe1ad96 (main 31b37a8, PR #470, schema 50) · 6aaed76f (main 804cd00, PRs #467 #468, schema 50)
+         Both are on an OLDER schema, so a rollback is untried. The new table would stay; prefer a fix forward
+schema:  SCHEMA_VERSION = 51 (apps/api/src/db.ts) — 49 local_shops.line_id, 50 seat_holds.seat_ids,
+         51 unclaimed_listings
 hosts:   chivargo.com and www.chivargo.com, one Worker (`chivago`) holding the API in one Durable Object
 ```
 
@@ -38,7 +38,44 @@ last:
 - **Logging out** (#459, #462) and **the judges' answers with the food-waste record** (#450, #461). Next section.
 - **The island map** (#464): the Map tab on Ko Sichang opens on the 3D island. The section after that.
 - **LINE for every business** (#460, #466), **the ferry ticket and seat plan** (#467) and **the boat back** (#468).
+  Second section below.
+- **A boat and a room in one press** (#470) and **business pages an owner can claim** (#471, #472).
   First section below.
+
+### The morning of 20 December: boat + stay, and pages an owner can claim
+
+#### A boat and a room in one press (#470), and the rules a change must keep
+
+- The boats page has "ขอเรือพร้อมที่พัก". One press holds the seats, asks the property, and ties the two, all in
+  one transaction: `POST /trip-packages/ask`. **Both or neither.**
+- Code: `packages/core/src/trip-ask.ts` · `apps/api/src/trip-bundle-service.ts` ·
+  `apps/mobile/src/screens/trip/TripAskForm.tsx` · `TripPackagesScreen.tsx`. Tests: `trip-ask.test.ts` in all three.
+- **Two sellers, each with its own status.** One declining never cancels the other.
+- **No package price, and no payment in the app.** One price for transport and a room may need a tourism business
+  licence (`docs/83` §9). Do not add a total that reads as ours.
+- Known and left: a listing does not say which island it is on, so nothing checks that the room is where the boat
+  goes (the form says so). Nobody from the Ko Loy ferry answers in the app; only a registered boat can confirm.
+
+#### Business pages that go up first and are claimed later (#471, #472)
+
+- `/claim/:id` is a page an owner opens with no account: "this is my shop", or "take this page down". Design and
+  law: `docs/113-unclaimed-listings-th.md`.
+- Code: `packages/core/src/unclaimed-listing.ts` · `apps/api/src/listing-claim-service.ts` · `claim-page.ts` ·
+  routes in `server.ts`. `scripts/seed-osm-listings.mjs` prints and writes JSON; it writes to no database, on purpose.
+- **There are no rows on live, so no shop has a page.** Do not demo it as a working feature.
+- **A claim is a request.** Only a named person settles one. The number to ring is the map's whenever the map has
+  one, never what the form sent. `PublicListing` never carries the claimant's contact.
+- A removed row is **kept**, emptied of phone, address and contact, so a later seeding run cannot bring it back.
+- **Before the first real shop goes in:**
+  - No staff screen lists or settles claims, though the page promises a call.
+  - Anybody with the link can take down an unclaimed page at once. That was the author's intent; the team decides.
+  - Somebody who knows PDPA reads the phone-number basis and the wording.
+  - The page has no styling: both buttons look the same, and the tab title says "ChivarGo Host Console".
+
+**Checked on live, with curl and the log only:** both hosts serve the new bundle, 20 of 20 loads identical to the build.
+`/claim/<unknown id>` answers its own 404, which it can only do after reading the new table, so schema 51 is there.
+`POST /trip-packages/ask` refuses without a sign-in. 35 log events on `0c1b7c8c`, no errors. **Not tried on live:**
+sending a trip request, and a real claim page (there are no rows). **Not tried on a real phone:** both.
 
 ### The night of 19–20 December: LINE, the ferry, and the boat back
 
@@ -160,7 +197,7 @@ The team's list, and what exists:
 | Chat with the boat about seats | **live** (#457). Rules below |
 | Free to start | true: no fee anywhere |
 | Pick a seat | **live** (#467), as a request. The boat keeps no seat for it |
-| Boat + stay sold as one package | **not started** |
+| Boat + stay as one package | **live** (#470), as one request to two sellers. No package price, no payment in the app |
 | GPS on the boat | **not started** |
 
 **No boat was registered on live when #456 or #457 shipped.** Until somebody registers one and the team checks
@@ -184,9 +221,7 @@ it, the boat page shows only the static catalogue crossings, and the Message but
 
 #### What to build next, in the order I would
 
-1. **Boat + stay package.** Start from what exists: `trip-bundle-service.ts` (a seat tied to a stay question,
-   `trip_bundles` table) and `TripPackagesScreen.tsx`, plus the room booking switch from #447. It must still
-   take no money: the boat confirms its seats, and the property confirms its room.
+1. **A staff screen for claims**, and styling for `/claim/:id`, before any real shop goes in.
 2. **GPS on the boat.** Nothing exists. Decide first whose phone reports, how often, and who may see it.
    Ask the owner before building: a boat's live position is a safety and privacy question.
 3. Register one real boat on live with the team, then walk the whole path on a phone: book → pay → seller
