@@ -246,6 +246,14 @@ export const TRAVELLER_TABLES = [
  */
 export const KEPT_TABLES = [
   'places', 'quests', 'host_quests', 'offers', 'hosts', 'host_sessions', 'host_invites',
+  /*
+    Business pages built from a public map, and the record of which ones an
+    owner asked to have taken down. KEPT, and the second half is the reason:
+    clearing them would drop the removals, and the next seeding run would put
+    those pages straight back up - which would make the owner's right to be
+    gone a formality.
+  */
+  'unclaimed_listings',
   // Published Adventure content is operator-owned, like Places and Quests.
   'adventure_content_versions', 'adventure_arcs', 'adventure_chapters', 'adventure_nodes',
   'adventure_verification_policies', 'activity_qr_codes', 'activity_verification_audit',

@@ -37,6 +37,8 @@ import {
   logOutDevice, registerDevice as registerAccountDevice, resolveDevice, revokeDevice,
 } from './account-service.ts';
 import { deleteAccount } from './account-deletion.ts';
+import { OWNER_HOLDS_THIS_PAGE, claimPage, firstNumber, shortText } from './claim-page.ts';
+import { ListingRefused, askToClaim, claimListing, requestRemoval } from './listing-claim-service.ts';
 import { loginUser, registerUser, UserAuthError } from './user-account-service.ts';
 import {
   LINE_OAUTH_COOKIE, OAUTH_TTL_MS, authorizeUrl, lineConfig, lineSubFor, packRound, sameToken,
@@ -1241,6 +1243,13 @@ const PUBLIC_PREFIXES = [
   */
   '/summon/verify/',
   /*
+    THE CLAIM PAGE IS READ BY SOMEBODY WHO HAS NEVER HEARD OF THIS PRODUCT,
+    standing in their own shop, sent here by a card or a message. A traveller
+    account on the way in would be a login screen between an owner and a page
+    about their own business, which is the whole journey lost at step one.
+  */
+  '/claim/',
+  /*
     THE OPERATOR ROUTES AUTHENTICATE THEMSELVES, and must not be asked to be
     a traveller first.
 
@@ -1302,6 +1311,60 @@ app.use('*', async (c, next) => {
 });
 
 app.onError((err, c) => err instanceof ShopError ? fail(c, err.code, err.message, err.status) : handleError(c, err));
+
+/*
+  THE DOOR AN OWNER COMES IN BY.
+
+  Three routes and no account between them. `GET` shows the facts we hold and
+  says in the first line that the owner has not confirmed them. `POST` records
+  a claim - a request, settled later by a person, because an automatic grant
+  would turn "the owner confirmed this" into "somebody pressed a button".
+  `POST /remove` takes the page down with no reason asked.
+
+  Registered beside `/health` rather than in the console, because the console
+  is for staff working a queue and this is for a stranger holding a phone.
+*/
+app.get('/claim/:id', (c) => {
+  const listing = claimListing(db, c.req.param('id'));
+  if (!listing) return c.text('ไม่พบหน้านี้ · No such page', 404);
+  return c.html(claimPage({ listing }));
+});
+
+app.post('/claim/:id', async (c) => {
+  const id = c.req.param('id');
+  const listing = claimListing(db, id);
+  if (!listing) return c.text('ไม่พบหน้านี้ · No such page', 404);
+  const form = await c.req.parseBody();
+  try {
+    askToClaim(db, id, {
+      // The page promises to ring the number on the map, so a number sent in its place is ignored.
+      contact: listing.phone ? firstNumber(listing.phone) : shortText(form.contact),
+      note: shortText(form.note) || null,
+    });
+  } catch (err) {
+    if (!(err instanceof ListingRefused)) throw err;
+    return c.html(claimPage({ listing, problem: err.refusal.message }), 400);
+  }
+  return c.html(claimPage({ listing, sent: true }));
+});
+
+/*
+  No approval step, by design. A right to have the page gone that needs
+  somebody's permission is not a right, and the row is kept so the next
+  seeding run knows not to put it back.
+*/
+app.post('/claim/:id/remove', async (c) => {
+  const id = c.req.param('id');
+  const listing = claimListing(db, id);
+  if (!listing) return c.text('ไม่พบหน้านี้ · No such page', 404);
+  // Once a person has confirmed the owner, a stranger with the link cannot take their page down.
+  if (listing.claim_state === 'claimed') {
+    return c.html(claimPage({ listing, problem: OWNER_HOLDS_THIS_PAGE }), 403);
+  }
+  const form = await c.req.parseBody();
+  requestRemoval(db, id, shortText(form.reason));
+  return c.html(claimPage({ listing: claimListing(db, id)! }));
+});
 
 app.get('/health', (c) => ok(c, { status: 'up', time: new Date().toISOString() }));
 
