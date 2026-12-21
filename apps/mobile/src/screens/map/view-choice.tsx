@@ -21,19 +21,23 @@ import type { CoastalDriftPoint } from '../../components/coastal-drift.ts';
 export type MapChoice = 'island' | 'quests' | 'map' | 'map2d' | 'drift';
 
 /**
- * THE 2D MAP IS NOT BUILT YET.
+ * THE 2D MAP IS BUILT, and this is what is left of the promise that it would
+ * be.
  *
- * It is in the menu because it was asked for as a button to press first, with
- * the map itself to follow. That leaves a gap between what the menu says and
- * what the screen draws, and the gap is the whole danger: a traveller who
- * picks 2D and is handed the 3D map without a word has been told something
- * untrue by the app. So choosing it is allowed, and the strip under the menu
- * says plainly which map is actually on screen until the real one exists.
+ * It went into the menu first as a button to press, with the map to follow.
+ * That left a gap between what the menu said and what the screen drew, and
+ * the gap was the danger: a traveller who picked 2D and was handed the 3D map
+ * without a word had been told something untrue by the app. So the menu said
+ * so on screen, in a strip under itself, for exactly as long as the gap
+ * lasted.
  *
- * When 2D is built, delete this flag, drop the strip, and give `map2d` its own
- * branch in `useMapChoice`.
+ * `FlatSatelliteMap` closed it. The flag stays as a single switch, because
+ * the honest thing to do if the flat map ever has to be pulled - a provider
+ * that stops answering, a licence that changes - is to set this to false and
+ * have the strip come back, rather than to quietly serve the 3D map under the
+ * 2D name again.
  */
-export const MAP_2D_READY = false;
+export const MAP_2D_READY = true;
 
 const STYLES = [
   {
@@ -58,7 +62,7 @@ const STYLES = [
     value: 'map2d' as const,
     Icon: Map,
     label: { en: 'Map 2D', th: 'แผนที่ 2D', zh: '2D 地图' },
-    spoken: { en: 'Road map, flat. Not built yet', th: 'แผนที่ถนนแบบสองมิติ ยังไม่พร้อมใช้งาน', zh: '平面道路地图，尚未完成' },
+    spoken: { en: 'Road map, flat, over satellite imagery', th: 'แผนที่ถนนแบบสองมิติ บนภาพถ่ายดาวเทียม', zh: '平面道路地图，卫星影像底图' },
   },
   {
     /*

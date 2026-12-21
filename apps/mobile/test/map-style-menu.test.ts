@@ -12,6 +12,8 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createElement as h } from 'react';
 import { Pressable } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
@@ -135,30 +137,60 @@ describe('what it offers when opened', () => {
     assert.deepEqual(chosen, ['map2d']);
   });
 
-  test('and is marked as not ready, in the menu and out loud', () => {
+  test('and no longer calls itself unready, now that it is', () => {
     const tree = mount('map');
     openMenu(tree);
-    assert.match(texts(tree), /เร็วๆ นี้|Soon/);
-    assert.match(String(itemLabelled(tree, /สองมิติ|Road map, flat/).props.accessibilityLabel), /ยังไม่พร้อม|Not built yet/i);
+    assert.equal(MAP_2D_READY, true, 'the flat map exists; see FlatSatelliteMap.tsx');
+    assert.doesNotMatch(texts(tree), /เร็วๆ นี้|Soon/, 'the badge goes when the map arrives');
+    assert.doesNotMatch(
+      String(itemLabelled(tree, /สองมิติ|Road map, flat/).props.accessibilityLabel),
+      /ยังไม่พร้อม|Not built yet/i,
+      'and so does the warning a screen reader hears',
+    );
+  });
+
+  test('it says what it is instead: flat, and photographed', () => {
+    const tree = mount('map');
+    openMenu(tree);
+    const spoken = String(itemLabelled(tree, /สองมิติ|Road map, flat/).props.accessibilityLabel);
+    assert.match(spoken, /ดาวเทียม|satellite/i, 'the difference from 3D is the imagery, so say so');
   });
 });
 
-describe('the promise the screen must keep while 2D is unbuilt', () => {
-  test('CHOOSING 2D SAYS WHICH MAP IS REALLY ON SCREEN', () => {
-    /*
-      Without this the app lies: the menu reads "แผนที่ 2D" and the island
-      underneath is the 3D one. The strip is the whole reason choosing 2D is
-      allowed at all before the map exists.
-    */
-    assert.equal(MAP_2D_READY, false, 'this test describes the unbuilt state');
-    const shown = texts(mount('map2d'));
-    assert.match(shown, /ยังไม่ได้ทำ|not built yet/);
-    assert.match(shown, /3D/, 'it has to name the map actually being drawn');
-  });
+describe('the promise the screen made while 2D was unbuilt', () => {
+  /*
+    THE STRIP WAS A DEBT, AND IT IS PAID. While the menu offered a map that
+    did not exist, choosing it put a line on screen naming the map actually
+    being drawn - the only honest way to ship a button before its feature.
+    Now that `FlatSatelliteMap` draws the real thing, the strip must be gone:
+    a warning that outlives the problem it described teaches people to ignore
+    warnings.
 
-  test('no such strip appears for a style that is real', () => {
-    for (const style of ['map', 'island', 'quests', 'drift'] as const) {
+    These two tests are kept, not deleted, because they are the pair that
+    holds the flag honest in BOTH positions. If the flat map ever has to be
+    pulled, `MAP_2D_READY` goes back to false and the first of them starts
+    demanding the strip again.
+  */
+  test('no strip while the flat map is real', () => {
+    assert.equal(MAP_2D_READY, true);
+    for (const style of ['map2d', 'map', 'island', 'quests', 'drift'] as const) {
       assert.doesNotMatch(texts(mount(style)), /ยังไม่ได้ทำ|not built yet/, style);
     }
+  });
+
+  test('AND THE STRIP IS WHAT COMES BACK IF IT IS EVER PULLED', () => {
+    /*
+      The guarantee is in the markup, not in a comment: the strip is drawn on
+      `!MAP_2D_READY`, so flipping one constant restores the honesty rather
+      than requiring somebody to remember to. Read as source, because a test
+      cannot flip a module constant that is already imported.
+    */
+    const source = readFileSync(
+      fileURLToPath(new URL('../src/screens/map/view-choice.tsx', import.meta.url)), 'utf8',
+    );
+    assert.match(source, /activeMapChoice === 'map2d' && !MAP_2D_READY/,
+      'the strip must still hang off the flag');
+    assert.match(source, /value === 'map2d' && !MAP_2D_READY/,
+      'and so must the Soon badge');
   });
 });

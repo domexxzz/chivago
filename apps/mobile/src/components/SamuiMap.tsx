@@ -377,6 +377,20 @@ const TerrainMap = inBrowser && !drawnByChoice
   ? React.lazy(() => import('./TerrainMap.tsx').then((m) => ({ default: m.TerrainMap })))
   : null;
 
+/*
+  The flat satellite map, loaded the same way and for the same reason: it
+  imports `maplibre-gl` at the top, and a phone must not evaluate that.
+
+  Unlike `TerrainMap` it does NOT consult `drawnByChoice`. That flag means
+  "this visitor asked for the drawn island instead of the real map", which is
+  a choice between the drawing and the 3D map; somebody who then picks the 2D
+  map from the style menu has asked for a photograph by name, and answering
+  with the decagon would be ignoring them.
+*/
+const FlatSatelliteMap = inBrowser
+  ? React.lazy(() => import('./FlatSatelliteMap.tsx').then((m) => ({ default: m.FlatSatelliteMap })))
+  : null;
+
 /**
  * Whether this map draws a fair's lots (docs/66). Only the web map does - the
  * drawn island and the campus list have nowhere true to put them - so a
@@ -387,6 +401,15 @@ export const drawsFairLots = TerrainMap !== null;
 export interface SamuiMapProps {
   /** Render the existing SVG map when the API is unavailable and places come from cache. */
   force2D?: boolean;
+  /**
+   * Draw the flat satellite map instead of the island.
+   *
+   * NOT `force2D`, which is an older flag meaning "the API is unreachable,
+   * so fall back to the drawing". This one is a style the traveller picked
+   * from the map's own menu, and it asks for the opposite of a fallback: the
+   * real photograph of the real island.
+   */
+  satellite2D?: boolean;
   /**
    * Reaches the phone's map so a screen can zoom it from outside.
    *
@@ -530,6 +553,31 @@ export function SamuiMap(props: SamuiMapProps) {
   // again on the next rather than being written off for the session.
   const areaKey = props.area?.key;
   React.useEffect(() => { setWebMapFailed(false); }, [areaKey]);
+
+  /*
+    THE STYLE MENU'S CHOICE WINS, and it is checked before the platform
+    branches below. A traveller who picked "Map 2D" gets the photograph; they
+    did not ask which renderer this project happens to use on their device.
+    The phone has no flat satellite map yet - `FlatSatelliteMap` is null off
+    the web - so there it falls through to the maps below, as every other
+    style does.
+  */
+  if (props.satellite2D && FlatSatelliteMap && props.area) {
+    return (
+      <React.Suspense fallback={<View style={{ height }} />}>
+        <FlatSatelliteMap
+          area={props.area}
+          places={props.places}
+          onSelect={props.onSelect}
+          shops={props.shops}
+          onSelectShop={props.onSelectShop}
+          here={props.here ?? null}
+          way={props.way ?? null}
+          height={height}
+        />
+      </React.Suspense>
+    );
+  }
 
   if (!inBrowser && !webMapFailed && props.area) {
     return (

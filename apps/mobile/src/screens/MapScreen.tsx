@@ -164,7 +164,7 @@ export function MapScreen({
     onClearBuilding?.();
   }, [onClearBuilding]);
   const {
-    hasDiorama, activeMapChoice, setMapChoice, questMode, diorama, driftMode, onIslandFail,
+    hasDiorama, activeMapChoice, setMapChoice, questMode, diorama, driftMode, satellite2D, onIslandFail,
   } = useMapChoice(area.key, offlineMap, Boolean(wayTo) || recommendedPlaces.length > 0);
   const {
     driftSnapshot, driftExpired, driftLayer, driftStaleHours,
@@ -414,7 +414,7 @@ export function MapScreen({
     */
     key={expanded ? `${area.key}-expanded-${height}` : area.key}
     {...(expanded ? islandPreload.mapProps : {})}
-    inlineSatellite={!expanded}
+    inlineSatellite={!expanded} satellite2D={satellite2D}
     area={area}
     storied={storied}
     tales={tales}
