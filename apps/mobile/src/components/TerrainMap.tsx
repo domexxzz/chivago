@@ -45,7 +45,7 @@ import { color, onFill } from '../theme/index.ts';
 import { zoneTone } from './fair-tones.ts';
 import { edgeNudge, edgeNudgeTop, haloMetres, metreRing, mappable, servicePoints, tightPins, UNPINNED_NOTE, type PinBox } from './map-geometry.ts';
 import { API_BASE } from '../api/client.ts';
-import { SAMUI_BBOX as SAMUI_FRAME, areaByKey, pierName, piersIn, sayCaught, trapsIn } from '@chivago/core';
+import { SAMUI_BBOX as SAMUI_FRAME, ZONE_FOCUS_ZOOM, ZONE_VIEW_BELOW_ZOOM, areaByKey, pierName, piersIn, sayCaught, trapsIn, zoneSummaries, zonesFor } from '@chivago/core';
 
 /** The island, for a map that was not told which area it is drawing. */
 const SAMUI_AREA = areaByKey('samui');
@@ -321,6 +321,16 @@ const MARK_CSS = `
 .cg-shop-pin:focus-visible{outline:3px solid #8fe7ff;outline-offset:3px;border-radius:24px}
 .cg-shop-pin.cg-approx .cg-shop-pin-core{border-style:dashed;opacity:.9}
 .cg-shop-pin.cg-approx .cg-shop-pin-tail{opacity:.55}
+.cg-zone{display:none;align-items:center;gap:7px;padding:5px 12px 5px 5px;border:0;border-radius:999px;cursor:pointer;
+  background:rgba(255,255,255,.94);color:#123B64;box-shadow:0 4px 14px rgba(8,26,48,.28);
+  font:600 13px/1.2 'Noto Sans Thai','Leelawadee UI',system-ui,sans-serif;white-space:nowrap}
+.cg-zone-count{display:flex;align-items:center;justify-content:center;min-width:28px;height:28px;padding:0 6px;border-radius:999px;
+  background:#0E7C86;color:#fff;font-size:14px;font-weight:700}
+.cg-zone:hover,.cg-zone:focus-visible{box-shadow:0 7px 18px rgba(8,26,48,.34)}
+.cg-zone:hover .cg-zone-count,.cg-zone:focus-visible .cg-zone-count{transform:scale(1.08)}
+.cg-zone:focus-visible{outline:3px solid #8fe7ff;outline-offset:3px}
+.cg-zoned .cg-zone{display:flex}
+.cg-zoned .cg-pin:not(.cg-recommended),.cg-zoned .cg-shop-pin{display:none}
 .cg-drift-point{width:34px;height:34px;border:3px solid #fff;border-radius:10px;padding:0;cursor:pointer;
   display:flex;align-items:center;justify-content:center;background:var(--cg-drift-colour);color:#102a3a;
   font:700 12px/1.25 'Noto Sans Thai','Leelawadee UI',system-ui,sans-serif;box-shadow:0 4px 11px rgba(4,25,39,.42);transition:transform .15s ease}
@@ -1961,6 +1971,52 @@ export function TerrainMap({
       m.off('resize', relabel);
     };
   }, [places, shops, quests, progress, onSelect, onSelectShop, onOpenQuest, compact, storied, highlightedPlaceIds, tales, onOpenStory, stops, area]);
+
+  /*
+    ZOOMED OUT, ONE BUBBLE PER NEIGHBOURHOOD.
+
+    The whole island with every shop and place pinned on it is a pile of
+    pins nobody can read. In an area that has zones (see map-zones.ts in
+    core), below ZONE_VIEW_BELOW_ZOOM the place and service pins step aside
+    for one bubble per zone - its name and how many it holds - and a tap on
+    a bubble flies in to where the pins come back.
+
+    One class on the map's container does the switching, so the pins above
+    are never rebuilt for it: zooming only flips `cg-zoned`. A recommended
+    place keeps its pin in the overview, because the screen asked for it to
+    be seen. Quests keep theirs too: they are the reason to be on the map.
+  */
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || !area) return;
+    const zones = zonesFor(area.key);
+    if (!zones.length) return;
+    const points = [...places, ...servicePoints(mappable(shops), area.center, area.bbox)];
+    const bubbles = zoneSummaries(points, zones).map((summary) => {
+      const name = t(summary.zone.name);
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'cg-zone';
+      el.setAttribute('aria-label', `${name}: ${t({ en: `${summary.count} places`, th: `${summary.count} แห่ง`, zh: `${summary.count} 个地点` })}`);
+      el.innerHTML = `<span class="cg-zone-count">${summary.count}</span><span class="cg-zone-name">${esc(name)}</span>`;
+      el.addEventListener('click', () => {
+        m.flyTo({ center: [summary.lng, summary.lat], zoom: ZONE_FOCUS_ZOOM, duration: 900, essential: true });
+      });
+      // A bubble grows toward the middle of the island, so one on the coast
+      // stays on the screen instead of spilling half its name off the edge.
+      const anchor = summary.lng > area.center.lng ? 'right' : 'left';
+      return new Marker({ element: el, anchor }).setLngLat([summary.lng, summary.lat]).addTo(m);
+    });
+    const root = m.getContainer();
+    const apply = () => { root.classList.toggle('cg-zoned', m.getZoom() < ZONE_VIEW_BELOW_ZOOM); };
+    apply();
+    m.on('zoom', apply);
+    return () => {
+      m.off('zoom', apply);
+      root.classList.remove('cg-zoned');
+      for (const bubble of bubbles) bubble.remove();
+    };
+  }, [area, places, shops]);
 
   /*
     The forecast is a separate layer from places and services. It can be
