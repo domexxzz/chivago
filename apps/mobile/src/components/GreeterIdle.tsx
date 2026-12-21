@@ -47,7 +47,7 @@ import { useReduceMotion } from './reduce-motion.ts';
  * how the five companions behave is not this change's business, but it is
  * the same bug and worth a look.
  */
-const NATIVE_DRIVER = Platform.OS !== 'web';
+export const NATIVE_DRIVER = Platform.OS !== 'web';
 
 /** Milliseconds for one full up-and-down. */
 const BOB_MS = 2200;
@@ -62,7 +62,7 @@ const SWAY_MS = 3400;
  * sequence with eased halves starts at an extreme instead of at rest, which
  * is a visible jolt on the frame a screen first paints.
  */
-function useLoop(duration: number, still: boolean): Animated.Value {
+export function useLoop(duration: number, still: boolean): Animated.Value {
   const value = React.useRef(new Animated.Value(0)).current;
   React.useEffect(() => {
     if (still) { value.setValue(0); return undefined; }

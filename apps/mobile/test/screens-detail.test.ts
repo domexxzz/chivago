@@ -14,7 +14,7 @@ import { Linking } from 'react-native';
 
 import { act } from 'react-test-renderer';
 import { motion } from '@chivago/tokens';
-import { areaByKey, DEFAULT_AREA, type ScoredPlace } from '@chivago/core';
+import { areaByKey, DEFAULT_AREA, greeterFor, type ScoredPlace } from '@chivago/core';
 import { mountScreen, offline, refuses, server, settle } from './interact.ts';
 import { __setLocaleForTests } from '../src/i18n/locale.ts';
 import { __setAreaForTests } from '../src/state/area.ts';
@@ -1127,6 +1127,22 @@ describe('onboarding, three steps and out', () => {
     if (DEFAULT_AREA !== 'samui') {
       assert.doesNotMatch(said, /Koh Samui/, 'the first pilot is still named on the way in');
     }
+    ui.unmount();
+  });
+
+  /**
+   * The island's greeter is the guide on the way in: each question comes out
+   * of its speech bubble, with its name on it, and the next question replaces
+   * the last when you go on.
+   */
+  test('the island greeter asks each question, by name', async () => {
+    const guide = greeterFor(DEFAULT_AREA);
+    const ui = await mountScreen(h(OnboardingScreen, { onFinish: noop }));
+    if (guide) assert.match(ui.text(), new RegExp(guide.name.en), 'the greeter does not say who it is');
+    assert.match(ui.text(), /What are you here for\?/);
+    await ui.pressText('Continue');
+    assert.match(ui.text(), /How active are your days\?/);
+    assert.doesNotMatch(ui.text(), /What are you here for\?/, 'the first question is still being asked');
     ui.unmount();
   });
 

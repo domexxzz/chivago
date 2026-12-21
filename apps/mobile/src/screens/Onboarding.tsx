@@ -10,17 +10,126 @@
  */
 
 import React from 'react';
-import { Image, Pressable, ScrollView, View } from 'react-native';
+import { Animated, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Check, ChevronLeft } from 'lucide-react-native';
-import { areaByKey, DEFAULT_AREA, strings, type ActivityKey, type PurposeKey, type ScoredPlace, type WatchKey } from '@chivago/core';
-import { api } from '../api/client.ts';
-import { creditWord, photoUri } from '../api/photos.ts';
-import { useAsync } from '../state/store.tsx';
+import { areaByKey, DEFAULT_AREA, greeterFor, strings, type ActivityKey, type PurposeKey, type WatchKey } from '@chivago/core';
 import { color, onFill, radius, shadow } from '../theme/index.ts';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { Button } from '../components/Button.tsx';
-import { OceanBackdrop } from '../components/Shell.tsx';
+import { NATIVE_DRIVER } from '../components/GreeterIdle.tsx';
+import { GuideBubble } from '../components/onboarding/GuideBubble.tsx';
+import { IslandStage } from '../components/onboarding/IslandStage.tsx';
+import { CURVE, slideUp, useEntrance } from '../components/onboarding/entrance.ts';
+import { useReduceMotion } from '../components/reduce-motion.ts';
 import { t } from '../i18n/locale.ts';
+
+/** The stage takes this share of the screen, within these bounds. */
+const STAGE_SHARE = 0.38;
+const STAGE_MIN = 210;
+const STAGE_MAX = 330;
+/** Each answer arrives this long after the one above it. */
+const OPTION_STAGGER_MS = 55;
+
+/**
+ * Three bars, like a story: done ones full, the current one filling, the rest
+ * empty. Filled up to AND INCLUDING the current step, as the old bars were.
+ */
+function StoryBars({ step, still }: { step: number; still: boolean }) {
+  const fill = useEntrance(still, { duration: 700 }, step);
+  return (
+    <View style={{ flexDirection: 'row', gap: 6, width: 168 }}>
+      {[0, 1, 2].map((i) => (
+        <View key={i} style={{ flex: 1, height: 7, borderRadius: radius.lg, backgroundColor: 'rgba(255,255,255,0.32)', overflow: 'hidden' }}>
+          {i <= step ? (
+            <Animated.View
+              style={{
+                height: '100%', borderRadius: radius.lg, backgroundColor: '#FFD166',
+                transformOrigin: 'left center',
+                transform: [{ scaleX: i < step ? 1 : fill }],
+              }}
+            />
+          ) : null}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function OptionRow({
+  label, on, multi, index, still, onPress,
+}: { label: string; on: boolean; multi: boolean; index: number; still: boolean; onPress: () => void }) {
+  const enter = useEntrance(still, { delay: 120 + index * OPTION_STAGGER_MS, duration: 450 });
+  // The mark lands with a small bounce when it is ticked, so a tap is felt.
+  const mark = React.useRef(new Animated.Value(1)).current;
+  const was = React.useRef(on);
+  React.useEffect(() => {
+    if (on && !was.current && !still) {
+      mark.setValue(0.55);
+      Animated.spring(mark, { toValue: 1, friction: 4, tension: 220, useNativeDriver: NATIVE_DRIVER }).start();
+    }
+    was.current = on;
+  }, [on, still, mark]);
+
+  return (
+    <Animated.View style={slideUp(enter, 18)}>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole={multi ? 'checkbox' : 'radio'}
+        accessibilityState={{ checked: on }}
+        accessibilityLabel={label}
+        style={({ pressed }) => [
+          shadow.card,
+          {
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            marginTop: 8,
+            paddingVertical: 13,
+            paddingHorizontal: 14,
+            borderRadius: radius.md,
+            borderWidth: 1,
+            // A choice is the traveller's, so it is brand - not the
+            // evidence green, which it was.
+            borderColor: on ? color.brand : '#DCEFF5',
+            backgroundColor: on ? color.brandSoft : color.surface,
+            transform: [{ scale: pressed && !still ? 0.98 : 1 }],
+          },
+        ]}
+      >
+        <View style={{ flex: 1 }}>
+          <Heading size={16}>{label}</Heading>
+        </View>
+        {/*
+          The shape says how many you may pick, before you tap one: a
+          square that checks when you choose several, a circle that fills
+          when you choose exactly one. They were both circles-with-a-tick,
+          so a multi-select read as a radio and a chooser could not tell
+          "pick any" from "pick one" until they tried.
+        */}
+        <Animated.View
+          style={{
+            width: 24,
+            height: 24,
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderWidth: 2,
+            borderColor: on ? color.brand : color.neutral400,
+            backgroundColor: on && multi ? color.brand : 'transparent',
+            borderRadius: multi ? 6 : radius.lg,
+            transform: [{ scale: mark }],
+          }}
+        >
+          {on
+            ? (multi
+              ? <Check size={14} color={onFill.brand} strokeWidth={3} />
+              : <View style={{ width: 12, height: 12, borderRadius: radius.lg, backgroundColor: color.brand }} />)
+            : null}
+        </Animated.View>
+      </Pressable>
+    </Animated.View>
+  );
+}
 
 type StepAnswer = PurposeKey[] | ActivityKey[] | WatchKey[];
 
@@ -82,159 +191,112 @@ export function OnboardingScreen({
   const next = () => (step < 2 ? setStep(step + 1) : finish());
 
   /*
-    The reference opens on a photograph and a question. This opens on the
-    same, with the one difference that matters: the photograph is one of the
-    island's licensed ones, credit and all, or no photograph at all. A stock
-    beach on the first screen would be the app's first invented claim.
+    The way in used to open on a photograph in a box, then three questions
+    that simply sat there. It reads now as a short story: a drawn island
+    plays in above (see `IslandStage` for why a drawing and not a picture),
+    the sheet rises over it, and each question slides in with its answers
+    following one by one. Nothing in it is decoration only - the bars and the
+    boat both say how far along you are.
   */
-  const places = useAsync(() => api.places(), []);
-  const photo = (places.data as ScoredPlace[] | null)?.find((pl) => pl.photo) ?? null;
+  const still = useReduceMotion();
+  const guide = greeterFor(DEFAULT_AREA);
+  const { width, height } = useWindowDimensions();
+  const stageHeight = Math.round(Math.min(STAGE_MAX, Math.max(STAGE_MIN, height * STAGE_SHARE)));
+  const sheetIn = useEntrance(still, { delay: 350, duration: 650 });
+  const question = useEntrance(still, { duration: 500 }, step);
+  const cta = useEntrance(still, { delay: 260, duration: 500, easing: CURVE.spring }, step);
 
   return (
     <View style={{ flex: 1, backgroundColor: color.bg }}>
-      <View style={{ height: 200, backgroundColor: '#028090', borderBottomLeftRadius: 28, borderBottomRightRadius: 28, overflow: 'hidden' }}>
-        <OceanBackdrop />
-        {photo?.photo ? (
-          <>
-            <Image source={{ uri: photoUri(photo.photo.url) }} resizeMode="cover" style={{ width: '100%', height: '100%' }}
-              accessibilityLabel={`${t(photo.name)}, ${t(creditWord(photo.photo))} ${photo.photo.credit}`} />
-            <View style={{ position: 'absolute', bottom: 0, right: 0, backgroundColor: 'rgba(255,255,255,0.85)', paddingVertical: 3, paddingHorizontal: 8, borderTopLeftRadius: radius.sm }}>
-              <Label size={9} tracking={0.06} colour={color.neutral700} style={{ textTransform: 'none' }}>{`${photo.photo.credit} · ${photo.photo.licence}`}</Label>
-            </View>
-          </>
-        ) : null}
-        <View style={{ position: 'absolute', left: 26, bottom: 18 }}>
-          <Heading size={30} tracking={-0.6} colour={onFill.brand}>ChivarGo</Heading>
+      <View style={{ height: stageHeight }}>
+        <IslandStage step={step} area={DEFAULT_AREA} width={width} />
+        <View style={{ position: 'absolute', left: 20, right: 20, top: 16, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+          <View style={{ gap: 10 }}>
+            <StoryBars step={step} still={still} />
+            <Heading size={26} tracking={-0.6} colour={onFill.brand}>ChivarGo</Heading>
+          </View>
           {/*
-            THE PLACE UNDER THE WORDMARK IS READ, NOT TYPED. This said "Koh
+            THE PLACE BESIDE THE WORDMARK IS READ, NOT TYPED. This said "Koh
             Samui" from the pilot until the day the pilot moved, and the first
             screen of the app then named the wrong island to everyone who
             opened it - including anyone being shown the app. It follows
             DEFAULT_AREA now, so moving the pilot moves this line with it.
           */}
-          <Label size={10} tracking={0.14} colour={color.brandSoft}>{t(areaByKey(DEFAULT_AREA).name)}</Label>
-        </View>
-      </View>
-
-      <View style={{ flex: 1, paddingHorizontal: 26, paddingTop: 18, paddingBottom: 22 }}>
-      {/* Progress: 3 equal bars, filled up to AND INCLUDING the current step. */}
-      <View style={{ flexDirection: 'row', gap: 6, marginBottom: 18 }}>
-        {[0, 1, 2].map((i) => (
-          <View
-            key={i}
-            style={{
-              flex: 1,
-              height: 5,
-              borderRadius: radius.lg,
-              // Where you are in a flow. The app narrating itself: brand.
-              backgroundColor: i <= step ? color.brand : color.neutral300,
-            }}
-          />
-        ))}
-      </View>
-
-      {/*
-        A step you cannot leave is a wrong answer you cannot fix. The back
-        control appears from step two on - there is nowhere to go back to from
-        the first - and returns to the previous step with its picks intact.
-      */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        {step > 0 ? (
-          <Pressable
-            onPress={() => setStep(step - 1)}
-            accessibilityRole="button"
-            accessibilityLabel={t({ en: 'Back', th: 'ย้อนกลับ', zh: '返回' })}
-            hitSlop={10}
-            style={{ marginLeft: -4, padding: 2 }}
-          >
-            <ChevronLeft size={18} color={color.brand} strokeWidth={2.5} />
-          </Pressable>
-        ) : null}
-        <Label size={11} tracking={0.14} colour={color.brand}>
-          {t(strings.onboarding.step(step + 1))}
-        </Label>
-      </View>
-      <Heading size={28} tracking={-0.6} style={{ marginTop: 6 }}>{t(current.title)}</Heading>
-
-      <ScrollView style={{ flex: 1, marginTop: 14 }} showsVerticalScrollIndicator={false}>
-        {current.options.map(([key, copy]) => {
-          const on = selected.includes(key);
-          return (
-            <Pressable
-              key={key}
-              onPress={() => toggle(key)}
-              accessibilityRole={current.multi ? 'checkbox' : 'radio'}
-              accessibilityState={{ checked: on }}
-              accessibilityLabel={`${t(copy)}`}
-              style={[
-                shadow.card,
-                {
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 12,
-                  marginTop: 8,
-                  paddingVertical: 13,
-                  paddingHorizontal: 14,
-                  borderRadius: radius.md,
-                  borderWidth: 1,
-                  // A choice is the traveller's, so it is brand - not the
-                  // evidence green, which it was.
-                  borderColor: on ? color.brand : '#DCEFF5',
-                  backgroundColor: on ? color.brandSoft : color.surface,
-                },
-              ]}
-            >
-              <View style={{ flex: 1 }}>
-                <Heading size={16}>{t(copy)}</Heading>
-
-              </View>
-              {/*
-                The shape says how many you may pick, before you tap one: a
-                square that checks when you choose several, a circle that fills
-                when you choose exactly one. They were both circles-with-a-tick,
-                so a multi-select read as a radio and a chooser could not tell
-                "pick any" from "pick one" until they tried.
-              */}
-              <View
-                style={{
-                  width: 24,
-                  height: 24,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderWidth: 2,
-                  borderColor: on ? color.brand : color.neutral400,
-                  backgroundColor: on && current.multi ? color.brand : 'transparent',
-                  borderRadius: current.multi ? 6 : radius.lg,
-                }}
-              >
-                {on
-                  ? (current.multi
-                    ? <Check size={14} color={onFill.brand} strokeWidth={3} />
-                    : <View style={{ width: 12, height: 12, borderRadius: radius.lg, backgroundColor: color.brand }} />)
-                  : null}
-              </View>
-            </Pressable>
-          );
-        })}
-
-        {/* PDPA notice, on the screen that actually collects the data. */}
-        {step === 2 ? (
-          <View style={{ paddingVertical: 14, paddingHorizontal: 12 }}>
-            <Body size={13} colour={color.neutral700}>{t(strings.onboarding.consent)}</Body>
-
+          <View style={{ marginTop: 22, backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: radius.lg, paddingVertical: 4, paddingHorizontal: 10 }}>
+            <Label size={10} tracking={0.14} colour={onFill.brand}>{t(areaByKey(DEFAULT_AREA).name)}</Label>
           </View>
-        ) : null}
-      </ScrollView>
-
-      <Button label={t(current.cta)} onPress={next} height={52} style={{ marginTop: 16 }} />
-      <Button
-        label={`${t(strings.common.skip)}`}
-        onPress={finish}
-        variant="ghost"
-        style={{ marginTop: 10, alignSelf: 'center' }}
-      />
+        </View>
+        {guide ? <GuideBubble greeter={guide} step={step} question={t(current.title)} /> : null}
       </View>
+
+      <Animated.View
+        style={[
+          {
+            flex: 1, marginTop: -28, backgroundColor: color.surface,
+            borderTopLeftRadius: 28, borderTopRightRadius: 28,
+            paddingHorizontal: 24, paddingTop: 20, paddingBottom: 22,
+          },
+          slideUp(sheetIn, 60),
+        ]}
+      >
+        <Animated.View key={step} style={slideUp(question, 46)}>
+          {/*
+            A step you cannot leave is a wrong answer you cannot fix. The back
+            control appears from step two on - there is nowhere to go back to
+            from the first - and returns to the previous step with its picks
+            intact.
+          */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            {step > 0 ? (
+              <Pressable
+                onPress={() => setStep(step - 1)}
+                accessibilityRole="button"
+                accessibilityLabel={t({ en: 'Back', th: 'ย้อนกลับ', zh: '返回' })}
+                hitSlop={10}
+                style={{ marginLeft: -4, padding: 2 }}
+              >
+                <ChevronLeft size={18} color={color.brand} strokeWidth={2.5} />
+              </Pressable>
+            ) : null}
+            <Label size={11} tracking={0.14} colour={color.brand}>
+              {t(strings.onboarding.step(step + 1))}
+            </Label>
+          </View>
+          {/* The greeter asks it, when the area has one; otherwise the sheet does. */}
+          {guide ? null : <Heading size={26} tracking={-0.6} style={{ marginTop: 6 }}>{t(current.title)}</Heading>}
+        </Animated.View>
+
+        <ScrollView style={{ flex: 1, marginTop: 10 }} showsVerticalScrollIndicator={false}>
+          {current.options.map(([key, copy], i) => (
+            <OptionRow
+              key={`${step}-${key}`}
+              label={t(copy)}
+              on={selected.includes(key)}
+              multi={current.multi}
+              index={i}
+              still={still}
+              onPress={() => toggle(key)}
+            />
+          ))}
+
+          {/* PDPA notice, on the screen that actually collects the data. */}
+          {step === 2 ? (
+            <View style={{ paddingVertical: 14, paddingHorizontal: 12 }}>
+              <Body size={13} colour={color.neutral700}>{t(strings.onboarding.consent)}</Body>
+            </View>
+          ) : null}
+        </ScrollView>
+
+        <Animated.View style={slideUp(cta, 46)}>
+          <Button label={t(current.cta)} onPress={next} height={52} style={{ marginTop: 14 }} />
+        </Animated.View>
+        <Button
+          label={`${t(strings.common.skip)}`}
+          onPress={finish}
+          variant="ghost"
+          style={{ marginTop: 8, alignSelf: 'center' }}
+        />
+      </Animated.View>
     </View>
   );
 }
