@@ -24,6 +24,7 @@ import { t } from '../i18n/locale.ts';
 import type { TabKey } from '../state/store.tsx';
 import { layout } from '../theme/index.ts';
 import { ClipsDoor, type ClipsWay } from './ClipsDoor.tsx';
+import { MenuIcon, type MenuIconKey } from './MenuIcon.tsx';
 import { Label } from './Type.tsx';
 import { DIP, GAP, RISE, topEdge } from './tab-bar-shape.ts';
 
@@ -36,6 +37,14 @@ const UNLIT = '#52749D';
 interface Tab {
   key: string;
   label: string;
+  /**
+   * The drawing the tab wears, from the same pack as the rail and Home's
+   * doors (owner's call, 21 December - the bar was outlines from 16 December).
+   * The lit tab is told by the mark over it and its label, not by tinting a
+   * drawing.
+   */
+  art?: MenuIconKey;
+  /** The outline a tab falls back to without a drawing. */
   Icon: LucideIcon;
   selected: boolean;
   onPress: () => void;
@@ -57,12 +66,12 @@ export function TabBar({
   const edge = topEdge(width, raised);
   const on = (...tabs: TabKey[]) => !localPicksActive && tabs.includes(active);
   const left: Tab[] = [
-    { key: 'home', label: t(strings.tabs.home), Icon: House, selected: on('home'), onPress: () => onChange('home') },
-    { key: 'map', label: t(strings.tabs.map), Icon: MapIcon, selected: on('map'), onPress: () => onChange('map') },
+    { key: 'home', label: t(strings.tabs.home), art: 'home', Icon: House, selected: on('home'), onPress: () => onChange('home') },
+    { key: 'map', label: t(strings.tabs.map), art: 'map', Icon: MapIcon, selected: on('map'), onPress: () => onChange('map') },
   ];
   const right: Tab[] = [
-    { key: 'game', label: t({ en: 'Game', th: 'เกม', zh: '游戏' }), Icon: Gamepad2, selected: on('quests', 'game'), onPress: () => onChange('quests') },
-    { key: 'local-picks', label: t({ en: 'Local Picks', th: 'ร้านเด็ด', zh: '本地精选' }), Icon: Store, selected: localPicksActive, onPress: onOpenLocalPicks },
+    { key: 'game', label: t({ en: 'Game', th: 'เกม', zh: '游戏' }), art: 'game-and-quest', Icon: Gamepad2, selected: on('quests', 'game'), onPress: () => onChange('quests') },
+    { key: 'local-picks', label: t({ en: 'Local Picks', th: 'ร้านเด็ด', zh: '本地精选' }), art: 'local-picks', Icon: Store, selected: localPicksActive, onPress: onOpenLocalPicks },
   ];
   const cell = ({ key, ...tab }: Tab) => <TabCell key={key} over={over} {...tab} />;
   return (
@@ -91,7 +100,7 @@ export function TabBar({
   );
 }
 
-function TabCell({ label, Icon, selected, onPress, over }: Omit<Tab, 'key'> & { over: number }) {
+function TabCell({ label, art, Icon, selected, onPress, over }: Omit<Tab, 'key'> & { over: number }) {
   const ink = selected ? LIT : UNLIT;
   return (
     <Pressable
@@ -105,7 +114,9 @@ function TabCell({ label, Icon, selected, onPress, over }: Omit<Tab, 'key'> & { 
       style={({ pressed }) => [styles.cell, { marginTop: over, opacity: pressed ? 0.6 : 1 }]}
     >
       <View style={[styles.mark, { backgroundColor: selected ? LIT : 'transparent' }]} />
-      <Icon size={layout.tabIconSize} color={ink} strokeWidth={selected ? 2.3 : 1.8} />
+      {art
+        ? <MenuIcon name={art} size={layout.tabIconSize} />
+        : <Icon size={layout.tabIconSize} color={ink} strokeWidth={selected ? 2.3 : 1.8} />}
       <Label size={10} tracking={0.02} colour={ink} numberOfLines={1} style={{ width: '100%', textAlign: 'center', fontWeight: selected ? '700' : '500', textTransform: 'none' }}>
         {label}
       </Label>
