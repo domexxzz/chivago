@@ -66,10 +66,14 @@ pnpm api
 pnpm mobile
 ```
 
-The API listens on `http://localhost:8787`. Expo prints a QR code — scan it with
-Expo Go, or press `w` for the browser.
+Expo prints a QR code — scan it with Expo Go, or press `w` for the browser.
 
-The **host console** is at `http://localhost:8787/console`. The seed prints one
+**One address: `http://localhost:8081`.** The API runs as its own process, but
+the dev server hands it every path it owns, so nothing you open needs a second
+port. (`apps/mobile/dev-api-prefixes.cjs` is the list; `CHIVAGO_API_PORT` moves
+the API if 8787 is taken.)
+
+The **host console** is at `http://localhost:8081/console`. The seed prints one
 access key per host, **once** — only its scrypt hash is stored, so a lost key is
 reissued by reseeding, never recovered.
 

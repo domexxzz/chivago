@@ -21,6 +21,7 @@ const complete = (): PromoteProfile => ({
   description: 'บ้านพักริมทะเลเงียบสงบ มีจักรยานให้ยืมฟรีทุกห้อง',
   whereLabel: '44/2 ถนนอัษฎางค์ เกาะสีชัง',
   needsAddress: true,
+  hasPin: true,
   hasPhoto: true,
   phone: '038 216 123',
   lineId: 'baansuan',
@@ -192,4 +193,33 @@ test('A FORM NOBODY HAS SAVED IS NOT CALLED HIDDEN, AND NOT CALLED VISIBLE', () 
   assert.doesNotMatch(said.en, /already find you/);
   assert.doesNotMatch(said.th, /ซ่อน/);
   assert.match(said.en, /saved/);
+});
+
+/* --------------------------------------------------------------- the pin -- */
+
+test('AN ADDRESS WITHOUT A PIN IS NOT A FINISHED "WHERE"', () => {
+  /*
+    The bug this exists to stop. `saveShop` refuses a listing whose point is
+    missing or outside its area (INVALID_LOCATION), and the checklist used to
+    tick this step off the typed address alone - so an owner was told three of
+    four were done, pressed save, and was refused over a field the checklist
+    had never mentioned.
+  */
+  const typedButNotPlaced: PromoteProfile = { ...complete(), hasPin: false };
+  assert.equal(promoteStepDone(typedButNotPlaced, 'where'), false);
+  assert.equal(promoteReady(typedButNotPlaced), false);
+  assert.equal(promoteDoneCount(typedButNotPlaced), 3);
+});
+
+test('a pin without an address is not finished either', () => {
+  const placedButNotTyped: PromoteProfile = { ...complete(), whereLabel: '  ' };
+  assert.equal(promoteStepDone(placedButNotTyped, 'where'), false);
+});
+
+test('a guide is asked for neither, having no premises', () => {
+  const guide: PromoteProfile = {
+    ...complete(), category: 'ไกด์นำเที่ยว', needsAddress: false, whereLabel: '', hasPin: false,
+  };
+  assert.equal(promoteStepDone(guide, 'where'), true);
+  assert.equal(promoteReady(guide), true);
 });

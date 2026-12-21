@@ -1,0 +1,96 @@
+/**
+ * Where the flat map puts the things it draws over the island.
+ *
+ * MapLibre pins its controls and its credit to the CORNERS OF ITS OWN
+ * RECTANGLE, and that rectangle runs underneath the app's header, the expand
+ * button, the sheet and the companion. Every rule below exists because
+ * something landed on top of something else and had to be moved:
+ *
+ *   - the control group sat under the header buttons until the insets were
+ *     read, and then under the expand button until the clearance was added.
+ *     The zoom-IN button was the casualty both times: rendered, technically
+ *     pressable, and invisible.
+ *   - the credit opened itself across the bottom of the island on first load,
+ *     as MapLibre's compact attribution does.
+ *   - and expanded, the folded (i) came to rest on the lower edge of the
+ *     basemap button in the bottom-left corner.
+ *
+ * These are read out of the source rather than rendered, because the
+ * component imports `maplibre-gl`, which wants a browser. That makes them
+ * weaker than a render test and still worth having: they fail if a rule is
+ * deleted, which is the way layout fixes are usually lost.
+ */
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const source = readFileSync(
+  fileURLToPath(new URL('../src/components/FlatSatelliteMap.tsx', import.meta.url)), 'utf8',
+);
+const screen = readFileSync(
+  fileURLToPath(new URL('../src/screens/MapScreen.tsx', import.meta.url)), 'utf8',
+);
+
+describe('nothing the map draws lands on something the screen drew', () => {
+  test('the controls are pushed inside the screen\'s own chrome', () => {
+    assert.match(source, /--cg-inset-top/, 'the header inset is not read');
+    assert.match(source, /--cg-inset-bottom/, 'the sheet inset is not read');
+    assert.match(
+      source, /\.maplibregl-ctrl-top-right\{top:calc\(var\(--cg-inset-top/,
+      'the control corner must start below the header, not at the top of the canvas',
+    );
+  });
+
+  test('AND BELOW THE EXPAND BUTTON, which the header inset does not cover', () => {
+    /*
+      The inset measures the header. MapScreen hangs the expand button in the
+      row beneath it, in the same corner, so clearing the header alone leaves
+      the zoom-in button underneath a button that was there first.
+    */
+    assert.match(source, /--cg-corner-clear/, 'nothing clears the expand button');
+    assert.match(source, /EXPAND_BUTTON_CLEAR_PX = 44 \+ \d+/, 'the clearance must be stated in the button\'s own size');
+    assert.match(
+      screen, /width: 44, height: 44/,
+      'MapScreen\'s expand button is no longer 44px; EXPAND_BUTTON_CLEAR_PX is now wrong',
+    );
+  });
+
+  test('the small map draws no zoom buttons, because the screen already does', () => {
+    assert.match(
+      source, /if \(!latest\.current\.compact\) \{\s*m\.addControl\(new NavigationControl/,
+      'a second set of zoom buttons in an occupied corner is how this went wrong the first time',
+    );
+  });
+});
+
+describe('the credit is readable, which is the point of requiring it', () => {
+  test('it is folded on load rather than left open across the island', () => {
+    assert.match(source, /maplibregl-compact-show .maplibregl-ctrl-attrib-button/,
+      'the credit opens itself and nothing folds it');
+    assert.match(source, /AttributionControl\(\{ compact: true \}\), 'bottom-left'\)/,
+      'bottom-right is the companion\'s corner; a credit under a mascot cannot be read');
+  });
+
+  test('and it changes corners full screen, where the left one is taken', () => {
+    assert.match(source, /cg-flat-fullscreen .maplibregl-ctrl-bottom-left\{left:auto;right:10px\}/);
+    assert.match(source, /fullScreenControls \? 'cg-flat-fullscreen'/, 'the class is never applied');
+  });
+});
+
+describe('two places at one jetty are still two places', () => {
+  test('crowded pins are nudged apart by the island map\'s own helper', () => {
+    assert.match(source, /crowdOffsets\(/, 'pins at one point hide each other entirely');
+    assert.match(source, /offset: nudge\.get\(place\.id\)/, 'the offsets are computed and then not used');
+  });
+
+  test('AND THE FRAME IS SPENT ON THE ISLAND, not on the Gulf around it', () => {
+    /*
+      The cheapest thing that separates crowded pins is drawing the ground
+      they sit on larger. A fixed zoom left half the window as open sea and
+      squeezed the whole town into a few hundred pixels.
+    */
+    assert.match(source, /bounds: boundsOf\(area\.bbox\)/, 'the map must fit the area, not a zoom somebody picked');
+    assert.doesNotMatch(source, /\n\s*zoom: \d+,/, 'a fixed opening zoom cannot suit areas of different sizes');
+  });
+});

@@ -204,7 +204,7 @@ console.log('[chivago] seeded', counts);
 if (issued.length > 0) {
   console.log('');
   console.log('[chivago] Host console access keys — shown ONCE, store them now:');
-  console.log('          http://localhost:8787/console/login');
+  console.log('          http://localhost:8081/console/login');
   console.log('');
   for (const [name, key] of issued) {
     console.log(`          ${key}   ${name}`);

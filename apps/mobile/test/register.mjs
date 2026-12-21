@@ -5,6 +5,29 @@ import { transform } from 'sucrase';
 
 import { stubFor } from './stubs.mjs';
 
+/*
+  NO TEST MAY REACH A REAL SERVER.
+
+  `src/api/api-base.ts` falls back to http://localhost:8787 when there is no
+  page to take an origin from - right for a phone in development, and a trap
+  here, where there is no window either. A developer running `pnpm api` while
+  the suite ran had their live database answering unit tests: `/config` came
+  back with `storiesAutoApprove: true`, a check-in story stopped being counted
+  as pending, and one test failed on a machine with a server up and passed on
+  one without. A suite whose result depends on what else is running is not a
+  suite.
+
+  Port 9 is the discard port: a real, absolute origin that needs no DNS and
+  refuses at once, so an unstubbed fetch fails in milliseconds instead of
+  finding somebody's data. ABSOLUTE AND NOT EMPTY ON PURPOSE - screens build
+  image URLs from this base, and tests that read one back expect an address,
+  not a bare path. `test/interact.ts` strips the origin before matching, so
+  every stubbed route is unaffected by what this says.
+
+  Set before any module is loaded, because the base is read once at import.
+*/
+process.env.EXPO_PUBLIC_API_URL = 'http://127.0.0.1:9';
+
 /**
  * Enough of a bundler to render a screen.
  *

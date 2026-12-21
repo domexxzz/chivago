@@ -41,6 +41,18 @@ export function useMapChoice(areaKey: string, offline: boolean, roadsFirst: bool
     hasDiorama, activeMapChoice, setMapChoice: chooseMap, questMode, onIslandFail,
     // Quests fall back to the road map, alone on it, when there is no island to stand them on.
     diorama: hasDiorama && (activeMapChoice === 'island' || (questMode && !noIsland)),
+    /**
+     * The photograph, instead of the drawing.
+     *
+     * Its own branch, beside the island and the drift, because it is its own
+     * map: `SamuiMap` hands this to `FlatSatelliteMap`, which is a second
+     * MapLibre camera and not the island's with the tilt taken out. See that
+     * file for why the two are separate.
+     *
+     * The 3D road map stays what `'map'` means, so a traveller who never
+     * opens the style menu sees exactly what they saw before.
+     */
+    satellite2D: hasDiorama && activeMapChoice === 'map2d',
     driftMode: hasDiorama && activeMapChoice === 'drift',
   };
 }

@@ -471,6 +471,13 @@ export function ShopManageScreen({ initialShopId, initialBusinessType, initialBu
     whereLabel: form.address,
     // A guide has no premises - they meet people - so no address is asked for.
     needsAddress: form.category !== 'ไกด์นำเที่ยว',
+    /*
+      The pin, separately from the address. Saving is refused without one
+      (INVALID_LOCATION), so the checklist has to count it or it sends people
+      to a save it knows will fail. `lat`/`lng` are the map's own strings here
+      and are empty until somebody places it.
+    */
+    hasPin: Boolean(lat && lng),
     hasPhoto: form.category === 'ไกด์นำเที่ยว'
       ? Boolean(pendingGuidePhoto || form.guideProfilePhotoUrl)
       : Boolean(pendingCoverPhoto || savedCoverPhoto),

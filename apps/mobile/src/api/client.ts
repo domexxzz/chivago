@@ -14,6 +14,7 @@ import type {
 } from '@chivago/core';
 import type { DebrisAccess, DebrisAmount, DebrisKind, DebrisReportView } from '@chivago/core';
 import { Platform } from 'react-native';
+import { API_BASE } from './api-base.ts';
 import type { Shop, ShopDetail, ShopInput, ShopReview, ShopStats } from './shops.ts';
 import type {
   DeskMethod,
@@ -305,23 +306,14 @@ export interface InboxItem {
 }
 
 /**
- * Where the API is.
+ * Where the API is. Worked out in `api-base.ts`, which `index.js` reads too so
+ * the demo server matches on the same string this builds requests from.
  *
  * A physical phone cannot reach the laptop on `localhost`, so real device
- * testing needs the LAN address in EXPO_PUBLIC_API_URL.
- *
- * `same-origin` is the sentinel for the build the API serves itself, behind a
- * tunnel or on a host. Every request then goes to whatever hostname the page
- * was loaded from, which is the only value that survives a tunnel handing out
- * a fresh random name every run. A literal empty string would have done the
- * same job and been indistinguishable from an unset variable, which is exactly
- * the kind of ambiguity that produces a build pointing at localhost in front
- * of an audience.
+ * testing still needs the LAN address in EXPO_PUBLIC_API_URL. A browser does
+ * not: it uses the address the page came from.
  */
-export const API_BASE =
-  process.env.EXPO_PUBLIC_API_URL === 'same-origin'
-    ? ''
-    : process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8787';
+export { API_BASE };
 
 /** Device-scoped identity. No sign-up: the least personal data is the safest. */
 const UNKNOWN_USER = 'demo-user';
@@ -1097,6 +1089,14 @@ export const api = {
   },
 
   /** A code to read aloud to another phone. Ten minutes, single use. */
+  /**
+   * Turn this sign-in into a console session, so an operator who is already
+   * signed in is not asked for a second set of credentials. The useful part of
+   * the reply is the cookie that comes with it; the body is for the message.
+   */
+  consoleSession: () =>
+    post<{ hostId: string; hostName: string; expiresAt: string }>('/account/console-session', {}),
+
   linkCode: () => post<{ code: string; expiresInMs: number }>('/account/link-code', {}),
 
   /** Join this phone to the account that issued the code. */

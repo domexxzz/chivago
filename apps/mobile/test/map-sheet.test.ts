@@ -91,6 +91,7 @@ describe('the Map tab opens on the map', () => {
   test('quests have the island to themselves, and open from the list under it', async () => {
     const opened: string[] = [];
     const ui = await open('koh-sichang', { onOpenQuest: (id: string) => opened.push(id) });
+    await ui.press(/^Map style/);
     await ui.press('Quests on the island');
     assert.equal(island(ui)[0]?.kind, 'quests');
     assert.deepEqual(island(ui)[0]?.pins.map((p) => p.id), ['q-sg-explorer']);
@@ -101,6 +102,7 @@ describe('the Map tab opens on the map', () => {
 
   test('a quest pin tapped on the full-screen island shows its quests', async () => {
     const ui = await open('koh-sichang');
+    await ui.press(/^Map style/);
     await ui.press('Quests on the island');
     await ui.press('Expand map');
     const reward = () => ui.labels().filter((l) => l === 'Sichang Explorer, +150 XP').length;
@@ -114,9 +116,11 @@ describe('the Map tab opens on the map', () => {
     ui.unmount();
   });
 
-  test('the road map is one chip away, can be panned, and carries no quests', async () => {
+  test('the road map is one menu away, can be panned, and carries no quests', async () => {
     const ui = await open('koh-sichang');
-    await ui.press('Road map');
+    // Two presses: the styles live behind one menu now.
+    await ui.press(/^Map style/);
+    await ui.press('Road map, three-dimensional');
     assert.equal(roads(ui)[0]?.interactive, true, 'the tab map cannot be panned');
     assert.deepEqual(roads(ui)[0]?.quests, []);
     ui.unmount();
@@ -128,6 +132,7 @@ describe('the Map tab opens on the map', () => {
     assert.equal(roads(ui).length, 1);
     assert.equal(island(ui).length, 0);
     // And asking for it again tries again, then gives way again.
+    await ui.press(/^Map style/);
     await ui.press('Places on the island');
     assert.equal(island(ui).length, 1);
     await act(async () => { island(ui)[0]!.onFail(); });

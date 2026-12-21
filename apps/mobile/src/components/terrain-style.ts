@@ -436,6 +436,135 @@ function onFlatGround(style: StyleSpecification, sand: string): StyleSpecificati
   };
 }
 
+/**
+ * WHOSE PHOTOGRAPH THE FLAT MAP IS MADE OF.
+ *
+ * Esri's World Imagery, the same sheet the satellite button has always put
+ * over the island - lifted out of `WebTerrainMap` so there is ONE answer to
+ * "where do the pictures come from" and so it can be swapped for another
+ * provider by editing this object and nothing else. The tile template, the
+ * credit and the deepest zoom travel together, because a provider changed in
+ * one place and credited in another is a provider credited wrongly.
+ *
+ * No key and no token, which is what `terrain-style.test.ts`'s "free, and
+ * stays free" rule asks of every source on this map.
+ *
+ * BEFORE THIS CARRIES PAID TRAFFIC, read Esri's terms. The service is free to
+ * use with attribution, and that is not the same as free to use commercially
+ * at volume: ArcGIS Online's terms govern it, there is no published rate
+ * limit to design against, and a tourism app selling bookings over the
+ * imagery is a different question from a map in a demo. That check is a
+ * licensing decision, not an engineering one, and it belongs to whoever
+ * ships this - the code cannot make it. `maxzoom` is the provider's, not a
+ * preference: past 19 the service has no tile and MapLibre would stretch the
+ * last one rather than ask.
+ */
+export const SATELLITE_IMAGERY = {
+  tiles: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  credit: 'Imagery \u00a9 Esri, Maxar, Earthstar Geographics',
+  maxzoom: 19,
+} as const;
+
+/**
+ * The layers the flat satellite map keeps from the island's own style.
+ *
+ * Everything else the style draws - the coloured relief, the hillshade, the
+ * sea, the surf, the wood and grass and sand - is a PAINTING OF GROUND that
+ * the photograph underneath already shows, and shows truthfully. Drawing
+ * both would be covering a photograph of the island with a drawing of it.
+ *
+ * What a photograph does NOT show is which of those lines is a road you may
+ * ride, where the ferry crosses open water, and what the village is called.
+ * So the roads and the names stay, and they are the whole point: imagery
+ * alone is a picture, and imagery plus the road network is a map.
+ *
+ * In this order, bottom to top, which is the order they already have.
+ */
+const SATELLITE_KEEPS: readonly string[] = [
+  'ferry', 'lanes-edge', 'lanes', 'paths', 'roads-edge', 'roads', 'place-labels',
+];
+
+/**
+ * How much of each kept line to let through, over a photograph.
+ *
+ * The island's own roads are tuned to read on pale sand, where a line at
+ * half opacity is still a line. Over imagery the ground is dark forest in
+ * one place and bright sand in the next, and a road that was legible over
+ * the drawing vanishes into the trees. So the casing goes to full and the
+ * road itself goes opaque: a dark edge under a light line is how every
+ * satellite map that has ever been read draws a road, and it works because
+ * the pair carries its own contrast with it instead of borrowing the
+ * ground's.
+ *
+ * The widths are deliberately NOT touched. They are the same roads at the
+ * same zooms, and a road that changes width when you change the backdrop
+ * tells the eye something about the road that is not true.
+ */
+const OVER_IMAGERY: Record<string, number> = {
+  'lanes-edge': 1, paths: 0.9, 'roads-edge': 1, roads: 1, ferry: 0.95,
+};
+
+/**
+ * The island photographed from straight above, with its roads drawn on.
+ *
+ * THE FLAT MAP IS NOT THE TILTED ONE WITH THE TILT TAKEN OUT. It is a
+ * different question being asked: the 3D map answers "what does this place
+ * look like", and this one answers "where is this, and how do I get there".
+ * So it drops the terrain mesh and the sky with the pitch - a flat map has
+ * no horizon to put a sky on - and in their place it puts the one thing a
+ * drawing of an island cannot give you, which is the island.
+ *
+ * The elevation sources go too, both of them. They cost real tiles over a
+ * phone's data, the mesh is not rendered without a pitch to render it at,
+ * and the hillshade would be a drawn shadow laid over a photographed one,
+ * lit from a different sun.
+ *
+ * `place-labels` KEEPS ITS ID, and that is load-bearing: `navigation-layers`
+ * inserts the whole route stack at `NAV_BEFORE = 'place-labels'`, so a route
+ * followed on this map lands under the village names and over everything
+ * else, exactly as it does on the other one. Rename the layer here and
+ * turn-by-turn silently stops drawing.
+ */
+export function satelliteStyle(hour = 12): StyleSpecification {
+  const style = litStyle(hour);
+  const p = paletteFor(hour);
+  const kept = style.layers
+    .filter((layer) => SATELLITE_KEEPS.includes(layer.id))
+    .sort((a, b) => SATELLITE_KEEPS.indexOf(a.id) - SATELLITE_KEEPS.indexOf(b.id))
+    .map((layer) => {
+      const opacity = OVER_IMAGERY[layer.id];
+      if (opacity === undefined) return layer;
+      return { ...layer, paint: { ...layer.paint, 'line-opacity': opacity } } as typeof layer;
+    });
+  return {
+    version: 8,
+    glyphs: style.glyphs,
+    sources: {
+      osm: style.sources.osm,
+      satellite: {
+        type: 'raster',
+        tiles: [SATELLITE_IMAGERY.tiles],
+        tileSize: 256,
+        maxzoom: SATELLITE_IMAGERY.maxzoom,
+        attribution:
+          `${SATELLITE_IMAGERY.credit} \u00b7 `
+          + '<a href="https://www.openstreetmap.org/copyright">\u00a9 OpenStreetMap</a>',
+      },
+    },
+    layers: [
+      /*
+        Something under the photograph, for the second before it arrives and
+        for the edges of the world where Esri has no tile. The sea colour,
+        because at the zoom this map opens at the frame is mostly sea - and a
+        white flash between one tile and the next reads as a broken map.
+      */
+      { id: 'land', type: 'background', paint: { 'background-color': p.sea } },
+      { id: 'satellite', type: 'raster', source: 'satellite', paint: { 'raster-opacity': 1 } },
+      ...kept,
+    ],
+  } as StyleSpecification;
+}
+
 export function chivagoStyle(hour = 12, { flat = false }: { flat?: boolean } = {}): StyleSpecification {
   const style = litStyle(hour);
   return flat ? onFlatGround(style, paletteFor(hour).sand) : style;

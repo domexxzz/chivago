@@ -452,6 +452,9 @@ function StayPromote({ listing, onPromote }: {
     description: listing.description,
     whereLabel: listing.address,
     needsAddress: true,
+    // A saved listing normally has one, but a row from before the pin was
+    // required would read as finished without this.
+    hasPin: listing.lat !== null && listing.lng !== null,
     hasPhoto: listing.coverUrl !== null,
     phone: listing.phone,
     lineId: listing.lineId,

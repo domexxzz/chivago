@@ -640,6 +640,31 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     /^\/accommodations\/[^/]+\/rooms\/[^/]+\/(status|remove|housekeeping)$/,
   ];
 
+  /**
+   * WHERE SOMEBODY WITHOUT A SESSION IS SENT.
+   *
+   * An operator reaching a console page is not a stranger - they have an
+   * account, they are very likely signed in to the app already, and the
+   * credentials this console used to ask for are a second set that nobody
+   * issued them. So they go to the app's own sign-in, which then hands them
+   * back here through `/account/console-session`.
+   *
+   * ONLY A GET. A form post has no page to resume and no body that would
+   * survive the trip, so it still lands on `/console/login`, where staff sign
+   * in with a key and where an operator ends up if the app is not there to
+   * send them to.
+   *
+   * The path is carried as a parameter and is always one of this console's
+   * own, built here from the request rather than taken from anything the
+   * caller sent. The app checks it again before it follows it: an open
+   * redirect out of a sign-in page is worth refusing twice.
+   */
+  const signInPathFor = (c: { req: { method: string; url: string; path: string } }): string => {
+    if (c.req.method !== 'GET') return '/console/login';
+    const here = new URL(c.req.url);
+    return `/?signin=${encodeURIComponent(`${here.pathname}${here.search}`)}`;
+  };
+
   app.use('*', async (c, next) => {
     if (
       c.req.path.endsWith('/login') ||
@@ -661,7 +686,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
       return next();
     }
     const session = currentSession(c);
-    if (!session) return c.redirect('/console/login', 303);
+    if (!session) return c.redirect(signInPathFor(c), 303);
     if (marketplaceOnly(session)) {
       // Mounted under /console, the path still carries the prefix.
       const path = c.req.path.replace(/^\/console(?=\/|$)/, '') || '/';
