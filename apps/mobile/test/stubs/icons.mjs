@@ -83,6 +83,7 @@ export const Grid3x3 = Icon;
 export const Hash = Icon;
 export const Heart = Icon;
 export const HeartPulse = Icon;
+export const HelpCircle = Icon;
 export const House = Icon;
 export const Image = Icon;
 export const Images = Icon;
