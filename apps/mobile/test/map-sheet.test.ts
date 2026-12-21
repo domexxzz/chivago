@@ -16,6 +16,7 @@ import { IslandDiorama } from '../src/components/IslandDiorama.tsx';
 import { settleStop, sheetHeights } from '../src/screens/map/sheet.tsx';
 import { mountScreen, server } from './interact.ts';
 import { __setAreaForTests } from '../src/state/area.ts';
+import { __forgetMapStylesForTests } from '../src/state/map-style.ts';
 
 const noop = () => {};
 
@@ -60,7 +61,8 @@ describe('the sheet stops', () => {
 
 describe('the Map tab opens on the map', () => {
   let restore: null | (() => void) = null;
-  afterEach(() => { restore?.(); restore = null; });
+  // The map now remembers the road map chosen last; each test starts as a first visit.
+  afterEach(() => { restore?.(); restore = null; __forgetMapStylesForTests(); });
   const mapProps = {
     layers: { beach: true, wellness: true, food: true, culture: true, nature: true },
     onToggleLayer: noop, onPlanDay: noop, onOpenPlace: noop, onOpenQuest: noop, onSeeAllQuests: noop,
