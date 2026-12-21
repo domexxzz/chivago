@@ -574,6 +574,15 @@ export function SamuiMap(props: SamuiMapProps) {
           here={props.here ?? null}
           way={props.way ?? null}
           height={height}
+          /*
+            The same two the island map is given, and for the same reasons:
+            `compact` decides whether MapLibre draws its own zoom buttons at
+            all (the small map has the screen's), and `inset` says how much of
+            the frame the screen's own chrome is already sitting on.
+          */
+          compact={compact}
+          inset={props.inset}
+          fullScreenControls={props.fullScreenControls}
         />
       </React.Suspense>
     );

@@ -44,7 +44,7 @@ import './maplibre-worker.ts';
 import type { Area, ScoredPlace } from '@chivago/core';
 import type { Shop } from '../api/shops.ts';
 import { t } from '../i18n/locale.ts';
-import { satelliteStyle } from './terrain-style.ts';
+import { boundsOf, crowdOffsets, satelliteStyle } from './terrain-style.ts';
 import { shopMarkerSvg } from './shop-map-marker.tsx';
 import { PLACE_SCORE_CSS, placeMarkerHtml, placeMarkerVisual } from './place-map-marker.tsx';
 
@@ -62,6 +62,26 @@ export interface FlatSatelliteMapProps {
   way?: readonly [number, number][] | null;
   height: number;
   hour?: number;
+  /**
+   * The small map on the tab, rather than the expanded one.
+   *
+   * It decides whether MapLibre draws its own zoom buttons: on the small map
+   * it must NOT, because the screen draws its own and MapLibre's land in the
+   * same corner as the language picker and the expand button. The island map
+   * answers this question the same way, for the same reason.
+   */
+  compact?: boolean;
+  /**
+   * The map opened full screen, where the screen draws a different set of
+   * controls in different corners. Only the credit's corner depends on it.
+   */
+  fullScreenControls?: boolean;
+  /**
+   * How much of the frame the screen's own chrome already covers, top and
+   * bottom. The controls and the credit are pushed inside it, so nothing
+   * MapLibre draws ends up underneath something the app drew.
+   */
+  inset?: { top: number; bottom: number };
   /** Told when MapLibre could not start, so the screen can fall back. */
   onFail?: (reason: string) => void;
 }
@@ -75,6 +95,28 @@ export interface FlatSatelliteMapProps {
  * point of showing a photograph.
  */
 const DEFAULT_HOUR = 12;
+
+/**
+ * How far below the header the screen's own expand button hangs.
+ *
+ * `--cg-inset-top` measures the HEADER, and the expand button is not in it:
+ * MapScreen puts it at `top: 54` in the row beneath, 44 pixels tall, in the
+ * same corner MapLibre fills with its control group. Without this the zoom-in
+ * button is underneath it - rendered, technically pressable, and invisible.
+ *
+ * The island map has the same collision and gets away with it: its group is
+ * one button taller, so the plus peeks out below the expand button instead of
+ * disappearing behind it. Worth fixing there too, and not from here.
+ */
+const EXPAND_BUTTON_CLEAR_PX = 44 + 10;
+
+/**
+ * How far outside the area somebody may wander, in degrees - about 11 km.
+ *
+ * Enough to follow a ferry out of the frame or see the mainland across the
+ * strait, and not so much that the island can be lost off the edge.
+ */
+const BOUNDS_SLACK = 0.1;
 
 /** The ids this map's own route layers use, prefixed so the style cannot collide. */
 export const FLAT_ROUTE = {
@@ -92,6 +134,21 @@ const ROUTE_LINE = '#15C8D8';
 
 const MARKER_CSS = `
 ${PLACE_SCORE_CSS}
+/*
+  MapLibre pins its corners to the map's rectangle, which here runs under the
+  screen's header and under the sheet at the bottom. These two variables are
+  how the island map tells it otherwise, and they are read from the holder, so
+  one number moved on the screen moves the controls and the credit together.
+*/
+.maplibregl-ctrl-top-right{top:calc(var(--cg-inset-top,0px) + var(--cg-corner-clear,0px))}
+.maplibregl-ctrl-bottom-left,.maplibregl-ctrl-bottom-right{bottom:var(--cg-inset-bottom,0px)}
+/*
+  FULL SCREEN PUTS THE CREDIT ON THE OTHER SIDE, which is what the island map
+  does and for the same reason: expanded, the bottom left belongs to the
+  layers and basemap buttons, and the folded (i) came to rest on the lower
+  edge of one of them. The bottom right is empty below the download button.
+*/
+.cg-flat-fullscreen .maplibregl-ctrl-bottom-left{left:auto;right:10px}
 .cg-flat-pin{width:30px;height:30px;border-radius:50%;background:var(--marker-colour,#2E7BCB);
   border:2px solid #FFFFFF;box-shadow:0 2px 6px rgba(7,36,58,.45);display:flex;
   align-items:center;justify-content:center;cursor:pointer}
@@ -126,8 +183,22 @@ export function FlatSatelliteMap(props: FlatSatelliteMapProps) {
       m = new MapLibreMap({
         container: holderEl,
         style: satelliteStyle(hour),
-        center: [area.center.lng, area.center.lat],
-        zoom: 13,
+        /*
+          FITTED TO THE AREA, not parked at a zoom somebody liked once.
+
+          A fixed zoom framed Ko Sichang with half the window of open sea
+          around it: the island sat small in the middle and every pin in the
+          town piled into the same few hundred pixels. The island map fits
+          the area's own box for exactly this reason, and the areas are
+          different sizes, so one number could never have suited them all.
+
+          Fitting spends the frame on the island instead of the Gulf, which
+          is the cheapest thing that separates crowded pins - they are placed
+          in ground coordinates, so the further apart the ground is drawn the
+          further apart they are.
+        */
+        bounds: boundsOf(area.bbox),
+        fitBoundsOptions: { padding: 24, bearing: 0, pitch: 0 },
         /*
           FLAT, AND IT STAYS FLAT. `maxPitch: 0` is the whole difference
           between this camera and the island's, and it is enforced here
@@ -150,6 +221,16 @@ export function FlatSatelliteMap(props: FlatSatelliteMapProps) {
         // admitting there is nothing there.
         maxZoom: 18,
         minZoom: 9,
+        /*
+          The frame is one island, not a world map. Without this a stray
+          scroll leaves somebody in the middle of the Gulf of Thailand with
+          no landmark to get back by - the island map locks its frame for the
+          same reason, and `slack` is a comfortable margin rather than a cage.
+        */
+        maxBounds: [
+          [area.bbox.minLng - BOUNDS_SLACK, area.bbox.minLat - BOUNDS_SLACK],
+          [area.bbox.maxLng + BOUNDS_SLACK, area.bbox.maxLat + BOUNDS_SLACK],
+        ],
         // Added by hand below, so the credit is placed rather than default.
         attributionControl: false,
       });
@@ -167,12 +248,30 @@ export function FlatSatelliteMap(props: FlatSatelliteMapProps) {
       be credited as the old one. Compact because the map is small on a
       phone; compact folds the text behind an (i), it does not remove it.
     */
-    m.addControl(new AttributionControl({ compact: true }), 'bottom-right');
     /*
-      Zoom, and a compass. The compass is the only way back to north once
-      rotation is allowed, and MapLibre shows it only once the map is turned.
+      BOTTOM LEFT, where the island map puts it. Bottom right on this screen
+      is the companion's corner, and a credit underneath a mascot is a credit
+      nobody can read - which is the one thing attribution may not be.
     */
-    m.addControl(new NavigationControl({ showZoom: true, showCompass: true, visualizePitch: false }), 'top-right');
+    m.addControl(new AttributionControl({ compact: true }), 'bottom-left');
+    /*
+      Zoom and a compass, ON THE EXPANDED MAP ONLY.
+
+      The small map's top right already holds the area picker, the language
+      button and the profile button, with the expand button just under them.
+      MapLibre's control group went straight underneath all of that: the
+      minus and the compass showed, the plus was clipped off the top edge,
+      and the whole group sat on buttons that were there first. The screen
+      draws its own zoom on the small map, so the honest fix is not to draw a
+      second set - it is to draw none.
+
+      The compass is kept where the group IS drawn: it is the only way back
+      to north once rotation is allowed, and MapLibre reveals it only once
+      the map has actually been turned.
+    */
+    if (!latest.current.compact) {
+      m.addControl(new NavigationControl({ showZoom: true, showCompass: true, visualizePitch: false }), 'top-right');
+    }
 
     const style = document.createElement('style');
     style.textContent = MARKER_CSS;
@@ -192,6 +291,16 @@ export function FlatSatelliteMap(props: FlatSatelliteMapProps) {
 
     const onLoad = () => {
       ready.current = true;
+      /*
+        MapLibre's compact attribution opens itself on first load and stays
+        open - a 500-pixel line of credits across the bottom of the map. The
+        island map folds it the same way, with the click a reader would make:
+        the licence is still met, because the button is there and the credits
+        are one tap away, and the island is not written over.
+      */
+      m.getContainer()
+        .querySelector<HTMLElement>('.maplibregl-compact-show .maplibregl-ctrl-attrib-button')
+        ?.click();
       drawRoute(m, latest.current.way ?? null);
       drawPins(m, markers, latest.current);
     };
@@ -206,7 +315,7 @@ export function FlatSatelliteMap(props: FlatSatelliteMapProps) {
     };
     // The area is the frame, and a new frame is a new map - the same key the
     // island map is rebuilt on.
-  }, [area.key, area.center.lat, area.center.lng, hour]);
+  }, [area.key, hour]);
 
   // The pins follow the data without rebuilding the map, so changing a
   // filter does not throw away somebody's pan and zoom.
@@ -224,7 +333,14 @@ export function FlatSatelliteMap(props: FlatSatelliteMapProps) {
     <View style={{ height, overflow: 'hidden' }}>
       {React.createElement('div', {
         ref: holder,
-        style: { width: '100%', height: '100%' },
+        style: {
+          width: '100%',
+          height: '100%',
+          ['--cg-inset-top']: `${props.inset?.top ?? 0}px`,
+          ['--cg-inset-bottom']: `${props.inset?.bottom ?? 0}px`,
+          ['--cg-corner-clear']: `${EXPAND_BUTTON_CLEAR_PX}px`,
+        },
+        className: props.fullScreenControls ? 'cg-flat-fullscreen' : undefined,
         'data-testid': 'flat-satellite-map',
       })}
     </View>
@@ -296,11 +412,25 @@ function drawPins(
     return el;
   };
 
+  /*
+    TWO PLACES AT ONE JETTY ARE TWO PINS AT ONE POINT, and the lower one is
+    simply not there as far as anybody looking can tell. `crowdOffsets` is
+    the island map's answer: whoever is north goes up by half a pin and
+    whoever is south goes down, in SCREEN pixels - so zooming in separates
+    them for real and the nudge quietly stops mattering.
+  */
+  const nudge = crowdOffsets(
+    (props.places ?? []).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng)),
+  );
+
   for (const place of props.places ?? []) {
     if (!Number.isFinite(place.lat) || !Number.isFinite(place.lng)) continue;
     const el = pin('cg-flat-pin', placeMarkerHtml(place), t(place.name), () => props.onSelect?.(place));
     el.style.setProperty('--marker-colour', placeMarkerVisual(place).colour);
-    markers.current.push(new Marker({ element: el }).setLngLat([place.lng, place.lat]).addTo(m));
+    markers.current.push(
+      new Marker({ element: el, offset: nudge.get(place.id) ?? [0, 0] })
+        .setLngLat([place.lng, place.lat]).addTo(m),
+    );
   }
 
   for (const shop of props.shops ?? []) {
