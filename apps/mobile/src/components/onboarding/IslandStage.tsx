@@ -41,6 +41,19 @@ const PORTRAIT_RATIO = 626 / 760;
 
 /** How far the boat sails per answered question, as a share of the stage. */
 const BOAT_LEG = 0.2;
+/** Where the boat starts, as a share of the stage from the left. */
+const BOAT_START = 0.44;
+const BOAT_WIDTH = 54;
+/** The water the boat keeps between itself and the right edge on the last question. */
+const BOAT_MARGIN = 20;
+
+/**
+ * The whole voyage, in pixels: two legs, but never so far that the boat
+ * leaves the stage. On a 375px phone two full legs (150px) ended the boat
+ * 6px from the edge, rocking half out of the picture on the last question.
+ */
+export const boatVoyage = (width: number) =>
+  Math.max(0, Math.min(width * BOAT_LEG * 2, width * (1 - BOAT_START) - BOAT_WIDTH - BOAT_MARGIN));
 
 type LayerStyle = React.ComponentProps<typeof Animated.View>['style'];
 
@@ -116,8 +129,14 @@ export function IslandStage({ step, area, width }: { step: number; area: AreaKey
         <Circle cx="130" cy="132" r="46" fill="#FFD166" />
       </Layer>
 
+      {/*
+        UNDER THE WORDMARK, NOT BEHIND IT. At y 52 this cloud drifted across
+        the white "ChivarGo" on a 375px phone and took half of every letter
+        with it. At 74 it passes below the header row and behind the greeter's
+        hat, which is where a cloud reads as sky rather than as a smudge.
+      */}
       <Layer style={{ transform: [{ translateX: out(cloudA, -14, 22) }] }}>
-        <Cloud x={28} y={52} s={0.9} />
+        <Cloud x={28} y={74} s={0.9} />
       </Layer>
       <Layer style={{ transform: [{ translateX: out(cloudB, 18, -16) }] }}>
         <Cloud x={300} y={34} s={0.6} />
@@ -151,11 +170,11 @@ export function IslandStage({ step, area, width }: { step: number; area: AreaKey
         style={{
           position: 'absolute',
           bottom: '18%',
-          left: '44%',
-          width: 54,
+          left: `${BOAT_START * 100}%`,
+          width: BOAT_WIDTH,
           height: 40,
           transform: [
-            { translateX: sail.interpolate({ inputRange: [0, 2], outputRange: [0, width * BOAT_LEG * 2] }) },
+            { translateX: sail.interpolate({ inputRange: [0, 2], outputRange: [0, boatVoyage(width)] }) },
             { rotate: out(rock, 0, 1).interpolate({ inputRange: [0, 1], outputRange: ['-3deg', '3deg'] }) },
           ],
         }}
