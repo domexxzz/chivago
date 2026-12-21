@@ -30,7 +30,7 @@
 import React from 'react';
 import { View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
-import { strings, type Area, type ExploredPlace, type ScoredPlace } from '@chivago/core';
+import { ZONE_FOCUS_ZOOM, ZONE_VIEW_BELOW_ZOOM, strings, zoneSummaries, zonesFor, type Area, type ExploredPlace, type ScoredPlace } from '@chivago/core';
 import { MapLegend } from './map-parts.tsx';
 import { chivagoStyle } from './terrain-style.ts';
 import type { CoastalDriftPoint } from './coastal-drift.ts';
@@ -145,14 +145,18 @@ export interface WebTerrainMapProps {
  * Built as a string rather than a file so there is nothing to bundle, nothing
  * to serve, and no second place for the style to drift out of sync.
  */
+/** One neighbourhood bubble for the zoomed-out map; see map-zones.ts in core and the same feature in TerrainMap. */
+interface ZoneBubble { lat: number; lng: number; count: number; name: string; label: string; anchor: 'left' | 'right' }
+
 function page(style: unknown, pins: { id: string; lat: number; lng: number; label: string; colour: string; html: string; badge: string; highlighted: boolean }[],
   shopPins: { id: string; lat: number; lng: number; name: string; category: string; colour: string; svg: string; approximate: boolean; note: string }[],
   centre: [number, number], here: { lat: number; lng: number } | null,
   box: { minLat: number; maxLat: number; minLng: number; maxLng: number },
   inlineSatellite: boolean,
   partyMembers: WebTerrainMapProps['partyMembers'] = [], meetingPoint: WebTerrainMapProps['meetingPoint'] = null,
-  driftPoints: WebTerrainMapProps['driftPoints'] = []): string {
-  const data = JSON.stringify({ style, pins, shopPins, centre, here, box, inlineSatellite, partyMembers, meetingPoint, driftPoints }).replace(/</g, '\\u003c');
+  driftPoints: WebTerrainMapProps['driftPoints'] = [],
+  zones: ZoneBubble[] = []): string {
+  const data = JSON.stringify({ style, pins, shopPins, centre, here, box, inlineSatellite, partyMembers, meetingPoint, driftPoints, zones, zoneBelow: ZONE_VIEW_BELOW_ZOOM, zoneFocus: ZONE_FOCUS_ZOOM }).replace(/</g, '\\u003c');
   return `<!doctype html>
 <html><head>
 <meta charset="utf-8">
@@ -173,6 +177,12 @@ function page(style: unknown, pins: { id: string; lat: number; lng: number; labe
   .shop-pin-core{position:absolute;top:0;z-index:1;display:flex;align-items:center;justify-content:center;width:38px;height:38px;
     border:3px solid #fff;border-radius:50%;background:var(--marker-colour);box-shadow:0 4px 7px rgba(8,26,48,.4)}
   .shop-pin-core svg{width:19px;height:19px}
+  .zone{display:none;align-items:center;gap:7px;padding:5px 12px 5px 5px;border:0;border-radius:999px;background:rgba(255,255,255,.94);
+    color:#123B64;box-shadow:0 4px 14px rgba(8,26,48,.28);font:600 13px/1.2 'Noto Sans Thai','Leelawadee UI',system-ui,sans-serif;white-space:nowrap}
+  .zone-count{display:flex;align-items:center;justify-content:center;min-width:28px;height:28px;padding:0 6px;border-radius:999px;
+    background:#0E7C86;color:#fff;font-size:14px;font-weight:700}
+  .zoned .zone{display:flex}
+  .zoned .pin:not(.recommended),.zoned .shop-pin{display:none}
   .shop-pin-core img{width:84px;height:84px;max-width:none;display:block;object-fit:contain}
   .shop-pin-tail{position:absolute;top:31px;width:13px;height:13px;transform:rotate(45deg);background:var(--marker-colour);
     border-right:2.5px solid #fff;border-bottom:2.5px solid #fff;border-radius:2px;box-shadow:3px 3px 5px rgba(8,26,48,.32)}
@@ -489,6 +499,20 @@ function start(){
       el.addEventListener('click',function(){ post({type:'selectShop',id:p.id}); });
       new maplibregl.Marker({element:el,anchor:'bottom'}).setLngLat([p.lng,p.lat]).addTo(map);
     });
+    /* Zoomed out, one bubble per neighbourhood instead of every pin; see the same feature in TerrainMap. */
+    (D.zones||[]).forEach(function(z){
+      var el=document.createElement('button');
+      el.type='button'; el.className='zone'; el.setAttribute('aria-label',z.label);
+      var n=document.createElement('span'); n.className='zone-count'; n.textContent=String(z.count);
+      var w=document.createElement('span'); w.textContent=z.name;
+      el.appendChild(n); el.appendChild(w);
+      el.addEventListener('click',function(){ map.flyTo({center:[z.lng,z.lat],zoom:D.zoneFocus,duration:900,essential:true}); });
+      new maplibregl.Marker({element:el,anchor:z.anchor}).setLngLat([z.lng,z.lat]).addTo(map);
+    });
+    if((D.zones||[]).length){
+      var zoned=function(){ document.body.classList.toggle('zoned', map.getZoom()<D.zoneBelow); };
+      zoned(); map.on('zoom',zoned);
+    }
     (D.driftPoints||[]).forEach(function(p){
       var el=document.createElement('button');
       el.type='button'; el.className='drift-point'; el.textContent=String(p.rank);
@@ -595,6 +619,15 @@ export function WebTerrainMap({
       partyMembers,
       meetingPoint,
       driftPoints,
+      zoneSummaries([...places, ...servicePoints(mappable(shops), area.center, area.bbox)], zonesFor(area.key)).map((summary) => {
+        const name = t(summary.zone.name);
+        return {
+          lat: summary.lat, lng: summary.lng, count: summary.count, name,
+          // Grows toward the middle of the island, so a coastal bubble stays on the screen.
+          anchor: summary.lng > area.center.lng ? 'right' as const : 'left' as const,
+          label: `${name}: ${t({ en: `${summary.count} places`, th: `${summary.count} แห่ง`, zh: `${summary.count} 个地点` })}`,
+        };
+      }),
     );
     // `here` moves constantly while watched; re-rendering the whole document
     // for every fix would tear the map down mid-pan. The dot is placed from
