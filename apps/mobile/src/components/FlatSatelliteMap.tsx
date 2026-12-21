@@ -44,7 +44,7 @@ import './maplibre-worker.ts';
 import type { Area, ScoredPlace } from '@chivago/core';
 import type { Shop } from '../api/shops.ts';
 import { t } from '../i18n/locale.ts';
-import { boundsOf, crowdOffsets, satelliteStyle } from './terrain-style.ts';
+import { EXPAND_BUTTON_CLEAR_PX, boundsOf, crowdOffsets, satelliteStyle } from './terrain-style.ts';
 import { shopMarkerSvg } from './shop-map-marker.tsx';
 import { PLACE_SCORE_CSS, placeMarkerHtml, placeMarkerVisual } from './place-map-marker.tsx';
 
@@ -72,10 +72,13 @@ export interface FlatSatelliteMapProps {
    */
   compact?: boolean;
   /**
-   * The map opened full screen, where the screen draws a different set of
-   * controls in different corners. Only the credit's corner depends on it.
+   * The map opened full screen, where the screen's own buttons sit in
+   * different corners than they do on the tab. Both the credit's corner and
+   * the expand button's clearance depend on it: full screen there IS no
+   * expand button, and the bottom left belongs to the layers and basemap
+   * buttons instead.
    */
-  fullScreenControls?: boolean;
+  expanded?: boolean;
   /**
    * How much of the frame the screen's own chrome already covers, top and
    * bottom. The controls and the credit are pushed inside it, so nothing
@@ -95,20 +98,6 @@ export interface FlatSatelliteMapProps {
  * point of showing a photograph.
  */
 const DEFAULT_HOUR = 12;
-
-/**
- * How far below the header the screen's own expand button hangs.
- *
- * `--cg-inset-top` measures the HEADER, and the expand button is not in it:
- * MapScreen puts it at `top: 54` in the row beneath, 44 pixels tall, in the
- * same corner MapLibre fills with its control group. Without this the zoom-in
- * button is underneath it - rendered, technically pressable, and invisible.
- *
- * The island map has the same collision and gets away with it: its group is
- * one button taller, so the plus peeks out below the expand button instead of
- * disappearing behind it. Worth fixing there too, and not from here.
- */
-const EXPAND_BUTTON_CLEAR_PX = 44 + 10;
 
 /**
  * How far outside the area somebody may wander, in degrees - about 11 km.
@@ -147,8 +136,12 @@ ${PLACE_SCORE_CSS}
   does and for the same reason: expanded, the bottom left belongs to the
   layers and basemap buttons, and the folded (i) came to rest on the lower
   edge of one of them. The bottom right is empty below the download button.
+
+  ON THE TAB IT MUST NOT MOVE. The companion sits in the bottom right there,
+  and this rule keyed on the wrong signal once already - fullScreenControls,
+  which MapScreen passes to BOTH views - which put the credit on the mascot.
 */
-.cg-flat-fullscreen .maplibregl-ctrl-bottom-left{left:auto;right:10px}
+.cg-flat-expanded .maplibregl-ctrl-bottom-left{left:auto;right:10px}
 .cg-flat-pin{width:30px;height:30px;border-radius:50%;background:var(--marker-colour,#2E7BCB);
   border:2px solid #FFFFFF;box-shadow:0 2px 6px rgba(7,36,58,.45);display:flex;
   align-items:center;justify-content:center;cursor:pointer}
@@ -338,9 +331,10 @@ export function FlatSatelliteMap(props: FlatSatelliteMapProps) {
           height: '100%',
           ['--cg-inset-top']: `${props.inset?.top ?? 0}px`,
           ['--cg-inset-bottom']: `${props.inset?.bottom ?? 0}px`,
-          ['--cg-corner-clear']: `${EXPAND_BUTTON_CLEAR_PX}px`,
+          /* No expand button to clear when there is no expand button. */
+          ['--cg-corner-clear']: `${props.expanded ? 0 : EXPAND_BUTTON_CLEAR_PX}px`,
         },
-        className: props.fullScreenControls ? 'cg-flat-fullscreen' : undefined,
+        className: props.expanded ? 'cg-flat-expanded' : undefined,
         'data-testid': 'flat-satellite-map',
       })}
     </View>

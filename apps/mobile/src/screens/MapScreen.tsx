@@ -446,7 +446,7 @@ export function MapScreen({
     driftPoints={driftLayer ? visibleDriftPoints : []}
     onSelectDriftPoint={onSelectDriftPoint}
     interactive
-    fullScreenControls
+    fullScreenControls expanded={expanded}
     inset={expanded ? undefined : { top: barHeight, bottom: peekHeight }}
     height={height}
     compact={false}

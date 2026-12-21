@@ -1471,6 +1471,21 @@ export function campusZoom(widthPx: number, spanM: number = CAMPUS_FRAME_SPAN_M)
  */
 export const GROUND_LAYERS = ['relief', 'hillshade', 'surf', 'sea-depth'] as const;
 
+/**
+ * How far below the header the Map tab's expand button hangs, plus a gap.
+ *
+ * `--cg-inset-top` measures the HEADER, and the expand button is not in it:
+ * `MapScreen` puts it at `top: 54` in the row beneath, 44 pixels tall, hard
+ * against the right edge - the same corner MapLibre fills with its zoom
+ * group. Clearing the header alone leaves the zoom-IN button underneath a
+ * button that was there first: rendered, pressable in theory, invisible.
+ *
+ * It lives here because BOTH maps need it and neither owns it. The number it
+ * must match is in `MapScreen`, and `flat-map-layout.test.ts` fails if that
+ * button is ever resized without this following.
+ */
+export const EXPAND_BUTTON_CLEAR_PX = 44 + 10;
+
 export const CROWD_M = 4000;
 
 /** Half a pin, in CSS pixels. */
