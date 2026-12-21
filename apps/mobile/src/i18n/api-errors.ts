@@ -69,17 +69,19 @@ const EXACT: Readonly<Record<string, Localised>> = {
     '您选的座位刚被他人选走，请重新选择。',
   ),
   NOT_AN_OPERATOR: message('Sign in as a business to open this.', 'เข้าสู่ระบบด้วยบัญชีธุรกิจเพื่อเปิดหน้านี้', '请使用商家账户登录后打开。'),
+  // A staff account reaching the console the way an operator does. It is not
+  // a failure so much as the wrong door, so the line names the right one.
+  CONSOLE_NEEDS_KEY: message(
+    'This account has team access. Open the console at /console/login with your access key.',
+    'บัญชีนี้มีสิทธิ์ทีมงาน เข้าคอนโซลที่ /console/login ด้วย Access Key',
+    '此账户拥有团队权限。请在 /console/login 使用 Access Key 登录控制台。',
+  ),
   ALREADY_CONFIRMED: message('The boat has confirmed this booking. Talk to the seller at the pier.', 'เรือยืนยันการจองนี้แล้ว ถ้าจะยกเลิกให้คุยกับคนขายตั๋วที่ท่าเรือ', '船家已确认此预订。如需取消，请到码头与售票员沟通。'),
   BAD_PAY: message('This boat does not take that way of paying.', 'เรือลำนี้ไม่รับวิธีจ่ายนี้', '这艘船不接受这种付款方式。'),
   BOAT_CHANGED: message('The boat changed since you looked. Read the list again.', 'ข้อมูลเรือเปลี่ยนหลังจากที่ดู โหลดรายการใหม่ก่อน', '船只信息在您查看后已更改，请重新读取列表。'),
   BOOKING_CANCELLED: message('That booking was cancelled.', 'การจองนี้ถูกยกเลิกแล้ว', '该预订已取消。'),
   INVALID_BOAT: message('Some of the boat details need fixing.', 'ข้อมูลเรือบางช่องต้องแก้ไข', '部分船只信息需要修改。'),
   NO_BOAT: message('Register your boat first.', 'ลงทะเบียนเรือก่อน', '请先登记您的船。'),
-  INVALID_LINE_ID: message(
-    'Check the LINE ID. Type the ID itself, or paste a link that contains it. An official account starts with @.',
-    'LINE ID ไม่ถูกต้อง พิมพ์ LINE ID โดยตรง หรือวางลิงก์ที่มี ID อยู่ข้างใน บัญชีทางการขึ้นต้นด้วย @',
-    '请检查 LINE ID。请直接输入 ID，或粘贴包含 ID 的链接。官方账号以 @ 开头。',
-  ),
   INVALID_MESSAGE: message('Write a message first, up to 1000 characters.', 'พิมพ์ข้อความก่อน ยาวได้ไม่เกิน 1000 ตัวอักษร', '请先输入消息，最多 1000 个字符。'),
   BOAT_NOT_CHECKED: message(
     'This boat is waiting for the ChivarGo team to check it. Try again later.',
@@ -141,6 +143,13 @@ const EXACT: Readonly<Record<string, Localised>> = {
   INVALID_FILE: message('Choose a valid file.', 'กรุณาเลือกไฟล์ที่ถูกต้อง', '请选择有效文件。'),
   INVALID_INQUIRY: message('Check your enquiry and try again.', 'ตรวจสอบคำสอบถามแล้วลองใหม่', '请检查咨询内容后重试。'),
   INVALID_KIND: message('Choose a valid type.', 'กรุณาเลือกประเภทให้ถูกต้อง', '请选择有效类型。'),
+  // Says what a LINE id looks like, because the field accepts a pasted invite
+  // link as well and "invalid" alone leaves the owner guessing which half is wrong.
+  INVALID_LINE_ID: message(
+    'Check the LINE ID. Letters, numbers, dot, dash and underscore - or paste your LINE invite link.',
+    'ตรวจสอบไลน์ไอดีอีกครั้ง ใช้ตัวอักษร ตัวเลข จุด ขีด และขีดล่างได้ หรือจะวางลิงก์เพิ่มเพื่อนไลน์ก็ได้',
+    '请检查 LINE ID。可使用字母、数字、点、短横线和下划线，或直接粘贴 LINE 邀请链接。',
+  ),
   INVALID_META: message('Check the additional information.', 'ตรวจสอบข้อมูลเพิ่มเติม', '请检查附加信息。'),
   INVALID_NOTE: message('Check the note and try again.', 'ตรวจสอบบันทึกแล้วลองใหม่', '请检查备注后重试。'),
   INVALID_PHOTO: message('Choose a valid photo.', 'กรุณาเลือกรูปภาพที่ถูกต้อง', '请选择有效照片。'),
@@ -182,7 +191,13 @@ const EXACT: Readonly<Record<string, Localised>> = {
   INVALID_CATEGORY: message('Choose a valid service category.', 'กรุณาเลือกหมวดบริการให้ถูกต้อง', '请选择有效的服务类别。'),
   INVALID_GUIDE_PROFILE: message('Check the guide profile and try again.', 'ตรวจสอบโปรไฟล์ไกด์แล้วลองใหม่', '请检查向导资料后重试。'),
   INVALID_ADDRESS: message('Enter a valid address.', 'กรุณากรอกที่อยู่ให้ถูกต้อง', '请输入有效地址。'),
-  INVALID_LOCATION: message('Choose a valid location.', 'กรุณาเลือกตำแหน่งให้ถูกต้อง', '请选择有效位置。'),
+  // Names the pin and the area, because those are the two ways to get this
+  // wrong and the old line ('choose a valid location') named neither.
+  INVALID_LOCATION: message(
+    'Place the pin on the map, inside the area you chose.',
+    'วางหมุดบนแผนที่ให้อยู่ในพื้นที่ที่เลือกไว้',
+    '请在所选区域内的地图上放置图钉。',
+  ),
   INVALID_GUIDE_HOURS: message('Check the guide availability.', 'ตรวจสอบเวลาว่างของไกด์', '请检查向导可用时间。'),
   INVALID_HOURS: message('Enter valid opening hours.', 'กรุณากรอกเวลาเปิดปิดให้ถูกต้อง', '请输入有效营业时间。'),
   OWN_SHOP: message('You cannot review your own service.', 'คุณไม่สามารถรีวิวบริการของตนเองได้', '你不能评价自己的服务。'),

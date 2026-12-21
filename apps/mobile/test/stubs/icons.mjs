@@ -124,6 +124,7 @@ export const QrCode = Icon;
 export const Radio = Icon;
 export const Recycle = Icon;
 export const RefreshCw = Icon;
+export const Rotate3d = Icon;
 export const RotateCcw = Icon;
 export const RotateCw = Icon;
 export const Route = Icon;

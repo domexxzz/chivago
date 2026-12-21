@@ -72,7 +72,17 @@ describe('operator dashboard after registration', () => {
       assert.match(ui.text(), /ภาพรวมที่พัก พร้อมต้อนรับทุกการเดินทาง/);
       assert.match(ui.text(), /ปฏิทินห้องว่าง 14 วัน/);
       assert.match(ui.text(), /ประเภทห้องพัก/);
-      assert.match(ui.text(), /ห้องดีลักซ์วิวทะเล/);
+      /*
+        NOTHING INVENTED ON THIS SCREEN. The panel used to list three room
+        types nobody had entered - a deluxe sea view, a pool villa, a family
+        villa - each over stock art. An owner opening the page on their first
+        day could not tell those from their own. With no rooms entered, the
+        panel now says there are none.
+      */
+      assert.match(ui.text(), /ยังไม่ได้เพิ่มประเภทห้องพัก/);
+      for (const invented of [/ห้องดีลักซ์วิวทะเล/, /พูลวิลลาส่วนตัว/, /วิลลาสำหรับครอบครัว/, /ภาพประกอบ/, /พร้อมตั้งค่า/]) {
+        assert.doesNotMatch(ui.text(), invented, `${invented} is not this operator's own`);
+      }
       assert.doesNotMatch(ui.text(), /เข้าสู่ระบบ Console/);
       assert.equal(net.missing.length, 0);
       ui.unmount();

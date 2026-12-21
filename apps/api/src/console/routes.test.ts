@@ -122,11 +122,19 @@ describe('the stylesheet every console page links', () => {
 });
 
 describe('authentication gate', () => {
-  test('every page redirects to login when signed out', async () => {
-    for (const path of ['/', '/history', '/proof/p-muni']) {
+  test('every page sends you to sign in when signed out', async () => {
+    // To the app's sign-in, carrying where to come back to: an operator has an
+    // account already and should not meet a second set of credentials. Staff
+    // still sign in with a key at /console/login, which is excluded from this
+    // gate and so is never redirected.
+    for (const [path, target] of [
+      ['/', '/?signin=%2F'],
+      ['/history', '/?signin=%2Fhistory'],
+      ['/proof/p-muni', '/?signin=%2Fproof%2Fp-muni'],
+    ]) {
       const res = await app.request(path);
       assert.equal(res.status, 303, path);
-      assert.equal(res.headers.get('location'), '/console/login');
+      assert.equal(res.headers.get('location'), target, path);
     }
   });
 
@@ -953,10 +961,10 @@ describe('the statement page', () => {
     assert.equal(count(), 0);
   });
 
-  test('signed out, it is the login redirect like every other page', async () => {
+  test('signed out, it is the sign-in redirect like every other page', async () => {
     const res = await app.request('/statement');
     assert.equal(res.status, 303);
-    assert.equal(res.headers.get('location'), '/console/login');
+    assert.equal(res.headers.get('location'), '/?signin=%2Fstatement');
   });
 
   /**
@@ -1071,10 +1079,12 @@ describe('the statement page', () => {
     assert.doesNotMatch(page, /ต่ำกว่าระดับ|fall short/, 'an unagreed quest was reported as short');
   });
 
-  test('signed out, the pack is the login redirect too', async () => {
+  test('signed out, the pack is the sign-in redirect too', async () => {
     const res = await app.request('/evidence?id=CG-2026-AAAAAA');
     assert.equal(res.status, 303);
-    assert.equal(res.headers.get('location'), '/console/login');
+    // The query comes along: it names which pack, so losing it would send
+    // somebody back to a page that cannot answer.
+    assert.equal(res.headers.get('location'), '/?signin=%2Fevidence%3Fid%3DCG-2026-AAAAAA');
   });
 });
 
@@ -1596,10 +1606,10 @@ describe('quests and their agreed indicator', () => {
     assert.equal(stored.m, null);
   });
 
-  test('signed out, it is the login redirect like every other page', async () => {
+  test('signed out, it is the sign-in redirect like every other page', async () => {
     const res = await app.request('/quests');
     assert.equal(res.status, 303);
-    assert.equal(res.headers.get('location'), '/console/login');
+    assert.equal(res.headers.get('location'), '/?signin=%2Fquests');
   });
 });
 
@@ -1706,10 +1716,10 @@ describe('reviewing a declared file', () => {
     assert.equal(res.status, 403);
   });
 
-  test('signed out, it is the login redirect like every other page', async () => {
+  test('signed out, it is the sign-in redirect like every other page', async () => {
     const res = await app.request('/review');
     assert.equal(res.status, 303);
-    assert.equal(res.headers.get('location'), '/console/login');
+    assert.equal(res.headers.get('location'), '/?signin=%2Freview');
   });
 });
 
@@ -3045,8 +3055,15 @@ describe('an operator account (docs/62)', () => {
     const inquiryDashboardBody = await inquiryDashboard.text();
     assert.match(inquiryDashboardBody, /Hotel Extranet/);
     assert.match(inquiryDashboardBody, /ภาพรวมที่พัก พร้อมต้อนรับทุกการเดินทาง/);
-    assert.match(inquiryDashboardBody, /\/media\/hotel-dashboard\/partner-hero-v1\.jpg/);
-    assert.match(inquiryDashboardBody, /\/media\/hotel-dashboard\/room-deluxe-sea-view-v1\.jpg/);
+    /*
+      The page carries no picture that is not this operator's own. It used to
+      decorate itself with AI-drawn art - a hero of some other hotel, a stock
+      photograph per room type - and these two assertions pinned that art in
+      place. The art is gone, so they now hold the opposite: an operator who
+      has uploaded nothing is shown nothing, not somebody else's property.
+    */
+    assert.doesNotMatch(inquiryDashboardBody, /\/media\/hotel-dashboard\//);
+    assert.doesNotMatch(inquiryDashboardBody, /ภาพประกอบ/);
     assert.match(inquiryDashboardBody, /การจองยืนยันทั้งหมด/);
     assert.match(inquiryDashboardBody, /ปฏิทินห้องว่าง 14 วัน/);
     assert.match(inquiryDashboardBody, /การจองล่าสุด/);

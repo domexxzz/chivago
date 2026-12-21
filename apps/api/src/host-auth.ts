@@ -159,6 +159,65 @@ export function login(
   };
 }
 
+/**
+ * A session for a host whose owner has ALREADY proved who they are.
+ *
+ * `login` above answers "does this API key belong to a host". This answers a
+ * different question - "this person is signed in; put them at their own desk" -
+ * and so it takes no key and checks none. It is not a way around the key: the
+ * caller has to have established the identity first, and the only caller that
+ * can is the app, which has a device key resolving to an account that names
+ * this host as its own.
+ *
+ * WHY THIS IS NOT THE BACK DOOR IT LOOKS LIKE. `stay-desk-service.ts` gives an
+ * app operator a host of their own, deliberately credential-less, so that
+ * self-registration cannot hand anybody staff powers. That reasoning is about
+ * ROLE, and it still holds: the host this mints a session for carries
+ * `role='host'` and `type='operator'`, which is a login that reaches its own
+ * listings and nothing else. Reviewing other people's work, taking a review
+ * down, the admin pages - all of those read the role, and an operator does not
+ * have it. What changes here is only that somebody who has already signed in
+ * stops being asked to sign in a second time.
+ *
+ * So the gate the application queue guards is still shut. It was never the
+ * session; it was the role, and nothing here grants one.
+ */
+export function sessionForProvenHost(
+  db: DB,
+  hostId: string,
+  reviewer: string | null,
+  now = new Date(),
+): HostSession | null {
+  const host = row<{ id: string; name: string; role: string; type: string }>(
+    db.prepare('SELECT id, name, role, type FROM hosts WHERE id = ?').get(hostId),
+  );
+  if (!host) return null;
+
+  /*
+    AN OPERATOR'S OWN DESK, AND NOTHING MORE.
+
+    A host that carries a staff role is refused here even though the caller
+    proved the identity, because this path never asked for the credential that
+    role is supposed to need. Somebody who is both - staff who also runs a
+    property - signs in with their key for the staff half, which is the same
+    thing they do today. Refusing is the conservative direction: the cost is
+    one extra sign-in for a rare account, and the cost of the other direction
+    is a moderator made out of a self-registration.
+  */
+  if (host.role !== 'host') return null;
+
+  const token = randomBytes(32).toString('base64url');
+  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS).toISOString();
+  db.prepare(
+    'INSERT INTO host_sessions (token, host_id, created_at, expires_at, reviewer) VALUES (?,?,?,?,?)',
+  ).run(token, host.id, now.toISOString(), expiresAt, reviewer);
+
+  return {
+    token, hostId: host.id, hostName: host.name,
+    role: 'host', hostType: host.type, reviewer, expiresAt,
+  };
+}
+
 /** Resolve a session token. Returns null if unknown or expired. */
 export function resolveSession(
   db: DB,

@@ -299,7 +299,7 @@ for (const op of OPERATORS) {
 if (issued.length > 0) {
   console.log('');
   console.log('[marketplace] Operator console keys — shown ONCE, store them now:');
-  console.log('              http://localhost:8787/console/login');
+  console.log('              http://localhost:8081/console/login');
   console.log('');
   for (const [name, key] of issued) console.log(`              ${key}   ${name}`);
   console.log('');

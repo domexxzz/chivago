@@ -38,7 +38,7 @@ Run pnpm promo, or double-click Desktop/ChivarGo-Promo.cmd.
 
 - Promo: http://127.0.0.1:4321/th/
 - App: http://localhost:8081
-- API/Host console: http://localhost:8787
+- Host console: http://localhost:8081/console
 
 The app preview uses apps/mobile/dist-live, which must exist. Rebuild with pnpm --filter @chivago/mobile export:live after app changes. The launcher reuses listening ports and starts missing services. It uses the local apps/api/data/chivago.db and the existing migrations; it does not run remote migrations or deploy. Closing the launcher terminates the child services it started. Existing separately started servers are not owned by it.
 

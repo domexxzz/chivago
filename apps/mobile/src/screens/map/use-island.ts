@@ -41,6 +41,14 @@ export function useMapChoice(areaKey: string, offline: boolean, roadsFirst: bool
     hasDiorama, activeMapChoice, setMapChoice: chooseMap, questMode, onIslandFail,
     // Quests fall back to the road map, alone on it, when there is no island to stand them on.
     diorama: hasDiorama && (activeMapChoice === 'island' || (questMode && !noIsland)),
+    /*
+      'map2d' HAS NO BRANCH HERE YET, so it lands on the road map beside
+      'map' - which is the 3D one. That is on purpose and it is temporary: the
+      menu offers 2D as a button to press before the map behind it exists.
+      The menu says so on screen while `MAP_2D_READY` is false (view-choice),
+      so nobody is told they are looking at a flat map when they are not.
+      Building it means giving 'map2d' its own branch here.
+    */
     driftMode: hasDiorama && activeMapChoice === 'drift',
   };
 }

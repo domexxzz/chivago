@@ -133,7 +133,7 @@ import {
   AccommodationNotFound, InvalidAccommodation, publicAccommodationCatalogByShop, publicAccommodationDetail,
   readAccommodationPhoto,
 } from './accommodation-service.ts';
-import { StayDeskRefused, openStay, stayCalendar, stayDesk } from './stay-desk-service.ts';
+import { StayDeskRefused, openStay, stayCalendar, stayDesk, stayHostFor } from './stay-desk-service.ts';
 import {
   answerStayMessage, saveStayPolicies, stayBookings, stayMessages, stayRates, stayRooms, staySettings,
 } from './stay-sections.ts';
@@ -200,7 +200,7 @@ import { recordPositions, type PositionFix, type PositionSource } from './positi
 import { sosLivePage } from './console/sos-live.ts';
 import { webhookTransport } from './push/webhook.ts';
 import {
-  generateApiKey, hashApiKey, hostOwnsQuest, resolveSession, readCookie, SESSION_COOKIE,
+  generateApiKey, hashApiKey, hostOwnsQuest, resolveSession, readCookie, sessionForProvenHost, SESSION_COOKIE,
 } from './host-auth.ts';
 import { isPrimary, onPrimary } from './primary.ts';
 import { bootstrapKohSichangBusinesses } from './bootstrap-koh-sichang.ts';
@@ -2099,6 +2099,66 @@ app.post('/shops/:id/reviews/:reviewId/reports', async (c) => {
  * Ten minutes, single use, and issuing a new one kills the old — so a person
  * tapping the button four times leaves one live credential, not four.
  */
+/**
+ * ONE SIGN-IN. An operator already signed in to the app gets a console session
+ * for their own desk, so the console stops asking for a second set of
+ * credentials nobody issued them.
+ *
+ * The app proved who this is with a device key; this turns that into the
+ * cookie the console reads. Both are on one origin in development and in the
+ * builds the API serves itself, which is what makes a cookie set here arrive
+ * on the next navigation to /console.
+ *
+ * It mints nothing a person could not already reach from the app. The host is
+ * theirs - created lazily by `stayHostFor` exactly as the stay desk creates
+ * it - and `sessionForProvenHost` refuses any host carrying a staff role, so
+ * the console's moderator and admin pages still need the key they always did.
+ */
+app.post('/account/console-session', (c) => {
+  const uid = userId(c);
+
+  let hostId: string;
+  try {
+    hostId = stayHostFor(db, uid);
+  } catch (err) {
+    // A traveller asking for an operator's desk. `stayHostFor` answers this
+    // with the sentence the app should show, so it is passed straight on.
+    if (err instanceof StayDeskRefused) return fail(c, err.code, err.message, err.status);
+    throw err;
+  }
+
+  const name = row<{ display_name: string }>(
+    db.prepare('SELECT display_name FROM users WHERE id = ?').get(uid),
+  )?.display_name ?? null;
+
+  const session = sessionForProvenHost(db, hostId, name);
+  /*
+    Refused rather than granted when the host carries a role this path must not
+    hand out. The sentence says what to do about it instead of reporting a
+    failure the operator cannot act on.
+  */
+  if (!session) {
+    return fail(
+      c,
+      'CONSOLE_NEEDS_KEY',
+      'บัญชีนี้มีสิทธิ์ทีมงาน เข้าคอนโซลด้วย Access Key ที่ /console/login',
+      403,
+    );
+  }
+
+  c.header(
+    'set-cookie',
+    [
+      `${SESSION_COOKIE}=${session.token}`,
+      'Path=/console',
+      'HttpOnly',
+      'SameSite=Strict',
+      `Max-Age=${Math.floor((new Date(session.expiresAt).getTime() - Date.now()) / 1000)}`,
+    ].join('; '),
+  );
+  return ok(c, { hostId: session.hostId, hostName: session.hostName, expiresAt: session.expiresAt });
+});
+
 app.post('/account/link-code', (c) => {
   const code = issueLinkCode(db, userId(c));
   return ok(c, { code, expiresInMs: LINK_CODE_TTL_MS });

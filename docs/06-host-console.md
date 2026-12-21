@@ -18,7 +18,7 @@ pnpm --filter @chivago/api seed
 
 ```
 [chivago] Host console access keys — shown ONCE, store them now:
-          http://localhost:8787/console/login
+          http://localhost:8081/console/login
 
           chv_XXXXX-XXXXX-XXXXX-XXXXX   Samui Municipality
           chv_XXXXX-XXXXX-XXXXX-XXXXX   Samui Green Foundation (NGO)

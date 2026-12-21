@@ -21,6 +21,7 @@ import {
   type Balances, type ItineraryItem, type ScoredPlace,
 } from '@chivago/core';
 import { api, type CommunityPost, type OperatorBusinessType } from './src/api/client.ts';
+import { openConsole, pendingConsoleTarget } from './src/api/console-handoff.ts';
 import { useOutboxFlush } from './src/state/outbox-hook.ts';
 import { color } from './src/theme/index.ts';
 import {
@@ -501,6 +502,31 @@ export default function App() {
       openLinked();
     }
   }, [profileLoaded, authReady, loggedIn, guest, nav]);
+
+  /**
+   * ARRIVING FROM A CONSOLE PAGE, ALREADY SIGNED IN.
+   *
+   * The console sends an operator here when it has no session for them. If
+   * they are signed in already - the usual case, since the app remembers - the
+   * sign-in screen would be a question they have answered, so it is skipped
+   * and they go straight back.
+   *
+   * Only for an operator: a traveller who follows such a link is left on the
+   * app rather than shown a refusal about a desk that is not theirs.
+   */
+  const consoleHandoff = React.useRef(false);
+  React.useEffect(() => {
+    if (!authReady || !loggedIn || consoleHandoff.current) return;
+    if (signedInAccountType !== 'operator') return;
+    const target = pendingConsoleTarget();
+    if (!target) return;
+    consoleHandoff.current = true;
+    void openConsole(target).then((res) => {
+      // A staff account, or a server that did not answer. The message is the
+      // server's own and says what to do instead; the app stays where it is.
+      if (!res.ok) toast.show(res.message);
+    });
+  }, [authReady, loggedIn, signedInAccountType, toast]);
 
   // Keep the requested destination through the existing sign-in/onboarding flow.
   const promoOpened = React.useRef(false);
@@ -1042,6 +1068,20 @@ export default function App() {
               void account.renew();
               setOperatorSetupRequested(false);
               toast.show(t({ en: 'Signed in successfully', th: 'เข้าสู่ระบบสำเร็จ', zh: '登录成功' }));
+              /*
+                They came from a console page, and this sign-in is the one the
+                console wanted. Going back there is the whole reason they were
+                sent here, so it comes before the app's own idea of where an
+                operator belongs after signing in.
+              */
+              const console_ = accountType === 'operator' ? pendingConsoleTarget() : null;
+              if (console_) {
+                const handoff = await openConsole(console_);
+                // On success the browser is already leaving. Only a refusal
+                // carries on into the app, with the reason.
+                if (handoff.ok) return;
+                toast.show(handoff.message);
+              }
               if (accountType === 'operator') nav.reset(operatorHome(businessType));
               else if (!nav.returnAfterAuth()) nav.selectTab('home');
             }}

@@ -188,6 +188,17 @@ export interface PromoteProfile {
   whereLabel: string;
   /** True when an address is part of being findable at all for this kind. */
   needsAddress: boolean;
+  /**
+   * A map pin inside the chosen area.
+   *
+   * SEPARATE FROM THE ADDRESS, and learned the hard way. `saveShop` refuses a
+   * listing whose point is missing or outside its area (`INVALID_LOCATION`),
+   * so a checklist that ticked "where" off a typed address was telling people
+   * they were ready to save and then watching the save be refused for a field
+   * it never mentioned. An address is what a traveller reads; the pin is what
+   * navigation uses, and both have to be there.
+   */
+  hasPin: boolean;
   /** One main photograph of the business's own. Never a stock picture. */
   hasPhoto: boolean;
   phone: string;
@@ -206,7 +217,7 @@ export function promoteStepDone(profile: PromoteProfile, step: PromoteStepKey): 
         && (profile.description ?? '').trim().length >= PROMOTE_MIN_DESCRIPTION;
     case 'where':
       // A business with no premises has nothing to add here, so it is done.
-      return !profile.needsAddress || filled(profile.whereLabel);
+      return !profile.needsAddress || (filled(profile.whereLabel) && profile.hasPin);
     case 'contact':
       // EITHER, not both. Plenty of shops here answer LINE and never the phone.
       return filled(profile.phone) || filled(profile.lineId);
@@ -259,9 +270,9 @@ export const PROMOTE_STEP_HINT: Record<PromoteStepKey, Bilingual> = {
     zh: '用你自己的话写一两句：提供什么，适合谁。',
   },
   where: {
-    en: 'The address travellers will be sent to.',
-    th: 'ที่อยู่ที่จะใช้นำทางนักท่องเที่ยวมาหาคุณ',
-    zh: '用于为旅客导航的地址。',
+    en: 'The address, and the pin on the map that navigation will follow.',
+    th: 'ที่อยู่ และหมุดบนแผนที่ที่จะใช้นำทางนักท่องเที่ยวมาหาคุณ',
+    zh: '地址，以及导航将使用的地图图钉。',
   },
   contact: {
     en: 'At least one way to reach you. Either is enough.',

@@ -16,8 +16,13 @@ import App from './App';
 // wakes only for Guest Sandbox mode and otherwise passes through untouched.
 const { installDemoServer, markAsDemo } = require('./src/demo/server.ts');
 const { guestSandboxActive } = require('./src/demo/mode.ts');
+const { demoMatchBase } = require('./src/api/api-base.ts');
 const staticDemo = process.env.EXPO_PUBLIC_DEMO === '1';
-installDemoServer(process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8787', {
+// The same string `client.ts` builds its requests from. Read it from there
+// rather than from the environment: in a browser the two no longer agree, and
+// a demo server matching a prefix the app never calls is a mode that silently
+// does nothing.
+installDemoServer(demoMatchBase(), {
   active: () => staticDemo || guestSandboxActive(),
   fallThroughUnknownReads: !staticDemo,
   // The normal guest experience uses the real, server-grounded Concierge and

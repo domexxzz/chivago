@@ -80,6 +80,8 @@ const driftTab = async (drift: unknown) => {
   __setAreaForTests('koh-sichang');
   restore = server(routes(drift)).restore;
   const ui = await mountScreen(h(MapScreen, mapProps));
+  // The styles live behind one menu now, so a style is two presses.
+  await ui.press(/^Map style/);
   await ui.press('Wind & current');
   return ui;
 };
