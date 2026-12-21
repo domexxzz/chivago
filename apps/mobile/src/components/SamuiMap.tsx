@@ -458,6 +458,16 @@ export interface SamuiMapProps {
    * keep clear of. The browser map only; zero where nothing sits over it.
    */
   inset?: { top: number; bottom: number };
+  /**
+   * This is the map opened full screen, not the one on the tab.
+   *
+   * NOT `fullScreenControls`, which MapScreen passes to BOTH and which only
+   * asks for the larger control styling. The two views put the screen's own
+   * buttons in different corners, and a map that cannot tell them apart puts
+   * its credit underneath one of them - which it did: on the tab the credit
+   * went to the bottom right, where the companion sits.
+   */
+  expanded?: boolean;
   /** Map picker callback and its current pin. */
   onPickCoordinate?: (point: { lat: number; lng: number }) => void;
   selectedCoordinate?: { lat: number; lng: number } | null;
@@ -582,7 +592,7 @@ export function SamuiMap(props: SamuiMapProps) {
           */
           compact={compact}
           inset={props.inset}
-          fullScreenControls={props.fullScreenControls}
+          expanded={props.expanded}
         />
       </React.Suspense>
     );

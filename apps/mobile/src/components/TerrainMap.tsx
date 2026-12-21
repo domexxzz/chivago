@@ -61,7 +61,7 @@ import { t } from '../i18n/locale.ts';
 import { hourFrom, mix } from './island-clock.ts';
 import {
   CLOUD_PX, DRIFT, FOG_PX, HERO, MAX_PITCH, QUEST_MARK_OFFSET, REVEAL_FEATHER, ROUTE_PHASES,
-  TIDE_FPS, boundsOf, GROUND_LAYERS, campusZoom, chivagoStyle, cloudField, cornersOf, crowdOffsets, islandExaggeration,
+  TIDE_FPS, boundsOf, EXPAND_BUTTON_CLEAR_PX, GROUND_LAYERS, campusZoom, chivagoStyle, cloudField, cornersOf, crowdOffsets, islandExaggeration,
   fogBounds, heroPose, introPose, paletteFor,
   questMark, questOffsets, revealedPoints, reveals, rgba, routeDash, settleEasing, surfBreath, type MapPalette, type Pose,
 } from './terrain-style.ts';
@@ -391,12 +391,12 @@ const MARK_CSS = `
 .cg-here i{display:block;width:18px;height:18px;border-radius:50%;background:${color.brand};border:3px solid #ffffff;
   box-shadow:0 2px 8px rgba(8,26,48,.45);animation:cg-here-beat 2.6s ease-in-out infinite;will-change:transform}
 @keyframes cg-here-beat{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}
-.maplibregl-ctrl-top-right{top:var(--cg-inset-top,0px)}
+.maplibregl-ctrl-top-right{top:calc(var(--cg-inset-top,0px) + var(--cg-corner-clear,0px))}
 .maplibregl-ctrl-bottom-left,.maplibregl-ctrl-bottom-right{bottom:var(--cg-inset-bottom,0px)}
 .cg-compass{position:absolute;top:calc(var(--cg-inset-top,0px) + 10px);left:10px;width:46px;height:46px;border-radius:50%;padding:0;cursor:pointer;
   border:2px solid ${color.text};background:rgba(255,250,236,.94);box-shadow:0 2px 8px rgba(8,26,48,.3);z-index:2}
 .cg-compass svg{width:100%;height:100%;transition:transform .2s ease-out}
-.maplibregl-map.cg-fullscreen .maplibregl-ctrl-top-right{top:calc(var(--cg-inset-top,0px) + 8px);right:8px}
+.maplibregl-map.cg-fullscreen .maplibregl-ctrl-top-right{top:calc(var(--cg-inset-top,0px) + var(--cg-corner-clear,0px) + 8px);right:8px}
 .maplibregl-map.cg-fullscreen .maplibregl-ctrl-group{overflow:hidden;border-radius:30px;background:#fff;box-shadow:0 3px 14px rgba(4,30,55,.24)}
 .maplibregl-map.cg-fullscreen .maplibregl-ctrl-group button{width:58px;height:58px}
 .maplibregl-map.cg-fullscreen .maplibregl-ctrl-bottom-left{left:auto;right:10px}
@@ -607,7 +607,7 @@ const DEM_SOURCES = ['terrain', 'relief', 'deep'];
 
 export function TerrainMap({
   places, highlightedPlaceIds, onSelect, shops = [], onSelectShop, quests = [], progress = {}, onOpenQuest, explored = [], height = 344, compact = false, area, storied,
-  tales, onOpenStory, stops = [], interactive = true, fullScreenControls = false,
+  tales, onOpenStory, stops = [], interactive = true, fullScreenControls = false, expanded = false,
   onPickCoordinate, selectedCoordinate = null, inset,
   here = null, way = null, wayIsRoute = false, fairLots = null, fairFocus = null,
   buildings = null, buildingFocus = null,
@@ -631,6 +631,11 @@ export function TerrainMap({
   interactive?: boolean;
   /** Apply the larger map controls only while the map is expanded. */
   fullScreenControls?: boolean;
+  /**
+   * The map opened full screen rather than the one on the tab. Only the
+   * expand button's clearance depends on it: full screen has no such button.
+   */
+  expanded?: boolean;
   /**
    * A handle on this map, for controls the SCREEN draws rather than the map.
    * The same shape the WebView map hands back, so the expanded map can call
@@ -2364,6 +2369,16 @@ export function TerrainMap({
         style={{
           position: 'absolute', inset: 0,
           ['--cg-inset-top' as string]: `${inset?.top ?? 0}px`,
+          /*
+            THE EXPAND BUTTON IS NOT IN THE INSET. `--cg-inset-top` is the
+            header; MapScreen hangs its expand button in the row below, in
+            this corner, and the zoom-IN button was underneath it - measured
+            on screen at 1024x768, the button ran 141-185 and the control
+            group began at 164. It showed only because this group is a button
+            taller than the flat map's, so the plus peeked out instead of
+            vanishing. Expanded there is no such button, and no clearance.
+          */
+          ['--cg-corner-clear' as string]: `${expanded ? 0 : EXPAND_BUTTON_CLEAR_PX}px`,
           ['--cg-inset-bottom' as string]: `${inset?.bottom ?? 0}px`,
         }}
       />

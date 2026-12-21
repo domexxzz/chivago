@@ -28,6 +28,12 @@ import { fileURLToPath } from 'node:url';
 const source = readFileSync(
   fileURLToPath(new URL('../src/components/FlatSatelliteMap.tsx', import.meta.url)), 'utf8',
 );
+/*
+  Comments come off before a rule is checked for an ABSENCE: this file says in
+  prose which signal it stopped using, and that sentence is not a use of it.
+*/
+const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*/g, '');
+
 const screen = readFileSync(
   fileURLToPath(new URL('../src/screens/MapScreen.tsx', import.meta.url)), 'utf8',
 );
@@ -48,11 +54,29 @@ describe('nothing the map draws lands on something the screen drew', () => {
       row beneath it, in the same corner, so clearing the header alone leaves
       the zoom-in button underneath a button that was there first.
     */
-    assert.match(source, /--cg-corner-clear/, 'nothing clears the expand button');
-    assert.match(source, /EXPAND_BUTTON_CLEAR_PX = 44 \+ \d+/, 'the clearance must be stated in the button\'s own size');
+    const shared = readFileSync(
+      fileURLToPath(new URL('../src/components/terrain-style.ts', import.meta.url)), 'utf8',
+    );
+    const island = readFileSync(
+      fileURLToPath(new URL('../src/components/TerrainMap.tsx', import.meta.url)), 'utf8',
+    );
+    assert.match(shared, /EXPAND_BUTTON_CLEAR_PX = 44 \+ \d+/, 'the clearance must be stated in the button\'s own size');
     assert.match(
       screen, /width: 44, height: 44/,
       'MapScreen\'s expand button is no longer 44px; EXPAND_BUTTON_CLEAR_PX is now wrong',
+    );
+    /* BOTH maps sit under that button, and both had the same collision. */
+    for (const [name, text] of [['the flat map', source], ['the island map', island]] as const) {
+      assert.match(text, /--cg-corner-clear/, `${name} does not clear the expand button`);
+    }
+    /*
+      MapScreen passes `fullScreenControls` to BOTH views, so on the island
+      map the `.cg-fullscreen` rule is the one that actually applies - clearing
+      only the base rule would have changed nothing on the tab.
+    */
+    assert.match(
+      island, /cg-fullscreen .maplibregl-ctrl-top-right\{top:calc\(var\(--cg-inset-top,0px\) \+ var\(--cg-corner-clear/,
+      'the island map clears the button only in the rule that does not win',
     );
   });
 
@@ -73,8 +97,17 @@ describe('the credit is readable, which is the point of requiring it', () => {
   });
 
   test('and it changes corners full screen, where the left one is taken', () => {
-    assert.match(source, /cg-flat-fullscreen .maplibregl-ctrl-bottom-left\{left:auto;right:10px\}/);
-    assert.match(source, /fullScreenControls \? 'cg-flat-fullscreen'/, 'the class is never applied');
+    assert.match(source, /cg-flat-expanded .maplibregl-ctrl-bottom-left\{left:auto;right:10px\}/);
+    assert.match(source, /props\.expanded \? 'cg-flat-expanded'/, 'the class is never applied');
+    /*
+      AND IT IS KEYED ON THE RIGHT SIGNAL. This moved on `fullScreenControls`
+      once, which MapScreen passes to the tab as well - so the credit went to
+      the bottom right on the tab, which is where the companion sits.
+    */
+    assert.doesNotMatch(
+      code(source), /fullScreenControls/,
+      'fullScreenControls is true on BOTH views and cannot tell them apart',
+    );
   });
 });
 
