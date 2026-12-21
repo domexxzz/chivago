@@ -51,15 +51,15 @@ export function Doors({
   keptClear?: KeptClear;
 }) {
   /*
-    BACK TO THE LINE ICONS ON TINTED DISCS, at the owner's request.
+    THE DRAWINGS ARE BACK, at the owner's request (21 December).
 
-    The drawings replaced these in b0ec1ba and the discs came off in 5dcfef5.
-    This puts both back: a lucide glyph at 25px in the door's own ink, on a
-    52px disc of its fill. The drawings are still imported and still carry
-    `art`, because the row renders one or the other and nothing else in the
-    repository had to change to switch back.
+    The row went drawings (b0ec1ba, 15 Nov) -> line icons on tinted discs
+    (077192b, 16 Dec) -> drawings again. Each time both sets stayed in the
+    repository, which is why each switch is a change to which one renders and
+    nothing more: a door with `art` shows its drawing, and the glyph on its
+    disc is what a door without a drawing falls back to.
 
-    `fill` and `ink` are required on a door that has an icon - a glyph with no
+    `fill` and `ink` stay on every door for that fallback - a glyph with no
     disc behind it was the look nobody asked for.
   */
   type Door = {
@@ -201,58 +201,53 @@ export function Doors({
         paddingTop: 22,
       }}
     >
-      {doors.map(({ art, icon: PlaceholderIcon, fill, ink, name, accessibilityName, onPress }) => (
+      {doors.map(({ art, icon: Glyph, fill, ink, name, accessibilityName, onPress }) => (
         <Pressable key={name.en} onPress={onPress} accessibilityRole="button" accessibilityLabel={t(accessibilityName ?? name)}
           style={wrapped
             ? { width: `${100 / perRow}%`, alignItems: 'center', gap: 8, minHeight: 96 }
             : { flex: 1, alignItems: 'center', gap: 8, minHeight: 96 }}>
-          {/*
-            NO DISC BEHIND THE DRAWING. The tinted circle was there to give a
-            one-weight line icon something to sit on; these drawings carry
-            their own colour and shadow, and the circle only boxed them in.
+          {art ? (
+            /*
+              NO DISC BEHIND THE DRAWING. The tinted circle was there to give a
+              one-weight line icon something to sit on; these drawings carry
+              their own colour and shadow, and the circle only boxed them in.
 
-            The 52px square stays, empty. It is what the row measures itself
-            against - `DOOR_MIN` and the wrap arithmetic are in these units -
-            and it keeps the labels on one baseline whether a drawing is tall
-            or wide. Taking it out would reflow the row for no visible gain.
-          */}
-          {/*
-            THE DISC IS BACK, and with it the line glyph it was built for.
-
-            A 52px circle of the door's fill, a 2px white top edge so it reads
-            as lit from above, and a soft shadow in the door's own ink rather
-            than a generic grey. The glyph is 25px at stroke 1.8 - one weight,
-            which is why it needs the disc to sit on and why it reads at a
-            size a four-colour drawing would not.
-          */}
-          <View
-            style={{
-              width: 52,
-              height: 52,
-              borderRadius: 26,
-              backgroundColor: fill ?? color.neutral200,
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderTopWidth: 2,
-              borderTopColor: 'rgba(255,255,255,0.8)',
-              shadowColor: ink ?? color.text,
-              shadowOffset: { width: 0, height: 3 },
-              shadowOpacity: 0.12,
-              shadowRadius: 5,
-              elevation: 2,
-            }}
-          >
-            {/*
-              The drawing is kept as the fallback, not deleted: a door added
-              later may arrive with art and no glyph, and half a row of empty
-              discs would be worse than a mixed one.
-            */}
-            {PlaceholderIcon
-              ? <PlaceholderIcon size={25} color={ink ?? color.text} strokeWidth={1.8} />
-              : art
-                ? <Image source={art} style={{ width: 34, height: 34 }} resizeMode="contain" />
-                : null}
-          </View>
+              The 52px square stays, empty. It is what the row measures itself
+              against - `DOOR_MIN` and the wrap arithmetic are in these units -
+              and it keeps the labels on one baseline whether a drawing is tall
+              or wide. The drawing is the 34px it was checked at in the
+              browser on 15 November, at desktop and at 375px.
+            */
+            <View style={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center' }}>
+              <Image source={art} style={{ width: DRAWING_SIZE, height: DRAWING_SIZE }} resizeMode="contain" />
+            </View>
+          ) : (
+            /*
+              THE FALLBACK: a line glyph on a disc of the door's fill, for a
+              door that arrives before its drawing does. A 2px white top edge so
+              it reads as lit from above, and a soft shadow in the door's own
+              ink. Kept rather than deleted so a new door is never an empty box.
+            */
+            <View
+              style={{
+                width: 52,
+                height: 52,
+                borderRadius: 26,
+                backgroundColor: fill ?? color.neutral200,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderTopWidth: 2,
+                borderTopColor: 'rgba(255,255,255,0.8)',
+                shadowColor: ink ?? color.text,
+                shadowOffset: { width: 0, height: 3 },
+                shadowOpacity: 0.12,
+                shadowRadius: 5,
+                elevation: 2,
+              }}
+            >
+              {Glyph ? <Glyph size={25} color={ink ?? color.text} strokeWidth={1.8} /> : null}
+            </View>
+          )}
           <Text style={{ fontSize: 12, color: color.text, textAlign: 'center', paddingHorizontal: 2 }}>{t(name)}</Text>
         </Pressable>
       ))}
@@ -267,3 +262,6 @@ export function Doors({
  * room for each tap target while the row wraps instead of becoming a carousel.
  */
 export const DOOR_MIN = 72;
+
+/** How big a door's drawing is drawn, inside its 52px square. */
+export const DRAWING_SIZE = 34;
