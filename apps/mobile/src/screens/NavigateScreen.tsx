@@ -24,9 +24,9 @@ import React from 'react';
 import { Linking, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { ArrowLeft, Crosshair, ExternalLink, Footprints, MapPin, Minus, Plus, Route as RouteIcon } from 'lucide-react-native';
 import {
-  arrivalAt, formatDistance, formatDuration, isOnKohSichang, mapsDirectionsUrl, maneuverPoint, remainingLine,
-  strings, travelledLine,
-  type Maneuver, type RouteMode, type RouteRefusal,
+  arrivalAt, formatDistance, formatDuration, hazardAhead, isOnKohSichang, mapsDirectionsUrl, maneuverPoint,
+  remainingLine, strings, travelledLine,
+  type IslandRoute, type Maneuver, type RouteMode, type RouteRefusal,
 } from '@chivago/core';
 
 import { useHere } from '../state/here.ts';
@@ -44,6 +44,7 @@ import {
 } from '../components/navigation-layers.ts';
 import { NavigationBanner } from '../components/NavigationBanner.tsx';
 import { NavigationPanel } from '../components/NavigationPanel.tsx';
+import { RouteChoices } from '../components/RouteChoices.tsx';
 import { Button } from '../components/Button.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { color, gutter, onFill, radius, shadow } from '../theme/index.ts';
@@ -165,7 +166,23 @@ export function NavigateScreen({
   const { fenceOff } = useServerConfig();
   const previewOrigin = origin ?? here;
   const preview = useRoute(previewOrigin, destination, mode);
-  const nav = useNavigator(destination, mode, origin);
+  /*
+    WHICH OF THE ISLAND'S WAYS, remembered by its roads rather than its place
+    in the list. The preview plans again as the traveller moves; the chosen
+    way stays chosen while it is still offered, and the recommended one takes
+    over only when it is not.
+  */
+  const [chosenRoads, setChosenRoads] = React.useState<string | null>(null);
+  const islandRoutes = preview.island?.routes ?? null;
+  const chosenRoute = islandRoutes
+    ? Math.max(0, islandRoutes.findIndex((r) => r.edgeIds.join('.') === chosenRoads))
+    : 0;
+  const chooseRoute = React.useCallback((index: number) => {
+    const r = islandRoutes?.[index];
+    if (r) setChosenRoads(r.edgeIds.join('.'));
+  }, [islandRoutes]);
+  const previewRoute = islandRoutes?.[chosenRoute] ?? preview.route;
+  const nav = useNavigator(destination, mode, origin, islandRoutes ? islandRoutes[chosenRoute]!.edgeIds : null);
 
   // The machine's own answer, not a list repeated here: a state added there
   // and forgotten here is a camera that silently stops following.
@@ -193,12 +210,12 @@ export function NavigateScreen({
         whole: nav.route.line,
       };
     }
-    const line = preview.route?.line
+    const line = previewRoute?.line
       ?? (previewOrigin && destination
         ? [[previewOrigin.lng, previewOrigin.lat], [destination.lng, destination.lat]] as [number, number][]
         : []);
     return { remaining: line, travelled: [] as [number, number][], whole: line };
-  }, [nav.route, nav.progress, preview.route, previewOrigin, destination]);
+  }, [nav.route, nav.progress, previewRoute, previewOrigin, destination]);
 
   const maneuverPoints = React.useMemo(() => {
     if (!nav.route) return [];
@@ -317,9 +334,14 @@ export function NavigateScreen({
     and each has a different action, which is why none of them is folded
     into a single "something went wrong".
   */
+  // A sharp bend just ahead, on a route the island's own graph drew.
+  const hazard = nav.route && 'facts' in nav.route && nav.progress
+    ? hazardAhead(nav.route as IslandRoute, nav.progress.travelledM)
+    : null;
   const note = (() => {
     if (nav.rerouteFailed) return t(strings.navigate.rerouteFailed);
     if (nav.status === 'gps-lost') return t(strings.navigate.gpsLost);
+    if (hazard) return t(hazard.text);
     if (nav.status === 'rerouting') return t(strings.navigate.rerouting);
     if (nav.fromCache && !nav.online) return t(strings.navigate.offlineRoute);
     if (nav.progress && !nav.progress.confident) return t(strings.navigate.weakGps);
@@ -327,8 +349,8 @@ export function NavigateScreen({
     return null;
   })();
 
-  const remainingM = nav.progress?.remainingM ?? nav.route?.metres ?? preview.route?.metres ?? 0;
-  const remainingSeconds = nav.progress?.remainingSeconds ?? nav.route?.seconds ?? preview.route?.seconds ?? 0;
+  const remainingM = nav.progress?.remainingM ?? nav.route?.metres ?? previewRoute?.metres ?? 0;
+  const remainingSeconds = nav.progress?.remainingSeconds ?? nav.route?.seconds ?? previewRoute?.seconds ?? 0;
 
   // -- The screen -----------------------------------------------------------
 
@@ -477,8 +499,11 @@ export function NavigateScreen({
             destination={destination}
             mode={mode}
             onMode={setMode}
-            metres={preview.route?.metres ?? null}
-            seconds={preview.route?.seconds ?? null}
+            metres={previewRoute?.metres ?? null}
+            seconds={previewRoute?.seconds ?? null}
+            choices={preview.island ? (
+              <RouteChoices plan={preview.island} chosen={chosenRoute} onChoose={chooseRoute} />
+            ) : null}
             loading={preview.loading || nav.status === 'routing'}
             straight={preview.failed}
             refusal={preview.refusal}
@@ -668,7 +693,7 @@ function Sheet({ children }: { children: React.ReactNode }) {
  */
 function PreviewCard({
   destination, mode, onMode, metres, seconds, loading, straight, refusal, haveHere, waiting,
-  originLabel, onChooseOrigin, onStart, onExternal,
+  originLabel, onChooseOrigin, onStart, onExternal, choices,
 }: {
   destination: NavDestination;
   mode: RouteMode;
@@ -686,9 +711,18 @@ function PreviewCard({
   onChooseOrigin: () => void;
   onStart: () => void;
   onExternal: () => void;
+  /** The island's ways to choose from, with what is known about each. */
+  choices?: React.ReactNode;
 }) {
+  /*
+    The card may not take the map away. With the island's route choices in
+    it, a phone-sized card was taller than the screen; past this much it
+    scrolls inside itself and the route stays visible above it.
+  */
+  const { height } = useWindowDimensions();
   return (
     <Sheet>
+      <ScrollView style={{ maxHeight: Math.round(height * 0.45) }} contentContainerStyle={{ paddingBottom: 2 }}>
       <Heading size={18}>{t(strings.map.wayTo(t(destination.name)))}</Heading>
       <Body size={13} colour={straight ? color.neutral700 : color.neutral800} style={{ marginTop: 4 }}>
         {/*
@@ -715,6 +749,18 @@ function PreviewCard({
           {`${t(strings.navigate.arrival)} · ${formatTime(arrivalAt(Date.now(), seconds))}`}
         </Label>
       ) : null}
+
+      {/*
+        How to go, and - on the island - which way and what it is like,
+        before where from and to: those are already on the map, and the
+        safety notes are what this card is for when there are any.
+      */}
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+        <ModeChip label={t(strings.map.wayWalk)} icon={Footprints} active={mode === 'walk'} onPress={() => onMode('walk')} />
+        <ModeChip label={t(strings.map.wayRide)} icon={RouteIcon} active={mode === 'ride'} onPress={() => onMode('ride')} />
+      </View>
+
+      {choices}
 
       <Pressable
         onPress={onChooseOrigin}
@@ -762,10 +808,7 @@ function PreviewCard({
         </View>
       </View>
 
-      <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-        <ModeChip label={t(strings.map.wayWalk)} icon={Footprints} active={mode === 'walk'} onPress={() => onMode('walk')} />
-        <ModeChip label={t(strings.map.wayRide)} icon={RouteIcon} active={mode === 'ride'} onPress={() => onMode('ride')} />
-      </View>
+      </ScrollView>
 
       <View style={{ marginTop: 14 }}>
         <Button

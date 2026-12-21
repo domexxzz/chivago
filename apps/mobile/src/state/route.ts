@@ -22,8 +22,8 @@
 
 import React from 'react';
 import {
-  beyondRouter, parseRoute, routeRefusal, routeRequestUrl,
-  type LatLng, type Route, type RouteMode, type RouteRefusal,
+  beyondRouter, parseRoute, planIslandTrip, routeRefusal, routeRequestUrl,
+  type IslandPlan, type LatLng, type Route, type RouteMode, type RouteRefusal,
 } from '@chivago/core';
 import { metresBetween } from '@chivago/core';
 
@@ -51,9 +51,15 @@ export interface RouteState {
    * the other mode will answer.
    */
   refusal: RouteRefusal | null;
+  /**
+   * The island's own routes, when both ends are on an island whose roads
+   * ship with the app. `route` is then the first of them, and the screen may
+   * offer the others with what is known about each.
+   */
+  island: IslandPlan | null;
 }
 
-const IDLE: RouteState = { route: null, loading: false, failed: false, refusal: null };
+const IDLE: RouteState = { route: null, loading: false, failed: false, refusal: null, island: null };
 
 /** Rounded so a walking traveller does not re-key the effect every second. */
 const gridKey = (p: LatLng | null): string => {
@@ -72,6 +78,17 @@ export function useRoute(from: LatLng | null, to: LatLng | null, mode: RouteMode
     if (!from || !to) { setState(IDLE); return undefined; }
 
     /*
+      ON THE ISLAND, THE PHONE ANSWERS ITSELF: no request, no signal needed,
+      and routes chosen with the time of day in mind. Only when an end is too
+      far from any road it knows does the remote router get asked.
+    */
+    const plan = planIslandTrip(from, to, mode);
+    if (plan) {
+      setState({ route: plan.routes[0]!, loading: false, failed: false, refusal: null, island: plan });
+      return undefined;
+    }
+
+    /*
       A QUESTION WHOSE ANSWER IS ARITHMETIC IS NOT WORTH ASKING.
 
       The router plans a walk up to a hundred kilometres and returns 400
@@ -81,14 +98,14 @@ export function useRoute(from: LatLng | null, to: LatLng | null, mode: RouteMode
       straight line already gives.
     */
     if (beyondRouter(mode, metresBetween(from, to))) {
-      setState({ route: null, loading: false, failed: true, refusal: 'too-far' });
+      setState({ route: null, loading: false, failed: true, refusal: 'too-far', island: null });
       return undefined;
     }
 
     let live = true;
     const control = new AbortController();
     const timer = setTimeout(() => control.abort(), ROUTE_TIMEOUT_MS);
-    setState((was) => ({ route: was.route, loading: true, failed: false, refusal: null }));
+    setState((was) => ({ route: was.route, loading: true, failed: false, refusal: null, island: null }));
 
     void (async () => {
       try {
@@ -103,12 +120,13 @@ export function useRoute(from: LatLng | null, to: LatLng | null, mode: RouteMode
           // The router's own reason when it gave one. A body that parsed to
           // a route needs no explanation.
           refusal: route !== null ? null : routeRefusal(body),
+          island: null,
         });
       } catch {
         // A timeout, an offline phone, a server having a bad afternoon. The
         // caller draws the straight line; none of them is worth telling
         // apart on a map.
-        if (live) setState({ route: null, loading: false, failed: true, refusal: null });
+        if (live) setState({ route: null, loading: false, failed: true, refusal: null, island: null });
       } finally {
         clearTimeout(timer);
       }

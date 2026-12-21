@@ -24,8 +24,8 @@
 
 import React from 'react';
 import {
-  advance, beyondRouter, metresBetween, parseNavRoute, routeMetrics, routeRefusal, routeRequestUrl,
-  type LatLng, type NavFix, type NavProgress, type NavRoute, type RouteMode, type RouteMetrics,
+  advance, beyondRouter, metresBetween, parseNavRoute, planIslandTrip, routeMetrics, routeRefusal, routeRequestUrl,
+  type IslandRoute, type LatLng, type NavFix, type NavProgress, type NavRoute, type RouteMode, type RouteMetrics,
 } from '@chivago/core';
 
 import { useOnline } from '../state/online.ts';
@@ -98,11 +98,24 @@ const sameDestination = (a: NavDestination, b: NavDestination): boolean => {
   return Math.sqrt(dLat * dLat + dLng * dLng) <= SAME_DESTINATION_M;
 };
 
+/** Of the island's routes, the one that shares most road with the one chosen. */
+function closestRoute(routes: readonly IslandRoute[], chosen: readonly number[]): IslandRoute {
+  const wanted = new Set(chosen);
+  const shared = (r: IslandRoute) => r.edgeIds.filter((id) => wanted.has(id)).length / Math.max(1, r.edgeIds.length);
+  return routes.reduce((best, r) => (shared(r) > shared(best) ? r : best));
+}
+
 export function useNavigator(
   destination: NavDestination | null,
   mode: RouteMode,
   /** Optional planned start. Live progress still comes only from real GPS fixes. */
   originOverride: LatLng | null = null,
+  /**
+   * On the island: the roads of the route the traveller chose before setting
+   * off. Roads, not a list position - the navigator plans again from the live
+   * fix, and "the second way" from there can be a different road.
+   */
+  preferredEdges: readonly number[] | null = null,
 ): Navigator {
   const [machine, dispatch] = React.useReducer(step, IDLE);
   const [route, setRoute] = React.useState<NavRoute | null>(null);
@@ -146,6 +159,8 @@ export function useNavigator(
   destinationRef.current = destination;
   const originRef = React.useRef(originOverride);
   originRef.current = originOverride;
+  const preferredRef = React.useRef(preferredEdges);
+  preferredRef.current = preferredEdges;
 
   /**
    * The route's measurements, computed once per route.
@@ -229,6 +244,25 @@ export function useNavigator(
     const ticket = machine.ticket;
     if (!to || !from) {
       dispatch({ type: 'routed', ticket, ok: false });
+      return undefined;
+    }
+
+    /*
+      ON THE ISLAND THE ROUTE IS WORKED OUT HERE, with or without signal.
+      The first route is the one the traveller chose on the preview; a
+      reroute takes the best way from where they are now, because "the
+      second way" from somewhere else is a different road.
+    */
+    const plan = planIslandTrip(from, to, mode);
+    if (plan) {
+      const chosen = machine.status === 'routing' ? preferredRef.current : null;
+      const next = chosen ? closestRoute(plan.routes, chosen) : plan.routes[0]!;
+      setRoute(next);
+      setFromCache(false);
+      progressRef.current = null;
+      setProgress(null);
+      if (!originRef.current) void saveSession({ destination: to, mode, route: next });
+      dispatch({ type: 'routed', ticket, ok: true });
       return undefined;
     }
 

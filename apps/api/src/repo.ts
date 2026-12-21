@@ -559,7 +559,7 @@ export function getShield(db: DB, userId: string): ShieldService[] {
         : { en: 'Add an emergency contact to share your position', th: 'เพิ่มผู้ติดต่อฉุกเฉินเพื่อแชร์ตำแหน่ง', zh: '添加紧急联系人以共享你的位置' },
       state: contacts > 0 ? 'ready' : 'off',
     },
-    { key: 'safePath', label: { en: 'Safe Path', th: 'เส้นทางปลอดภัย', zh: '安全路线' }, note: { en: 'Night routing avoids 3 unlit stretches', th: 'เส้นทางกลางคืนเลี่ยงช่วงไม่มีไฟ 3 จุด', zh: '夜间路线会避开 3 段无照明路段' }, state: 'on' },
+    { key: 'safePath', label: { en: 'Safe Path', th: 'เส้นทางปลอดภัย', zh: '安全路线' }, note: { en: 'On Ko Sichang, night routes keep to roads with houses nearby; street lights are not surveyed yet', th: 'บนเกาะสีชัง เส้นทางกลางคืนเลือกถนนที่มีบ้านคน ส่วนไฟถนนยังไม่ได้สำรวจ', zh: '在锡昌岛，夜间路线优先走有住家的道路；路灯尚未实地调查' }, state: 'on' },
     { key: 'antiScam', label: { en: 'Anti-Scam', th: 'ป้องกันการหลอกลวง', zh: '防诈骗' }, note: { en: `${verifiedMerchants.n} QR merchants verified this trip`, th: `ตรวจสอบร้านค้า QR แล้ว ${verifiedMerchants.n} ร้านในทริปนี้`, zh: `本次行程已验证 ${verifiedMerchants.n} 家 QR 商家` }, state: 'on' },
     // No invented distance. The hospital is named; how far it is depends on
     // where the traveller is, which this read model does not know.

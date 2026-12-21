@@ -25,6 +25,8 @@ import { NavigateScreen } from '../src/screens/NavigateScreen.tsx';
 import { ShopProfileScreen } from '../src/screens/ShopProfileScreen.tsx';
 import { WayBanner } from '../src/components/WayBanner.tsx';
 import { NavigationMap } from '../src/components/NavigationMap.tsx';
+import { RouteChoices } from '../src/components/RouteChoices.tsx';
+import { NavigationPanel } from '../src/components/NavigationPanel.tsx';
 import { IDLE, REROUTE_COOLDOWN_MS, isFollowing, run, step } from '../src/navigation/machine.ts';
 import { SESSION_GOOD_FOR_MS, parseSession } from '../src/navigation/session.ts';
 import { parseMapEvent, validateCommand } from '../src/components/navigation-bridge.ts';
@@ -38,7 +40,7 @@ import { resetWebView, sources } from './stubs/webview.mjs';
 import { __setLocaleForTests } from '../src/i18n/locale.ts';
 import { setOfflineStorageForTests } from '../src/offline/storage.ts';
 import * as fx from './fixtures.ts';
-import { parseNavRoute } from '@chivago/core';
+import { metresBetween, parseNavRoute } from '@chivago/core';
 
 const noop = () => {};
 
@@ -488,16 +490,53 @@ describe('the screen, before setting off', () => {
       await ui.pressText('Chudhadhuj Palace');
       assert.match(ui.text(), /STARTING POINT Chudhadhuj Palace/);
 
-      const starts = net.asked.map((url) => {
-        const body = JSON.parse(decodeURIComponent(url.split('json=')[1]!)) as {
-          locations: { lat: number; lon: number }[];
-        };
-        return body.locations[0]!;
-      });
+      // An island trip: routed on the phone, from the road nearest the chosen place.
+      assert.equal(net.asked.length, 0, 'an island trip asks no remote router');
+      assert.ok(metresBetween(islandRouteStart(ui), chosen) < 150, 'the preview route begins at the selected place');
+      ui.unmount();
+    } finally {
+      net.restore();
+      app.restore();
+    }
+  });
+
+  test('an island trip offers its ways with what is known about each, and says what is not', async () => {
+    // The palace to Chong Khao Khat: both on Ko Sichang, several roads between.
+    const destination = {
+      id: 'sichang-ckk', name: { en: 'Chong Khao Khat', th: 'ช่องเขาขาด', zh: '断山口' }, lat: 13.16246, lng: 100.80146,
+    };
+    control.position = {
+      coords: { latitude: 13.1504555, longitude: 100.8180568, accuracy: 8, heading: 0, speed: 0 },
+      timestamp: now(),
+    };
+    const app = server({ '/places': [] });
+    const net = router(REPLY);
+    try {
+      const ui = await mountScreen(h(NavigateScreen, { destination, onBack: noop }));
+      const text = ui.text();
+      assert.equal(net.asked.length, 0, 'routed on the phone');
+      assert.match(text, /RECOMMENDED/);
+      assert.match(text, /Street lights and signposts: not surveyed yet/);
+      assert.match(text, /sharp bend|No sharp bends/);
+      assert.match(text, /Roads © OpenStreetMap contributors/);
+
+      // Choosing the second way puts that way on the map and in the numbers.
+      const card = ui.root.findByType(RouteChoices);
+      const second = card.props.plan.routes[1];
+      assert.ok(second, 'more than one way across the island');
+      await act(async () => { card.props.onChoose(1); });
+      assert.deepEqual(islandRouteStart(ui), { lng: second.line[0]![0], lat: second.line[0]![1] });
+
+      // And the way chosen is the way followed, not the recommended one.
+      const first = card.props.plan.routes[0]!;
+      await ui.pressText(/Start/);
+      const panel = ui.root.findByType(NavigationPanel);
+      const remaining = panel.props.remainingM as number;
       assert.ok(
-        starts.some((point) => point.lat === chosen.lat && point.lon === chosen.lng),
-        'the preview route begins at the selected place',
+        Math.abs(remaining - second.metres) < Math.abs(remaining - first.metres),
+        `following ${remaining} m: the second way is ${second.metres} m, the first ${first.metres} m`,
       );
+      assert.equal(net.asked.length, 0, 'still routed on the phone');
       ui.unmount();
     } finally {
       net.restore();
@@ -537,13 +576,8 @@ describe('the screen, before setting off', () => {
       assert.match(ui.text(), /STARTING POINT Map point · 13\.15080, 100\.80880/);
       assert.match(ui.text(), /DESTINATION Khao Yai Shrine/);
 
-      const starts = net.asked.map((url) => {
-        const body = JSON.parse(decodeURIComponent(url.split('json=')[1]!)) as {
-          locations: { lat: number; lon: number }[];
-        };
-        return body.locations[0]!;
-      });
-      assert.ok(starts.some((point) => point.lat === 13.1508 && point.lon === 100.8088));
+      assert.equal(net.asked.length, 0, 'an island trip asks no remote router');
+      assert.ok(metresBetween(islandRouteStart(ui), { lat: 13.1508, lng: 100.8088 }) < 150);
       ui.unmount();
     } finally {
       net.restore();
@@ -551,6 +585,18 @@ describe('the screen, before setting off', () => {
     }
   });
 });
+
+
+/**
+ * Where the preview's island route begins. A trip with both ends on Ko
+ * Sichang is routed on the phone, so no request goes out to read it from:
+ * the route the screen is offering is read from the route card instead.
+ */
+function islandRouteStart(ui: { root: { findByType: (type: unknown) => { props: { plan: { routes: { line: [number, number][] }[] }; chosen: number } } } }) {
+  const card = ui.root.findByType(RouteChoices);
+  const [lng, lat] = card.props.plan.routes[card.props.chosen]!.line[0]!;
+  return { lat, lng };
+}
 
 // ---------------------------------------------------------------------------
 

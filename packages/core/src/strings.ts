@@ -1285,7 +1285,7 @@ export const strings = {
       tracking: t('Live Tracking', 'ติดตามตำแหน่งสด', '实时定位'),
       trackingNote: t('Shared with 2 family contacts', 'แชร์กับผู้ติดต่อในครอบครัว 2 คน', '已与 2 位家人联系人共享'),
       safePath: t('Safe Path', 'เส้นทางปลอดภัย', '安全路线'),
-      safePathNote: t('Night routing avoids 3 unlit stretches', 'เส้นทางกลางคืนเลี่ยงช่วงไม่มีไฟ 3 จุด', '夜间路线避开 3 段无照明路段'),
+      safePathNote: t('On Ko Sichang, night routes keep to roads with houses nearby; street lights are not surveyed yet', 'บนเกาะสีชัง เส้นทางกลางคืนเลือกถนนที่มีบ้านคน ส่วนไฟถนนยังไม่ได้สำรวจ', '在锡昌岛，夜间路线优先走有住家的道路；路灯尚未实地调查'),
       antiScam: t('Anti-Scam', 'ป้องกันการหลอกลวง', '防诈骗'),
       antiScamNote: t('11 QR merchants verified this trip', 'ตรวจสอบร้านค้า QR แล้ว 11 ร้านในทริปนี้', '本次行程已验证 11 家 QR 商户'),
       emergency: t('Emergency Assistance', 'ความช่วยเหลือฉุกเฉิน', '紧急援助'),
