@@ -213,7 +213,16 @@ export function OnboardingScreen({
         <View style={{ position: 'absolute', left: 20, right: 20, top: 16, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
           <View style={{ gap: 10 }}>
             <StoryBars step={step} still={still} />
-            <Heading size={26} tracking={-0.6} colour={onFill.brand}>ChivarGo</Heading>
+            <Heading
+              size={26}
+              tracking={-0.6}
+              colour={onFill.brand}
+              // A soft shadow so the wordmark holds against anything the sky
+              // puts behind it, on a stage of any width.
+              style={{ textShadowColor: 'rgba(0,40,70,0.45)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 }}
+            >
+              ChivarGo
+            </Heading>
           </View>
           {/*
             THE PLACE BESIDE THE WORDMARK IS READ, NOT TYPED. This said "Koh
@@ -222,7 +231,12 @@ export function OnboardingScreen({
             opened it - including anyone being shown the app. It follows
             DEFAULT_AREA now, so moving the pilot moves this line with it.
           */}
-          <View style={{ marginTop: 22, backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: radius.lg, paddingVertical: 4, paddingHorizontal: 10 }}>
+          {/*
+            A DARK GLASS, NOT A LIGHT ONE. The chip was white at 18% under
+            white letters, so the cloud that drifts through this corner of the
+            sky turned the island's name white-on-white for half of every pass.
+          */}
+          <View style={{ marginTop: 22, backgroundColor: 'rgba(0,40,70,0.35)', borderRadius: radius.lg, paddingVertical: 4, paddingHorizontal: 10 }}>
             <Label size={10} tracking={0.14} colour={onFill.brand}>{t(areaByKey(DEFAULT_AREA).name)}</Label>
           </View>
         </View>
