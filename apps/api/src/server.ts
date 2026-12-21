@@ -200,7 +200,7 @@ import { recordPositions, type PositionFix, type PositionSource } from './positi
 import { sosLivePage } from './console/sos-live.ts';
 import { webhookTransport } from './push/webhook.ts';
 import {
-  generateApiKey, hashApiKey, hostOwnsQuest, resolveSession, readCookie, sessionForProvenHost, SESSION_COOKIE,
+  consoleSessionCookie, generateApiKey, hashApiKey, hostOwnsQuest, resolveSession, readCookie, sessionForProvenHost,
 } from './host-auth.ts';
 import { isPrimary, onPrimary } from './primary.ts';
 import { bootstrapKohSichangBusinesses } from './bootstrap-koh-sichang.ts';
@@ -2146,16 +2146,7 @@ app.post('/account/console-session', (c) => {
     );
   }
 
-  c.header(
-    'set-cookie',
-    [
-      `${SESSION_COOKIE}=${session.token}`,
-      'Path=/console',
-      'HttpOnly',
-      'SameSite=Strict',
-      `Max-Age=${Math.floor((new Date(session.expiresAt).getTime() - Date.now()) / 1000)}`,
-    ].join('; '),
-  );
+  c.header('set-cookie', consoleSessionCookie(session));
   return ok(c, { hostId: session.hostId, hostName: session.hostName, expiresAt: session.expiresAt });
 });
 
