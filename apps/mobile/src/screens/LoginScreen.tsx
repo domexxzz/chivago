@@ -79,6 +79,7 @@ import { GoogleIcon, LineIcon } from '../components/brand-marks.tsx';
 import { firstComplaint } from './login/credentials.ts';
 import { InputPill } from './login/InputPill.tsx';
 import { OAuthNotice, RecoveryNotice } from './login/notices.tsx';
+import { ConsoleArrival } from './login/console-arrival.tsx';
 import { LEAF, styles } from './login/styles.ts';
 
 
@@ -88,6 +89,11 @@ export interface LoginScreenProps {
   onBack?: () => void;
   /** Look around without an account. The link is hidden when absent. */
   onGuest?: () => void;
+  /**
+   * Set when a console page sent this visitor here to sign in. It shows where
+   * they were going, and the team's way to their access-key form.
+   */
+  consoleArrival?: { onUseKey: () => void } | null;
 }
 
 export function LoginScreen({
@@ -95,6 +101,7 @@ export function LoginScreen({
   onRegister,
   onBack,
   onGuest,
+  consoleArrival,
 }: LoginScreenProps) {
   const { width, height } = useWindowDimensions();
   // Subscribes the screen to the language, so the chips below re-render it.
@@ -382,6 +389,7 @@ export function LoginScreen({
                 {t({ en: 'Sign in to continue your journey', th: 'เข้าสู่ระบบเพื่อเดินทางต่อ', zh: '登录以继续旅程' })}
               </Text>
             </View>
+            {consoleArrival ? <ConsoleArrival onUseKey={consoleArrival.onUseKey} /> : null}
             {/* Error Message Notice */}
             {errorMessage ? (
               <View style={styles.errorNotice} accessibilityLiveRegion="polite">

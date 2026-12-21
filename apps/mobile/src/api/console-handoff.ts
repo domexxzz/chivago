@@ -12,6 +12,7 @@
  */
 
 import { api } from './client.ts';
+import { translatedApiErrorCodes } from '../i18n/api-errors.ts';
 
 /** What the API puts the path in when it bounces somebody here. */
 export const SIGN_IN_PARAM = 'signin';
@@ -85,6 +86,34 @@ export function forgetConsoleTarget(): void {
   window.history.replaceState(null, '', `${here.pathname}${here.search}${here.hash}`);
 }
 
+/**
+ * The words for a refused handoff, in the reader's language when we have them.
+ *
+ * `error` is ours, translated from the code. `serverMessage` is the server's own
+ * sentence, which is Thai whatever the reader reads. A code the app translates
+ * exactly - CONSOLE_NEEDS_KEY, a staff account sent to its key - says the same
+ * thing in their language, so it wins. Only an untranslated code falls back to
+ * the server's words: the stay desk's refusal to a traveller is one, and its
+ * Thai sentence says more than the generic line would.
+ */
+export function handoffRefusal(res: { code: string; error: string; serverMessage?: string }): string {
+  if (translatedApiErrorCodes.includes(res.code)) return res.error;
+  return res.serverMessage ?? res.error;
+}
+
+/**
+ * WHERE STAFF SIGN IN. A moderator or an admin is refused the app's handoff on
+ * purpose - their powers cost an access key - so a console link that bounced
+ * them to the app has to show them the way back to the key form.
+ */
+export const STAFF_SIGN_IN_PATH = '/console/login';
+
+/** Leave the app for the console's own key sign-in. Web only, like the rest. */
+export function openStaffSignIn(): void {
+  forgetConsoleTarget();
+  if (typeof window !== 'undefined') window.location.assign(STAFF_SIGN_IN_PATH);
+}
+
 export type HandoffResult =
   | { ok: true }
   | { ok: false; code: string; message: string };
@@ -103,9 +132,7 @@ export async function openConsole(target: string): Promise<HandoffResult> {
   if (!safe) return { ok: false, code: 'NOT_A_CONSOLE_PATH', message: 'That is not a console page.' };
 
   const res = await api.consoleSession();
-  // `error` is already translated; `serverMessage` is the server's own words,
-  // which for a staff account name the page to use instead and are worth more.
-  if (!res.ok) return { ok: false, code: res.code, message: res.serverMessage ?? res.error };
+  if (!res.ok) return { ok: false, code: res.code, message: handoffRefusal(res) };
 
   forgetConsoleTarget();
   // `assign`, not `replace`: the app is a real page in the history and somebody

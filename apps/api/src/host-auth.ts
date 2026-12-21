@@ -218,6 +218,28 @@ export function sessionForProvenHost(
   };
 }
 
+/**
+ * The Set-Cookie value that carries a console session to the browser.
+ *
+ * `Secure` follows CHIVAGO_SECURE_COOKIES exactly as the console's own key
+ * sign-in does (`console/routes.ts`), so a session handed over by the app is
+ * held to the same rule as one bought with a key: on a deployment that serves
+ * HTTPS, the browser never sends it over plain HTTP. Max-Age counts down to the
+ * session's own expiry rather than restarting the TTL.
+ */
+export function consoleSessionCookie(
+  session: Pick<HostSession, 'token' | 'expiresAt'>,
+  now = new Date(),
+  secure = process.env.CHIVAGO_SECURE_COOKIES === '1',
+): string {
+  const maxAge = Math.max(0, Math.floor((new Date(session.expiresAt).getTime() - now.getTime()) / 1000));
+  return [
+    `${SESSION_COOKIE}=${session.token}`, 'Path=/console', 'HttpOnly', 'SameSite=Strict',
+    `Max-Age=${maxAge}`,
+    secure ? 'Secure' : '',
+  ].filter(Boolean).join('; ');
+}
+
 /** Resolve a session token. Returns null if unknown or expired. */
 export function resolveSession(
   db: DB,
