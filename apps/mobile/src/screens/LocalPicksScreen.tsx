@@ -20,6 +20,7 @@ import { t } from '../i18n/locale.ts';
 import sinraniBadminton from '../../assets/sinrani-badminton-local-pick.png';
 import { PickSections, pickMatches, type PickSection } from './local-picks/PickList.tsx';
 import { SICHANG_PICKS } from './local-picks/sichang-picks.ts';
+import { ViewTabs, type LocalPicksView } from './local-picks/ViewTabs.tsx';
 
 type LocalPickCategory = 'all' | 'food' | 'stay' | 'activity' | 'community' | 'transport';
 
@@ -76,6 +77,7 @@ export function LocalPicksScreen({
   const { width } = useWindowDimensions();
   const [category, setCategory] = React.useState<LocalPickCategory>('all');
   const [query, setQuery] = React.useState('');
+  const [view, setView] = React.useState<LocalPicksView>('shops');
   const compact = width < 700;
 
   const categories: Array<{
@@ -146,6 +148,9 @@ export function LocalPicksScreen({
             </View>
           )}
 
+          <ViewTabs value={view} onChange={setView} />
+
+          {view === 'shops' ? (<>
           <View style={{ marginTop: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <View style={[shadow.card, { flex: 1, minHeight: 54, borderRadius: 27, borderWidth: 1, borderColor: '#BFDCE8', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 10 }]}>
               <Search size={23} color="#71889B" />
@@ -202,9 +207,12 @@ export function LocalPicksScreen({
               <Body size={14} colour={color.neutral700} style={{ marginTop: 5, textAlign: 'center' }}>{t({ en: 'No verified recommendations are available here yet.', th: 'ยังไม่มีข้อมูลแนะนำที่ยืนยันแล้วในหมวดนี้', zh: '此类别暂无已验证推荐。' })}</Body>
             </View>
           ) : null}
-
-          <View style={{ marginTop: 28, flexDirection: 'row', alignItems: 'center', gap: 14 }}><Heading size={22}>{t({ en: 'Technology for the community', th: 'เทคโนโลยีเพื่อชุมชน', zh: '社区科技' })}</Heading><View style={{ flex: 1, height: 1, backgroundColor: '#BFDCE8' }} /></View>
-          <View style={{ marginTop: 12 }}><SolutionConnect compact={compact} /></View>
+          </>) : (
+            <View>
+              <View style={{ marginTop: 22, flexDirection: 'row', alignItems: 'center', gap: 14 }}><Heading size={22}>{t({ en: 'Technology for the community', th: 'เทคโนโลยีเพื่อชุมชน', zh: '社区科技' })}</Heading><View style={{ flex: 1, height: 1, backgroundColor: '#BFDCE8' }} /></View>
+              <View style={{ marginTop: 12 }}><SolutionConnect compact={compact} /></View>
+            </View>
+          )}
         </View>
       </ScrollView>
     </View>
