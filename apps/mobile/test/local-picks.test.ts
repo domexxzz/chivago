@@ -153,6 +153,7 @@ describe('the stay on the island', () => {
 describe('Solution Connect', () => {
   test('names the partner in their own words, and says the place is paid for', async () => {
     const ui = await mountScreen(h(LocalPicksScreen, props));
+    await ui.press('Technology for the community');
     const said = ui.text();
 
     assert.match(said, /Solution Connect/i);
@@ -174,6 +175,7 @@ describe('Solution Connect', () => {
     const opened = mock.method(Linking, 'openURL', async () => true);
     const ui = await mountScreen(h(LocalPicksScreen, props));
 
+    await ui.press('Technology for the community');
     await ui.press('Sentiara AI');
     assert.deepEqual(
       opened.mock.calls.map((call) => call.arguments[0]),
@@ -188,18 +190,30 @@ describe('Solution Connect', () => {
       THE RULE WORTH GUARDING. A category with nothing in it says so. If a
       paid card could be drawn into that gap - or into the category list at
       all - the empty state would quietly become an advert, and the traveller
-      would have asked for restaurants and been sold something else. Food has
-      places since 22 December, so a search nothing matches empties it.
+      would have asked for restaurants and been sold something else. Since 22
+      December the partner lives on its own tab, so the shops side never
+      shows it at all.
     */
     const ui = await mountScreen(h(LocalPicksScreen, props));
 
+    assert.doesNotMatch(ui.text(), /Sentiara AI|Solution Connect/, 'the shops tab carries no paid placement');
     await ui.press('Category: Food');
     await ui.type('Sentiara', 'Search local picks');
     const said = ui.text();
-
     assert.match(said, /No verified recommendations are available here yet/, 'the empty category still admits it is empty');
-    assert.match(said, /Sentiara AI/, 'and Connect is still there, beside it rather than inside it');
-    assert.match(said, /not a ChivarGo recommendation/, 'still disclosed in the empty category');
+    assert.doesNotMatch(said, /Sentiara AI|Solution Connect/, 'and a search for the partner does not find it among the shops');
+    ui.unmount();
+  });
+
+  test('the technology tab shows the partner and none of the shops', async () => {
+    const ui = await mountScreen(h(LocalPicksScreen, props));
+    await ui.press('Technology for the community');
+    const said = ui.text();
+    assert.match(said, /Sentiara AI/);
+    assert.match(said, /not a ChivarGo recommendation/i, 'still disclosed on its own tab');
+    assert.doesNotMatch(said, /Category: |Koniix|Sinrani/, 'no category chips and no businesses here');
+    await ui.press('Local shops');
+    assert.match(ui.text(), /Koniix/);
     ui.unmount();
   });
 });

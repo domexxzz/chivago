@@ -56,6 +56,7 @@ export const CornerLeftUp = Icon;
 export const CornerRightUp = Icon;
 export const CornerUpLeft = Icon;
 export const CornerUpRight = Icon;
+export const Cpu = Icon;
 export const CreditCard = Icon;
 export const Crosshair = Icon;
 export const Crown = Icon;
