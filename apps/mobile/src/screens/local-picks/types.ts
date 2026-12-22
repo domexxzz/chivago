@@ -6,7 +6,9 @@ export interface SichangPick {
   id: string;
   category: PickCategory;
   /** Thai, English, or both: four stays have no Thai name anywhere, and none is invented. */
-  name: { th?: string; en?: string };
+  // Proper nouns, not translated copy, so two fields rather than a Localised object.
+  nameTh?: string;
+  nameEn?: string;
   area?: string;
   /** Opening hours, or check-in and check-out for a stay, as the business gives them. */
   hours?: string;

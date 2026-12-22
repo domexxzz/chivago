@@ -27,14 +27,16 @@ export interface PickSection {
 
 /** Both languages filled, the missing one from the other: a brand or a Thai name is not translated here. */
 export const pickName = (pick: SichangPick): Localised => ({
-  en: pick.name.en ?? pick.name.th ?? '',
-  th: pick.name.th ?? pick.name.en ?? '',
+  en: pick.nameEn ?? pick.nameTh ?? '',
+  th: pick.nameTh ?? pick.nameEn ?? '',
+  // A business keeps its own name in Chinese too: the one on its sign, in Latin letters where it has one.
+  zh: pick.nameEn ?? pick.nameTh ?? '',
 });
 
 /** Whether a pick answers a search, in either of its names or where it is. */
 export function pickMatches(pick: SichangPick, query: string): boolean {
   if (!query) return true;
-  return [pick.name.th, pick.name.en, pick.area].some((s) => s?.toLocaleLowerCase().includes(query));
+  return [pick.nameTh, pick.nameEn, pick.area].some((s) => s?.toLocaleLowerCase().includes(query));
 }
 
 const dial = (phone: string) => `tel:${phone.replace(/[^\d+]/g, '')}`;
