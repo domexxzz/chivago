@@ -128,6 +128,21 @@ describe('the Map tab opens on the map', () => {
     ui.unmount();
   });
 
+  test('the 2D photograph carries the island\'s quests and its bins, which the 3D map leaves out', async () => {
+    type Flat = { satellite2D?: boolean; quests: { id: string }[]; shops: { id: string }[] };
+    const flat = (ui: Awaited<ReturnType<typeof open>>) => roads(ui)[0] as unknown as Flat;
+    const ui = await open('koh-sichang');
+    await ui.press(/^Map style/);
+    await ui.press('Road map, three-dimensional');
+    const bins3d = flat(ui).shops.length;
+    await ui.press(/^Map style/);
+    await ui.press('Road map, flat, over satellite imagery');
+    assert.equal(flat(ui).satellite2D, true);
+    assert.deepEqual(flat(ui).quests.map((q) => q.id), ['q-sg-explorer']);
+    assert.ok(flat(ui).shops.length > bins3d, 'the drop-off bins are not on the 2D map');
+    ui.unmount();
+  });
+
   test('an island that cannot be drawn gives way to the road map', async () => {
     const ui = await open('koh-sichang');
     await act(async () => { island(ui)[0]!.onFail(); });

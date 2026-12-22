@@ -41,10 +41,11 @@ import 'maplibre-gl/dist/maplibre-gl.css';
   without this line.
 */
 import './maplibre-worker.ts';
-import type { Area, ScoredPlace } from '@chivago/core';
+import { piersIn, trapsIn, type Area, type FairLot, type Quest, type QuestProgress, type ScoredPlace } from '@chivago/core';
 import type { Shop } from '../api/shops.ts';
 import { t } from '../i18n/locale.ts';
-import { EXPAND_BUTTON_CLEAR_PX, boundsOf, crowdOffsets, satelliteStyle } from './terrain-style.ts';
+import { EXPAND_BUTTON_CLEAR_PX, QUEST_MARK_OFFSET, boundsOf, crowdOffsets, questOffsets, satelliteStyle } from './terrain-style.ts';
+import { MAP_MARKS_CSS, lotMarkEl, pierMarkEl, questMarkEl, stopMarkEl, tagsToKeep, trapMarkEl, type BusStop } from './map-marks.ts';
 import { shopMarkerSvg } from './shop-map-marker.tsx';
 import { PLACE_SCORE_CSS, placeMarkerHtml, placeMarkerVisual } from './place-map-marker.tsx';
 
@@ -56,6 +57,23 @@ export interface FlatSatelliteMapProps {
   onSelect?: (place: ScoredPlace) => void;
   shops?: readonly Shop[];
   onSelectShop?: (shop: Shop) => void;
+  /** Pins the concierge returned together: a gold ring, as on the island map. */
+  highlightedPlaceIds?: ReadonlySet<string>;
+  /** Places with an approved story on them: a gold ring (docs/45). */
+  storied?: ReadonlySet<string>;
+  /**
+   * Today's quests, where the work is. The island map has drawn these all
+   * along; this map drew none, so switching to the photograph lost every
+   * quest on the island.
+   */
+  quests?: readonly Quest[];
+  progress?: Readonly<Record<string, QuestProgress>>;
+  onOpenQuest?: (id: string) => void;
+  /** Bus stops serving the area. Piers and trash traps come from the area itself. */
+  stops?: readonly BusStop[];
+  /** A fair's lots and the one asked for (docs/66). */
+  fairLots?: readonly FairLot[] | null;
+  fairFocus?: FairLot | null;
   /** Where the traveller is, from the app's own fix. Null until there is one. */
   here?: (LngLat & { accuracy?: number | null }) | null;
   /** The line to the place they asked for, in GeoJSON order: [lng, lat]. */
@@ -123,6 +141,7 @@ const ROUTE_LINE = '#15C8D8';
 
 const MARKER_CSS = `
 ${PLACE_SCORE_CSS}
+${MAP_MARKS_CSS}
 /*
   MapLibre pins its corners to the map's rectangle, which here runs under the
   screen's header and under the sheet at the bottom. These two variables are
@@ -147,6 +166,9 @@ ${PLACE_SCORE_CSS}
   align-items:center;justify-content:center;cursor:pointer}
 .cg-flat-pin img{width:18px;height:18px;display:block}
 .cg-flat-pin:focus-visible{outline:3px solid #15C8D8;outline-offset:2px}
+/* The island map's two rings, in this map's size: a story, and a concierge pick. */
+.cg-flat-pin.cg-storied{box-shadow:0 0 0 3px #F2B84B,0 2px 6px rgba(7,36,58,.45)}
+.cg-flat-pin.cg-recommended{box-shadow:0 0 0 3px #F2B84B,0 0 0 6px rgba(255,255,255,.9),0 3px 8px rgba(7,36,58,.5)}
 .cg-flat-here{width:18px;height:18px;border-radius:50%;background:#15C8D8;
   border:3px solid #FFFFFF;box-shadow:0 0 0 2px rgba(7,36,58,.35)}
 `;
@@ -296,8 +318,13 @@ export function FlatSatelliteMap(props: FlatSatelliteMapProps) {
         ?.click();
       drawRoute(m, latest.current.way ?? null);
       drawPins(m, markers, latest.current);
+      thinQuestTags(m);
     };
     m.on('load', onLoad);
+    // Decided when the camera STOPS, as on the island map: a tag flickering
+    // in and out through a pinch reads worse than one that settles after it.
+    const onMoveEnd = () => thinQuestTags(m);
+    m.on('moveend', onMoveEnd);
 
     return () => {
       ready.current = false;
@@ -314,8 +341,11 @@ export function FlatSatelliteMap(props: FlatSatelliteMapProps) {
   // filter does not throw away somebody's pan and zoom.
   React.useEffect(() => {
     const m = map.current;
-    if (m && ready.current) drawPins(m, markers, latest.current);
-  }, [props.places, props.shops, props.here]);
+    if (m && ready.current) { drawPins(m, markers, latest.current); thinQuestTags(m); }
+  }, [
+    props.places, props.shops, props.here, props.quests, props.progress, props.stops,
+    props.fairLots, props.fairFocus, props.highlightedPlaceIds, props.storied,
+  ]);
 
   React.useEffect(() => {
     const m = map.current;
@@ -419,7 +449,8 @@ function drawPins(
 
   for (const place of props.places ?? []) {
     if (!Number.isFinite(place.lat) || !Number.isFinite(place.lng)) continue;
-    const el = pin('cg-flat-pin', placeMarkerHtml(place), t(place.name), () => props.onSelect?.(place));
+    const ring = props.highlightedPlaceIds?.has(place.id) ? ' cg-recommended' : props.storied?.has(place.id) ? ' cg-storied' : '';
+    const el = pin(`cg-flat-pin${ring}`, placeMarkerHtml(place), t(place.name), () => props.onSelect?.(place));
     el.style.setProperty('--marker-colour', placeMarkerVisual(place).colour);
     markers.current.push(
       new Marker({ element: el, offset: nudge.get(place.id) ?? [0, 0] })
@@ -438,6 +469,8 @@ function drawPins(
     );
   }
 
+  drawGroundMarks(m, markers, props);
+
   /*
     YOU ARE HERE. Drawn last so it sits over the places: on a map somebody is
     standing in, where THEY are is the pin that must never be the one hidden
@@ -448,4 +481,58 @@ function drawPins(
     const el = pin('cg-flat-here', '', 'You are here', null);
     markers.current.push(new Marker({ element: el }).setLngLat([here.lng, here.lat]).addTo(m));
   }
+}
+
+/**
+ * Everything else the island map stands on the ground: quests, bus stops,
+ * piers, trash traps and a fair's lots, built by `map-marks.ts` so the two
+ * maps draw the same mark with the same label and the same tap.
+ *
+ * Each in the island map's order and with its anchor, so a quest X still
+ * hangs beside the place it is at rather than on top of its pin.
+ */
+function drawGroundMarks(
+  m: MapLibreMap,
+  markers: React.MutableRefObject<Marker[]>,
+  props: FlatSatelliteMapProps,
+) {
+  const at = (p: { lat: number; lng: number }) => Number.isFinite(p.lat) && Number.isFinite(p.lng);
+  const add = (marker: Marker) => { markers.current.push(marker.addTo(m)); };
+
+  const quests = (props.quests ?? []).filter(at);
+  const fan = questOffsets(quests);
+  for (const quest of quests) {
+    const el = questMarkEl(quest, props.progress?.[quest.id], props.onOpenQuest);
+    el.dataset.pays = String(quest.rewardExp ?? quest.rewardPoints);
+    add(new Marker({ element: el, anchor: 'top', offset: fan.get(quest.id) ?? QUEST_MARK_OFFSET }).setLngLat([quest.lng, quest.lat]));
+  }
+  for (const stop of (props.stops ?? []).filter(at)) {
+    add(new Marker({ element: stopMarkEl(stop), anchor: 'center' }).setLngLat([stop.lng, stop.lat]));
+  }
+  for (const pier of piersIn(props.area.key)) {
+    add(new Marker({ element: pierMarkEl(pier), anchor: 'center' }).setLngLat([pier.lng, pier.lat]));
+  }
+  // A proposed trap is a plan, not a net in the water: not drawn, as on the island map.
+  for (const trap of trapsIn(props.area.key).filter((t) => !t.proposed)) {
+    add(new Marker({ element: trapMarkEl(trap), anchor: 'center' }).setLngLat([trap.lng, trap.lat]));
+  }
+  for (const lot of (props.fairLots ?? []).filter(at)) {
+    add(new Marker({ element: lotMarkEl(lot, props.fairFocus?.code === lot.code), anchor: 'center' }).setLngLat([lot.lng, lot.lat]));
+  }
+}
+
+/**
+ * Quest tags that would print over each other lose their words, best-paying
+ * kept first; see `tagsToKeep`. Every tag is put back before measuring, so a
+ * pass never decides from the last pass's answer.
+ */
+function thinQuestTags(m: MapLibreMap) {
+  const frame = m.getContainer().getBoundingClientRect();
+  const marks = Array.from(m.getContainer().querySelectorAll<HTMLElement>('.cg-quest'))
+    .map((el) => ({ el, tag: el.querySelector<HTMLElement>('.cg-tag'), pays: Number(el.dataset.pays ?? 0) }))
+    .filter((mark): mark is { el: HTMLElement; tag: HTMLElement; pays: number } => mark.tag !== null)
+    .sort((a, b) => b.pays - a.pays);
+  for (const { el } of marks) el.classList.remove('cg-untagged');
+  const keep = tagsToKeep(marks.map(({ tag }) => tag.getBoundingClientRect()), frame);
+  marks.forEach(({ el }, i) => el.classList.toggle('cg-untagged', !keep[i]));
 }
