@@ -25,9 +25,9 @@
 
 import React from 'react';
 import { Pressable, View } from 'react-native';
-import { Check, Compass, Crosshair, Layers3, Minus, Plus } from 'lucide-react-native';
+import { Check, Compass, Crosshair, Expand, Layers3, Minus, Plus } from 'lucide-react-native';
 import type { FlatBasemap } from '../../components/terrain-style.ts';
-import { color, shadow } from '../../theme/index.ts';
+import { color, gutter, shadow } from '../../theme/index.ts';
 import { Body } from '../../components/Type.tsx';
 import { t } from '../../i18n/locale.ts';
 
@@ -181,5 +181,30 @@ export function MapControls({
         ><Minus size={20} color={color.brand} strokeWidth={2.6} /></Pressable>
       </View>
     </View>
+  );
+}
+
+/**
+ * THE WAY OUT OF THIS FRAME, which is why it is not in the stack above.
+ *
+ * Every button in `MapControls` changes what the map SHOWS. This one
+ * changes which map you are looking at - it opens the full-screen one - so
+ * it stays in the corner it has always been in rather than joining a group
+ * of controls it does not belong to.
+ */
+export function ExpandMapButton({ onPress, underChips }: { onPress: () => void; underChips: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={t({ en: 'Expand map', th: 'ขยายแผนที่', zh: '展开地图' })}
+      style={{
+        // Under the chips, not beside them, where there are four: the row needs the width.
+        ...(underChips ? { position: 'absolute' as const, top: 54, right: 0 } : null),
+        marginRight: gutter, width: 44, height: 44, borderRadius: 14,
+        backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center',
+        borderWidth: 1, borderColor: color.neutral300, ...shadow.sm,
+      }}
+    ><Expand size={19} color={color.brand} /></Pressable>
   );
 }

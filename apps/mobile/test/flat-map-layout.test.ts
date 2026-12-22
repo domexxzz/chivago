@@ -61,10 +61,19 @@ describe('nothing the map draws lands on something the screen drew', () => {
       fileURLToPath(new URL('../src/components/TerrainMap.tsx', import.meta.url)), 'utf8',
     );
     assert.match(shared, /EXPAND_BUTTON_CLEAR_PX = 44 \+ \d+/, 'the clearance must be stated in the button\'s own size');
-    assert.match(
-      screen, /width: 44, height: 44/,
-      'MapScreen\'s expand button is no longer 44px; EXPAND_BUTTON_CLEAR_PX is now wrong',
+    /*
+      The button moved out of the screen file and into `map-controls.tsx`
+      with the rest of the map's buttons; the size it is measured at did
+      not move, so that is where this now reads it.
+    */
+    const controls = readFileSync(
+      fileURLToPath(new URL('../src/screens/map/map-controls.tsx', import.meta.url)), 'utf8',
     );
+    assert.match(
+      controls, /width: 44, height: 44/,
+      'the expand button is no longer 44px; EXPAND_BUTTON_CLEAR_PX is now wrong',
+    );
+    assert.match(screen, /<ExpandMapButton/, 'the screen no longer draws it at all');
     /* BOTH maps sit under that button, and both had the same collision. */
     for (const [name, text] of [['the flat map', source], ['the island map', island]] as const) {
       assert.match(text, /--cg-corner-clear/, `${name} does not clear the expand button`);
