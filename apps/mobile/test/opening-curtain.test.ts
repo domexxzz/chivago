@@ -70,6 +70,28 @@ describe('the curtain on the screen', () => {
     ui.unmount();
   });
 
+  test('never cuts the name short - it came out as "Chiva…" on a phone', async () => {
+    /*
+      The name's clip was given a width measured off a hidden copy, and the
+      name was held to one line. A phone measured that copy before the heading
+      font arrived, so the real name was wider than its box and got an
+      ellipsis. The clip now sizes itself to the name: no set width, no line
+      limit anywhere on the curtain.
+    */
+    const ui = await mountScreen(h(OpeningCurtain, { onDone: () => {} }));
+    const curtain = ui.root.findByProps({ testID: 'opening-curtain' });
+    const limited = curtain.findAll((n) => n.props.numberOfLines !== undefined);
+    assert.equal(limited.length, 0, 'nothing on the curtain may be held to a number of lines');
+    const clip = ui.root.findAllByProps({ testID: 'opening-name-clip' })[0];
+    assert.ok(clip, 'the name sits in its clip');
+    const style = [clip.props.style].flat(9).filter(Boolean);
+    assert.ok(style.some((st: { overflow?: string }) => st.overflow === 'hidden'), 'and the clip hides it until it slides out');
+    assert.ok(style.every((st: { width?: unknown }) => st.width === undefined), 'the clip takes the width of the name, not a width given to it');
+    assert.match(ui.text(), /ChivarGo/);
+    assert.doesNotMatch(ui.text(), /…/);
+    ui.unmount();
+  });
+
   test('tells a screen reader nothing: the page underneath already says the name', async () => {
     const ui = await mountScreen(h(OpeningCurtain, { onDone: () => {} }));
     const curtain = ui.root.findByProps({ testID: 'opening-curtain' });
