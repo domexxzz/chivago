@@ -5,6 +5,7 @@
  * what a person meets on opening the tab - the real map, the sheet's handle,
  * and no points card above it.
  */
+import { readFileSync } from 'node:fs';
 import { after, afterEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement as h } from 'react';
@@ -13,12 +14,14 @@ import { act } from 'react-test-renderer';
 import { MapScreen } from '../src/screens/MapScreen.tsx';
 import { SamuiMap } from '../src/components/SamuiMap.tsx';
 import { IslandDiorama } from '../src/components/IslandDiorama.tsx';
-import { settleStop, sheetHeights } from '../src/screens/map/sheet.tsx';
+import { settleStop, sheetHeights, SPARKS_FOOT } from '../src/screens/map/sheet.tsx';
+import { CLIPS_DOOR_RISE } from '../src/components/ClipsDoor.tsx';
 import { mountScreen, server } from './interact.ts';
 import { __setAreaForTests } from '../src/state/area.ts';
 import { __forgetMapStylesForTests } from '../src/state/map-style.ts';
 
 const noop = () => {};
+const MAP_SCREEN_SOURCE = readFileSync(new URL('../src/screens/MapScreen.tsx', import.meta.url), 'utf8');
 
 // The island listens for its page's messages on mount, and this harness has no window.
 const hadWindow = 'window' in globalThis;
@@ -36,6 +39,16 @@ describe('the sheet stops', () => {
 
   test('a short header still peeks far enough to grab', () => {
     assert.equal(sheetHeights(844, 10, 110).peek, 88);
+  });
+
+  test('under the raised Sparks button the peek grows by what the button covers, so the card stays above it', () => {
+    const plain = sheetHeights(844, 80, 110);
+    const footed = sheetHeights(844, 80, 110, CLIPS_DOOR_RISE);
+    assert.equal(footed.peek, plain.peek + CLIPS_DOOR_RISE);
+    assert.equal(sheetHeights(844, 10, 110, CLIPS_DOOR_RISE).peek, 88 + CLIPS_DOOR_RISE);
+    assert.equal(footed.full, plain.full);
+    assert.equal(SPARKS_FOOT, CLIPS_DOOR_RISE);
+    assert.match(MAP_SCREEN_SOURCE, /<MapSheet[\s\S]*?foot=\{SPARKS_FOOT\}/);
   });
 
   test('a tall pin card never pushes peek past full', () => {

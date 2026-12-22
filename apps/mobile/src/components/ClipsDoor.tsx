@@ -35,10 +35,11 @@ export const CLIPS_DOOR_CLEAR = CLIPS_DOOR_RISE + 16;
 /**
  * The screens it stands up over. A list of where it does, not of where it does
  * not: a new screen with a Pay button at its foot must not find this on top.
- * The map is left out on purpose, because its sheet, and the card of the pin
- * that was tapped, are at exactly this height.
+ * The map is on it (owner's call, 22 December: the seated button looked like
+ * another app's); its sheet grows by `CLIPS_DOOR_RISE` so the card of a tapped
+ * pin is still all above the button.
  */
-const OVER: ReadonlySet<ScreenKey> = new Set<ScreenKey>(['home', 'quests', 'game', 'localPicks', 'community', 'creator', 'clips']);
+const OVER: ReadonlySet<ScreenKey> = new Set<ScreenKey>(['home', 'map', 'quests', 'game', 'localPicks', 'community', 'creator', 'clips']);
 export const raisesClipsDoor = (screen: ScreenKey): boolean => OVER.has(screen);
 
 export interface ClipsWay {
