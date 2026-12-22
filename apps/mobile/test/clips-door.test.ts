@@ -37,10 +37,10 @@ describe('the button in the middle of the bar', () => {
   });
 
   test('it stands up over a page, and sits down inside the bar where it would cover one', () => {
-    for (const screen of ['home', 'quests', 'game', 'localPicks', 'community', 'creator', 'clips'] as const) {
+    for (const screen of ['home', 'map', 'quests', 'game', 'localPicks', 'community', 'creator', 'clips'] as const) {
       assert.ok(raisesClipsDoor(screen), `${screen} leaves room for it`);
     }
-    for (const screen of ['map', 'place', 'quest', 'concierge', 'miniGame', 'safety', 'clipNew', 'navigate'] as const) {
+    for (const screen of ['place', 'quest', 'concierge', 'miniGame', 'safety', 'clipNew', 'navigate'] as const) {
       assert.equal(raisesClipsDoor(screen), false, `it would cover the foot of ${screen}`);
     }
   });

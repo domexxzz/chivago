@@ -53,7 +53,7 @@ import { PlanningDoors } from './map/planning-doors.tsx';
 import { ExpandedMap, useIslandPreload } from './map/expanded-map.tsx';
 import { MomentBar, useMoment } from './map/moment-bar.tsx';
 import { RecommendedPlaces } from './map/recommended.tsx';
-import { MapSheet, type SheetStop } from './map/sheet.tsx';
+import { MapSheet, SPARKS_FOOT, type SheetStop } from './map/sheet.tsx';
 
 // Stable empties: a fresh `[]` each render re-ran the map's marker effect.
 const NO_QUESTS: Quest[] = [];
@@ -740,7 +740,7 @@ export function MapScreen({
         topClear={barHeight}
         stop={sheetStop}
         onStop={setSheetStop}
-        onPeek={setPeekHeight}
+        onPeek={setPeekHeight} foot={SPARKS_FOOT}
         header={pinCard ? (
           <View style={{ paddingHorizontal: 12, paddingBottom: 12 }}>{pinCard}</View>
         ) : questCard ?? (
