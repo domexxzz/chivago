@@ -82,9 +82,26 @@ describe('nothing the map draws lands on something the screen drew', () => {
 
   test('the small map draws no zoom buttons, because the screen already does', () => {
     assert.match(
-      source, /if \(!latest\.current\.compact\) \{\s*m\.addControl\(new NavigationControl/,
+      source,
+      /if \(!latest\.current\.compact && !latest\.current\.flatMapRef\) \{\s*m\.addControl\(new NavigationControl/,
       'a second set of zoom buttons in an occupied corner is how this went wrong the first time',
     );
+  });
+
+  test('NOR WHERE THE SCREEN HAS A CONTROL STACK OF ITS OWN', () => {
+    /*
+      A `flatMapRef` is the screen saying its own buttons are wired to this
+      map (`map-controls.tsx`). A MapLibre group on top of that is the same
+      fault one corner along: a second plus, minus and compass doing the
+      same four things.
+    */
+    assert.match(source, /!latest\.current\.flatMapRef/);
+    const controls = readFileSync(
+      fileURLToPath(new URL('../src/screens/map/map-controls.tsx', import.meta.url)), 'utf8',
+    );
+    for (const job of ['onZoomIn', 'onZoomOut', 'onRecentre']) {
+      assert.match(controls, new RegExp(job), `the stack does not offer ${job}`);
+    }
   });
 });
 
