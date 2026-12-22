@@ -81,6 +81,7 @@ import { InputPill } from './login/InputPill.tsx';
 import { OAuthNotice, RecoveryNotice } from './login/notices.tsx';
 import { ConsoleArrival } from './login/console-arrival.tsx';
 import { LEAF, styles } from './login/styles.ts';
+import { NEAR_SWELL, SWELLS, WAVE_BOX } from '../components/opening/waves.ts';
 
 
 export interface LoginScreenProps {
@@ -323,8 +324,10 @@ export function LoginScreen({
               isDesktop && styles.cardDesktop,
             ]}
           >
-            {!isDesktop ? <Svg style={styles.organicCurve} width="100%" height="64" viewBox="0 0 400 64" preserveAspectRatio="none" pointerEvents="none">
-              <Path d="M0 43 C72 67 252 5 400 17 L400 64 L0 64 Z" fill="#FFFFFF" />
+            {/* The sea the opening curtain carried off, still lapping at the card. See components/opening/waves.ts. */}
+            {!isDesktop ? <Svg style={styles.organicCurve} width="100%" height="64" viewBox={`0 0 ${WAVE_BOX.width} ${WAVE_BOX.height}`} preserveAspectRatio="none" pointerEvents="none">
+              {SWELLS.map((swell) => <Path key={swell.d} d={swell.d} fill={swell.fill} fillOpacity={swell.opacity} />)}
+              <Path d={NEAR_SWELL} fill="#FFFFFF" />
             </Svg> : null}
             <View style={styles.cardHeadingContainer}>
               <Text style={[styles.cardWelcomeHeading, isSmallMobile && styles.welcomeHeadingSmall]}>
