@@ -19,6 +19,7 @@ import { URL, fileURLToPath } from 'node:url';
 
 import { MapScreen } from '../src/screens/MapScreen.tsx';
 import { mountScreen, raw, server } from './interact.ts';
+import { chooseMapStyle } from './choose-map-style.ts';
 import { __setAreaForTests } from '../src/state/area.ts';
 import { coastalDriftExpired, parseCoastalDrift } from '../src/components/coastal-drift.ts';
 import { dioramaDriftMessage } from '../src/components/IslandDiorama.tsx';
@@ -80,9 +81,13 @@ const driftTab = async (drift: unknown) => {
   __setAreaForTests('koh-sichang');
   restore = server(routes(drift)).restore;
   const ui = await mountScreen(h(MapScreen, mapProps));
-  // The styles live behind one menu now, so a style is two presses.
-  await ui.press(/^Map style/);
-  await ui.press('Wind & current');
+  /*
+    The current is no longer ON the menu - it was taken off and not taken
+    out - so it is chosen the way the menu item used to choose it. See
+    `choose-map-style.ts`; what the screen does with a drift run is unchanged
+    and is what these tests are about.
+  */
+  await chooseMapStyle(ui, 'drift');
   return ui;
 };
 

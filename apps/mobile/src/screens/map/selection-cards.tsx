@@ -8,7 +8,8 @@ import { ChevronRight, Map as MapIcon, Navigation, Store } from 'lucide-react-na
 import type { ScoredPlace } from '@chivago/core';
 import { fitsWhole, photoUri } from '../../api/photos.ts';
 import { shopImageUri, type Shop } from '../../api/shops.ts';
-import { color, shadow } from '../../theme/index.ts';
+import React from 'react';
+import { color, gutter, shadow } from '../../theme/index.ts';
 import { Body, Heading, Label } from '../../components/Type.tsx';
 import { usePhotoLaunch } from '../../components/motion/PhotoFlight.tsx';
 import { t } from '../../i18n/locale.ts';
@@ -162,3 +163,87 @@ export function CoastalDriftSelectionCard({ point, file }: { point: CoastalDrift
     </View>
   );
 }
+
+/**
+ * THE SHEET'S HEADER: THE ONE LINE OR CARD ABOVE THE LIST.
+ *
+ * Four things can stand there and exactly one ever does - a selected drift
+ * point, a selected place or business, the quests at a tapped island pin, or
+ * failing all of those, a line saying what the sheet is a list OF.
+ *
+ * It is ONE component, and that is the whole point. The screen used to decide
+ * between them with a chain of ternaries over a `pinCard` variable, and the
+ * day that variable became an element that renders null instead of `null`
+ * itself, every fall-through below it stopped happening: the header said
+ * nothing at all, silently, because an empty element is still truthy. Asking
+ * the question once, here, in terms of the DATA, cannot go wrong that way.
+ *
+ * `drift` is already narrowed by the caller to "a point, AND the drift layer
+ * is the one being drawn": a card about a point under a layer that is no
+ * longer on screen is a card about something invisible.
+ */
+export function MapSheetHeader({
+  drift, driftFile, place, shop, questCard, driftMode, questMode, questCount, placeCount,
+  onOpenPlace, onOpenShop, onNavigate, onNavigateShop,
+}: {
+  drift: CoastalDriftPoint | null;
+  driftFile: CoastalDriftFile | null;
+  place: ScoredPlace | null;
+  shop: Shop | null;
+  /** The quests at the island pin that was tapped, already built by the screen. */
+  questCard: React.ReactNode;
+  driftMode: boolean;
+  questMode: boolean;
+  questCount: number;
+  placeCount: number;
+  onOpenPlace: (id: string) => void;
+  onOpenShop?: (id: string) => void;
+  onNavigate?: (place: ScoredPlace) => void;
+  onNavigateShop?: (shop: Shop) => void;
+}) {
+  if (drift) return <Framed><CoastalDriftSelectionCard point={drift} file={driftFile} /></Framed>;
+  if (place || shop) {
+    return (
+      <Framed>
+        <MapSelectionCard
+          place={place}
+          shop={shop}
+          onOpen={() => place ? onOpenPlace(place.id) : shop ? onOpenShop?.(shop.id) : undefined}
+          /*
+            A business the owner never put on the map has nowhere to be
+            navigated to, so it is offered no Directions button rather than
+            one that does nothing.
+          */
+          onNavigate={place && onNavigate
+            ? () => onNavigate(place)
+            : shop && shop.lat !== null && shop.lng !== null && onNavigateShop
+              ? () => onNavigateShop(shop)
+              : undefined}
+        />
+      </Framed>
+    );
+  }
+  if (questCard) return <>{questCard}</>;
+  return (
+    <View style={{ paddingHorizontal: gutter, paddingBottom: 12 }}>
+      <Body size={14} style={{ fontWeight: '700' }}>
+        {driftMode
+          ? t({ en: 'Wind & current around the island', th: 'ลมและกระแสน้ำรอบเกาะ', zh: '海岛周边的风与洋流' })
+          : questMode ? t({
+            en: `${questCount} quests on the island`,
+            th: `เควสต์บนเกาะ ${questCount} ภารกิจ`,
+            zh: `岛上有 ${questCount} 个任务`,
+          }) : t({
+            en: `${placeCount} places on the map`,
+            th: `สถานที่บนแผนที่ ${placeCount} แห่ง`,
+            zh: `地图上有 ${placeCount} 个地点`,
+          })}
+      </Body>
+    </View>
+  );
+}
+
+/** The padding a card gets when it stands in the header. One rule, two cards. */
+const Framed = ({ children }: { children: React.ReactNode }) => (
+  <View style={{ paddingHorizontal: 12, paddingBottom: 12 }}>{children}</View>
+);

@@ -61,10 +61,19 @@ describe('nothing the map draws lands on something the screen drew', () => {
       fileURLToPath(new URL('../src/components/TerrainMap.tsx', import.meta.url)), 'utf8',
     );
     assert.match(shared, /EXPAND_BUTTON_CLEAR_PX = 44 \+ \d+/, 'the clearance must be stated in the button\'s own size');
-    assert.match(
-      screen, /width: 44, height: 44/,
-      'MapScreen\'s expand button is no longer 44px; EXPAND_BUTTON_CLEAR_PX is now wrong',
+    /*
+      The button moved out of the screen file and into `map-controls.tsx`
+      with the rest of the map's buttons; the size it is measured at did
+      not move, so that is where this now reads it.
+    */
+    const controls = readFileSync(
+      fileURLToPath(new URL('../src/screens/map/map-controls.tsx', import.meta.url)), 'utf8',
     );
+    assert.match(
+      controls, /width: 44, height: 44/,
+      'the expand button is no longer 44px; EXPAND_BUTTON_CLEAR_PX is now wrong',
+    );
+    assert.match(screen, /<ExpandMapButton/, 'the screen no longer draws it at all');
     /* BOTH maps sit under that button, and both had the same collision. */
     for (const [name, text] of [['the flat map', source], ['the island map', island]] as const) {
       assert.match(text, /--cg-corner-clear/, `${name} does not clear the expand button`);
@@ -82,9 +91,26 @@ describe('nothing the map draws lands on something the screen drew', () => {
 
   test('the small map draws no zoom buttons, because the screen already does', () => {
     assert.match(
-      source, /if \(!latest\.current\.compact\) \{\s*m\.addControl\(new NavigationControl/,
+      source,
+      /if \(!latest\.current\.compact && !latest\.current\.flatMapRef\) \{\s*m\.addControl\(new NavigationControl/,
       'a second set of zoom buttons in an occupied corner is how this went wrong the first time',
     );
+  });
+
+  test('NOR WHERE THE SCREEN HAS A CONTROL STACK OF ITS OWN', () => {
+    /*
+      A `flatMapRef` is the screen saying its own buttons are wired to this
+      map (`map-controls.tsx`). A MapLibre group on top of that is the same
+      fault one corner along: a second plus, minus and compass doing the
+      same four things.
+    */
+    assert.match(source, /!latest\.current\.flatMapRef/);
+    const controls = readFileSync(
+      fileURLToPath(new URL('../src/screens/map/map-controls.tsx', import.meta.url)), 'utf8',
+    );
+    for (const job of ['onZoomIn', 'onZoomOut', 'onRecentre']) {
+      assert.match(controls, new RegExp(job), `the stack does not offer ${job}`);
+    }
   });
 });
 

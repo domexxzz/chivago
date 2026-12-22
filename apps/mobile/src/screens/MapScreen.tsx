@@ -9,7 +9,6 @@
 
 import React from 'react';
 import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import { Expand } from 'lucide-react-native';
 import {
   strings,
   type ExploredPlace, type Quest, type QuestProgress, type RouteMode, type ScoredPlace,
@@ -38,12 +37,15 @@ import type { CoastalDriftPoint } from '../components/coastal-drift.ts';
 import { cachedPlaces, cachedShops, placesWithFallback, shopsWithFallback } from '../offline/public-cache.ts';
 import { MapHeader } from './map/header.tsx';
 import { useTopBarPanel } from '../components/TopBar.tsx';
-import { CoastalDriftSelectionCard, MapSelectionCard } from './map/selection-cards.tsx';
+import { MapSheetHeader } from './map/selection-cards.tsx';
 import { QuestsNearYou } from './map/quests-near-you.tsx';
-import { QuestList } from './map/quest-list.tsx';
+import { MapQuestBody, QuestList } from './map/quest-list.tsx';
 import { OfflineBanner, useCachePanel } from './map/offline-banner.tsx';
 import { MapFilters } from './map/filters.tsx';
 import { ViewChoice, type MapChoice } from './map/view-choice.tsx';
+import { MapSearchBar } from './map/search-bar.tsx';
+import { useMapSearch } from './map/use-map-search.ts';
+import { ExpandMapButton, MapControls } from './map/map-controls.tsx';
 import { useIslandPins, useMapChoice } from './map/use-island.ts';
 import { DriftPanel } from './map/drift-panel.tsx';
 import { useDrift } from './map/use-drift.ts';
@@ -53,12 +55,16 @@ import { PlanningDoors } from './map/planning-doors.tsx';
 import { ExpandedMap, useIslandPreload } from './map/expanded-map.tsx';
 import { MomentBar, useMoment } from './map/moment-bar.tsx';
 import { RecommendedPlaces } from './map/recommended.tsx';
-import { MapSheet, SPARKS_FOOT, type SheetStop } from './map/sheet.tsx';
+import { type SheetStop } from './map/sheet.tsx';
+import { MapAside, usesSidePanel } from './map/side-panel.tsx';
+import { RoutePanel } from './map/route-panel.tsx';
+import { usePlanning } from './map/use-planning.ts';
 
 // Stable empties: a fresh `[]` each render re-ran the map's marker effect.
 const NO_QUESTS: Quest[] = [];
 const NO_PROGRESS: Record<string, QuestProgress> = {};
 const NO_EXPLORED: ExploredPlace[] = [];
+const NO_SHOPS: Shop[] = []; // and the search box's suggestions, for the same reason
 export function MapScreen({
   layers, onToggleLayer, onPlanDay, onOpenPlace, onOpenQuest, onSeeAllQuests,
   onAskConcierge, onOpenStays, onOpenShop, onNavigateShop, onNavigateDropOff, onToast,
@@ -354,6 +360,9 @@ export function MapScreen({
     setSelectedDriftPoint(point);
   }, []);
 
+  // The search box over the map; `map/use-map-search.ts` holds its state.
+  const search = useMapSearch({ areaKey: area.key, here, onSelectPlace: onSelect, onSelectShop });
+
   // Posting a clip from the map: see map/moment-bar.tsx.
   const { posting, momentAt, addMoment } = useMoment({ visible, here, onToast, areaStories });
 
@@ -370,11 +379,11 @@ export function MapScreen({
   // means map-or-feed.
   const [wayMode, setWayMode] = React.useState<RouteMode>('walk');
   const { route, loading: routing, failed: routeFailed, refusal: routeRefused } = useRoute(here, wayTo, wayMode);
-  const way = React.useMemo<[number, number][] | null>(() => {
-    if (route) return route.line;
-    if (!here || !wayTo) return null;
-    return [[here.lng, here.lat], [wayTo.lng, wayTo.lat]];
-  }, [route, here, wayTo]);
+  const planning = usePlanning({
+    places: areaPlaces, shops: shops.data ?? NO_SHOPS, here,
+    onNavigatePlace: onNavigate, onNavigateShop,
+  });
+  const way = planning.lineFor(route, here, wayTo);
 
   const { tappedQuests, islandProps } = useIslandPins({
     areaKey: area.key, questMode, places: visible, quests: questsHere,
@@ -402,7 +411,7 @@ export function MapScreen({
         here={here}
         route={way}
         {...islandProps}
-        inset={expanded ? { top: fullMapControlTop + 56, bottom: questCard ? 346 : selectedPlace ? 284 : 170 } : { top: barHeight, bottom: peekHeight }} // Expanded: clear of its card and its two buttons at the left.
+        inset={expanded ? { top: fullMapControlTop + 56, bottom: questCard ? 346 : selectedPlace ? 284 : 170 } : { top: barHeight, bottom: bottomClear }} // Expanded: clear of its card and its two buttons at the left.
         showDrift={expanded}
         onFail={onIslandFail}
       />
@@ -415,6 +424,8 @@ export function MapScreen({
     key={expanded ? `${area.key}-expanded-${height}` : area.key}
     {...(expanded ? islandPreload.mapProps : {})}
     inlineSatellite={!expanded} satellite2D={satellite2D}
+    focus={search.focus} basemap={search.controls.basemap}
+    flatMapRef={expanded ? undefined : search.mapRef}
     area={area}
     storied={storied}
     tales={tales}
@@ -432,7 +443,7 @@ export function MapScreen({
     explored={explored.data?.places ?? NO_EXPLORED}
     stops={busStops}
     here={here}
-    way={way}
+    way={way} alternates={planning.alternates}
     wayIsRoute={route !== null}
     fairLots={lots}
     fairFocus={lotShown}
@@ -447,7 +458,7 @@ export function MapScreen({
     onSelectDriftPoint={onSelectDriftPoint}
     interactive
     fullScreenControls expanded={expanded}
-    inset={expanded ? undefined : { top: barHeight, bottom: peekHeight }}
+    inset={expanded ? undefined : { top: barHeight, bottom: bottomClear }}
     height={height}
     compact={false}
   />);
@@ -489,6 +500,16 @@ export function MapScreen({
   const [barHeight, setBarHeight] = React.useState(0);
   const [peekHeight, setPeekHeight] = React.useState(0);
   const [sheetStop, setSheetStop] = React.useState<SheetStop>('peek');
+  /*
+    THE COLUMN, where the window can carry one. `side-panel.tsx` holds the
+    argument; the two things that follow from it here are that the sheet is
+    then not drawn - so nothing of it is covering the map's bottom edge -
+    and that the search box moves into the column instead of floating over a
+    map it no longer covers.
+  */
+  const wide = usesSidePanel(windowWidth);
+  const [panelOpen, setPanelOpen] = React.useState(true);
+  const bottomClear = wide ? 0 : peekHeight;
   const frameHeight = frame || windowHeight || 800;
   // A tapped pin's card lives in the sheet's header, so a tap brings the
   // sheet down to it rather than leaving the card hidden under the list.
@@ -496,28 +517,8 @@ export function MapScreen({
     if (selectedPlace || selectedShop || selectedDriftPoint || islandProps.selectedId) setSheetStop('peek');
   }, [selectedPlace, selectedShop, selectedDriftPoint, islandProps.selectedId]);
 
-  const pinCard = selectedDriftPoint && driftLayer ? (
-    <CoastalDriftSelectionCard point={selectedDriftPoint} file={driftSnapshot.data ?? null} />
-  ) : selectedPlace || selectedShop ? (
-    <MapSelectionCard
-      place={selectedPlace}
-      shop={selectedShop}
-      onOpen={() => selectedPlace ? onOpenPlace(selectedPlace.id) : selectedShop ? onOpenShop?.(selectedShop.id) : undefined}
-      onNavigate={selectedPlace && onNavigate
-        ? () => onNavigate(selectedPlace)
-        : selectedShop && selectedShop.lat !== null && selectedShop.lng !== null && onNavigateShop
-          ? () => onNavigateShop(selectedShop)
-          : undefined}
-    />
-  ) : null;
-
-  const questBody = (
-    <>
-      {quests.loading ? <LoadingState /> : null}
-      {quests.error ? <ErrorState message={quests.error} onRetry={quests.reload} /> : null}
-      <QuestList quests={questsHere} onOpen={onOpenQuest} />
-    </>
-  );
+  const searchBar = <MapSearchBar places={areaPlaces} shops={shops.data ?? NO_SHOPS} here={here} {...search.bar} />;
+  const questBody = <MapQuestBody quests={quests} questsHere={questsHere} onOpen={onOpenQuest} />;
 
   const listBody = (
     <>
@@ -669,10 +670,8 @@ export function MapScreen({
         selectedPlace={selectedPlace}
         questCard={questCard}
         selectedShop={selectedShop}
-        onOpenPlace={onOpenPlace}
-        onOpenShop={onOpenShop}
-        onNavigate={onNavigate}
-        onNavigateShop={onNavigateShop}
+        onOpenPlace={onOpenPlace} onOpenShop={onOpenShop}
+        onNavigate={onNavigate} onNavigateShop={onNavigateShop}
         layers={layers}
         onToggleLayer={onToggleLayer}
         expandedLayers={expandedLayers}
@@ -700,13 +699,49 @@ export function MapScreen({
     );
   }
 
+  const aside = (
+  <MapAside
+    wide={wide} open={panelOpen} onOpen={setPanelOpen} search={searchBar}
+    plan={planning.open ? <RoutePanel {...planning.panel} /> : null}
+    frame={frameHeight}
+    topClear={barHeight}
+    stop={sheetStop}
+    onStop={setSheetStop}
+    onPeek={setPeekHeight}
+    header={(
+      <MapSheetHeader
+        drift={driftLayer ? selectedDriftPoint : null}
+        driftFile={driftSnapshot.data ?? null}
+        place={selectedPlace}
+        shop={selectedShop}
+        questCard={questCard}
+        driftMode={driftMode}
+        questMode={questMode}
+        questCount={questsHere.length}
+        placeCount={visible.length}
+        onOpenPlace={onOpenPlace}
+        onOpenShop={onOpenShop}
+        onNavigate={onNavigate}
+        onNavigateShop={onNavigateShop}
+      />
+    )}
+  >
+    {questMode ? questBody : listBody}
+  </MapAside>
+  );
+
   return (
     // overflow: the sheet hangs below this frame; map/sheet.tsx says why it must be cut off.
-    <View style={{ flex: 1, backgroundColor: color.bg, overflow: 'hidden' }} onLayout={(e) => setFrame(Math.round(e.nativeEvent.layout.height))}>
+    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: color.bg, overflow: 'hidden' }}>
+      {wide ? aside : null}
+      <View style={{ flex: 1, overflow: 'hidden' }} onLayout={(e) => setFrame(Math.round(e.nativeEvent.layout.height))}>
       {/* zIndex 0: the map's own layers stack inside it, under the bar and the sheet. */}
       <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: frameHeight, zIndex: 0 }}>
         {mapContent(frameHeight, false)}
       </View>
+
+      {/* The map's own buttons, bottom right, clear of the sheet. */}
+      {satellite2D ? <MapControls {...search.controls} onPlanRoute={planning.start} bottom={bottomClear} /> : null}
 
       <View
         pointerEvents="box-none"
@@ -714,57 +749,22 @@ export function MapScreen({
         style={{ position: 'absolute', top: 0, left: 0, right: 0, ...(bar.panel !== null ? { zIndex: 20, elevation: 20 } : null) }}
       >
         <MapHeader floating mode={mode} onToggleMode={toggleMode} onOpenProfile={onOpenProfile} panel={bar.panel} onPanel={bar.setPanel} />
+        {/* Folded, the column takes the search box with it, so it comes back here. */}
+        {wide && panelOpen ? null : searchBar}
         <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <View pointerEvents="box-none" style={{ flex: 1 }}>
             {hasDiorama ? (
               <ViewChoice activeMapChoice={activeMapChoice} setMapChoice={chooseMap} setSelectedDriftPoint={setSelectedDriftPoint} />
             ) : null}
           </View>
-          <Pressable
-            onPress={() => setExpandedMap(true)}
-            accessibilityRole="button"
-            accessibilityLabel={t({ en: 'Expand map', th: 'ขยายแผนที่', zh: '展开地图' })}
-            style={{
-              // Under the chips, not beside them, where there are four: the row needs the width.
-              ...(hasDiorama ? { position: 'absolute' as const, top: 54, right: 0 } : null),
-              marginRight: gutter, width: 44, height: 44, borderRadius: 14,
-              backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center',
-              borderWidth: 1, borderColor: color.neutral300, ...shadow.sm,
-            }}
-          ><Expand size={19} color={color.brand} /></Pressable>
+          <ExpandMapButton onPress={() => setExpandedMap(true)} underChips={hasDiorama} />
         </View>
       </View>
 
-      <MapSheet
-        frame={frameHeight}
-        topClear={barHeight}
-        stop={sheetStop}
-        onStop={setSheetStop}
-        onPeek={setPeekHeight} foot={SPARKS_FOOT}
-        header={pinCard ? (
-          <View style={{ paddingHorizontal: 12, paddingBottom: 12 }}>{pinCard}</View>
-        ) : questCard ?? (
-          <View style={{ paddingHorizontal: gutter, paddingBottom: 12 }}>
-            <Body size={14} style={{ fontWeight: '700' }}>
-              {driftMode
-                ? t({ en: 'Wind & current around the island', th: 'ลมและกระแสน้ำรอบเกาะ', zh: '海岛周边的风与洋流' })
-                : questMode ? t({
-                  en: `${questsHere.length} quests on the island`,
-                  th: `เควสต์บนเกาะ ${questsHere.length} ภารกิจ`,
-                  zh: `岛上有 ${questsHere.length} 个任务`,
-                }) : t({
-                  en: `${visible.length} places on the map`,
-                  th: `สถานที่บนแผนที่ ${visible.length} แห่ง`,
-                  zh: `地图上有 ${visible.length} 个地点`,
-                })}
-            </Body>
-          </View>
-        )}
-      >
-        {questMode ? questBody : listBody}
-      </MapSheet>
+      {wide ? null : aside}
 
-      {overlays}
+        {overlays}
+      </View>
     </View>
   );
 }

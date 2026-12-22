@@ -31,7 +31,7 @@ import type { CampusBuilding } from '@chivago/core';
 import type { Shop } from '../api/shops.ts';
 import type { Here } from '../state/here.ts';
 import { CHIP, REVEAL_FEATHER, TALE_W, UNPINNED_NOTE, insideSamui, layoutPins, mappable, mistCircles, project, projectArea, servicePoints, tilt } from './map-geometry.ts';
-import { cloudField } from './terrain-style.ts';
+import { cloudField, type FlatBasemap, type FlatMapHandle } from './terrain-style.ts';
 import { useReduceMotion } from './reduce-motion.ts';
 import { color, layout, onFill, radius, shadow } from '../theme/index.ts';
 import { Heading, Label } from './Type.tsx';
@@ -459,6 +459,29 @@ export interface SamuiMapProps {
    */
   inset?: { top: number; bottom: number };
   /**
+   * Somewhere to look at, from the search box above the map.
+   *
+   * Passed straight through to `FlatSatelliteMap`, which is the only map
+   * under here that can fly. `at` is a timestamp so that asking twice for
+   * the same place is two requests; see that file for the rest.
+   */
+  focus?: { lat: number; lng: number; at: number } | null;
+  /**
+   * The ways the router offered that were NOT chosen, drawn behind the one
+   * that was. Flat map only: the other two draw no route lines of their own.
+   */
+  alternates?: [number, number][][];
+  /** Which basemap the flat map wears. Ignored by every other map here. */
+  basemap?: FlatBasemap;
+  /**
+   * The flat map's own handle, for the screen's control stack.
+   *
+   * Separate from `mapRef`, which belongs to the 3D map: they are different
+   * maps with different capabilities, and one ref pointing at whichever
+   * happened to be rendered is how a zoom button ends up doing nothing.
+   */
+  flatMapRef?: React.Ref<FlatMapHandle>;
+  /**
    * This is the map opened full screen, not the one on the tab.
    *
    * NOT `fullScreenControls`, which MapScreen passes to BOTH and which only
@@ -595,6 +618,7 @@ export function SamuiMap(props: SamuiMapProps) {
           fairFocus={props.fairFocus}
           here={props.here ?? null}
           way={props.way ?? null}
+          alternates={props.alternates}
           height={height}
           /*
             The same two the island map is given, and for the same reasons:
@@ -605,6 +629,15 @@ export function SamuiMap(props: SamuiMapProps) {
           compact={compact}
           inset={props.inset}
           expanded={props.expanded}
+          /*
+            Where the search box asked the map to look. Only the flat map
+            answers it today, which is the map the Map tab opens on; the 3D
+            map and the drawn island ignore it rather than pretend, and the
+            screen says so by still opening the card for whatever was picked.
+          */
+          focus={props.focus}
+          basemap={props.basemap}
+          flatMapRef={props.flatMapRef}
         />
       </React.Suspense>
     );

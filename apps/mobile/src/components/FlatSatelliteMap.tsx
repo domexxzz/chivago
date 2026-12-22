@@ -44,8 +44,14 @@ import './maplibre-worker.ts';
 import { piersIn, trapsIn, type Area, type FairLot, type Quest, type QuestProgress, type ScoredPlace } from '@chivago/core';
 import type { Shop } from '../api/shops.ts';
 import { t } from '../i18n/locale.ts';
-import { EXPAND_BUTTON_CLEAR_PX, QUEST_MARK_OFFSET, boundsOf, crowdOffsets, questOffsets, satelliteStyle } from './terrain-style.ts';
-import { MAP_MARKS_CSS, lotMarkEl, pierMarkEl, questMarkEl, stopMarkEl, tagsToKeep, trapMarkEl, type BusStop } from './map-marks.ts';
+import {
+  EXPAND_BUTTON_CLEAR_PX, type FlatBasemap, type FlatMapHandle,
+  boundsOf, crowdOffsets, flatBasemapStyle,
+} from './terrain-style.ts';
+import {
+  CLUSTER, CLUSTER_MAX_ZOOM, CLUSTER_MIN_POINTS, CLUSTER_RADIUS_PX,
+  type ClusterPoint, clusterLabel, clusterRadius, clusterSourceData,
+} from './marker-clusters.ts';
 import { shopMarkerSvg } from './shop-map-marker.tsx';
 import { PLACE_SCORE_CSS, placeMarkerHtml, placeMarkerVisual } from './place-map-marker.tsx';
 
@@ -103,9 +109,43 @@ export interface FlatSatelliteMapProps {
    * MapLibre draws ends up underneath something the app drew.
    */
   inset?: { top: number; bottom: number };
+  /**
+   * Somewhere the screen wants looked at, usually a search result.
+   *
+   * `at` is a timestamp and it is the whole point of the shape: picking the
+   * same pier twice is two requests to look at it, and `{lat, lng}` alone
+   * cannot tell the second one from the first, so the map would sit still
+   * after somebody had panned away and asked again.
+   *
+   * It FLIES rather than jumps. The flight is what says "this is the same
+   * map, moved" instead of "here is a different map", and on an island this
+   * small it costs well under a second.
+   */
+  focus?: { lat: number; lng: number; at: number } | null;
+  /**
+   * Which basemap it wears. See `FlatBasemap` for what each is FOR.
+   *
+   * Changing it swaps the style in place rather than rebuilding the map,
+   * so a traveller who has panned to the far jetty is still looking at the
+   * far jetty afterwards - which is the whole reason somebody switches
+   * basemap mid-look.
+   */
+  /** The ways offered and not taken, drawn muted and dashed under the chosen one. */
+  alternates?: [number, number][][];
+  basemap?: FlatBasemap;
+  /** The screen's own buttons reach the map through this. */
+  flatMapRef?: React.Ref<FlatMapHandle>;
   /** Told when MapLibre could not start, so the screen can fall back. */
   onFail?: (reason: string) => void;
 }
+
+/**
+ * How close the map goes when it is sent somewhere.
+ *
+ * Close enough that the pin's neighbours are distinguishable, not so close
+ * that the photograph turns to mush and nothing around it is recognisable.
+ */
+export const FOCUS_ZOOM = 16;
 
 /**
  * The hour the labels are lit for.
@@ -128,6 +168,8 @@ const BOUNDS_SLACK = 0.1;
 /** The ids this map's own route layers use, prefixed so the style cannot collide. */
 export const FLAT_ROUTE = {
   source: 'cg-flat-way', casing: 'cg-flat-way-casing', line: 'cg-flat-way-line',
+  /** The ways the router offered that were not chosen. */
+  others: 'cg-flat-way-others', othersLine: 'cg-flat-way-others-line',
 } as const;
 
 /**
@@ -138,6 +180,17 @@ export const FLAT_ROUTE = {
  */
 const ROUTE_CASING = '#07243A';
 const ROUTE_LINE = '#15C8D8';
+/**
+ * A WAY THAT WAS OFFERED AND NOT TAKEN.
+ *
+ * The chosen route's own colours, held back: the same dark casing so it
+ * still reads over sand and over forest, and the bright line dropped to a
+ * grey that cannot be mistaken for the one being followed. Two cyan lines
+ * on one map is a traveller choosing which to walk by guessing.
+ */
+const ALTERNATE_LINE = '#8FA8B4';
+/** The group disc. The app's own deep brand blue, so it is read as ours. */
+const CLUSTER_FILL = '#07243A';
 
 const MARKER_CSS = `
 ${PLACE_SCORE_CSS}
@@ -166,9 +219,11 @@ ${MAP_MARKS_CSS}
   align-items:center;justify-content:center;cursor:pointer}
 .cg-flat-pin img{width:18px;height:18px;display:block}
 .cg-flat-pin:focus-visible{outline:3px solid #15C8D8;outline-offset:2px}
-/* The island map's two rings, in this map's size: a story, and a concierge pick. */
-.cg-flat-pin.cg-storied{box-shadow:0 0 0 3px #F2B84B,0 2px 6px rgba(7,36,58,.45)}
-.cg-flat-pin.cg-recommended{box-shadow:0 0 0 3px #F2B84B,0 0 0 6px rgba(255,255,255,.9),0 3px 8px rgba(7,36,58,.5)}
+.cg-flat-cluster{width:var(--cluster-size,36px);height:var(--cluster-size,36px);border-radius:50%;
+  background:#07243A;border:2px solid #FFFFFF;box-shadow:0 2px 6px rgba(7,36,58,.45);
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+  color:#FFFFFF;font-weight:700;font-size:13px;line-height:1}
+.cg-flat-cluster:focus-visible{outline:3px solid #15C8D8;outline-offset:2px}
 .cg-flat-here{width:18px;height:18px;border-radius:50%;background:#15C8D8;
   border:3px solid #FFFFFF;box-shadow:0 0 0 2px rgba(7,36,58,.35)}
 `;
@@ -190,6 +245,13 @@ export function FlatSatelliteMap(props: FlatSatelliteMapProps) {
   const { area, height } = props;
   const hour = props.hour ?? DEFAULT_HOUR;
 
+  React.useImperativeHandle(props.flatMapRef, () => ({
+    zoomIn: () => map.current?.zoomIn(),
+    zoomOut: () => map.current?.zoomOut(),
+    resetNorth: () => map.current?.resetNorth(),
+    recentre: () => map.current?.fitBounds(boundsOf(area.bbox), { padding: 24, bearing: 0, pitch: 0 }),
+  }), [area.bbox]);
+
   React.useEffect(() => {
     const holderEl = holder.current;
     if (!holderEl || map.current) return undefined;
@@ -197,7 +259,7 @@ export function FlatSatelliteMap(props: FlatSatelliteMapProps) {
     try {
       m = new MapLibreMap({
         container: holderEl,
-        style: satelliteStyle(hour),
+        style: flatBasemapStyle(props.basemap ?? 'hybrid', hour),
         /*
           FITTED TO THE AREA, not parked at a zoom somebody liked once.
 
@@ -284,7 +346,15 @@ export function FlatSatelliteMap(props: FlatSatelliteMapProps) {
       to north once rotation is allowed, and MapLibre reveals it only once
       the map has actually been turned.
     */
-    if (!latest.current.compact) {
+    /*
+      AND NOT WHERE THE SCREEN DRAWS ITS OWN EITHER. A `flatMapRef` is the
+      screen saying it has a control stack of its own and this map's handle
+      is wired to it (`map-controls.tsx`), which means a MapLibre group here
+      would be a SECOND plus, minus and compass in a different corner, doing
+      the same four things. That is the exact fault this map was already
+      carrying in its top right, one corner along.
+    */
+    if (!latest.current.compact && !latest.current.flatMapRef) {
       m.addControl(new NavigationControl({ showZoom: true, showCompass: true, visualizePitch: false }), 'top-right');
     }
 
@@ -306,6 +376,20 @@ export function FlatSatelliteMap(props: FlatSatelliteMapProps) {
 
     const onLoad = () => {
       ready.current = true;
+      addClusterLayers(m);
+      /*
+        WHICH PINS ARE STILL ON THEIR OWN is a question only the source can
+        answer, and only once it has tiled the current view - so it is asked
+        again every time the map settles, and never while it is moving. The
+        markers are rebuilt from that answer; see `drawPins`.
+      */
+      m.on('moveend', () => { if (ready.current) drawPins(m, markers, latest.current); });
+      m.on('sourcedata', (event: { sourceId?: string; isSourceLoaded?: boolean }) => {
+        if (event.sourceId === CLUSTER.source && event.isSourceLoaded && ready.current) {
+          drawPins(m, markers, latest.current);
+        }
+      });
+
       /*
         MapLibre's compact attribution opens itself on first load and stays
         open - a 500-pixel line of credits across the bottom of the map. The
@@ -349,8 +433,57 @@ export function FlatSatelliteMap(props: FlatSatelliteMapProps) {
 
   React.useEffect(() => {
     const m = map.current;
-    if (m && ready.current) drawRoute(m, props.way ?? null);
-  }, [props.way]);
+    if (!m || !ready.current) return;
+    // The alternatives first: they belong under the chosen line.
+    drawAlternates(m, props.alternates ?? []);
+    drawRoute(m, props.way ?? null);
+  }, [props.way, props.alternates]);
+
+  /*
+    A DIFFERENT BASEMAP, ON THE SAME MAP.
+
+    `setStyle` replaces every source and layer the style owns, which includes
+    the two this file added itself - the clustering index and the route. Both
+    are put back on the next `styledata`, and the HTML markers are untouched
+    because they are elements parented to the map's container rather than
+    anything the style knows about.
+
+    Not keyed on `hour`: the map is rebuilt when the hour changes (see the
+    effect above), and running both would swap the style of a map that is
+    being thrown away.
+  */
+  const basemap = props.basemap ?? 'hybrid';
+  const firstBasemap = React.useRef(basemap);
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || basemap === firstBasemap.current) return;
+    firstBasemap.current = basemap;
+    m.setStyle(flatBasemapStyle(basemap, hour));
+    m.once('styledata', () => {
+      if (!map.current) return;
+      addClusterLayers(m);
+      drawAlternates(m, latest.current.alternates ?? []);
+      drawRoute(m, latest.current.way ?? null);
+      drawPins(m, markers, latest.current);
+    });
+  }, [basemap, hour]);
+
+  /*
+    SOMEWHERE TO LOOK AT, from the search box above the map.
+
+    Keyed on `focus.at` ALONE. Keying on the coordinates would make picking
+    the same result twice a no-op, which is exactly the case somebody hits
+    after panning away and searching for it again; and the map's own bounds
+    (`maxBounds`, set when it was built) already refuse a destination off the
+    area, so a coordinate typed into the box can move the view but cannot
+    take it somewhere this map was never meant to go.
+  */
+  React.useEffect(() => {
+    const m = map.current;
+    const to = props.focus;
+    if (!m || !ready.current || !to) return;
+    m.flyTo({ center: [to.lng, to.lat], zoom: Math.max(m.getZoom(), FOCUS_ZOOM), speed: 1.4 });
+  }, [props.focus?.at]);
 
   return (
     <View style={{ height, overflow: 'hidden' }}>
@@ -404,6 +537,154 @@ function drawRoute(m: MapLibreMap, way: readonly [number, number][] | null) {
   } as never, before);
 }
 
+
+/**
+ * The source that does the grouping. It draws NOTHING.
+ *
+ * MapLibre would happily draw the groups as a circle layer and that was the
+ * first version. It was dropped because a circle layer is painted into the
+ * WebGL canvas: it has no element, so it cannot be tabbed to, cannot carry
+ * an accessible name, and cannot be pressed by anything but a pointer. Every
+ * other pin on this map is an HTML marker with an `aria-label` and a key
+ * handler, and a map where two thirds of what is on screen is reachable by
+ * keyboard and the rest is not is worse than one where none of it is.
+ *
+ * So the source is used purely as an INDEX - a real supercluster, which is
+ * the part worth having - and `drawPins` asks it what it grouped and draws
+ * the answer with the same kind of element as everything else.
+ *
+ * Added once, on load, with an empty collection: `drawPins` fills it.
+ */
+function addClusterLayers(m: MapLibreMap) {
+  if (m.getSource(CLUSTER.source)) return;
+  m.addSource(CLUSTER.source, {
+    type: 'geojson',
+    data: clusterSourceData([]),
+    cluster: true,
+    clusterRadius: CLUSTER_RADIUS_PX,
+    clusterMaxZoom: CLUSTER_MAX_ZOOM,
+    clusterMinPoints: CLUSTER_MIN_POINTS,
+  } as never);
+  /*
+    AN INVISIBLE LAYER, AND IT IS NOT DEAD CODE.
+
+    MapLibre only tiles a source that a LAYER asks for. With no layer on it
+    the index was built and then never queried into existence: every
+    `querySourceFeatures` came back empty, which this file reads as "cannot
+    answer yet", so every pin was drawn on its own and nothing was ever
+    grouped. That is exactly what it looked like on screen.
+
+    So one circle layer exists purely to make the source real. It draws
+    nothing - radius and opacity are both zero - because the groups are drawn
+    as HTML, for the reasons above.
+  */
+  m.addLayer({
+    id: CLUSTER.probe,
+    type: 'circle',
+    source: CLUSTER.source,
+    paint: { 'circle-radius': 0, 'circle-opacity': 0 },
+  } as never);
+}
+
+/**
+ * A group pressed opens it, rather than selecting one of the things inside.
+ *
+ * The source knows the exact zoom at which this particular group comes
+ * apart, so that is where the map goes - one press, and what was under the
+ * disc is on screen. Guessing a zoom instead would sometimes land on the
+ * same disc again, which reads as a map that ignored the press.
+ */
+function openCluster(m: MapLibreMap, clusterId: number, centre: [number, number]) {
+  const source = m.getSource(CLUSTER.source) as GeoJSONSource | undefined;
+  void source?.getClusterExpansionZoom(clusterId).then((zoom: number) => {
+    m.easeTo({ center: centre, zoom });
+  }).catch(() => {
+    /*
+      The index moved under us - the pins changed between the press and the
+      answer. One zoom in is still the right direction and is never worse
+      than doing nothing, which is what a press must never do.
+    */
+    m.easeTo({ center: centre, zoom: m.getZoom() + 1 });
+  });
+}
+
+/** One group the source made, ready to be drawn. */
+interface DrawnCluster { id: number; count: number; at: [number, number] }
+
+/**
+ * WHAT THE SOURCE DID WITH THE PINS, for the view that is on screen.
+ *
+ * `null` means the question could not be answered yet - the source has not
+ * tiled this view - and that is NOT the same as "it grouped nothing".
+ * Answering it as an empty result would blank every pin on the map for a
+ * frame, so the caller draws them all and asks again when the source settles.
+ *
+ * Groups are de-duplicated by cluster id: `querySourceFeatures` answers per
+ * TILE, and one group that straddles a tile edge comes back twice.
+ */
+function grouping(m: MapLibreMap): { lone: Set<string>; clusters: DrawnCluster[] } | null {
+  if (!m.getSource(CLUSTER.source)) return null;
+  const features = m.querySourceFeatures(CLUSTER.source);
+  if (features.length === 0) return null;
+  const lone = new Set<string>();
+  const clusters = new Map<number, DrawnCluster>();
+  for (const feature of features) {
+    const props = feature.properties ?? {};
+    const at = (feature.geometry as { coordinates?: [number, number] }).coordinates;
+    if (props.cluster && at) {
+      const id = Number(props.cluster_id);
+      const count = Number(props.point_count);
+      if (Number.isFinite(id) && Number.isFinite(count)) clusters.set(id, { id, count, at });
+    } else if (typeof props.cgId === 'string') {
+      lone.add(props.cgId);
+    }
+  }
+  return { lone, clusters: [...clusters.values()] };
+}
+
+/**
+ * The ways the router offered and the traveller did not take.
+ *
+ * Drawn UNDER the chosen one - added before it in `onLoad`, and refreshed
+ * in place after - so that where two ways share a stretch of road the line
+ * being followed is the one on top. The other order makes the followed
+ * route disappear at exactly the junctions where it matters.
+ */
+function drawAlternates(m: MapLibreMap, lines: [number, number][][]) {
+  const data = {
+    type: 'FeatureCollection' as const,
+    features: lines
+      .filter((line) => line.length >= 2)
+      .map((line) => ({
+        type: 'Feature' as const,
+        properties: {},
+        geometry: { type: 'LineString' as const, coordinates: line },
+      })),
+  };
+  const existing = m.getSource(FLAT_ROUTE.others) as GeoJSONSource | undefined;
+  if (existing) { existing.setData(data as never); return; }
+  if (data.features.length === 0) return;
+  m.addSource(FLAT_ROUTE.others, { type: 'geojson', data } as never);
+  /*
+    Below the chosen route's own layers where they exist, and below the
+    names either way.
+  */
+  const before = m.getLayer(FLAT_ROUTE.casing)
+    ? FLAT_ROUTE.casing
+    : (m.getLayer('place-labels') ? 'place-labels' : undefined);
+  m.addLayer({
+    id: FLAT_ROUTE.othersLine, type: 'line', source: FLAT_ROUTE.others,
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': ALTERNATE_LINE,
+      'line-width': 5,
+      'line-opacity': 0.85,
+      // Dashed, so it is not another solid route but an OFFER of one.
+      'line-dasharray': [1.6, 1.2],
+    },
+  } as never, before);
+}
+
 /**
  * The places, the shops and the traveller, as HTML markers.
  *
@@ -411,6 +692,12 @@ function drawRoute(m: MapLibreMap, way: readonly [number, number][] | null) {
  * this project uses for a pin - down to the same `placeMarkerHtml`. One look
  * for a pin wherever it is drawn, and a category colour that cannot be right
  * on the island and wrong here.
+ *
+ * ONLY THE ONES THAT ARE ON THEIR OWN. Everything pinnable also goes into the
+ * clustering source, and whatever that source has swept into a group is drawn
+ * by the disc instead - see `marker-clusters.ts`. Where the source cannot
+ * answer yet, every pin is drawn: a blank map is a worse wrong answer than a
+ * crowded one, and the next `sourcedata` settles it.
  */
 function drawPins(
   m: MapLibreMap,
@@ -420,11 +707,39 @@ function drawPins(
   for (const marker of markers.current) marker.remove();
   markers.current = [];
 
+  const points: ClusterPoint[] = [
+    ...(props.places ?? [])
+      .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng))
+      .map((p) => ({ id: p.id, kind: 'place' as const, lat: p.lat, lng: p.lng })),
+    ...(props.shops ?? [])
+      .filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng))
+      .map((s) => ({ id: s.id, kind: 'shop' as const, lat: s.lat as number, lng: s.lng as number })),
+  ];
+  const source = m.getSource(CLUSTER.source) as GeoJSONSource | undefined;
+  source?.setData(clusterSourceData(points) as never);
+  const grouped = grouping(m);
+  const alone = (id: string) => grouped === null || grouped.lone.has(id);
+
   const pin = (className: string, html: string, label: string, onPress: (() => void) | null) => {
     const el = document.createElement('div');
     el.className = className;
-    el.innerHTML = html;
+    /*
+      A GROUP'S CONTENT IS A NUMBER, NOT MARKUP. Everything else here is an
+      SVG this project wrote, which is why `innerHTML` is used at all; a
+      count comes from data and goes in as TEXT, so that no value arriving
+      from a source can ever be parsed as markup.
+    */
+    if (className === 'cg-flat-cluster') el.textContent = html;
+    else el.innerHTML = html;
     el.setAttribute('aria-label', label);
+    /*
+      HOVER SAYS THE NAME. A pin is a coloured disc with a category glyph in
+      it, which says what KIND of thing is there and not which one - and on a
+      pointer device the cheapest way to answer "which one" is the pointer
+      already sitting on it. The same string the screen reader gets, so the
+      two can never say different things about the same pin.
+    */
+    el.title = label;
     if (onPress) {
       el.setAttribute('role', 'button');
       el.tabIndex = 0;
@@ -449,8 +764,8 @@ function drawPins(
 
   for (const place of props.places ?? []) {
     if (!Number.isFinite(place.lat) || !Number.isFinite(place.lng)) continue;
-    const ring = props.highlightedPlaceIds?.has(place.id) ? ' cg-recommended' : props.storied?.has(place.id) ? ' cg-storied' : '';
-    const el = pin(`cg-flat-pin${ring}`, placeMarkerHtml(place), t(place.name), () => props.onSelect?.(place));
+    if (!alone(place.id)) continue;
+    const el = pin('cg-flat-pin', placeMarkerHtml(place), t(place.name), () => props.onSelect?.(place));
     el.style.setProperty('--marker-colour', placeMarkerVisual(place).colour);
     markers.current.push(
       new Marker({ element: el, offset: nudge.get(place.id) ?? [0, 0] })
@@ -460,6 +775,7 @@ function drawPins(
 
   for (const shop of props.shops ?? []) {
     if (!Number.isFinite(shop.lat) || !Number.isFinite(shop.lng)) continue;
+    if (!alone(shop.id)) continue;
     const el = pin(
       'cg-flat-pin', shopMarkerSvg(shop.category), `${shop.category}: ${shop.name}`,
       props.onSelectShop ? () => props.onSelectShop?.(shop) : null,
@@ -470,6 +786,22 @@ function drawPins(
   }
 
   drawGroundMarks(m, markers, props);
+
+  /*
+    THE GROUPS, as discs with a number on them.
+
+    After the pins and before the traveller: a disc that covered "you are
+    here" would hide the one pin somebody is navigating by, and a pin that
+    covered a disc would hide the fact that eleven more are underneath.
+  */
+  for (const group of grouped?.clusters ?? []) {
+    const el = pin(
+      'cg-flat-cluster', String(group.count), clusterLabel(group.count, t),
+      () => openCluster(m, group.id, group.at),
+    );
+    el.style.setProperty('--cluster-size', `${clusterRadius(group.count) * 2}px`);
+    markers.current.push(new Marker({ element: el }).setLngLat(group.at).addTo(m));
+  }
 
   /*
     YOU ARE HERE. Drawn last so it sits over the places: on a map somebody is

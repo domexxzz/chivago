@@ -341,10 +341,61 @@ export function NearYou({
 }) {
   if (places.length === 0) return null;
   const near = nearestFirst(places, here).slice(0, limit);
+
+  /*
+    A DISTANCE THAT IS THE SAME ON EVERY ROW TELLS NOBODY ANYTHING.
+
+    Ko Sichang is four kilometres long. Read from the mainland - or from
+    anywhere else somebody opens this app before they travel - every place
+    on it rounds to the SAME number, and the list said "Nearest to you" over
+    four rows all reading "234 km south-west". That is not a near list; it
+    is one fact about where the reader is, printed four times, in the place
+    where four different facts about the island should be.
+
+    So the rows are measured first and the answer is read off them: if the
+    distances cannot tell two places apart, they are said ONCE, above, as
+    what they actually are - how far away the whole area is - and the rows
+    go back to being the list of what is in it.
+  */
+  const ways = near.map((place) => (here ? wayThere(here, place) : null));
+  const lines = ways.map((way) => {
+    if (!way) return null;
+    if (way.arrived) return t(strings.place.arrived);
+    /*
+      The walk is quoted only when walking is a real choice - the same rule
+      `GettingThere` follows, and for the same reason: "about 105 min on
+      foot" beside eight kilometres is not information anybody can act on,
+      on this island in this heat.
+    */
+    return t(strings.place.away(t(way.distance), t(way.direction)))
+      + (way.walkable ? ` · ${t(strings.place.onFoot(way.minutesOnFoot))}` : '');
+  });
+
+  /*
+    THE TEST IS THE SPREAD, NOT THE DISTANCE, because a kilometre means a
+    different thing at each end. Standing on the pier, the far end of the
+    island is two kilometres away and that is the whole island: the rows
+    rank. Read from the mainland, those same two kilometres are the
+    difference between 233 and 235, which ranks nothing - the reader cannot
+    act on being two kilometres closer to one of four places all a ferry
+    ride away, and the rows were sorted by a number that is really the same
+    number four times.
+
+    A quarter is the line: the nearest place has to be meaningfully nearer
+    than the furthest, measured against how far away they all are. Standing
+    among them the nearest is often metres off and the test is trivially
+    met; from outside the area it never is.
+  */
+  const nearestWay = ways[0];
+  const furthestWay = ways[ways.length - 1];
+  const tellsThemApart = !!nearestWay && !!furthestWay && lines.length > 1
+    && furthestWay.metres - nearestWay.metres > nearestWay.metres / 4;
+  const faraway = here !== null && !tellsThemApart ? lines[0] : null;
+
   return (
     <View style={{ paddingHorizontal: gutter, paddingTop: 14 }}>
       <Label size={10} tracking={0.14} colour={color.brand}>
-        {here
+        {here && tellsThemApart
           ? t({ en: 'Nearest to you', th: 'ใกล้คุณที่สุด', zh: '离你最近' })
           : t({ en: 'Places in this area', th: 'สถานที่ในพื้นที่นี้', zh: '该区域的地点' })}
       </Label>
@@ -356,20 +407,15 @@ export function NearYou({
         </Body>
       )}
 
-      {near.map((place) => {
-        const way = here ? wayThere(here, place) : null;
-        /*
-          The walk is quoted only when walking is a real choice - the same
-          rule `GettingThere` follows, and for the same reason: "about 105
-          min on foot" beside eight kilometres is not information anybody
-          can act on, on this island in this heat.
-        */
-        const line = way
-          ? way.arrived
-            ? t(strings.place.arrived)
-            : `${t(strings.place.away(t(way.distance), t(way.direction)))}`
-              + (way.walkable ? ` · ${t(strings.place.onFoot(way.minutesOnFoot))}` : '')
-          : null;
+      {/* And how far the whole area is, when that is all the fix can say. */}
+      {faraway ? (
+        <Body size={13} colour={color.neutral700} style={{ marginTop: 4 }}>
+          {faraway}
+        </Body>
+      ) : null}
+
+      {near.map((place, index) => {
+        const line = tellsThemApart ? lines[index] ?? null : null;
         return (
           <Pressable
             key={place.id}

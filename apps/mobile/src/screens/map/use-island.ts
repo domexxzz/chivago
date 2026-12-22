@@ -7,13 +7,13 @@ import type { MapChoice } from './view-choice.tsx';
 import { loadRoadStyle, rememberRoadStyle, rememberedRoadStyle, type RoadStyle } from '../../state/map-style.ts';
 
 /**
- * THE ISLAND OPENS FIRST. The road map did, and on it 38 pins shared one small
- * island: 13 could be tapped, the rest lay under another pin. The island names
- * the places people come for and can be pressed anywhere it does.
+ * THE FLAT MAP OPENS FIRST, and it is the one the menu now opens on.
  *
- * The road map still opens by itself when it is the better answer, which is
- * what `roadsFirst` says: a way is being shown, the concierge has marked places
- * on it, or there is no signal. And when the island could not be drawn.
+ * The island opened before it, because the road map had opened before THAT and
+ * on it 38 pins shared one small island: 13 could be tapped, the rest lay under
+ * another pin. The island answered that by naming the places people come for
+ * and being pressable anywhere it does. It is still here and still does; it is
+ * no longer offered. `activeMapChoice` below carries the rest of that history.
  *
  * Null means not chosen. An explicit choice wins, and it resets with the area:
  * a choice about Ko Sichang says nothing about Samui. Only Ko Sichang has an
@@ -55,8 +55,21 @@ export function useMapChoice(areaKey: string, offline: boolean, roadsFirst: bool
 
   const hasDiorama = areaKey === 'koh-sichang';
   const noIsland = offline || islandFailed;
-  const kept: MapChoice | null = remembered === 'map2d' && offline ? 'map' : remembered;
-  const activeMapChoice: MapChoice = hasDiorama ? (mapChoice ?? kept ?? (roadsFirst || noIsland ? 'map' : 'island')) : 'map';
+  /**
+   * 2D OPENS, ALWAYS - the flat map over the satellite photograph.
+   *
+   * The island used to open, with the road map taking over when a way was
+   * being drawn, when the concierge had marked places, or when the island
+   * could not be drawn at all; that is what `roadsFirst` and `offline` were
+   * weighed for. Neither question is asked any more, because the style menu
+   * offers the two road maps and nothing else (`view-choice.tsx`), so the
+   * weighing has nothing left to choose BETWEEN.
+   *
+   * Both arguments stay in the signature, and `offline` still decides whether
+   * quests have an island to stand on. The styles they served are hidden, not
+   * deleted; put one back on the menu and this line is where it opens again.
+   */
+  const activeMapChoice: MapChoice = hasDiorama ? (mapChoice ?? 'map2d') : 'map';
   const questMode = hasDiorama && activeMapChoice === 'quests';
   return {
     hasDiorama, activeMapChoice, setMapChoice: chooseMap, questMode, onIslandFail,

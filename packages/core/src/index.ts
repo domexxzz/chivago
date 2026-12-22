@@ -64,6 +64,7 @@ export * from './scrap-buyer.ts';
 export * from './wayfinding.ts';
 export {
   ROUTER, ROUTE_MAX_M, beyondRouter, decodePolyline, detourRatio, formatDuration, parseRoute,
+  parseRouteChoices, routePlanUrl,
   routeRefusal, routeRequestUrl,
   type Route, type RouteMode, type RouteRefusal,
 } from './routing.ts';
