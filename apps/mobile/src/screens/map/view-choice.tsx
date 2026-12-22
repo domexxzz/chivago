@@ -8,6 +8,9 @@
  * top of the map: every line it takes is a line of island nobody can see. A
  * closed menu costs one line and says which style is on; the row cost two and
  * said the same thing.
+ *
+ * TWO OF THE FIVE ARE OFFERED. See `HIDDEN` below for which three are not and
+ * why they are still written down here.
  */
 
 import React from 'react';
@@ -80,6 +83,24 @@ const STYLES = [
   },
 ];
 
+/**
+ * TAKEN OFF THE MENU, NOT OUT OF THE CODE.
+ *
+ * The map was asked to offer the two road maps and nothing else. The three
+ * styles named here still work in full - `use-island.ts` still answers for
+ * them, the island still draws, the drift still runs, and every test that
+ * holds them honest still passes. They are simply not offered. Deleting them
+ * would have thrown all of that away to arrive at the same screen, and the
+ * screen is the only thing that was asked to change.
+ *
+ * To put one back: take its value out of this set. Nothing else moves. That
+ * is the whole reason it is a set of values and not three deletions.
+ */
+const HIDDEN: ReadonlySet<MapChoice> = new Set<MapChoice>(['island', 'quests', 'drift']);
+
+/** What the menu lists. `STYLES` stays whole, because it is what NAMES a style. */
+const OFFERED = STYLES.filter((style) => !HIDDEN.has(style.value));
+
 const MENU_TITLE = { en: 'Map style', th: 'สไตล์แผนที่', zh: '地图样式' };
 const SOON = { en: 'Soon', th: 'เร็วๆ นี้', zh: '即将推出' };
 
@@ -89,7 +110,13 @@ export function ViewChoice({ activeMapChoice, setMapChoice, setSelectedDriftPoin
   setSelectedDriftPoint: (point: CoastalDriftPoint | null) => void;
 }) {
   const [open, setOpen] = React.useState(false);
-  const current = STYLES.find((style) => style.value === activeMapChoice) ?? STYLES[2];
+  /*
+    Looked up in STYLES, not in OFFERED: a style that is not on the menu can
+    still be the one being drawn (`use-island.ts` falls back to 3D where there
+    is no island), and the button has to name whatever that is. Naming it from
+    the shortened list would have had the button lie about the screen.
+  */
+  const current = STYLES.find((style) => style.value === activeMapChoice) ?? OFFERED[0];
   const CurrentIcon = current.Icon;
 
   const choose = (value: MapChoice) => {
@@ -149,7 +176,7 @@ export function ViewChoice({ activeMapChoice, setMapChoice, setSelectedDriftPoin
             backgroundColor: color.surface, ...shadow.card,
           }}
         >
-          {STYLES.map(({ value, Icon, label, spoken }) => {
+          {OFFERED.map(({ value, Icon, label, spoken }) => {
             const on = value === activeMapChoice;
             const notReady = value === 'map2d' && !MAP_2D_READY;
             return (

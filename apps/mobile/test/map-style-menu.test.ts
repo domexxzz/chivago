@@ -9,6 +9,12 @@
  * behind it exists, so the menu can say "2D" while the screen draws the 3D
  * map. That gap is only safe while the screen admits it, and these tests hold
  * the admission in place.
+ *
+ * THE MENU NOW OFFERS TWO OF THE FIVE. Places, quests and the current were
+ * taken off it and NOT deleted, so these tests check both halves of that: the
+ * three are absent from the menu, and they are still written down in the file
+ * that names them. A test that only checked the menu would pass just as well
+ * if somebody deleted them, which is the thing that was not asked for.
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -76,21 +82,53 @@ describe('what the menu shows before it is opened', () => {
     assert.doesNotMatch(shown, /เควสต์|Quests/);
   });
 
-  test('it shows whichever style is active, not always the map', () => {
+  test('IT NAMES A STYLE EVEN AFTER THAT STYLE LEFT THE MENU', () => {
+    /*
+      These two are no longer offered, and the button must still name them,
+      because being off the menu is not the same as being off the screen:
+      anything that sets one leaves the map drawing it. A button that read its
+      name from the shortened list would have lied about the map underneath.
+    */
     assert.match(texts(mount('drift')), /กระแสน้ำ|Current/);
     assert.match(texts(mount('island')), /สถานที่|Places/);
   });
 });
 
 describe('what it offers when opened', () => {
-  test('ALL FIVE STYLES, THE TWO MAPS NAMED 3D AND 2D', () => {
+  test('THE TWO ROAD MAPS, NAMED 3D AND 2D, AND NOTHING ELSE', () => {
     const tree = mount('map');
     openMenu(tree);
     const shown = texts(tree);
-    for (const style of [/สถานที่|Places/, /เควสต์|Quests/, /แผนที่ 3D|Map 3D/, /แผนที่ 2D|Map 2D/, /กระแสน้ำ|Current/]) {
+    for (const style of [/แผนที่ 3D|Map 3D/, /แผนที่ 2D|Map 2D/]) {
       assert.match(shown, style);
     }
-    assert.equal(items(tree).length, 5);
+    assert.equal(items(tree).length, 2);
+  });
+
+  test('AND THE OTHER THREE ARE NOT ON IT', () => {
+    const tree = mount('map');
+    openMenu(tree);
+    const shown = texts(tree);
+    for (const gone of [/สถานที่|Places/, /เควสต์|Quests/, /กระแสน้ำ|Current/]) {
+      assert.doesNotMatch(shown, gone);
+    }
+  });
+
+  test('TAKEN OFF THE MENU, NOT OUT OF THE CODE', () => {
+    /*
+      The whole point of hiding them behind a set is that putting one back is
+      one deletion from that set. Read as source, because a list filtered at
+      module load cannot be asked afterwards what it dropped.
+    */
+    const source = readFileSync(
+      fileURLToPath(new URL('../src/screens/map/view-choice.tsx', import.meta.url)), 'utf8',
+    );
+    assert.match(source, /HIDDEN[^=]*=\s*new Set<MapChoice>\(\['island', 'quests', 'drift'\]\)/,
+      'the three must be hidden by name, in one place');
+    for (const kept of [/value: 'island' as const/, /value: 'quests' as const/, /value: 'drift' as const/]) {
+      assert.match(source, kept, 'and must still be declared, icon and all three languages intact');
+    }
+    assert.match(source, /OFFERED = STYLES\.filter/, 'the menu lists what is left, it does not hold its own list');
   });
 
   test('choosing a style reports it and clears any drift point', () => {
@@ -105,16 +143,16 @@ describe('what it offers when opened', () => {
       }));
     });
     openMenu(tree);
-    act(() => { itemLabelled(tree, /กระแสน้ำ|Wind & current/).props.onPress(); });
-    assert.deepEqual(chosen, ['drift']);
+    act(() => { itemLabelled(tree, /สองมิติ|Road map, flat/).props.onPress(); });
+    assert.deepEqual(chosen, ['map2d']);
     assert.equal(cleared, 1, 'a point picked on the old style must not survive the switch');
   });
 
   test('picking one shuts the menu', () => {
     const tree = mount('map');
     openMenu(tree);
-    assert.equal(items(tree).length, 5);
-    act(() => { itemLabelled(tree, /สถานที่บนเกาะ|Places on the island/).props.onPress(); });
+    assert.equal(items(tree).length, 2);
+    act(() => { itemLabelled(tree, /สองมิติ|Road map, flat/).props.onPress(); });
     assert.equal(tree.root.findAll((n) => n.props.accessibilityRole === 'menuitem').length, 0);
   });
 

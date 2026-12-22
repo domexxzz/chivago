@@ -15,6 +15,7 @@ import { SamuiMap } from '../src/components/SamuiMap.tsx';
 import { IslandDiorama } from '../src/components/IslandDiorama.tsx';
 import { settleStop, sheetHeights } from '../src/screens/map/sheet.tsx';
 import { mountScreen, server } from './interact.ts';
+import { chooseMapStyle } from './choose-map-style.ts';
 import { __setAreaForTests } from '../src/state/area.ts';
 
 const noop = () => {};
@@ -81,8 +82,22 @@ describe('the Map tab opens on the map', () => {
   const roads = (ui: Awaited<ReturnType<typeof open>>) =>
     ui.root.findAllByType(SamuiMap).map((n) => n.props as unknown as { interactive?: boolean; quests: unknown[] });
 
-  test('Ko Sichang opens on the island, with places and no quest among them', async () => {
+  test('KO SICHANG OPENS ON THE FLAT MAP, NOT THE ISLAND DRAWING', async () => {
+    /*
+      It opened on the island, and before that on the road map. The style menu
+      now offers the two road maps alone, so the flat one is what a traveller
+      meets; the island is still drawn, just no longer first. The next test
+      is the one that still asks what it draws.
+    */
     const ui = await open('koh-sichang');
+    assert.equal(island(ui).length, 0, 'the drawing must not be what loads');
+    assert.equal(roads(ui).length, 1, 'the map that loads is a MapLibre one');
+    ui.unmount();
+  });
+
+  test('and the island, when it is chosen, carries places and no quest', async () => {
+    const ui = await open('koh-sichang');
+    await chooseMapStyle(ui, 'island');
     assert.equal(island(ui)[0]?.kind, 'places');
     assert.ok(!ui.labels().some((l) => /Sichang Explorer/.test(l)), 'a quest is mixed in with the places');
     ui.unmount();
@@ -91,8 +106,7 @@ describe('the Map tab opens on the map', () => {
   test('quests have the island to themselves, and open from the list under it', async () => {
     const opened: string[] = [];
     const ui = await open('koh-sichang', { onOpenQuest: (id: string) => opened.push(id) });
-    await ui.press(/^Map style/);
-    await ui.press('Quests on the island');
+    await chooseMapStyle(ui, 'quests');
     assert.equal(island(ui)[0]?.kind, 'quests');
     assert.deepEqual(island(ui)[0]?.pins.map((p) => p.id), ['q-sg-explorer']);
     await ui.press('Sichang Explorer, +150 XP');
@@ -102,8 +116,7 @@ describe('the Map tab opens on the map', () => {
 
   test('a quest pin tapped on the full-screen island shows its quests', async () => {
     const ui = await open('koh-sichang');
-    await ui.press(/^Map style/);
-    await ui.press('Quests on the island');
+    await chooseMapStyle(ui, 'quests');
     await ui.press('Expand map');
     const reward = () => ui.labels().filter((l) => l === 'Sichang Explorer, +150 XP').length;
     const before = reward();
@@ -128,12 +141,14 @@ describe('the Map tab opens on the map', () => {
 
   test('an island that cannot be drawn gives way to the road map', async () => {
     const ui = await open('koh-sichang');
+    // Asked for first: the island is no longer what opens, so there is nothing
+    // to fail until somebody chooses it.
+    await chooseMapStyle(ui, 'island');
     await act(async () => { island(ui)[0]!.onFail(); });
     assert.equal(roads(ui).length, 1);
     assert.equal(island(ui).length, 0);
     // And asking for it again tries again, then gives way again.
-    await ui.press(/^Map style/);
-    await ui.press('Places on the island');
+    await chooseMapStyle(ui, 'island');
     assert.equal(island(ui).length, 1);
     await act(async () => { island(ui)[0]!.onFail(); });
     assert.equal(island(ui).length, 0);
