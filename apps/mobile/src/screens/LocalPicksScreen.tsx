@@ -1,14 +1,14 @@
 /**
  * Local Picks is intentionally category-first.
  *
- * The first release is an empty structure: it establishes the four traveller
- * needs before any business is promoted inside them. Keeping this screen free
- * of the existing shop feed also prevents old directory data from looking
- * like an editorial recommendation.
+ * It started as an empty structure: the traveller needs first, before any
+ * business was put inside them. Since 22 December (owner's call) the island's
+ * surveyed businesses fill it, grouped by category - `local-picks/`. It still
+ * does not read the old shop feed.
  */
 import React from 'react';
 import { Image, Linking, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
-import { ArrowUpRight, BedDouble, Flag, LayoutGrid, List, Map, Search, ShoppingBag, Utensils, type LucideIcon } from 'lucide-react-native';
+import { ArrowUpRight, BedDouble, Flag, LayoutGrid, List, Map, Search, Ship, ShoppingBag, Utensils, type LucideIcon } from 'lucide-react-native';
 import { color, gutter, radius, shadow } from '../theme/index.ts';
 import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
@@ -18,8 +18,10 @@ import type { NavDestination } from '../navigation/session.ts';
 import { photoUri } from '../api/photos.ts';
 import { t } from '../i18n/locale.ts';
 import sinraniBadminton from '../../assets/sinrani-badminton-local-pick.png';
+import { PickSections, pickMatches, type PickSection } from './local-picks/PickList.tsx';
+import { SICHANG_PICKS } from './local-picks/sichang-picks.ts';
 
-type LocalPickCategory = 'all' | 'food' | 'stay' | 'activity' | 'community';
+type LocalPickCategory = 'all' | 'food' | 'stay' | 'activity' | 'community' | 'transport';
 
 const SINRANI_BOOKING_URL = 'https://badminton-booking-ihw1.onrender.com/';
 
@@ -64,7 +66,7 @@ export function LocalPicksScreen({
   onOpenMap,
 }: {
   onBack: () => void;
-  /** Retained on the public screen props while Local Picks has no entries yet. */
+  /** Retained on the public screen props; the picks are not shops in the directory. */
   onOpenShop: (id: string) => void;
   /** The app's one navigator — in-app on Koh Sichang, Google elsewhere. */
   onNavigate?: (destination: NavDestination) => void;
@@ -108,6 +110,11 @@ export function LocalPicksScreen({
       label: t({ en: 'Community goods', th: 'สินค้าชุมชน', zh: '社区商品' }),
       accent: '#7755B7', pale: '#F0EAFB',
     },
+    {
+      key: 'transport', icon: Ship,
+      label: t({ en: 'Getting around', th: 'การเดินทาง', zh: '交通' }),
+      accent: '#B5563C', pale: '#FCEDE8',
+    },
   ];
 
   const selected = categories.find((item) => item.key === category) ?? categories[0];
@@ -117,7 +124,9 @@ export function LocalPicksScreen({
   const stayName = t(KONIIX.name);
   const showSport = (category === 'all' || category === 'activity') && (!normalizedQuery || sportsName.toLocaleLowerCase().includes(normalizedQuery));
   const showStay = (category === 'all' || category === 'stay') && (!normalizedQuery || stayName.toLocaleLowerCase().includes(normalizedQuery));
-  const hasResults = showSport || showStay;
+  const sections = categories.filter((item) => item.key !== 'all' && (category === 'all' || item.key === category)) as PickSection[];
+  const picks = SICHANG_PICKS.filter((pick) => (category === 'all' || pick.category === category) && pickMatches(pick, normalizedQuery));
+  const hasResults = showSport || showStay || picks.length > 0;
 
   return (
     <View style={{ flex: 1, backgroundColor: color.bg }}>
@@ -175,18 +184,24 @@ export function LocalPicksScreen({
             {compact ? <Pressable onPress={onOpenMap} disabled={!onOpenMap} accessibilityRole="button" accessibilityLabel={t({ en: 'Map', th: 'แผนที่', zh: '地图' })} style={({ pressed }) => [shadow.card, { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 8, opacity: pressed ? 0.65 : 1 }]}><Map size={20} color="#00A4B8" /><Heading size={14}>{t({ en: 'Map', th: 'แผนที่', zh: '地图' })}</Heading></Pressable> : null}
           </View>
 
-          {hasResults ? (
+          {showSport || showStay ? (
             <View style={{ marginTop: 14, flexDirection: compact ? 'column' : 'row', flexWrap: compact ? 'nowrap' : 'wrap', gap: 18 }}>
               {showSport ? <SportsPickCard compact={compact} /> : null}
               {showStay ? <StayPickCard compact={compact} onNavigate={onNavigate} /> : null}
             </View>
-          ) : (
+          ) : null}
+          {picks.length > 0 ? (
+            <View style={{ marginTop: 22 }}>
+              <PickSections picks={picks} sections={sections} onNavigate={onNavigate} showHeadings={category === 'all'} />
+            </View>
+          ) : null}
+          {!hasResults ? (
             <View style={[shadow.card, { marginTop: 14, minHeight: 180, padding: 24, borderRadius: radius.md, borderWidth: 1, borderColor: color.neutral300, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center' }]}>
               <View style={{ width: 62, height: 62, borderRadius: 31, backgroundColor: selected.pale, alignItems: 'center', justifyContent: 'center' }}><SelectedIcon size={29} color={selected.accent} strokeWidth={1.9} /></View>
               <Heading size={18} style={{ marginTop: 12, textAlign: 'center' }}>{query.trim() ? t({ en: 'No matching local picks', th: 'ไม่พบร้านหรือกิจกรรมที่ค้นหา', zh: '没有匹配的本地精选' }) : selected.label}</Heading>
               <Body size={14} colour={color.neutral700} style={{ marginTop: 5, textAlign: 'center' }}>{t({ en: 'No verified recommendations are available here yet.', th: 'ยังไม่มีข้อมูลแนะนำที่ยืนยันแล้วในหมวดนี้', zh: '此类别暂无已验证推荐。' })}</Body>
             </View>
-          )}
+          ) : null}
 
           <View style={{ marginTop: 28, flexDirection: 'row', alignItems: 'center', gap: 14 }}><Heading size={22}>{t({ en: 'Technology for the community', th: 'เทคโนโลยีเพื่อชุมชน', zh: '社区科技' })}</Heading><View style={{ flex: 1, height: 1, backgroundColor: '#BFDCE8' }} /></View>
           <View style={{ marginTop: 12 }}><SolutionConnect compact={compact} /></View>

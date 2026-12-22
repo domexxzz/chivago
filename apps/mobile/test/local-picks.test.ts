@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { existsSync } from 'node:fs';
 import { test, describe, mock, afterEach, beforeEach } from 'node:test';
 import { createElement as h } from 'react';
 import { Linking } from 'react-native';
@@ -7,6 +8,8 @@ import { LocalPicksScreen } from '../src/screens/LocalPicksScreen.tsx';
 import { mountScreen, server, offline } from './interact.ts';
 import * as fx from './fixtures.ts';
 import { __setAreaForTests } from '../src/state/area.ts';
+import { SICHANG_PICKS } from '../src/screens/local-picks/sichang-picks.ts';
+import { pickName } from '../src/screens/local-picks/PickList.tsx';
 
 /**
  * Local Picks - the island's own businesses, by category.
@@ -29,7 +32,7 @@ const noop = () => {};
 const props = { onBack: noop, onOpenShop: noop };
 
 describe('Local Picks category shell', () => {
-  test('uses the new island directory heading and exposes the five category chips', async () => {
+  test('uses the new island directory heading and exposes the six category chips', async () => {
     const ui = await mountScreen(h(LocalPicksScreen, props));
 
     assert.match(ui.text(), /Local Picks/i);
@@ -37,7 +40,7 @@ describe('Local Picks category shell', () => {
     assert.match(ui.text(), /Sinrani Badminton/);
     const said = ui.text();
 
-    for (const label of ['All', 'Food', 'Accommodation', 'Activities', 'Community goods']) {
+    for (const label of ['All', 'Food', 'Accommodation', 'Activities', 'Community goods', 'Getting around']) {
       assert.match(said, new RegExp(label), `the ${label} category is missing`);
     }
     ui.unmount();
@@ -124,8 +127,10 @@ describe('the stay on the island', () => {
       would be ChivarGo making those claims about a real business that never
       made them.
     */
+    // Its own card only: the surveyed stays beside it carry what they published.
     const ui = await mountScreen(h(LocalPicksScreen, props));
     await ui.press('Category: Accommodation');
+    await ui.type('Koniix', 'Search local picks');
     const said = ui.text();
 
     assert.doesNotMatch(said, /฿|THB|\bbaht\b/i, 'no price was given, so none is shown');
@@ -180,14 +185,16 @@ describe('Solution Connect', () => {
 
   test('a partner is never a category result, and never fills an empty category', async () => {
     /*
-      THE RULE WORTH GUARDING. Food has no businesses yet and says so. If a
+      THE RULE WORTH GUARDING. A category with nothing in it says so. If a
       paid card could be drawn into that gap - or into the category list at
       all - the empty state would quietly become an advert, and the traveller
-      would have asked for restaurants and been sold something else.
+      would have asked for restaurants and been sold something else. Food has
+      places since 22 December, so a search nothing matches empties it.
     */
     const ui = await mountScreen(h(LocalPicksScreen, props));
 
     await ui.press('Category: Food');
+    await ui.type('Sentiara', 'Search local picks');
     const said = ui.text();
 
     assert.match(said, /No verified recommendations are available here yet/, 'the empty category still admits it is empty');
@@ -196,3 +203,80 @@ describe('Solution Connect', () => {
     ui.unmount();
   });
 });
+
+/**
+ * The island's surveyed businesses, by category (owner's call, 22 December).
+ *
+ * The data is generated from the team's survey and the repository is public,
+ * so the test that matters most is what is NOT in it: nothing from the
+ * island's LINE group.
+ */
+describe('the island\'s businesses in Local Picks', () => {
+  test('every category has places, and every place has a name and a category', () => {
+    const by = new Map<string, number>();
+    for (const pick of SICHANG_PICKS) {
+      assert.ok(['food', 'stay', 'activity', 'community', 'transport'].includes(pick.category), pick.id);
+      assert.ok(pickName(pick).th && pickName(pick).en, `${pick.id} has no name`);
+      by.set(pick.category, (by.get(pick.category) ?? 0) + 1);
+    }
+    for (const key of ['food', 'stay', 'activity', 'community', 'transport']) assert.ok((by.get(key) ?? 0) > 0, `${key} is empty`);
+    assert.equal(new Set(SICHANG_PICKS.map((p) => p.id)).size, SICHANG_PICKS.length, 'ids repeat');
+  });
+
+  test('carries nothing from the LINE group: no codes, no group, no profile pictures, no unnamed shops', () => {
+    const all = JSON.stringify(SICHANG_PICKS);
+    assert.doesNotMatch(all, /ไลน์|\bLINE\b|โปรไฟล์|รหัสกลุ่ม|แยกขยะ|ไม่ทราบชื่อ/);
+    assert.doesNotMatch(all, /line_|notes|sources|confidence/);
+  });
+
+  test('a photograph is a file the app ships, with its credit, and a licence when it is not ours', () => {
+    const withPhoto = SICHANG_PICKS.filter((p) => p.photo);
+    assert.ok(withPhoto.length > 0);
+    for (const pick of withPhoto) {
+      const photo = pick.photo!;
+      assert.match(photo.url, /^\/media\/(picks|places)\/[a-z0-9-]+\.jpg$/, pick.id);
+      assert.ok(existsSync(new URL(`../public${photo.url}`, import.meta.url)), `${photo.url} is not in public/`);
+      assert.ok(photo.credit.trim(), `${pick.id} has no credit`);
+      if (/ChivarGo/.test(photo.credit)) continue;
+      if (photo.credit === 'เทศบาลตำบลเกาะสีชัง') {
+        // The municipality's own pictures, approved for the app: each names the page it came from.
+        assert.match(photo.source ?? '', /^https:\/\/www\.kohsichang\.go\.th\/(food|otop|travel)\/detail\/\d+$/, pick.id);
+      } else {
+        assert.match(photo.credit, /CC BY/, `${pick.id}: a picture that is not ours names its licence`);
+      }
+    }
+  });
+
+  test('under All each category is its own section, and a chip shows only its own', async () => {
+    const ui = await mountScreen(h(LocalPicksScreen, props));
+    const boat = SICHANG_PICKS.find((p) => p.category === 'transport');
+    const meal = SICHANG_PICKS.find((p) => p.category === 'food');
+    assert.ok(boat && meal);
+    assert.match(ui.text(), new RegExp(escape(pickName(boat).en)));
+    assert.match(ui.text(), new RegExp(escape(pickName(meal).en)));
+
+    await ui.press('Category: Getting around');
+    assert.match(ui.text(), new RegExp(escape(pickName(boat).en)));
+    assert.doesNotMatch(ui.text(), new RegExp(escape(pickName(meal).en)));
+    ui.unmount();
+  });
+
+  test('a place with a point opens the island navigator, and a published number can be called', async () => {
+    const pick = SICHANG_PICKS.find((p) => p.lat !== undefined && p.phone);
+    assert.ok(pick);
+    const seen: { lat: number; lng: number }[] = [];
+    const opened = mock.method(Linking, 'openURL', async () => true);
+    const ui = await mountScreen(h(LocalPicksScreen, { ...props, onNavigate: (d: { lat: number; lng: number }) => { seen.push(d); } }));
+    await ui.type(pickName(pick).en, 'Search local picks');
+    await ui.press(pickName(pick).en);
+    assert.deepEqual([seen[0]?.lat, seen[0]?.lng], [pick.lat, pick.lng]);
+    await ui.press(pick.phone ?? '');
+    assert.match(String(opened.mock.calls.at(-1)?.arguments[0]), /^tel:\+?\d{9,12}$/);
+    ui.unmount();
+    opened.mock.restore();
+  });
+});
+
+function escape(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
