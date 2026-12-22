@@ -80,3 +80,55 @@ test('a console path arriving beside other parameters is still found', () => {
     '/console/inquiries',
   );
 });
+
+test('A STAFF REFUSAL IS SAID IN THE READER\'S LANGUAGE, NOT THE SERVER\'S', async () => {
+  /*
+    The server answers a staff account with a Thai sentence whatever the
+    reader reads. The app has its own translation of that code, so the
+    translation wins; the server's words are kept for a code the app does not
+    translate, where they say more than the generic line would.
+  */
+  const { handoffRefusal } = await import('../src/api/console-handoff.ts');
+  const { apiErrorMessage } = await import('../src/i18n/api-errors.ts');
+  const { __setLocaleForTests } = await import('../src/i18n/locale.ts');
+  __setLocaleForTests('en');
+  try {
+    const staff = {
+      code: 'CONSOLE_NEEDS_KEY',
+      error: apiErrorMessage('CONSOLE_NEEDS_KEY'),
+      serverMessage: 'บัญชีนี้มีสิทธิ์ทีมงาน เข้าคอนโซลด้วย Access Key ที่ /console/login',
+    };
+    assert.match(handoffRefusal(staff), /access key/i);
+    assert.doesNotMatch(handoffRefusal(staff), /บัญชี/);
+
+    const desk = { code: 'STAY_DESK_SOMETHING_UNTRANSLATED', error: 'generic', serverMessage: 'ประโยคของเซิร์ฟเวอร์' };
+    assert.equal(handoffRefusal(desk), 'ประโยคของเซิร์ฟเวอร์');
+    assert.equal(handoffRefusal({ code: 'X_UNTRANSLATED', error: 'generic' }), 'generic');
+  } finally {
+    __setLocaleForTests('en');
+  }
+});
+
+test('STAFF ARE SENT TO THE KEY FORM, AND THE BOUNCE IS FORGOTTEN', async () => {
+  const { openStaffSignIn, STAFF_SIGN_IN_PATH } = await import('../src/api/console-handoff.ts');
+  assert.equal(STAFF_SIGN_IN_PATH, '/console/login');
+  // The console excludes any path ending in /login from its session check, so
+  // this one is reachable without the session the person does not have yet.
+  assert.ok(STAFF_SIGN_IN_PATH.endsWith('/login'));
+
+  const g = globalThis as unknown as { window?: unknown };
+  const before = g.window;
+  const assigned: string[] = [];
+  const replaced: string[] = [];
+  g.window = {
+    location: { href: 'https://chivargo.com/?signin=%2Fconsole%2Freview', assign: (u: string) => assigned.push(u) },
+    history: { replaceState: (_s: unknown, _t: string, u: string) => replaced.push(u) },
+  };
+  try {
+    openStaffSignIn();
+    assert.deepEqual(assigned, ['/console/login']);
+    assert.deepEqual(replaced, ['/'], 'a reload must not offer the console bounce again');
+  } finally {
+    g.window = before;
+  }
+});

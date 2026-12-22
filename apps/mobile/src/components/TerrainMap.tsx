@@ -41,11 +41,10 @@ import {
   UNNAMED_KIND, islandHour, strings,
   type Bilingual, type CampusBuilding, type ExploredPlace, type FairLot, type Quest, type QuestProgress, type ScoredPlace,
 } from '@chivago/core';
-import { color, onFill } from '../theme/index.ts';
-import { zoneTone } from './fair-tones.ts';
+import { color } from '../theme/index.ts';
 import { edgeNudge, edgeNudgeTop, haloMetres, metreRing, mappable, servicePoints, tightPins, UNPINNED_NOTE, type PinBox } from './map-geometry.ts';
 import { API_BASE } from '../api/client.ts';
-import { SAMUI_BBOX as SAMUI_FRAME, areaByKey, pierName, piersIn, sayCaught, trapsIn } from '@chivago/core';
+import { SAMUI_BBOX as SAMUI_FRAME, areaByKey, piersIn, trapsIn } from '@chivago/core';
 
 /** The island, for a map that was not told which area it is drawing. */
 const SAMUI_AREA = areaByKey('samui');
@@ -54,8 +53,8 @@ import { Label } from './Type.tsx';
 import { MapLegend } from './map-parts.tsx';
 import { shopMarkerSvg, shopMarkerVisual } from './shop-map-marker.tsx';
 import { PLACE_SCORE_CSS, placeMarkerHtml, placeMarkerVisual, placeScoreHtml } from './place-map-marker.tsx';
+import { MAP_MARKS_CSS, esc, lotMarkEl, pierMarkEl, questMarkEl, stopMarkEl, trapMarkEl } from './map-marks.ts';
 import { fitPoseToPlaces, type FitCamera, type ScreenBox } from './camera-fit.ts';
-import { chivarIconUri } from './ChivarIcon.tsx';
 import type { CoastalDriftPoint } from './coastal-drift.ts';
 import { t } from '../i18n/locale.ts';
 import { hourFrom, mix } from './island-clock.ts';
@@ -63,7 +62,7 @@ import {
   CLOUD_PX, DRIFT, FOG_PX, HERO, MAX_PITCH, QUEST_MARK_OFFSET, REVEAL_FEATHER, ROUTE_PHASES,
   TIDE_FPS, boundsOf, EXPAND_BUTTON_CLEAR_PX, GROUND_LAYERS, campusZoom, chivagoStyle, cloudField, cornersOf, crowdOffsets, islandExaggeration,
   fogBounds, heroPose, introPose, paletteFor,
-  questMark, questOffsets, revealedPoints, reveals, rgba, routeDash, settleEasing, surfBreath, type MapPalette, type Pose,
+  questOffsets, revealedPoints, reveals, rgba, routeDash, settleEasing, surfBreath, type MapPalette, type Pose,
 } from './terrain-style.ts';
 
 /** Paint the cloud shadows for a moment: soft dark ellipses on a clear canvas. */
@@ -325,8 +324,6 @@ const MARK_CSS = `
   display:flex;align-items:center;justify-content:center;background:var(--cg-drift-colour);color:#102a3a;
   font:700 12px/1.25 'Noto Sans Thai','Leelawadee UI',system-ui,sans-serif;box-shadow:0 4px 11px rgba(4,25,39,.42);transition:transform .15s ease}
 .cg-drift-point:hover,.cg-drift-point:focus-visible{transform:translateY(-2px) scale(1.12);outline:3px solid #8fe7ff;outline-offset:2px}
-.cg-approx-badge{position:absolute;z-index:2;top:-4px;right:-2px;width:18px;height:18px;border-radius:50%;
-  background:${color.gold};color:#3b2a10;border:2px solid #fff;font:800 11px/14px system-ui,sans-serif;text-align:center}
 /*
   The story bubble: the poster itself, on the pin.
 
@@ -359,33 +356,9 @@ const MARK_CSS = `
   background:${color.neutral200};border:2px solid ${color.bg}}
 .cg-night .cg-tale{box-shadow:0 0 0 1px rgba(255,255,255,.14),0 0 16px rgba(255,214,120,.5)}
 .cg-night .cg-place-pin-core,.cg-night .cg-shop-pin-core{box-shadow:0 0 0 2px rgba(255,255,255,.08),0 0 18px rgba(255,236,190,.55)}
-.cg-quest{display:flex;flex-direction:column;align-items:center;cursor:pointer;border:0;background:none;padding:0;width:56px;font-family:'Noto Sans Thai','Leelawadee UI',system-ui,sans-serif}
-.cg-ring{position:absolute;top:2px;left:50%;width:34px;height:34px;margin-left:-17px;border-radius:50%;
-  border:3px solid #f2b531;opacity:.8;animation:cg-pulse 2.4s ease-out infinite;will-change:transform,opacity}
-.cg-quest.cg-active .cg-ring{border-color:${color.brand};animation-duration:1.6s}
-.cg-quest.cg-done .cg-ring{border-color:${color.accent};animation:none;opacity:.55;transform:scale(.9)}
-.cg-x{width:38px;height:38px;overflow:hidden;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 3px 4px rgba(8,26,48,.45))}
-.cg-x img{width:128px;height:128px;max-width:none;display:block;object-fit:contain}
-.cg-tag{margin-top:-2px;padding:2px 6px;border-radius:8px;font-size:9.5px;font-weight:700;letter-spacing:.08em;white-space:nowrap;
-  background:#3b2a10;color:#ffe9b3;box-shadow:0 2px 6px rgba(8,26,48,.35)}
-.cg-quest.cg-active .cg-tag{background:${color.brand};color:${onFill.brand}}
-.cg-quest.cg-done .cg-tag{background:${color.accent};color:${onFill.accent}}
-.cg-quest.cg-untagged .cg-tag{display:none}
 .cg-night .cg-x{filter:drop-shadow(0 0 8px rgba(255,205,90,.85))}
-.cg-stop{display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;
-  background:${color.ctaDeep};border:2px solid #ffffff;box-shadow:0 2px 6px rgba(8,26,48,.4)}
-.cg-stop svg{width:13px;height:13px;display:block}
 .cg-night .cg-stop{box-shadow:0 0 7px rgba(140,200,255,.55)}
-.cg-pier{display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;
-  background:${color.brand};border:2px solid #ffffff;box-shadow:0 2px 6px rgba(8,26,48,.4)}
-.cg-pier svg{width:13px;height:13px;display:block}
 .cg-night .cg-pier{box-shadow:0 0 7px rgba(140,200,255,.55)}
-/* A trap is not a pier and must not read as one. They sit on the same map a
-   few hundred metres apart: a square net in the accent green, against the
-   round anchor in the brand blue the piers wear. */
-.cg-trap{display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;
-  background:${color.accent};border:2px solid #ffffff;box-shadow:0 2px 6px rgba(8,26,48,.4)}
-.cg-trap svg{width:13px;height:13px;display:block}
 .cg-night .cg-trap{box-shadow:0 0 7px rgba(140,200,255,.55)}
 .cg-here{display:flex;align-items:center;justify-content:center;width:18px;height:18px}
 .cg-here i{display:block;width:18px;height:18px;border-radius:50%;background:${color.brand};border:3px solid #ffffff;
@@ -402,7 +375,6 @@ const MARK_CSS = `
 .maplibregl-map.cg-fullscreen .maplibregl-ctrl-bottom-left{left:auto;right:10px}
 .maplibregl-map.cg-fullscreen .cg-compass{top:calc(var(--cg-inset-top,0px) + 202px);left:auto;right:10px;width:58px;height:58px;border:0;background:#fff;box-shadow:0 3px 14px rgba(4,30,55,.24)}
 .maplibregl-map.cg-fullscreen .cg-compass svg{width:26px;height:26px}
-@keyframes cg-pulse{0%{transform:scale(.7);opacity:.9}100%{transform:scale(2.1);opacity:0}}
 @media (prefers-reduced-motion: reduce){.cg-ring,.cg-here i,.cg-mote{animation:none}.cg-compass svg{transition:none}}
 /*
   THE AIR IN FRONT OF THE ISLAND.
@@ -436,20 +408,6 @@ const MARK_CSS = `
   50%{transform:translate3d(18px,-34px,0) scale(1)}
   88%{opacity:var(--cg-mote-peak)}
   100%{transform:translate3d(-10px,-72px,0) scale(.7);opacity:0}}
-/*
-  A fair's lots (docs/66): a dot per lot in its zone's colour, a hollow one for
-  a free lot, and on the lot asked for, a label above. The label is a CHILD
-  placed against the mark, for the same reason as everything above: the mark
-  itself is MapLibre's to position.
-*/
-.cg-lot{pointer-events:none;font-family:'Noto Sans Thai','Leelawadee UI',system-ui,sans-serif}
-.cg-lot i{display:block;width:12px;height:12px;border-radius:3px;background:var(--lot);border:2px solid #ffffff;box-shadow:0 1px 4px rgba(8,26,48,.45)}
-.cg-lot.cg-lot-free i{background:#ffffff;border-color:var(--lot)}
-.cg-lot.cg-lot-on i{width:20px;height:20px;border-radius:6px;box-shadow:0 0 0 3px ${color.brand},0 3px 10px rgba(8,26,48,.5)}
-.cg-lot-tag{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);display:flex;align-items:center;gap:6px;
-  padding:5px 9px;border-radius:10px;background:${color.surface};color:${color.text};font-size:13px;font-weight:700;white-space:nowrap;
-  box-shadow:0 0 0 2px ${color.brand},0 3px 10px rgba(8,26,48,.4)}
-.cg-lot-tag b{padding:1px 6px;border-radius:6px;background:var(--lot);color:#ffffff}
 
 /*
   A campus building (campus-buildings.ts). The same discipline as a lot: a dot
@@ -463,80 +421,14 @@ const MARK_CSS = `
 .cg-bld.cg-bld-on i{width:20px;height:20px;box-shadow:0 0 0 3px ${color.brand},0 3px 10px rgba(8,26,48,.5)}
 `;
 
-/**
- * Text on its way into innerHTML.
- *
- * The names are our own data, not a stranger's, so nothing here is expected
- * to bite. But a mark is assembled as a STRING and handed to innerHTML, and
- * a place called "Bo Phut & Fisherman's" would come out broken even without
- * anyone being clever. Escaping is four characters of work and removes the
- * whole question.
- */
-function esc(text: string): string {
-  return text.replace(/[&<>"]/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] ?? c));
-}
-
 function ensureMarkCss(): void {
   if (document.getElementById(CSS_ID)) return;
   const style = document.createElement('style');
   style.id = CSS_ID;
-  style.textContent = MARK_CSS + PLACE_SCORE_CSS;
+  // The shared marks first, so this map's night and full-screen rules win.
+  style.textContent = MAP_MARKS_CSS + MARK_CSS + PLACE_SCORE_CSS;
   document.head.appendChild(style);
 }
-
-/** The approved quest artwork, with the state still owned by server progress. */
-const questGlyph = (mark: 'open' | 'active' | 'done'): string => {
-  const icon = mark === 'done' ? 'questCompleted' : mark === 'active' ? 'questInProgress' : 'questNew';
-  return `<span class="cg-x" aria-hidden="true"><img src="${esc(chivarIconUri(icon))}" alt=""></span>`;
-};
-
-/**
- * A bus stop: small, quiet, and deliberately not a pin.
- *
- * The place pins carry a score and the quest marks carry a reward - both are
- * things to go and do. A stop is a fact about the pavement, so it is drawn
- * smaller than either and never competes for the eye. It is also not a
- * button: there is nothing behind it to open, and a control that does
- * nothing when pressed is worse than a mark that never invited the press.
- */
-const STOP_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true">
-<rect x="4.5" y="3.5" width="15" height="13" rx="2.6" fill="none" stroke="#ffffff" stroke-width="2.1"/>
-<path d="M4.5 10.2h15" stroke="#ffffff" stroke-width="2.1"/>
-<circle cx="8.6" cy="19.4" r="1.7" fill="#ffffff"/>
-<circle cx="15.4" cy="19.4" r="1.7" fill="#ffffff"/>
-</svg>`;
-
-/**
- * A pier (CHV-30). An anchor, drawn exactly as small as a bus stop.
- *
- * Same size and same weight as `STOP_SVG` above because it is the same KIND
- * of thing - a fact about the shore, not somewhere to go and do something -
- * and the paragraph above that one applies here word for word: it is a mark
- * and not a button, because there is nothing behind an individual pier to
- * open. The brand blue rather than the stop's deep teal is the only
- * difference, so that a pier is not mistaken for a bus stop at the water's
- * edge, which on a working pier is exactly where one would be.
- */
-const PIER_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true">
-<circle cx="12" cy="5" r="2.4" fill="none" stroke="#ffffff" stroke-width="2"/>
-<path d="M12 7.4V21" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round"/>
-<path d="M6.5 11.5h11" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round"/>
-<path d="M4 15.5a8 8 0 0 0 16 0" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round"/>
-</svg>`;
-
-/*
-  A floating trash trap: a square net on the water line.
-
-  Deliberately unlike PIER_SVG. The two sit on the same map a few hundred
-  metres apart and a traveller who mistakes one for the other walks to the
-  wrong side of a beach.
-*/
-const TRAP_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true">
-<rect x="4.5" y="4.5" width="15" height="12" rx="1.6" fill="none" stroke="#ffffff" stroke-width="2"/>
-<path d="M4.5 10.5h15M12 4.5v12" stroke="#ffffff" stroke-width="1.4"/>
-<path d="M3 20.2c1.8 0 1.8-1.5 3.6-1.5s1.8 1.5 3.6 1.5 1.8-1.5 3.6-1.5 1.8 1.5 3.6 1.5 1.8-1.5 3.6-1.5" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round"/>
-</svg>`;
 
 /** The existing compass rose for the ordinary map view. */
 const COMPASS_SVG = `<svg viewBox="0 0 46 46" aria-hidden="true">
@@ -666,7 +558,7 @@ export function TerrainMap({
    *
    * Empty for the island, which has none in the seed. A stop is where the
    * pavement is, not somewhere to go, so it is drawn small and is not
-   * pressable - see STOP_SVG.
+   * pressable - see STOP_SVG in map-marks.ts.
    */
   stops?: { id: string; name: Bilingual | null; lat: number; lng: number; route: string }[];
   /** Where the traveller is, if the phone has said. Null draws nothing at all. */
@@ -1646,14 +1538,7 @@ export function TerrainMap({
     const fan = questOffsets(quests);
     questEls.current = [];
     for (const quest of quests) {
-      const mark = questMark(progress[quest.id]);
-      const el = document.createElement('button');
-      el.type = 'button';
-      el.className = `cg-quest cg-${mark}`;
-      const reward = quest.rewardExp != null ? `${quest.rewardExp} XP` : t(strings.map.questPin(quest.rewardPoints));
-      el.setAttribute('aria-label', `${t(quest.name)}, ${t(quest.where)}. ${reward}`);
-      el.innerHTML = `<span class="cg-ring"></span>${questGlyph(mark)}<span class="cg-tag">${esc(quest.code)} · +${quest.rewardExp ?? quest.rewardPoints}${quest.rewardExp != null ? ' XP' : ''}</span>`;
-      if (onOpenQuest) el.addEventListener('click', () => onOpenQuest(quest.id));
+      const el = questMarkEl(quest, progress[quest.id], onOpenQuest);
 
       questEls.current.push({ el, pays: quest.rewardPoints });
       markers.current.push(
@@ -1673,12 +1558,7 @@ export function TerrainMap({
       would promise something to press.
     */
     for (const stop of stops) {
-      const el = document.createElement('div');
-      el.className = 'cg-stop';
-      el.setAttribute('role', 'img');
-      const named = stop.name ? t(stop.name) : t({ en: 'Unnamed stop', th: 'ป้ายที่ยังไม่มีชื่อบนแผนที่', zh: '未命名站点' });
-      el.setAttribute('aria-label', `${t({ en: 'Bus stop', th: 'ป้ายรถ', zh: '公交站' })}: ${named} · ${stop.route}`);
-      el.innerHTML = STOP_SVG;
+      const el = stopMarkEl(stop);
       markers.current.push(
         new Marker({ element: el, anchor: 'center' }).setLngLat([stop.lng, stop.lat]).addTo(m),
       );
@@ -1700,12 +1580,7 @@ export function TerrainMap({
       a pier anyway (a traced silhouette has no real coordinates).
     */
     for (const pier of area ? piersIn(area.key) : []) {
-      const el = document.createElement('div');
-      el.className = 'cg-pier';
-      el.setAttribute('role', 'img');
-      const named = t(pierName(pier));
-      el.setAttribute('aria-label', `${t({ en: 'Pier', th: 'ท่าเรือ', zh: '码头' })}: ${named}`);
-      el.innerHTML = PIER_SVG;
+      const el = pierMarkEl(pier);
       markers.current.push(
         new Marker({ element: el, anchor: 'center' }).setLngLat([pier.lng, pier.lat]).addTo(m),
       );
@@ -1725,19 +1600,8 @@ export function TerrainMap({
       traveller does not walk to a beach to see a plan.
     */
     for (const trap of (area ? trapsIn(area.key) : []).filter((t) => !t.proposed)) {
-      const el = document.createElement('div');
-      el.className = 'cg-trap';
-      el.setAttribute('role', 'img');
-      /*
-        The label carries the catch, because a pin that says only "trap" says
-        nothing a sponsor or a traveller wanted to know - and `sayCaught`
-        already refuses to turn an unweighed trap into a zero.
-      */
-      el.setAttribute(
-        'aria-label',
-        `${t({ en: 'Trash trap', th: 'ตะแกรงดักขยะ', zh: '垃圾拦截网' })}: ${t(trap.name)}. ${t(sayCaught(trap))}`,
-      );
-      el.innerHTML = TRAP_SVG;
+      // The label carries the catch, from `sayCaught` - see `trapMarkEl`.
+      const el = trapMarkEl(trap);
       markers.current.push(
         new Marker({ element: el, anchor: 'center' }).setLngLat([trap.lng, trap.lat]).addTo(m),
       );
@@ -2250,17 +2114,8 @@ export function TerrainMap({
     clear();
     if (!m || !fairLots?.length) return clear;
     for (const lot of fairLots) {
-      const on = fairFocus?.code === lot.code;
-      const el = document.createElement('div');
-      el.className = `cg-lot${on ? ' cg-lot-on' : ''}${lot.stall ? '' : ' cg-lot-free'}`;
-      el.style.setProperty('--lot', zoneTone(lot.zone.code));
-      el.innerHTML = on
-        ? `<span class="cg-lot-tag"><b>${esc(lot.code)}</b>${esc(lot.stall?.name ?? t(strings.fair.free))}</span><i></i>`
-        : '<i></i>';
-      el.setAttribute('role', 'img');
-      el.setAttribute('aria-label', lot.stall ? t(strings.fair.onMap(lot.code, lot.stall.name)) : t(strings.fair.onMapFree(lot.code)));
       // The lot asked for sits over its neighbours, label and all.
-      if (on) el.style.zIndex = '4';
+      const el = lotMarkEl(lot, fairFocus?.code === lot.code);
       lotMarks.current.push(new Marker({ element: el, anchor: 'center' }).setLngLat([lot.lng, lot.lat]).addTo(m));
     }
     return clear;

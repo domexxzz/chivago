@@ -200,7 +200,7 @@ import { recordPositions, type PositionFix, type PositionSource } from './positi
 import { sosLivePage } from './console/sos-live.ts';
 import { webhookTransport } from './push/webhook.ts';
 import {
-  generateApiKey, hashApiKey, hostOwnsQuest, resolveSession, readCookie, sessionForProvenHost, SESSION_COOKIE,
+  consoleSessionCookie, generateApiKey, hashApiKey, hostOwnsQuest, resolveSession, readCookie, sessionForProvenHost,
 } from './host-auth.ts';
 import { isPrimary, onPrimary } from './primary.ts';
 import { bootstrapKohSichangBusinesses } from './bootstrap-koh-sichang.ts';
@@ -1059,6 +1059,42 @@ app.get('/guide/:lang/:id', (c) => {
   if (!place) return c.text('No such place', 404);
   return c.html(placePage(guideOrigin(c), lang, place), 200, GUIDE_HEADERS);
 });
+
+/**
+ * AN AREA'S ADDRESS FOR A READER, rather than for the app.
+ *
+ * Everything else under `/areas/` is JSON the app asks for. This is the one
+ * a person writes down - in a post, on a slide, over the phone - and until it
+ * existed `https://chivargo.com/areas/koh-sichang` answered 404 while every
+ * path BELOW it answered 200, which is the worst way round: the link that
+ * looks most like a page is the one that breaks.
+ *
+ * A REDIRECT AND NOT A PAGE, because there is no page to serve. The web build
+ * is one document at `/` and it chooses its area from `?area=` at start-up
+ * (apps/mobile/src/state/area.ts), the same query a QR code at a campus gate
+ * carries. So the readable address resolves to the app already framed to the
+ * right place, and there is nothing here to keep in step with the app's own
+ * screens.
+ *
+ * WHAT THE LINK CARRIED IS CARRIED ON - `?screen=map`, `?event=`, `?place=`
+ * all keep working through it - except `area`, which this path has already
+ * named. The location is built from a path of ours and a query of theirs, so
+ * it cannot leave the site however the query is written.
+ *
+ * 302, not 301: a browser that caches 301 for ever would make giving this
+ * area a page of its own later a change nobody could deploy.
+ */
+const areaAddress = (c: Context<AppEnv>) => {
+  const key = c.req.param('key');
+  if (!isAreaKey(key)) return fail(c, 'NOT_FOUND', 'No such area', 404);
+  const query = new URLSearchParams(new URL(c.req.url).search);
+  query.set('area', key);
+  return c.redirect(`/?${query.toString()}`, 302);
+};
+app.get('/areas/:key', areaAddress);
+// Written out rather than normalised by middleware: `/areas/koh-sichang/` is
+// what a line-wrapped link in a chat app becomes often enough to spell.
+app.get('/areas/:key/', areaAddress);
 
 /** The board's feed: every approved story in an area. Public, for the screen in the room. */
 /**
@@ -2146,16 +2182,7 @@ app.post('/account/console-session', (c) => {
     );
   }
 
-  c.header(
-    'set-cookie',
-    [
-      `${SESSION_COOKIE}=${session.token}`,
-      'Path=/console',
-      'HttpOnly',
-      'SameSite=Strict',
-      `Max-Age=${Math.floor((new Date(session.expiresAt).getTime() - Date.now()) / 1000)}`,
-    ].join('; '),
-  );
+  c.header('set-cookie', consoleSessionCookie(session));
   return ok(c, { hostId: session.hostId, hostName: session.hostName, expiresAt: session.expiresAt });
 });
 

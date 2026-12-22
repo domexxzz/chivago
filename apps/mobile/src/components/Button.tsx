@@ -11,10 +11,11 @@
  */
 
 import React from 'react';
-import { ActivityIndicator, Pressable, View, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Animated, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import { ArrowRight } from 'lucide-react-native';
 import { color, layout, onFill, radius } from '../theme/index.ts';
 import { Body, Heading, Thai } from './Type.tsx';
+import { CLEAR_BUTTON, ShrinkFace, useShrink } from './motion/ShrinkFace.tsx';
 import { t } from '../i18n/locale.ts';
 
 type Variant = 'primary' | 'secondary' | 'ghost';
@@ -43,14 +44,20 @@ interface ButtonProps {
   disabled?: boolean;
   /**
    * A press is in flight - a question sending on one bar of signal. The face
-   * shows a spinner in place of its arrow, taps are refused so nothing is sent
-   * twice, and `busyLabel` replaces the label when a verb helps ("Sending…").
+   * draws itself into a circle with a spinner in it, taps are refused so
+   * nothing is sent twice, and `busyLabel` is what a screen reader hears.
    * A disabled button that merely dims reads, on a slow pier, as a button that
    * did nothing.
    */
   busy?: boolean;
   /** The label to show while `busy`, already in the current language. */
   busyLabel?: string;
+  /**
+   * Stay full width and keep `busyLabel` in sight while busy, instead of
+   * drawing into a circle. For the camera's own pages, which wait with words
+   * rather than a bare wheel, and where the wait is long enough to need them.
+   */
+  keepWords?: boolean;
   /** Trailing icon. Defaults to arrow-right on primary. */
   icon?: React.ReactNode | null;
   style?: ViewStyle;
@@ -62,12 +69,13 @@ interface ButtonProps {
 
 export function Button({
   label, thai, chinese, onPress, variant = 'primary', height = 48,
-  disabled = false, busy = false, busyLabel, icon, style, inverted = false,
+  disabled = false, busy = false, busyLabel, keepWords = false, icon, style, inverted = false,
   accessibilityLabel, bilingual = false,
 }: ButtonProps) {
   const [pressed, setPressed] = React.useState(false);
   // A button that is working cannot be pressed again, and cannot look pressed.
   const locked = disabled || busy;
+  const shrink = useShrink(busy && !keepWords && variant !== 'ghost');
   // One language at a time (see i18n/locale.ts). The translation replaces the
   // English rather than sitting beside it. Routed through `t()` so a button
   // falls back exactly the way every other string does - the hand-rolled
@@ -127,9 +135,19 @@ export function Button({
     );
   }
 
+  // A caller may paint the button its own colour or corner. The face standing
+  // in for the background has to be that same one.
+  const own = StyleSheet.flatten(style) ?? {};
+  const face: ViewStyle = {
+    backgroundColor: own.backgroundColor ?? palette.bg,
+    borderWidth: own.borderWidth ?? (variant === 'secondary' ? 1 : 0),
+    borderColor: own.borderColor ?? palette.border,
+  };
+
   return (
     <Pressable
       onPress={onPress}
+      onLayout={shrink.onLayout}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       disabled={locked}
@@ -154,13 +172,18 @@ export function Button({
         // spinner, so "working" never looks the same as "off".
         disabled && { opacity: layout.disabledOpacity },
         style,
+        shrink.drawn && CLEAR_BUTTON,
       ]}
     >
-      <Heading size={16} colour={palette.fg}>{text}</Heading>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        {caption ? <Thai always size={12} colour={palette.fg}>{caption}</Thai> : null}
-        {trailing}
-      </View>
+      <ShrinkFace shrink={shrink} face={face} wheel={palette.fg} />
+      <Animated.View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, opacity: shrink.wordsOpacity }}>
+        <Heading size={16} colour={palette.fg}>{text}</Heading>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          {caption ? <Thai always size={12} colour={palette.fg}>{caption}</Thai> : null}
+          {/* The circle carries the wheel; a second one here would be two. */}
+          {busy && !keepWords ? null : trailing}
+        </View>
+      </Animated.View>
     </Pressable>
   );
 }

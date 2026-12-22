@@ -25,6 +25,7 @@ import { Animated, PanResponder, Pressable, ScrollView, View, type ViewInstance 
 import { color, platformShadow } from '../../theme/index.ts';
 import { t } from '../../i18n/locale.ts';
 import { setKeepClear } from '../../state/keep-clear.ts';
+import { CLIPS_DOOR_RISE } from '../../components/ClipsDoor.tsx';
 
 export type SheetStop = 'peek' | 'half' | 'full';
 
@@ -34,6 +35,8 @@ const FLICK = 0.5;
 /** Movement under this many pixels is a tap, not a drag. */
 const DRAG_SLOP = 4;
 const HANDLE = 22;
+/** What the phone's raised Sparks button and the bar under it cover at the foot of the map. */
+export const SPARKS_FOOT = CLIPS_DOOR_RISE;
 const MIN_PEEK = 88;
 /** The name the peeking sheet's band is held under for the Chivar Bot to keep off. */
 const KEEP_CLEAR = 'map-sheet';
@@ -42,10 +45,15 @@ const SHEET_SHADOW = platformShadow('0 -8px 24px rgba(0, 78, 100, 0.18)', {
   shadowColor: color.brandDeep, shadowOpacity: 0.18, shadowRadius: 16, shadowOffset: { width: 0, height: -6 }, elevation: 12,
 });
 
-/** Visible heights for each stop, given the frame and what the header needs. */
-export function sheetHeights(frame: number, header: number, topClear: number): Record<SheetStop, number> {
+/**
+ * Visible heights for each stop, given the frame and what the header needs.
+ * `foot` is the strip at the bottom that the tab bar and its Sparks button
+ * stand over: the peek grows by it, so the header (a tapped pin's card) is
+ * still all above them.
+ */
+export function sheetHeights(frame: number, header: number, topClear: number, foot = 0): Record<SheetStop, number> {
   const full = Math.max(MIN_PEEK, frame - topClear);
-  const peek = Math.min(full, Math.max(MIN_PEEK, HANDLE + header));
+  const peek = Math.min(full, Math.max(MIN_PEEK, HANDLE + header) + foot);
   const half = Math.min(full, Math.max(peek, Math.round(frame * 0.45)));
   return { peek, half, full };
 }
@@ -62,7 +70,7 @@ export function settleStop(visible: number, velocityDown: number, heights: Recor
 }
 
 export function MapSheet({
-  frame, topClear, header, children, stop, onStop, onPeek,
+  frame, topClear, header, children, stop, onStop, onPeek, foot = 0,
 }: {
   /** Height of the space the map fills. */
   frame: number;
@@ -74,9 +82,11 @@ export function MapSheet({
   onStop: (stop: SheetStop) => void;
   /** How tall the sheet is at `peek`, for the map to keep its legend above. */
   onPeek?: (height: number) => void;
+  /** What the tab bar's button covers at the foot of the frame. See `sheetHeights`. */
+  foot?: number;
 }) {
   const [headerHeight, setHeaderHeight] = React.useState(0);
-  const heights = sheetHeights(frame, headerHeight, topClear);
+  const heights = sheetHeights(frame, headerHeight, topClear, foot);
   /*
     The sheet is laid out at full height and slid down; `offset` is how far.
 
@@ -160,9 +170,11 @@ export function MapSheet({
           {header}
         </View>
       </View>
+      {/* At peek the strip under the header is the button's, left blank so no list row shows round it. */}
+      {stop === 'peek' && foot > 0 ? <View style={{ height: foot }} /> : null}
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={{ paddingBottom: 24 + foot }}
         showsVerticalScrollIndicator={false}
         scrollEnabled={stop !== 'peek'}
       >

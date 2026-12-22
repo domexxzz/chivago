@@ -39,6 +39,7 @@ const HOME = readFileSync(fileURLToPath(new URL('../src/screens/HomeScreen.tsx',
 const DOORWAYS: Record<string, string> = {
   ScrollView: 'the page itself',
   View: 'a spacer, which shows nothing and claims nothing',
+  RiseRows: 'how the rows inside it arrive; it draws nothing of its own',
   TopBar: 'the area switcher, the language, the profile - and the weather icon',
   WeatherPill: 'opens the full sea-and-sky card in a sheet',
   WeatherBand: 'the one interruption: a warning, or the fact it could not be read. Also opens the sheet',

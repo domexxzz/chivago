@@ -6,11 +6,12 @@
 import { Image, Pressable, Text, View } from 'react-native';
 import { ChevronRight, Map as MapIcon, Navigation, Store } from 'lucide-react-native';
 import type { ScoredPlace } from '@chivago/core';
-import { photoUri } from '../../api/photos.ts';
+import { fitsWhole, photoUri } from '../../api/photos.ts';
 import { shopImageUri, type Shop } from '../../api/shops.ts';
 import React from 'react';
 import { color, gutter, shadow } from '../../theme/index.ts';
 import { Body, Heading, Label } from '../../components/Type.tsx';
+import { usePhotoLaunch } from '../../components/motion/PhotoFlight.tsx';
 import { t } from '../../i18n/locale.ts';
 import { formatDateTime, formatInteger } from '../../i18n/format.ts';
 import type { CoastalDriftFile, CoastalDriftPoint } from '../../components/coastal-drift.ts';
@@ -42,6 +43,7 @@ export function MapSelectionCard({
   onOpen: () => void | undefined;
   onNavigate?: () => void;
 }) {
+  const photo = usePhotoLaunch(`place:${place?.id ?? ''}`, place?.photo && !fitsWhole(place.photo) ? photoUri(place.photo.url) : null, 16);
   if (!place && !shop) return null;
   const title = place ? t(place.name) : shop!.name;
   const image = place?.photo ? photoUri(place.photo.url) : shop?.coverUrl ? shopImageUri(shop.coverUrl) : null;
@@ -101,7 +103,7 @@ export function MapSelectionCard({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={t({ en: `Open details for ${title}`, th: `เปิดรายละเอียด ${title}`, zh: `查看 ${title} 详情` })}
-      onPress={onOpen}
+      onPress={() => { photo.launch(); onOpen(); }}
       style={({ pressed }) => [shadow.md, {
         minHeight: 104,
         padding: 10,
@@ -115,7 +117,7 @@ export function MapSelectionCard({
         opacity: pressed ? 0.88 : 1,
       }]}
     >
-      <View style={{ width: 88, height: 82, borderRadius: 16, overflow: 'hidden', backgroundColor: '#DDF4FA', alignItems: 'center', justifyContent: 'center' }}>
+      <View ref={photo.ref} style={{ width: 88, height: 82, borderRadius: 16, overflow: 'hidden', backgroundColor: '#DDF4FA', alignItems: 'center', justifyContent: 'center' }}>
         {image ? <Image source={{ uri: image }} style={{ width: '100%', height: '100%' }} resizeMode="cover" /> : place ? <MapIcon size={32} color={color.brand} /> : <Store size={32} color="#F77F00" />}
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>

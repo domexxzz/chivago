@@ -4,6 +4,7 @@ import React from 'react';
 import type { Quest, ScoredPlace } from '@chivago/core';
 import { islandPlacePins, islandQuestPins } from '../../components/island-pins.ts';
 import type { MapChoice } from './view-choice.tsx';
+import { loadRoadStyle, rememberRoadStyle, rememberedRoadStyle, type RoadStyle } from '../../state/map-style.ts';
 
 /**
  * THE FLAT MAP OPENS FIRST, and it is the one the menu now opens on.
@@ -17,9 +18,18 @@ import type { MapChoice } from './view-choice.tsx';
  * Null means not chosen. An explicit choice wins, and it resets with the area:
  * a choice about Ko Sichang says nothing about Samui. Only Ko Sichang has an
  * island drawn for it (docs/76).
+ *
+ * THE ROAD MAP SOMEBODY CHOSE IS KEPT (`state/map-style.ts`). Whoever picked
+ * the 2D or 3D road map last time opens on it again instead of on the island;
+ * picking Places again forgets it. Quests and the current are not kept - they
+ * are a look at the island, not where the map should start. With no signal a
+ * kept 2D map opens as the 3D one: the photograph is fetched tile by tile, and
+ * a blue sheet with nothing on it is not a map.
  */
 export function useMapChoice(areaKey: string, offline: boolean, roadsFirst: boolean) {
   const [mapChoice, setMapChoice] = React.useState<MapChoice | null>(null);
+  // Read at once where the device can answer at once, so the island is not built and thrown away.
+  const [remembered, setRemembered] = React.useState<RoadStyle | null>(() => rememberedRoadStyle(areaKey));
   const [islandFailed, setIslandFailed] = React.useState(false);
   // Whoever asked for the island by name gets the road map too, not a card saying sorry.
   const onIslandFail = React.useCallback(() => {
@@ -29,9 +39,19 @@ export function useMapChoice(areaKey: string, offline: boolean, roadsFirst: bool
   // Asking again is a retry: a slow connection fails once, not for the whole visit.
   const chooseMap = React.useCallback((choice: MapChoice) => {
     if (choice === 'island') setIslandFailed(false);
+    if (choice === 'map' || choice === 'map2d') rememberRoadStyle(areaKey, choice);
+    else if (choice === 'island') rememberRoadStyle(areaKey, null);
     setMapChoice(choice);
-  }, []);
-  React.useEffect(() => { setMapChoice(null); setIslandFailed(false); }, [areaKey]);
+  }, [areaKey]);
+  React.useEffect(() => {
+    setMapChoice(null);
+    setIslandFailed(false);
+    setRemembered(rememberedRoadStyle(areaKey));
+    // A phone's keychain answers later; the answer is only a starting point, so a choice made meanwhile still wins.
+    let current = true;
+    void loadRoadStyle(areaKey).then((style) => { if (current) setRemembered(style); });
+    return () => { current = false; };
+  }, [areaKey]);
 
   const hasDiorama = areaKey === 'koh-sichang';
   const noIsland = offline || islandFailed;

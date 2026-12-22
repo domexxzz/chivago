@@ -432,12 +432,12 @@ export function MapScreen({
     onOpenStory={expanded ? (placeId) => { closeExpandedMap(); openStory(placeId); } : openStory}
     places={driftLayer || questMode ? [] : visible}
     highlightedPlaceIds={recommendedPlaceIds}
-    // Where the island has a drawing the bins are in the sheet's own list, not under the shops.
-    shops={driftLayer || questMode ? [] : hasDiorama ? visibleShops : mapShops}
+    // With a drawn island the bins live in the sheet's list - except on the 2D photograph, which pins everything.
+    shops={driftLayer || questMode ? [] : hasDiorama && !satellite2D ? visibleShops : mapShops}
     onSelectShop={onSelectShop}
     onSelect={onSelect}
-    // And its quests have a view to themselves.
-    quests={driftLayer || (hasDiorama && !questMode) ? NO_QUESTS : questsHere}
+    // And its quests have a view to themselves - and are on the 2D photograph too.
+    quests={driftLayer || (hasDiorama && !questMode && !satellite2D) ? NO_QUESTS : questsHere}
     progress={quests.data?.progress ?? NO_PROGRESS}
     onOpenQuest={expanded ? (id) => { closeExpandedMap(); onOpenQuest(id); } : onOpenQuest}
     explored={explored.data?.places ?? NO_EXPLORED}

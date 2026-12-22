@@ -604,6 +604,18 @@ export function SamuiMap(props: SamuiMapProps) {
           onSelect={props.onSelect}
           shops={props.shops}
           onSelectShop={props.onSelectShop}
+          highlightedPlaceIds={props.highlightedPlaceIds}
+          storied={props.storied}
+          /*
+            Everything the island map stands on the ground, so switching to
+            the photograph keeps the quests and the piers where they were.
+          */
+          quests={props.quests}
+          progress={props.progress}
+          onOpenQuest={props.onOpenQuest}
+          stops={props.stops}
+          fairLots={props.fairLots}
+          fairFocus={props.fairFocus}
           here={props.here ?? null}
           way={props.way ?? null}
           alternates={props.alternates}

@@ -21,7 +21,7 @@ import {
   type Balances, type ItineraryItem, type ScoredPlace,
 } from '@chivago/core';
 import { api, type CommunityPost, type OperatorBusinessType } from './src/api/client.ts';
-import { openConsole, pendingConsoleTarget } from './src/api/console-handoff.ts';
+import { openConsole, openStaffSignIn, pendingConsoleTarget, STAFF_SIGN_IN_PATH } from './src/api/console-handoff.ts';
 import { useOutboxFlush } from './src/state/outbox-hook.ts';
 import { color } from './src/theme/index.ts';
 import {
@@ -111,6 +111,9 @@ import { promoScreen } from './src/navigation/promo-link.ts';
 import { takeInstagramLink, type InstagramLink } from './src/api/instagram.ts';
 import { UnfencedBand } from './src/components/UnfencedBand.tsx';
 import { ErrorBoundary } from './src/components/ErrorBoundary.tsx';
+import { PhotoFlight } from './src/components/motion/PhotoFlight.tsx';
+import { OpeningCurtain } from './src/components/opening/OpeningCurtain.tsx';
+import { markOpeningPlayed, openingPending } from './src/components/opening/timeline.ts';
 
 const newTrip = (): TripState => ({
   dayNumber: 2,
@@ -134,6 +137,7 @@ export default function App() {
   });
 
   const nav = useNav('login');
+  const [opening, setOpening] = React.useState(openingPending);
   const [partyInviteCode, setPartyInviteCode] = React.useState<string | null>(null);
   const [missionsInitialSection, setMissionsInitialSection] = React.useState<GameSection>('quests');
   const consumeMissionsInitialSection = React.useCallback(() => setMissionsInitialSection('quests'), []);
@@ -511,22 +515,39 @@ export default function App() {
    * sign-in screen would be a question they have answered, so it is skipped
    * and they go straight back.
    *
-   * Only for an operator: a traveller who follows such a link is left on the
-   * app rather than shown a refusal about a desk that is not theirs.
+   * Only an operator is handed over. A traveller or a guest is told where the
+   * team's access-key sign-in is, and a signed-out visitor sees the same on
+   * the sign-in screen (`login/console-arrival.tsx`).
    */
   const consoleHandoff = React.useRef(false);
   React.useEffect(() => {
-    if (!authReady || !loggedIn || consoleHandoff.current) return;
-    if (signedInAccountType !== 'operator') return;
+    if (!authReady || consoleHandoff.current) return;
     const target = pendingConsoleTarget();
     if (!target) return;
+    /*
+      Somebody signed in as a traveller, or looking round as a guest, did not
+      come here by accident: only a console page sends this link, and the
+      person most likely to have one open while signed in as a traveller is a
+      member of the team. Their console needs their access key, so say where
+      that is instead of dropping them on Home without a word.
+    */
+    if ((loggedIn && signedInAccountType === 'traveller') || guest) {
+      consoleHandoff.current = true;
+      toast.show(t({
+        en: `The console is for business accounts. Team members sign in with an access key at ${STAFF_SIGN_IN_PATH}`,
+        th: `คอนโซลใช้กับบัญชีธุรกิจ ทีมงานเข้าด้วย Access Key ที่ ${STAFF_SIGN_IN_PATH}`,
+        zh: `控制台供商家账户使用。团队成员请在 ${STAFF_SIGN_IN_PATH} 使用 Access Key 登录`,
+      }));
+      return;
+    }
+    if (!loggedIn || signedInAccountType !== 'operator') return;
     consoleHandoff.current = true;
     void openConsole(target).then((res) => {
-      // A staff account, or a server that did not answer. The message is the
-      // server's own and says what to do instead; the app stays where it is.
+      // A staff account, or a server that did not answer. The message says
+      // what to do instead, in the reader's language; the app stays put.
       if (!res.ok) toast.show(res.message);
     });
-  }, [authReady, loggedIn, signedInAccountType, toast]);
+  }, [authReady, loggedIn, guest, signedInAccountType, toast]);
 
   // Keep the requested destination through the existing sign-in/onboarding flow.
   const promoOpened = React.useRef(false);
@@ -1086,6 +1107,7 @@ export default function App() {
               else if (!nav.returnAfterAuth()) nav.selectTab('home');
             }}
             onRegister={() => nav.push('register')}
+            consoleArrival={pendingConsoleTarget() ? { onUseKey: openStaffSignIn } : null}
             onGuest={loggedIn || guest ? undefined : async () => {
               await setGuest(true);
               setGuestState(true);
@@ -1357,6 +1379,9 @@ export default function App() {
 
         <Toast message={toast.message} />
       </SafeAreaView>
+      {/* The title card, once per open, over everything - safe areas included. See components/opening. */}
+      <PhotoFlight />
+      {opening ? <OpeningCurtain onDone={() => { markOpeningPlayed(); setOpening(false); }} /> : null}
       </ClipUploadProvider>
       </GuestActionProvider>
     </SafeAreaProvider>

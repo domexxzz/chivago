@@ -13,6 +13,7 @@ import { cachedImageUri } from '../offline/image-cache.ts';
 import { Button as ChivaButton } from '../components/Button.tsx';
 import { ratingMeaning } from '../components/review-copy.ts';
 import { t } from '../i18n/locale.ts';
+import { RiseRows } from '../components/motion/RiseIn.tsx';
 import { formatDate, formatDateTime } from '../i18n/format.ts';
 import { GuideLanguageFlag, guideLanguageLabel } from '../components/GuideLanguageFlag.tsx';
 import { AccommodationDetailScreen } from './AccommodationDetailScreen.tsx';
@@ -191,6 +192,7 @@ export function ShopProfileScreen({ shopId, guest = false, onSignIn, onBack, onE
     {shop.loading && !shop.data ? <View><Pressable onPress={onBack} accessibilityLabel={t({ en: 'Back', th: 'กลับ', zh: '返回' })} style={{ margin: 16, width: 44, height: 44, borderRadius: 22, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}><ArrowLeft color="#004E64" /></Pressable><ActivityIndicator style={{ margin: 32 }} color={blue} /></View> : null}
     {shop.error && !shop.data ? <View style={{ padding: 16 }}><Pressable onPress={onBack} accessibilityLabel={t({ en: 'Back', th: 'กลับ', zh: '返回' })} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', marginBottom: 14 }}><ArrowLeft color="#004E64" /></Pressable><View style={card}><Text>{t({ en: 'Could not load this business.', th: 'โหลดข้อมูลร้านค้าไม่สำเร็จ', zh: '无法加载该店铺信息。' })}</Text><Pressable onPress={shop.reload}><Text style={{ color: blue }}>{t({ en: 'Try again', th: 'ลองใหม่', zh: '重试' })}</Text></Pressable></View></View> : null}
     {shop.data ? <View style={{ width: '100%', maxWidth: 760, alignSelf: 'center', padding: 16 }}>
+      <RiseRows>
       <View style={[card, { padding: 0, overflow: 'hidden' }]}>
         <View style={{ position: 'relative' }}>
           <ShopPhoto
@@ -348,6 +350,7 @@ export function ShopProfileScreen({ shopId, guest = false, onSignIn, onBack, onE
         {cursor ? <Pressable disabled={loadingReviews} onPress={() => void loadReviews(cursor)} style={{ padding: 10 }}><Text style={{ color: blue, textAlign: 'center' }}>{t({ en: 'Load more reviews', th: 'โหลดรีวิวเพิ่มเติม', zh: '加载更多评价' })}</Text></Pressable> : null}
       </View>
       {message ? <View accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', gap: 9, padding: 12, borderRadius: 14, marginBottom: 15, backgroundColor: messageTone === 'success' ? '#ECFDF5' : messageTone === 'warning' ? '#FFF8E7' : '#FEF2F2', borderWidth: 1, borderColor: messageTone === 'success' ? '#A7E8CB' : messageTone === 'warning' ? '#F6D68B' : '#FECACA' }}>{messageTone !== 'success' ? <AlertTriangle size={17} color={messageTone === 'warning' ? '#9A5B00' : '#B91C1C'} /> : null}<Text style={{ flex: 1, color: messageTone === 'success' ? '#047857' : messageTone === 'warning' ? '#8A5600' : '#B91C1C', fontWeight: '600' }}>{message}</Text></View> : null}
+      </RiseRows>
     </View> : null}
     <Modal visible={confirmDelete} transparent animationType="fade" onRequestClose={() => { if (!busy) setConfirmDelete(false); }}><View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: 'rgba(3,24,44,0.62)' }}><View style={[card, { width: '100%', maxWidth: 380, alignSelf: 'center', alignItems: 'center', padding: 24 }]}>
       <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: '#FEF2F2', alignItems: 'center', justifyContent: 'center' }}><Trash2 size={26} color="#B91C1C" /></View><Text style={{ fontSize: 20, fontWeight: '800', color: '#123B64', marginTop: 14 }}>{t({ en: 'Delete your review?', th: 'ยืนยันลบรีวิวของคุณ?', zh: '删除您的评价？' })}</Text><Text style={{ color: '#64748B', textAlign: 'center', marginTop: 7 }}>{t({ en: 'This action cannot be undone.', th: 'เมื่อลบแล้วจะไม่สามารถกู้คืนรีวิวได้', zh: '此操作无法撤销。' })}</Text>

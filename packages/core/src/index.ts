@@ -70,6 +70,11 @@ export {
 } from './routing.ts';
 export * from './navigation.ts';
 export * from './navigation-progress.ts';
+/* The island's own roads, routed on the phone, with what is known about them. */
+export * from './island-roads.ts';
+export * from './island-router.ts';
+export * from './island-routes.ts';
+export * from './road-notes.ts';
 export * from './statement.ts';
 export * from './areas.ts';
 export * from './greeters.ts';

@@ -11,6 +11,9 @@ import { strings } from '@chivago/core';
 import { color, gutter, headerGutter, layout, motion, onFill, platformShadow, radius, ruleStrong, ruleStrongTop, shadow } from '../theme/index.ts';
 import { Body, Heading, Label, Thai } from './Type.tsx';
 import { IconButton } from './Button.tsx';
+import { currentFlight } from './motion/flight.ts';
+import { RISE, RowOrderProvider } from './motion/RiseIn.tsx';
+import { useReduceMotion } from './reduce-motion.ts';
 import { ClipsOnRail, type ClipsWay } from './ClipsDoor.tsx';
 import { LAUNCHER_WIDTH, dockedLauncherPoint, restingLauncherPoint, snapLauncherPoint } from './launcher-position.ts';
 import { useKeepClear } from '../state/keep-clear.ts';
@@ -645,10 +648,16 @@ export function SosBanner({ onPress }: { onPress: () => void }) {
 /**
  * Screen entry animation: opacity 0->1 with a 10px rise, 220ms.
  * Respects reduce-motion by skipping straight to the settled state.
+ *
+ * A screen a photograph is flying to only fades: the photograph is aimed at
+ * where the page stands, and a page still rising would be 10px off when it
+ * was asked. Its rows (`RiseIn`) also wait for the photograph to go first.
  */
 export function ScreenTransition({
-  screenKey, children, reduceMotion = false,
-}: { screenKey: string; children: React.ReactNode; reduceMotion?: boolean }) {
+  screenKey, children,
+}: { screenKey: string; children: React.ReactNode }) {
+  const reduceMotion = useReduceMotion();
+  const [flying] = React.useState(() => currentFlight() !== null);
   const progress = React.useRef(new Animated.Value(reduceMotion ? 1 : 0)).current;
 
   React.useEffect(() => {
@@ -667,11 +676,11 @@ export function ScreenTransition({
         flex: 1,
         opacity: progress,
         transform: [
-          { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [motion.screenEnterTranslate, 0] }) },
+          { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [flying ? 0 : motion.screenEnterTranslate, 0] }) },
         ],
       }}
     >
-      {children}
+      <RowOrderProvider lead={flying ? RISE.afterPhotoMs : 0}>{children}</RowOrderProvider>
     </Animated.View>
   );
 }

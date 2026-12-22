@@ -48,7 +48,7 @@
 
 import React from 'react';
 import {
-  ActivityIndicator,
+  Animated,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -58,6 +58,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { CLEAR_BUTTON, ShrinkFace, useShrink } from '../components/motion/ShrinkFace.tsx';
 import Svg, { Path } from 'react-native-svg';
 import { AlertCircle, ArrowRight, ChevronLeft, Compass, Leaf, Lock, Mail } from 'lucide-react-native';
 
@@ -79,7 +80,9 @@ import { GoogleIcon, LineIcon } from '../components/brand-marks.tsx';
 import { firstComplaint } from './login/credentials.ts';
 import { InputPill } from './login/InputPill.tsx';
 import { OAuthNotice, RecoveryNotice } from './login/notices.tsx';
+import { ConsoleArrival } from './login/console-arrival.tsx';
 import { LEAF, styles } from './login/styles.ts';
+import { NEAR_SWELL, SWELLS, WAVE_BOX } from '../components/opening/waves.ts';
 
 
 export interface LoginScreenProps {
@@ -88,6 +91,11 @@ export interface LoginScreenProps {
   onBack?: () => void;
   /** Look around without an account. The link is hidden when absent. */
   onGuest?: () => void;
+  /**
+   * Set when a console page sent this visitor here to sign in. It shows where
+   * they were going, and the team's way to their access-key form.
+   */
+  consoleArrival?: { onUseKey: () => void } | null;
 }
 
 export function LoginScreen({
@@ -95,6 +103,7 @@ export function LoginScreen({
   onRegister,
   onBack,
   onGuest,
+  consoleArrival,
 }: LoginScreenProps) {
   const { width, height } = useWindowDimensions();
   // Subscribes the screen to the language, so the chips below re-render it.
@@ -109,6 +118,7 @@ export function LoginScreen({
   const [identifier, setIdentifier] = React.useState('');
   const [password, setPassword] = React.useState('');
   const [loading, setLoading] = React.useState(false);
+  const shrink = useShrink(loading);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [focusedField, setFocusedField] = React.useState<'identifier' | 'password' | null>(null);
 
@@ -316,8 +326,10 @@ export function LoginScreen({
               isDesktop && styles.cardDesktop,
             ]}
           >
-            {!isDesktop ? <Svg style={styles.organicCurve} width="100%" height="64" viewBox="0 0 400 64" preserveAspectRatio="none" pointerEvents="none">
-              <Path d="M0 43 C72 67 252 5 400 17 L400 64 L0 64 Z" fill="#FFFFFF" />
+            {/* The sea the opening curtain carried off, still lapping at the card. See components/opening/waves.ts. */}
+            {!isDesktop ? <Svg style={styles.organicCurve} width="100%" height="64" viewBox={`0 0 ${WAVE_BOX.width} ${WAVE_BOX.height}`} preserveAspectRatio="none" pointerEvents="none">
+              {SWELLS.map((swell) => <Path key={swell.d} d={swell.d} fill={swell.fill} fillOpacity={swell.opacity} />)}
+              <Path d={NEAR_SWELL} fill="#FFFFFF" />
             </Svg> : null}
             <View style={styles.cardHeadingContainer}>
               <Text style={[styles.cardWelcomeHeading, isSmallMobile && styles.welcomeHeadingSmall]}>
@@ -382,6 +394,7 @@ export function LoginScreen({
                 {t({ en: 'Sign in to continue your journey', th: 'เข้าสู่ระบบเพื่อเดินทางต่อ', zh: '登录以继续旅程' })}
               </Text>
             </View>
+            {consoleArrival ? <ConsoleArrival onUseKey={consoleArrival.onUseKey} /> : null}
             {/* Error Message Notice */}
             {errorMessage ? (
               <View style={styles.errorNotice} accessibilityLiveRegion="polite">
@@ -432,12 +445,14 @@ export function LoginScreen({
                 styles.primaryLoginButton,
                 isSmallMobile && styles.primaryLoginButtonSmall,
                 pressed && styles.primaryLoginButtonPressed,
-                loading && styles.primaryLoginButtonDisabled,
+                shrink.drawn && CLEAR_BUTTON,
               ]}
+              onLayout={shrink.onLayout}
             >
+              <ShrinkFace shrink={shrink} face={{ backgroundColor: color.brand }} wheel="#FFFFFF" />
+              <Animated.View style={{ opacity: shrink.wordsOpacity }}>
               {loading ? (
                 <View style={styles.buttonInner}>
-                  <ActivityIndicator size="small" color="#FFFFFF" />
                   <Text style={styles.primaryLoginButtonText}>{t({ en: 'Signing in…', th: 'กำลังเข้าสู่ระบบ...', zh: '正在登录…' })}</Text>
                 </View>
               ) : (
@@ -448,6 +463,7 @@ export function LoginScreen({
                   <ArrowRight size={18} color="#FFFFFF" strokeWidth={2.4} />
                 </View>
               )}
+              </Animated.View>
             </Pressable>
 
             {/* Divider "หรือ" */}

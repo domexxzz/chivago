@@ -508,3 +508,40 @@ describe('every button on the login screen is called what it says', () => {
     });
   }
 });
+
+describe('arriving at sign-in from a console page', () => {
+  it('SAYS WHERE THEY WERE GOING, AND GIVES THE TEAM THEIR KEY FORM', async () => {
+    __setLocaleForTests('en');
+    const used: string[] = [];
+    const ui = await mountScreen(h(LoginScreen, { consoleArrival: { onUseKey: () => used.push('key') } }));
+    try {
+      const text = ui.text();
+      assert.match(text, /Opening the business console/);
+      assert.match(text, /business account/);
+      await ui.pressText(/Team member\? Sign in with your access key/);
+      assert.deepEqual(used, ['key']);
+    } finally {
+      ui.unmount();
+    }
+  });
+
+  it('is not there for somebody who simply opened the app', async () => {
+    __setLocaleForTests('en');
+    const ui = await mountScreen(h(LoginScreen, {}));
+    try {
+      assert.doesNotMatch(ui.text(), /business console|access key/i);
+    } finally {
+      ui.unmount();
+    }
+  });
+
+  it('speaks Thai to a Thai reader', async () => {
+    const ui = await mountScreen(h(LoginScreen, { consoleArrival: { onUseKey: () => {} } }));
+    try {
+      assert.match(ui.text(), /กำลังเข้าคอนโซลธุรกิจ/);
+      assert.match(ui.text(), /ทีมงาน\? เข้าด้วย Access Key/);
+    } finally {
+      ui.unmount();
+    }
+  });
+});

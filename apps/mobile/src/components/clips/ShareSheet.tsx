@@ -171,7 +171,7 @@ function ToStory({ clip, file, onSent, onSaved, onFileOut }: {
         <>
           <Button
             label={label.en} thai={label.th} chinese={label.zh} accessibilityLabel={t(label)}
-            busy={!story} busyLabel={t({ en: 'Getting the file ready…', th: 'กำลังเตรียมไฟล์…', zh: '正在准备文件…' })}
+            busy={!story} keepWords busyLabel={t({ en: 'Getting the file ready…', th: 'กำลังเตรียมไฟล์…', zh: '正在准备文件…' })}
             icon={null} onPress={() => { if (story) share(story); }}
           />
           <Body size={13} colour={color.neutral700}>{t(NO_STORY[what === 'clip' ? 'clip' : 'photo'])}</Body>
