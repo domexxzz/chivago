@@ -35,8 +35,11 @@ const GAP = 12;
 const PLATE = 84;
 const MARK = { width: 62, height: 39 } as const;
 const NAME_SIZE = 34;
-/** Until the name has been measured. Close enough that nothing jumps. */
-const NAME_GUESS = 150;
+/**
+ * Until the name has been measured: far enough that it is out of sight behind
+ * the mark whatever its real width turns out to be.
+ */
+const NAME_GUESS = 240;
 /** Each swell drifts sideways a little as it rises, the furthest most. */
 const DRIFT = [-36, 22, -10] as const;
 
@@ -119,11 +122,6 @@ export function OpeningCurtain({ onDone }: { onDone: () => void }) {
       }}
     >
       <Pressable testID="opening-curtain-skip" onPress={skip} style={{ height, backgroundColor: CURTAIN_BLUE, alignItems: 'center', justifyContent: 'center' }}>
-        {/* Measures the name at its own width, out of sight, so it can slide exactly its length. */}
-        <View style={{ position: 'absolute', opacity: 0 }} pointerEvents="none" onLayout={(e) => setNameWidth(Math.ceil(e.nativeEvent.layout.width))}>
-          <Heading size={NAME_SIZE} colour="#FFFFFF" tracking={-0.5}>ChivarGo</Heading>
-        </View>
-
         <Animated.View style={{ flexDirection: 'row', alignItems: 'center', opacity: liftV.interpolate({ inputRange: [0, 0.45], outputRange: [1, 0], extrapolate: 'clamp' }) }}>
           <Animated.View
             style={{
@@ -138,15 +136,26 @@ export function OpeningCurtain({ onDone }: { onDone: () => void }) {
           >
             <Image source={mark} style={MARK} resizeMode="contain" />
           </Animated.View>
-          {/* The name comes out from behind the mark: clipped, and slid its own length. */}
-          <View style={{ width: nameWidth, marginLeft: GAP, overflow: 'hidden' }}>
+          {/*
+            The name comes out from behind the mark: clipped, and slid its own
+            length. THE CLIP SIZES ITSELF TO THE NAME and measures what it got.
+            It used to be given a width measured off a hidden copy, with the
+            name held to one line - and on a phone that copy was measured
+            before the heading font arrived, so the name came out as "Chiva…".
+            Nothing here may cut the name short: no set width, no line limit.
+          */}
+          <View
+            testID="opening-name-clip"
+            style={{ marginLeft: GAP, overflow: 'hidden', flexShrink: 0 }}
+            onLayout={(e) => setNameWidth(Math.ceil(e.nativeEvent.layout.width))}
+          >
             <Animated.View
               style={{
                 opacity: nameV.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 1, 1] }),
                 transform: [{ translateX: nameV.interpolate({ inputRange: [0, 1], outputRange: [-(nameWidth + GAP), 0] }) }],
               }}
             >
-              <Heading size={NAME_SIZE} colour="#FFFFFF" tracking={-0.5} numberOfLines={1}>ChivarGo</Heading>
+              <Heading size={NAME_SIZE} colour="#FFFFFF" tracking={-0.5}>ChivarGo</Heading>
             </Animated.View>
           </View>
         </Animated.View>
