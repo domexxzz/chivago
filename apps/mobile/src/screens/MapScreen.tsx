@@ -57,6 +57,8 @@ import { MomentBar, useMoment } from './map/moment-bar.tsx';
 import { RecommendedPlaces } from './map/recommended.tsx';
 import { type SheetStop } from './map/sheet.tsx';
 import { MapAside, usesSidePanel } from './map/side-panel.tsx';
+import { RoutePanel } from './map/route-panel.tsx';
+import { usePlanning } from './map/use-planning.ts';
 
 // Stable empties: a fresh `[]` each render re-ran the map's marker effect.
 const NO_QUESTS: Quest[] = [];
@@ -377,11 +379,11 @@ export function MapScreen({
   // means map-or-feed.
   const [wayMode, setWayMode] = React.useState<RouteMode>('walk');
   const { route, loading: routing, failed: routeFailed, refusal: routeRefused } = useRoute(here, wayTo, wayMode);
-  const way = React.useMemo<[number, number][] | null>(() => {
-    if (route) return route.line;
-    if (!here || !wayTo) return null;
-    return [[here.lng, here.lat], [wayTo.lng, wayTo.lat]];
-  }, [route, here, wayTo]);
+  const planning = usePlanning({
+    places: areaPlaces, shops: shops.data ?? NO_SHOPS, here,
+    onNavigatePlace: onNavigate, onNavigateShop,
+  });
+  const way = planning.lineFor(route, here, wayTo);
 
   const { tappedQuests, islandProps } = useIslandPins({
     areaKey: area.key, questMode, places: visible, quests: questsHere,
@@ -441,7 +443,7 @@ export function MapScreen({
     explored={explored.data?.places ?? NO_EXPLORED}
     stops={busStops}
     here={here}
-    way={way}
+    way={way} alternates={planning.alternates}
     wayIsRoute={route !== null}
     fairLots={lots}
     fairFocus={lotShown}
@@ -699,10 +701,8 @@ export function MapScreen({
 
   const aside = (
   <MapAside
-    wide={wide}
-    open={panelOpen}
-    onOpen={setPanelOpen}
-    search={searchBar}
+    wide={wide} open={panelOpen} onOpen={setPanelOpen} search={searchBar}
+    plan={planning.open ? <RoutePanel {...planning.panel} /> : null}
     frame={frameHeight}
     topClear={barHeight}
     stop={sheetStop}
@@ -741,7 +741,7 @@ export function MapScreen({
       </View>
 
       {/* The map's own buttons, bottom right, clear of the sheet. */}
-      {satellite2D ? <MapControls {...search.controls} bottom={bottomClear} /> : null}
+      {satellite2D ? <MapControls {...search.controls} onPlanRoute={planning.start} bottom={bottomClear} /> : null}
 
       <View
         pointerEvents="box-none"

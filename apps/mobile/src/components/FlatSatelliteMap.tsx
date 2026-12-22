@@ -113,6 +113,8 @@ export interface FlatSatelliteMapProps {
    * far jetty afterwards - which is the whole reason somebody switches
    * basemap mid-look.
    */
+  /** The ways offered and not taken, drawn muted and dashed under the chosen one. */
+  alternates?: [number, number][][];
   basemap?: FlatBasemap;
   /** The screen's own buttons reach the map through this. */
   flatMapRef?: React.Ref<FlatMapHandle>;
@@ -149,6 +151,8 @@ const BOUNDS_SLACK = 0.1;
 /** The ids this map's own route layers use, prefixed so the style cannot collide. */
 export const FLAT_ROUTE = {
   source: 'cg-flat-way', casing: 'cg-flat-way-casing', line: 'cg-flat-way-line',
+  /** The ways the router offered that were not chosen. */
+  others: 'cg-flat-way-others', othersLine: 'cg-flat-way-others-line',
 } as const;
 
 /**
@@ -159,6 +163,15 @@ export const FLAT_ROUTE = {
  */
 const ROUTE_CASING = '#07243A';
 const ROUTE_LINE = '#15C8D8';
+/**
+ * A WAY THAT WAS OFFERED AND NOT TAKEN.
+ *
+ * The chosen route's own colours, held back: the same dark casing so it
+ * still reads over sand and over forest, and the bright line dropped to a
+ * grey that cannot be mistaken for the one being followed. Two cyan lines
+ * on one map is a traveller choosing which to walk by guessing.
+ */
+const ALTERNATE_LINE = '#8FA8B4';
 /** The group disc. The app's own deep brand blue, so it is read as ours. */
 const CLUSTER_FILL = '#07243A';
 
@@ -394,8 +407,11 @@ export function FlatSatelliteMap(props: FlatSatelliteMapProps) {
 
   React.useEffect(() => {
     const m = map.current;
-    if (m && ready.current) drawRoute(m, props.way ?? null);
-  }, [props.way]);
+    if (!m || !ready.current) return;
+    // The alternatives first: they belong under the chosen line.
+    drawAlternates(m, props.alternates ?? []);
+    drawRoute(m, props.way ?? null);
+  }, [props.way, props.alternates]);
 
   /*
     A DIFFERENT BASEMAP, ON THE SAME MAP.
@@ -420,6 +436,7 @@ export function FlatSatelliteMap(props: FlatSatelliteMapProps) {
     m.once('styledata', () => {
       if (!map.current) return;
       addClusterLayers(m);
+      drawAlternates(m, latest.current.alternates ?? []);
       drawRoute(m, latest.current.way ?? null);
       drawPins(m, markers, latest.current);
     });
@@ -597,6 +614,49 @@ function grouping(m: MapLibreMap): { lone: Set<string>; clusters: DrawnCluster[]
     }
   }
   return { lone, clusters: [...clusters.values()] };
+}
+
+/**
+ * The ways the router offered and the traveller did not take.
+ *
+ * Drawn UNDER the chosen one - added before it in `onLoad`, and refreshed
+ * in place after - so that where two ways share a stretch of road the line
+ * being followed is the one on top. The other order makes the followed
+ * route disappear at exactly the junctions where it matters.
+ */
+function drawAlternates(m: MapLibreMap, lines: [number, number][][]) {
+  const data = {
+    type: 'FeatureCollection' as const,
+    features: lines
+      .filter((line) => line.length >= 2)
+      .map((line) => ({
+        type: 'Feature' as const,
+        properties: {},
+        geometry: { type: 'LineString' as const, coordinates: line },
+      })),
+  };
+  const existing = m.getSource(FLAT_ROUTE.others) as GeoJSONSource | undefined;
+  if (existing) { existing.setData(data as never); return; }
+  if (data.features.length === 0) return;
+  m.addSource(FLAT_ROUTE.others, { type: 'geojson', data } as never);
+  /*
+    Below the chosen route's own layers where they exist, and below the
+    names either way.
+  */
+  const before = m.getLayer(FLAT_ROUTE.casing)
+    ? FLAT_ROUTE.casing
+    : (m.getLayer('place-labels') ? 'place-labels' : undefined);
+  m.addLayer({
+    id: FLAT_ROUTE.othersLine, type: 'line', source: FLAT_ROUTE.others,
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': ALTERNATE_LINE,
+      'line-width': 5,
+      'line-opacity': 0.85,
+      // Dashed, so it is not another solid route but an OFFER of one.
+      'line-dasharray': [1.6, 1.2],
+    },
+  } as never, before);
 }
 
 /**

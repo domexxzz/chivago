@@ -81,6 +81,38 @@ export function routeRequestUrl(from: LatLng, to: LatLng, mode: RouteMode, base 
 }
 
 /**
+ * THE SAME REQUEST, WITH STOPS ALONG THE WAY AND A SECOND OPINION.
+ *
+ * `routeRequestUrl` above asks the one question the map has always asked:
+ * from here to there. This asks the planning question - through these, and
+ * is there another way - and they are kept apart rather than merged because
+ * live navigation (`use-navigation.ts`) must never accidentally start
+ * asking for alternates it has no use for and would pay a free server for.
+ *
+ * ALTERNATES AND WAYPOINTS DO NOT COMBINE, and that is Valhalla's rule, not
+ * a choice made here: asked for both, the reply carries the through-route
+ * and an EMPTY alternates list. Checked against the FOSSGIS server on
+ * 23 December 2026 - two points returned one alternate, the same request
+ * with one stop added returned none. So the number is not sent at all once
+ * there is a stop, and the panel says plainly that there are no
+ * alternatives for a route with stops rather than leaving an empty list
+ * looking like a failure.
+ */
+export function routePlanUrl(
+  stops: readonly LatLng[],
+  mode: RouteMode,
+  { alternates = 2, base = ROUTER }: { alternates?: number; base?: string } = {},
+): string {
+  const body: Record<string, unknown> = {
+    locations: stops.map((stop) => ({ lat: stop.lat, lon: stop.lng })),
+    costing: COSTING[mode],
+    directions_options: { units: 'kilometers' },
+  };
+  if (stops.length === 2 && alternates > 0) body.alternates = alternates;
+  return `${base}?json=${encodeURIComponent(JSON.stringify(body))}`;
+}
+
+/**
  * Google's polyline algorithm, at Valhalla's precision.
  *
  * Six decimal places, not the five every "decode a Google polyline" snippet
@@ -156,6 +188,38 @@ export function parseRoute(body: unknown, mode: RouteMode): Route | null {
   // A route with one point is not a line, and would draw as nothing.
   if (line.length < 2) return null;
   return { mode, metres: Math.round((km as number) * 1000), seconds: Math.round(seconds as number), line };
+}
+
+/**
+ * EVERY ROUTE THE REPLY CARRIES, the one it prefers first.
+ *
+ * Valhalla puts its own choice in `trip` and the rest in `alternates`, each
+ * wrapped in a `trip` of its own. They are flattened here into one list in
+ * the order the router gave them, because that order IS the answer to
+ * "which one would you take" and re-sorting it by distance would quietly
+ * overrule a router that weighs road class and turns as well as length.
+ *
+ * An empty list means no usable route, which is what `parseRoute` returning
+ * null has always meant; the caller still draws the straight line.
+ */
+export function parseRouteChoices(body: unknown, mode: RouteMode): Route[] {
+  const reply = body as { alternates?: unknown[] };
+  const found = [parseRoute(body, mode)];
+  for (const alternate of reply?.alternates ?? []) found.push(parseRoute(alternate, mode));
+  const routes = found.filter((route): route is Route => route !== null);
+  /*
+    A "different" route that covers the same ground to the metre is not a
+    choice, it is the same answer printed twice, and offering it as one
+    makes the panel look as though it is guessing. Valhalla does return
+    near-duplicates on a small road network like this island's.
+  */
+  const seen = new Set<string>();
+  return routes.filter((route) => {
+    const key = `${route.metres}:${route.line.length}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /**

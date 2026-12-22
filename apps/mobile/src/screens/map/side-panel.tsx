@@ -156,6 +156,16 @@ export function MapAside(props: {
   wide: boolean;
   search: React.ReactNode;
   header: React.ReactNode;
+  /**
+   * THE ROUTE PLANNER, WHICH TAKES THE WHOLE SURFACE WHILE IT IS OPEN.
+   *
+   * Not a third thing beside the card and the list: planning a route IS
+   * what the traveller is doing, and leaving the list of places underneath
+   * it would put two scrollable things in one narrow column with the one
+   * being used on top. Closing it brings the list straight back - nothing
+   * about it was thrown away.
+   */
+  plan: React.ReactNode;
   children: React.ReactNode;
   open: boolean;
   onOpen: (next: boolean) => void;
@@ -165,10 +175,12 @@ export function MapAside(props: {
   onStop: (stop: SheetStop) => void;
   onPeek: (height: number) => void;
 }) {
+  const header = props.plan ?? props.header;
+  const body = props.plan ? null : props.children;
   if (props.wide) {
     return (
-      <MapSidePanel search={props.search} header={props.header} open={props.open} onOpen={props.onOpen}>
-        {props.children}
+      <MapSidePanel search={props.search} header={header} open={props.open} onOpen={props.onOpen}>
+        {body}
       </MapSidePanel>
     );
   }
@@ -179,9 +191,9 @@ export function MapAside(props: {
       stop={props.stop}
       onStop={props.onStop}
       onPeek={props.onPeek}
-      header={props.header}
+      header={header}
     >
-      {props.children}
+      {body}
     </MapSheet>
   );
 }

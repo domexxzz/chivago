@@ -466,6 +466,11 @@ export interface SamuiMapProps {
    * the same place is two requests; see that file for the rest.
    */
   focus?: { lat: number; lng: number; at: number } | null;
+  /**
+   * The ways the router offered that were NOT chosen, drawn behind the one
+   * that was. Flat map only: the other two draw no route lines of their own.
+   */
+  alternates?: [number, number][][];
   /** Which basemap the flat map wears. Ignored by every other map here. */
   basemap?: FlatBasemap;
   /**
@@ -601,6 +606,7 @@ export function SamuiMap(props: SamuiMapProps) {
           onSelectShop={props.onSelectShop}
           here={props.here ?? null}
           way={props.way ?? null}
+          alternates={props.alternates}
           height={height}
           /*
             The same two the island map is given, and for the same reasons:

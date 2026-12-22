@@ -25,7 +25,7 @@
 
 import React from 'react';
 import { Pressable, View } from 'react-native';
-import { Check, Compass, Crosshair, Expand, Layers3, Minus, Plus } from 'lucide-react-native';
+import { Check, Compass, Crosshair, Expand, Layers3, Minus, Plus, Route } from 'lucide-react-native';
 import type { FlatBasemap } from '../../components/terrain-style.ts';
 import { color, gutter, shadow } from '../../theme/index.ts';
 import { Body } from '../../components/Type.tsx';
@@ -84,6 +84,13 @@ export interface MapControlsProps {
   onHere?: () => void;
   onRecentre: () => void;
   /**
+   * Opens the route planner. In the stack because planning a way across
+   * the island is a thing done TO the map, and because it is the one
+   * entry point that has to be reachable in both layouts - the column on a
+   * wide screen and the sheet on a phone.
+   */
+  onPlanRoute?: () => void;
+  /**
    * How far up from the bottom of the frame the sheet already reaches. The
    * stack clears the mascot on top of that; see `MASCOT_CLEAR_PX`.
    */
@@ -91,7 +98,7 @@ export interface MapControlsProps {
 }
 
 export function MapControls({
-  basemap, onBasemap, onZoomIn, onZoomOut, onHere, onRecentre, bottom,
+  basemap, onBasemap, onZoomIn, onZoomOut, onHere, onRecentre, onPlanRoute, bottom,
 }: MapControlsProps) {
   const [open, setOpen] = React.useState(false);
   const current = BASEMAPS.find((b) => b.key === basemap) ?? BASEMAPS[0];
@@ -149,6 +156,15 @@ export function MapControls({
           accessibilityLabel={`${t({ en: 'Map layers', th: 'ชั้นแผนที่', zh: '地图图层' })}: ${t(current.label)}`}
           style={BUTTON}
         ><Layers3 size={19} color={open ? color.brandDeep : color.brand} /></Pressable>
+
+        {onPlanRoute ? (
+          <Pressable
+            onPress={onPlanRoute}
+            accessibilityRole="button"
+            accessibilityLabel={t({ en: 'Plan a route', th: 'วางเส้นทาง', zh: '规划路线' })}
+            style={{ ...BUTTON, borderTopWidth: 1, borderTopColor: color.neutral300 }}
+          ><Route size={19} color={color.brand} /></Pressable>
+        ) : null}
 
         {onHere ? (
           <Pressable
