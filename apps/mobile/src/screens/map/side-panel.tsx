@@ -43,9 +43,9 @@ import { t } from '../../i18n/locale.ts';
 /**
  * The window width from which the column replaces the sheet.
  *
- * 1000, which is the app's navigation rail (88) plus this panel (330) plus
- * a map still wider than it is tall on a 768 window. Below it the sheet is
- * the better answer and nothing changes.
+ * 1000, which is the app's navigation rail (88) plus this panel plus a map
+ * that still keeps more of the window than the panel does. Below it the
+ * sheet is the better answer and nothing changes.
  *
  * A WIDTH NOBODY HAS MEASURED YET IS NOT A WIDE SCREEN. `useWindowDimensions`
  * reports 0 before the first layout, and this is phone-first: an unmeasured
@@ -54,7 +54,16 @@ import { t } from '../../i18n/locale.ts';
  */
 export const SIDE_PANEL_AT = 1000;
 
-export const SIDE_PANEL_WIDTH = 330;
+/**
+ * 360, and the number was measured rather than picked.
+ *
+ * At 330 the content written for a phone-width sheet did not fit: the
+ * health score on each row of the places list was cut by the panel's own
+ * edge, and every chip row ended mid-word. 360 is the width at which a
+ * place's name, its line of detail and its score sit in one row with the
+ * gutter the rest of the app uses on both sides.
+ */
+export const SIDE_PANEL_WIDTH = 360;
 
 /** The strip left behind when it is folded away, which is one button wide. */
 export const SIDE_PANEL_FOLDED = 52;
@@ -136,7 +145,17 @@ export function MapSidePanel({ search, header, children, open, onOpen }: MapSide
         The body scrolls and the header does not, which is the one thing the
         sheet could not do: there, the card and the list moved together.
       */}
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        /*
+          `width: '100%'` is load-bearing. A scroll view's content does not
+          shrink by default, so a row written for a phone-width sheet laid
+          itself out at its natural width and hung off the right edge of the
+          column - which is how the score on every row of the places list
+          came to be cut in half.
+        */
+        contentContainerStyle={{ width: '100%', paddingBottom: 24 }}
+      >
         {children}
       </ScrollView>
     </View>

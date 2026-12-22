@@ -1,9 +1,30 @@
 /**
  * What narrows the map: the area, the layers, and the search with its
  * business chips.
+ *
+ * IN A COLUMN IT FOLDS ITSELF AWAY. These three were written for a sheet
+ * the width of a phone, where they are three rows. Dropped unchanged into
+ * the 360-pixel column the wide layout gives the Map tab
+ * (`side-panel.tsx`), they became a wall: a boxed area switcher, a row of
+ * layer chips and a second search box with its own chip row, all of them
+ * wider than the column, between the reader and the list of places they
+ * came for. The second search box was the worst of it - the column already
+ * has one at the top, over the same places and shops.
+ *
+ * So on a wide screen this is one row that says what it holds, and opens.
+ * Nothing is removed and nothing moves: on a phone, where the sheet is the
+ * full width and these are what the reader scrolls past on the way down,
+ * it is exactly what it was.
  */
 
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import React from 'react';
+import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
+/*
+  `Settings`, not a sliders glyph. Three of lucide's filter icons -
+  SlidersHorizontal among them - cannot be imported where the tests run;
+  `test/lucide-names.test.ts` says why, and it caught this one.
+*/
+import { ChevronDown, ChevronRight, Settings } from 'lucide-react-native';
 import type { AreaKey } from '@chivago/core';
 import { setArea } from '../../state/area.ts';
 import type { Async, LayerKey } from '../../state/store.tsx';
@@ -11,6 +32,8 @@ import type { Shop } from '../../api/shops.ts';
 import { AreaSwitch } from '../../components/AreaSwitch.tsx';
 import { LayerChips } from '../../components/SamuiMap.tsx';
 import { color, gutter, onFill } from '../../theme/index.ts';
+import { Label } from '../../components/Type.tsx';
+import { usesSidePanel } from './side-panel.tsx';
 import { Body } from '../../components/Type.tsx';
 import { t } from '../../i18n/locale.ts';
 import { mapShopCategory } from './shop-category.ts';
@@ -35,7 +58,11 @@ export function MapFilters({
   shopsOpenOnly: boolean;
   setShopsOpenOnly: (value: boolean) => void;
 }) {
-  return (
+  const { width } = useWindowDimensions();
+  const folds = usesSidePanel(width);
+  const [open, setOpen] = React.useState(false);
+
+  const body = (
     <>
       <View
         style={{
@@ -88,5 +115,35 @@ export function MapFilters({
         ) : null}
       </View>
     </>
+  );
+
+  if (!folds) return body;
+  return (
+    <View style={{ paddingTop: 10 }}>
+      <Pressable
+        onPress={() => setOpen((was) => !was)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={t({
+          en: 'Area, layers and business search',
+          th: 'พื้นที่ ชั้นข้อมูล และค้นหาร้านค้า',
+          zh: '区域、图层与商家搜索',
+        })}
+        style={{
+          flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44,
+          marginHorizontal: gutter, paddingHorizontal: 12, borderRadius: 14,
+          borderWidth: 1, borderColor: color.neutral300, backgroundColor: color.surface,
+        }}
+      >
+        <Settings size={16} color={color.brand} />
+        <Label size={10} tracking={0.12} colour={color.neutral700} style={{ flex: 1 }}>
+          {t({ en: 'AREA, LAYERS, BUSINESSES', th: 'พื้นที่ ชั้นข้อมูล ร้านค้า', zh: '区域 · 图层 · 商家' })}
+        </Label>
+        {open
+          ? <ChevronDown size={16} color={color.neutral600} />
+          : <ChevronRight size={16} color={color.neutral600} />}
+      </Pressable>
+      {open ? body : null}
+    </View>
   );
 }
