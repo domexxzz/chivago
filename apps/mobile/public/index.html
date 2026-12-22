@@ -95,6 +95,14 @@
         height: 100%;
         flex: 1;
       }
+      /*
+        The brand blue while the app is still on its way down the wire, so the
+        first thing on the screen is the same blue the opening curtain starts
+        on, not a white page. Gone the moment React puts anything in #root.
+      */
+      #root:empty {
+        background: #0077B6;
+      }
     </style>
   </head>
 
