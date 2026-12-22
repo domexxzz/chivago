@@ -6,6 +6,7 @@ import type { Quest } from '@chivago/core';
 import { color, gutter } from '../../theme/index.ts';
 import { Body } from '../../components/Type.tsx';
 import { t } from '../../i18n/locale.ts';
+import { ErrorState, LoadingState } from '../../components/States.tsx';
 
 const reward = (quest: Quest): string => (quest.rewardExp != null
   ? `+${quest.rewardExp} XP`
@@ -34,5 +35,26 @@ export function QuestList({ quests, onOpen }: { quests: readonly Quest[]; onOpen
         </Pressable>
       ))}
     </View>
+  );
+}
+
+/**
+ * The quests tab of the sheet: the list, with whatever the fetch is doing.
+ *
+ * It sits here rather than in `MapScreen` because it is three lines that
+ * always travel together - a spinner, a retry, and the rows - and because
+ * the screen's own file is held to a line count that may only fall.
+ */
+export function MapQuestBody({ quests, questsHere, onOpen }: {
+  quests: { loading: boolean; error: string | null; reload: () => void };
+  questsHere: readonly Quest[];
+  onOpen: (id: string) => void;
+}) {
+  return (
+    <>
+      {quests.loading ? <LoadingState /> : null}
+      {quests.error ? <ErrorState message={quests.error} onRetry={quests.reload} /> : null}
+      <QuestList quests={questsHere} onOpen={onOpen} />
+    </>
   );
 }

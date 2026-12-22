@@ -525,12 +525,113 @@ const OVER_IMAGERY: Record<string, number> = {
  * else, exactly as it does on the other one. Rename the layer here and
  * turn-by-turn silently stops drawing.
  */
-export function satelliteStyle(hour = 12): StyleSpecification {
+/**
+ * THE BASEMAPS THE FLAT MAP CAN WEAR, and what each one is FOR.
+ *
+ * Not a menu of four because four is a nice number. Each answers a question
+ * the others answer badly:
+ *
+ *   - `hybrid`: the photograph with the roads and names drawn on it. The
+ *     default, because it is the only one that answers both "what is this
+ *     place" and "how do I get there";
+ *   - `satellite`: the photograph ALONE. For looking at the coast, a roof, a
+ *     jetty - anything where a drawn line over the top is in the way;
+ *   - `standard`: the drawn road map, no imagery. It loads on a thin signal
+ *     where 256-pixel aerial tiles do not, and a road is easier to follow
+ *     drawn than photographed under tree cover;
+ *   - `terrain`: the drawn map with the island's SHAPE shaded onto it. Ko
+ *     Sichang is steep and the walk to Khao Khat is not the walk the flat
+ *     line suggests.
+ *
+ * THERE IS NO FIFTH ONE CALLED "3D". The tilted map is its own choice in the
+ * style menu above this (`view-choice.tsx`), with its own renderer and its
+ * own camera. Offering "3D" here as a basemap would be two different things
+ * under one word.
+ */
+export type FlatBasemap = 'hybrid' | 'satellite' | 'standard' | 'terrain';
+
+/**
+ * What the screen's own buttons can ask the flat map to do.
+ *
+ * Declared here, beside the basemaps, rather than in `FlatSatelliteMap.tsx`:
+ * that module is loaded lazily and only in a browser, and a screen that
+ * wants to hold a ref to it must not pull 800 KB of MapLibre onto a phone to
+ * learn the shape of four functions.
+ */
+export interface FlatMapHandle {
+  zoomIn: () => void;
+  zoomOut: () => void;
+  /** Back to north, after the map has been turned. */
+  resetNorth: () => void;
+  /** Back to the whole area, after wandering off it. */
+  recentre: () => void;
+}
+
+/** Which drawn layers survive onto the photograph, for each basemap that has one. */
+const IMAGERY_KEEPS: Record<'hybrid' | 'satellite', readonly string[]> = {
+  hybrid: SATELLITE_KEEPS,
+  // Nothing. The photograph is the answer; anything drawn on it is in the way.
+  satellite: [],
+};
+
+/**
+ * The drawn basemaps, flattened.
+ *
+ * `litStyle` is the 3D map's style and carries a terrain mesh, a sky and a
+ * sea-floor relief, none of which can be rendered without a pitch. They are
+ * dropped here rather than left to render as nothing, because a source that
+ * is never drawn is still a tile download over somebody's data.
+ */
+function drawnStyle(hour: number, shaded: boolean): StyleSpecification {
+  const style = litStyle(hour);
+  /*
+    THE SHADED MAP KEEPS THE SHADOW AND NOT THE COLOURING.
+
+    `relief` and `surf` are colour-relief layers: they paint elevation and
+    the shallows as BANDS of colour. On the tilted map, read as a lit solid,
+    they are the island's own greens and the water round it. Laid flat under
+    a drawn road map they are stripes - the sea came out banded in hard blue
+    steps, which reads as a rendering fault rather than as depth.
+
+    `hillshade` is the one that answers the question this basemap exists
+    for: which way the ground falls, and how steeply.
+  */
+  const DROP = shaded
+    ? ['sea-depth', 'relief', 'surf']
+    : ['sea-depth', 'relief', 'surf', 'hillshade'];
+  return {
+    ...style,
+    sources: Object.fromEntries(
+      Object.entries(style.sources).filter(([name]) => (
+        name === 'osm' || (shaded && name === 'relief')
+      )),
+    ),
+    layers: style.layers.filter((layer) => (
+      !DROP.includes(layer.id)
+      // A fill-extrusion with no pitch is a flat polygon of roof colour; the
+      // building footprints are already in the drawn map underneath it.
+      && layer.type !== 'fill-extrusion'
+      && (layer as { source?: string }).source !== 'terrain'
+      && (layer as { source?: string }).source !== 'deep'
+    )),
+    terrain: undefined,
+  } as StyleSpecification;
+}
+
+/** The style for a basemap by name. `satelliteStyle` stays the hybrid one. */
+export function flatBasemapStyle(basemap: FlatBasemap, hour = 12): StyleSpecification {
+  if (basemap === 'standard') return drawnStyle(hour, false);
+  if (basemap === 'terrain') return drawnStyle(hour, true);
+  return satelliteStyle(hour, basemap);
+}
+
+export function satelliteStyle(hour = 12, basemap: 'hybrid' | 'satellite' = 'hybrid'): StyleSpecification {
   const style = litStyle(hour);
   const p = paletteFor(hour);
+  const keeps = IMAGERY_KEEPS[basemap];
   const kept = style.layers
-    .filter((layer) => SATELLITE_KEEPS.includes(layer.id))
-    .sort((a, b) => SATELLITE_KEEPS.indexOf(a.id) - SATELLITE_KEEPS.indexOf(b.id))
+    .filter((layer) => keeps.includes(layer.id))
+    .sort((a, b) => keeps.indexOf(a.id) - keeps.indexOf(b.id))
     .map((layer) => {
       const opacity = OVER_IMAGERY[layer.id];
       if (opacity === undefined) return layer;

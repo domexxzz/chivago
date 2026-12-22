@@ -38,12 +38,15 @@ import type { CoastalDriftPoint } from '../components/coastal-drift.ts';
 import { cachedPlaces, cachedShops, placesWithFallback, shopsWithFallback } from '../offline/public-cache.ts';
 import { MapHeader } from './map/header.tsx';
 import { useTopBarPanel } from '../components/TopBar.tsx';
-import { CoastalDriftSelectionCard, MapSelectionCard } from './map/selection-cards.tsx';
+import { MapSheetHeader } from './map/selection-cards.tsx';
 import { QuestsNearYou } from './map/quests-near-you.tsx';
-import { QuestList } from './map/quest-list.tsx';
+import { MapQuestBody, QuestList } from './map/quest-list.tsx';
 import { OfflineBanner, useCachePanel } from './map/offline-banner.tsx';
 import { MapFilters } from './map/filters.tsx';
 import { ViewChoice, type MapChoice } from './map/view-choice.tsx';
+import { MapSearchBar } from './map/search-bar.tsx';
+import { useMapSearch } from './map/use-map-search.ts';
+import { MapControls } from './map/map-controls.tsx';
 import { useIslandPins, useMapChoice } from './map/use-island.ts';
 import { DriftPanel } from './map/drift-panel.tsx';
 import { useDrift } from './map/use-drift.ts';
@@ -59,6 +62,7 @@ import { MapSheet, type SheetStop } from './map/sheet.tsx';
 const NO_QUESTS: Quest[] = [];
 const NO_PROGRESS: Record<string, QuestProgress> = {};
 const NO_EXPLORED: ExploredPlace[] = [];
+const NO_SHOPS: Shop[] = []; // and the search box's suggestions, for the same reason
 export function MapScreen({
   layers, onToggleLayer, onPlanDay, onOpenPlace, onOpenQuest, onSeeAllQuests,
   onAskConcierge, onOpenStays, onOpenShop, onNavigateShop, onNavigateDropOff, onToast,
@@ -354,6 +358,9 @@ export function MapScreen({
     setSelectedDriftPoint(point);
   }, []);
 
+  // The search box over the map; `map/use-map-search.ts` holds its state.
+  const search = useMapSearch({ areaKey: area.key, here, onSelectPlace: onSelect, onSelectShop });
+
   // Posting a clip from the map: see map/moment-bar.tsx.
   const { posting, momentAt, addMoment } = useMoment({ visible, here, onToast, areaStories });
 
@@ -415,6 +422,8 @@ export function MapScreen({
     key={expanded ? `${area.key}-expanded-${height}` : area.key}
     {...(expanded ? islandPreload.mapProps : {})}
     inlineSatellite={!expanded} satellite2D={satellite2D}
+    focus={search.focus} basemap={search.controls.basemap}
+    flatMapRef={expanded ? undefined : search.mapRef}
     area={area}
     storied={storied}
     tales={tales}
@@ -496,28 +505,7 @@ export function MapScreen({
     if (selectedPlace || selectedShop || selectedDriftPoint || islandProps.selectedId) setSheetStop('peek');
   }, [selectedPlace, selectedShop, selectedDriftPoint, islandProps.selectedId]);
 
-  const pinCard = selectedDriftPoint && driftLayer ? (
-    <CoastalDriftSelectionCard point={selectedDriftPoint} file={driftSnapshot.data ?? null} />
-  ) : selectedPlace || selectedShop ? (
-    <MapSelectionCard
-      place={selectedPlace}
-      shop={selectedShop}
-      onOpen={() => selectedPlace ? onOpenPlace(selectedPlace.id) : selectedShop ? onOpenShop?.(selectedShop.id) : undefined}
-      onNavigate={selectedPlace && onNavigate
-        ? () => onNavigate(selectedPlace)
-        : selectedShop && selectedShop.lat !== null && selectedShop.lng !== null && onNavigateShop
-          ? () => onNavigateShop(selectedShop)
-          : undefined}
-    />
-  ) : null;
-
-  const questBody = (
-    <>
-      {quests.loading ? <LoadingState /> : null}
-      {quests.error ? <ErrorState message={quests.error} onRetry={quests.reload} /> : null}
-      <QuestList quests={questsHere} onOpen={onOpenQuest} />
-    </>
-  );
+  const questBody = <MapQuestBody quests={quests} questsHere={questsHere} onOpen={onOpenQuest} />;
 
   const listBody = (
     <>
@@ -708,12 +696,16 @@ export function MapScreen({
         {mapContent(frameHeight, false)}
       </View>
 
+      {/* The map's own buttons, bottom right, clear of the sheet. */}
+      {satellite2D ? <MapControls {...search.controls} bottom={peekHeight} /> : null}
+
       <View
         pointerEvents="box-none"
         onLayout={(e) => setBarHeight(Math.round(e.nativeEvent.layout.height))}
         style={{ position: 'absolute', top: 0, left: 0, right: 0, ...(bar.panel !== null ? { zIndex: 20, elevation: 20 } : null) }}
       >
         <MapHeader floating mode={mode} onToggleMode={toggleMode} onOpenProfile={onOpenProfile} panel={bar.panel} onPanel={bar.setPanel} />
+        <MapSearchBar places={areaPlaces} shops={shops.data ?? NO_SHOPS} here={here} {...search.bar} />
         <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <View pointerEvents="box-none" style={{ flex: 1 }}>
             {hasDiorama ? (
@@ -741,24 +733,22 @@ export function MapScreen({
         stop={sheetStop}
         onStop={setSheetStop}
         onPeek={setPeekHeight}
-        header={pinCard ? (
-          <View style={{ paddingHorizontal: 12, paddingBottom: 12 }}>{pinCard}</View>
-        ) : questCard ?? (
-          <View style={{ paddingHorizontal: gutter, paddingBottom: 12 }}>
-            <Body size={14} style={{ fontWeight: '700' }}>
-              {driftMode
-                ? t({ en: 'Wind & current around the island', th: 'ลมและกระแสน้ำรอบเกาะ', zh: '海岛周边的风与洋流' })
-                : questMode ? t({
-                  en: `${questsHere.length} quests on the island`,
-                  th: `เควสต์บนเกาะ ${questsHere.length} ภารกิจ`,
-                  zh: `岛上有 ${questsHere.length} 个任务`,
-                }) : t({
-                  en: `${visible.length} places on the map`,
-                  th: `สถานที่บนแผนที่ ${visible.length} แห่ง`,
-                  zh: `地图上有 ${visible.length} 个地点`,
-                })}
-            </Body>
-          </View>
+        header={(
+          <MapSheetHeader
+            drift={driftLayer ? selectedDriftPoint : null}
+            driftFile={driftSnapshot.data ?? null}
+            place={selectedPlace}
+            shop={selectedShop}
+            questCard={questCard}
+            driftMode={driftMode}
+            questMode={questMode}
+            questCount={questsHere.length}
+            placeCount={visible.length}
+            onOpenPlace={onOpenPlace}
+            onOpenShop={onOpenShop}
+            onNavigate={onNavigate}
+            onNavigateShop={onNavigateShop}
+          />
         )}
       >
         {questMode ? questBody : listBody}
