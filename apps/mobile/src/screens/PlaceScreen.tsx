@@ -13,7 +13,7 @@ import { useDetailScroll, type DetailScrollState } from '../state/detail-scroll.
 import React from 'react';
 import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
-import { Image, Linking, Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Linking, Modal, Pressable, ScrollView, Text, View, useWindowDimensions, type ViewInstance } from 'react-native';
 import { ArrowLeft, Cloud, ExternalLink, Heart, MapPin, ShieldCheck, Sun, Trees, Waves, X } from 'lucide-react-native';
 import {
   areaByKey, areaOfPlace, courtSourceFor, crowdingKindOf, findProvince, isBookingLink, newlyEarned, stallSourceFor, strings,
@@ -30,6 +30,8 @@ import { pickStoryMedia, postStory } from '../state/tell-story.ts';
 import { color, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
 import { AccentNumeral, Body, Heading, Label } from '../components/Type.tsx';
 import { Button, Tag } from '../components/Button.tsx';
+import { endFlight, flightReady, landFlight, rectOf, useAwaitingPhoto } from '../components/motion/flight.ts';
+import { RiseIn, RiseRows } from '../components/motion/RiseIn.tsx';
 import { OceanBackdrop, PushHeader } from '../components/Shell.tsx';
 import { ErrorState, LoadingState } from '../components/States.tsx';
 import { ReviewsBlock } from './PlaceReviews.tsx';
@@ -58,6 +60,8 @@ const WIDE_AT = 940;
 const WIDE_MAX = 1180;
 const WIDE_GUTTER = 24;
 const WIDE_HERO_H = 330;
+const PHONE_HERO_H = 300;
+const HERO_TOP = 6;
 const WIDE_RAIL_MIN = 320;
 const WIDE_RAIL_MAX = 420;
 
@@ -104,6 +108,20 @@ export function PlaceScreen({
   */
   const { width } = useWindowDimensions();
   const wide = width >= WIDE_AT;
+
+  /*
+    Take in the photograph flying from the card, at the top of a phone's page.
+    A wide page keeps its picture in a column, and a page reopened part way
+    down has it off the screen: neither has anywhere for it to land.
+  */
+  const page = React.useRef<ViewInstance>(null);
+  const [landsAtTop] = React.useState(() => !wide && (scrollState?.offset ?? 0) === 0);
+  React.useLayoutEffect(() => {
+    const key = `place:${placeId}`;
+    if (!landsAtTop) { endFlight(key); return; }
+    rectOf(page.current, ({ x, y, width: across }) => landFlight(key, { x, y: y + HERO_TOP, width: across, height: PHONE_HERO_H }, radius.md));
+    return () => endFlight(key);
+  }, [placeId, landsAtTop]);
   const [showBreakdown, setShowBreakdown] = React.useState(false);
   const [saved, setSaved] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -439,7 +457,7 @@ export function PlaceScreen({
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: color.bg }}>
+    <View ref={page} style={{ flex: 1, backgroundColor: color.bg }}>
       {wide ? <PushHeader context={t(strings.place.context)} onBack={onBack} /> : null}
       {offlineStamp ? <Text style={{ padding: 10, backgroundColor: '#FFF3D6', color: '#684B12' }}>{t({ en: 'Offline snapshot · scores and conditions may have changed. Last updated: ', th: 'ข้อมูลออฟไลน์ · คะแนนและสภาพพื้นที่อาจเปลี่ยนแล้ว อัปเดตล่าสุด: ', zh: '离线资料 · 评分及环境可能已变化。上次更新：' })}{formatDateTime(offlineStamp)}</Text> : null}
 
@@ -497,7 +515,7 @@ export function PlaceScreen({
       {place.data && !wide ? (
         <ScrollView {...scroll} showsVerticalScrollIndicator={false}>
           <View style={{ position: 'relative' }}>
-            <Hero place={place.data} inset={0} height={300} />
+            <Hero place={place.data} inset={0} height={PHONE_HERO_H} />
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t({ en: 'Back', th: 'ย้อนกลับ', zh: '返回' })}
@@ -520,14 +538,17 @@ export function PlaceScreen({
             </Pressable>
           </View>
 
-          <MobilePlaceOverview
-            place={place.data}
-            saved={saved}
-            onToggleSaved={() => setSaved((value) => !value)}
-            onExplain={() => setShowBreakdown(true)}
-          />
+          <RiseIn>
+            <MobilePlaceOverview
+              place={place.data}
+              saved={saved}
+              onToggleSaved={() => setSaved((value) => !value)}
+              onExplain={() => setShowBreakdown(true)}
+            />
+          </RiseIn>
 
           <View style={{ paddingHorizontal: gutter, paddingTop: 12 }}>
+            <RiseRows>
             {!offlineStamp ? <HereNow crowd={place.data.crowd} /> : null}
             {/* Asked for only where there are stalls: every other place makes no extra request. */}
             {!offlineStamp && stallSourceFor(place.data.id) ? <StallsCard placeId={place.data.id} /> : null}
@@ -535,6 +556,7 @@ export function PlaceScreen({
             {storiesBlock}
             {actionsBlock}
             {reviews}
+            </RiseRows>
             <View style={{ height: 112 }} />
           </View>
         </ScrollView>
@@ -838,6 +860,7 @@ export function Hero({
   const remote = place.photo ? photoUri(place.photo.url) : null;
   const [source, setSource] = React.useState<string | null>(remote);
   const [failed, setFailed] = React.useState(false);
+  const awaiting = useAwaitingPhoto(`place:${place.id}`);
   React.useEffect(() => {
     setSource(remote);
     setFailed(false);
@@ -854,8 +877,9 @@ export function Hero({
     <View
       style={[shadow.card, {
         height,
+        opacity: awaiting ? 0 : 1,
         marginHorizontal: inset,
-        marginTop: 6,
+        marginTop: HERO_TOP,
         borderRadius: radius.md,
         overflow: 'hidden',
         // A fitted logo sits on its own field colour; everything else keeps the surface.
@@ -866,7 +890,9 @@ export function Hero({
         <>
           <Image
             source={{ uri: source ?? remote! }}
-            onError={() => setFailed(true)}
+            onError={() => { setFailed(true); flightReady(`place:${place.id}`); }}
+            // The photograph flying in from the card can hand over to this one.
+            onLoad={() => flightReady(`place:${place.id}`)}
             accessibilityLabel={`${t(place.name)}, ${t(creditWord(place.photo))} ${place.photo.credit}`}
             /*
               A logo is drawn to its own edges: cropped to fill this 16:9

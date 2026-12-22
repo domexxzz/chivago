@@ -46,7 +46,7 @@
 
 import React from 'react';
 import {
-  ActivityIndicator,
+  Animated,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -57,6 +57,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { CLEAR_BUTTON, ShrinkFace, useShrink } from '../components/motion/ShrinkFace.tsx';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import {
   AlertCircle,
@@ -111,6 +112,21 @@ export interface RegisterScreenProps {
   initialAccountType?: AccountType;
 }
 
+/** The register button's own paint, full width or drawn into a circle. */
+function RegisterGradient() {
+  return (
+    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
+      <Defs>
+        <LinearGradient id="btnGrad" x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0%" stopColor={color.brand} />
+          <Stop offset="100%" stopColor={color.brandDeep} />
+        </LinearGradient>
+      </Defs>
+      <Path d="M0 0 H1000 V100 H0 Z" fill="url(#btnGrad)" />
+    </Svg>
+  );
+}
+
 export function RegisterScreen({
   onRegisterSuccess,
   onLogin,
@@ -162,6 +178,7 @@ export function RegisterScreen({
   const typeNotGuessed = Boolean(businessName.trim()) && !businessType && !typeChosenByHand;
 
   const [loading, setLoading] = React.useState(false);
+  const shrink = useShrink(loading);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [focusedField, setFocusedField] = React.useState<string | null>(null);
 
@@ -585,33 +602,21 @@ export function RegisterScreen({
               style={({ pressed }) => [
                 styles.registerButton,
                 pressed && { opacity: 0.9, transform: [{ scale: 0.99 }] },
-                loading && { opacity: 0.75 },
+                shrink.drawn && CLEAR_BUTTON,
               ]}
+              onLayout={shrink.onLayout}
             >
-              <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
-                <Defs>
-                  <LinearGradient id="btnGrad" x1="0" y1="0" x2="1" y2="0">
-                    <Stop offset="0%" stopColor={color.brand} />
-                    <Stop offset="100%" stopColor={color.brandDeep} />
-                  </LinearGradient>
-                </Defs>
-                <Path d="M0 0 H1000 V100 H0 Z" fill="url(#btnGrad)" />
-              </Svg>
+              {shrink.drawn ? null : <RegisterGradient />}
+              <ShrinkFace shrink={shrink} face={{ backgroundColor: color.brand }} wheel="#FFFFFF" backdrop={<RegisterGradient />} />
 
-              <View style={styles.registerButtonContent}>
-                {loading ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <>
+              <Animated.View style={[styles.registerButtonContent, { opacity: shrink.wordsOpacity }]}>
                     <Text style={styles.registerButtonText}>
                       {accountType === 'operator'
                         ? t({ en: 'Register as a business', th: 'สมัครสมาชิกผู้ประกอบการ', zh: '注册为商家' })
                         : t({ en: 'Register as a traveller', th: 'สมัครสมาชิกนักท่องเที่ยว', zh: '注册为旅行者' })}
                     </Text>
                     <ArrowRight size={19} color="#FFFFFF" strokeWidth={2.4} />
-                  </>
-                )}
-              </View>
+              </Animated.View>
             </Pressable>
 
             <View style={styles.dividerRow}>

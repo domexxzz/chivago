@@ -12,6 +12,7 @@ import { Clock, ExternalLink, MapPin, Navigation, Phone, type LucideIcon } from 
 import type { Localised } from '@chivago/core';
 import { color, radius, shadow } from '../../theme/index.ts';
 import { Body, Heading, Label } from '../../components/Type.tsx';
+import { RiseIn } from '../../components/motion/RiseIn.tsx';
 import type { NavDestination } from '../../navigation/session.ts';
 import { t } from '../../i18n/locale.ts';
 import { photoUri } from '../../api/photos.ts';
@@ -68,7 +69,7 @@ export function PickSections({
                 <View style={{ flex: 1, height: 1, backgroundColor: '#D3E7EF' }} />
               </View>
             ) : null}
-            {inIt.map((pick) => <PickRow key={pick.id} pick={pick} accent={section.accent} onNavigate={onNavigate} />)}
+            {inIt.map((pick) => <RiseIn key={pick.id}><PickRow pick={pick} accent={section.accent} onNavigate={onNavigate} /></RiseIn>)}
           </View>
         );
       })}

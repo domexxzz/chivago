@@ -48,7 +48,7 @@
 
 import React from 'react';
 import {
-  ActivityIndicator,
+  Animated,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -58,6 +58,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { CLEAR_BUTTON, ShrinkFace, useShrink } from '../components/motion/ShrinkFace.tsx';
 import Svg, { Path } from 'react-native-svg';
 import { AlertCircle, ArrowRight, ChevronLeft, Compass, Leaf, Lock, Mail } from 'lucide-react-native';
 
@@ -117,6 +118,7 @@ export function LoginScreen({
   const [identifier, setIdentifier] = React.useState('');
   const [password, setPassword] = React.useState('');
   const [loading, setLoading] = React.useState(false);
+  const shrink = useShrink(loading);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [focusedField, setFocusedField] = React.useState<'identifier' | 'password' | null>(null);
 
@@ -443,12 +445,14 @@ export function LoginScreen({
                 styles.primaryLoginButton,
                 isSmallMobile && styles.primaryLoginButtonSmall,
                 pressed && styles.primaryLoginButtonPressed,
-                loading && styles.primaryLoginButtonDisabled,
+                shrink.drawn && CLEAR_BUTTON,
               ]}
+              onLayout={shrink.onLayout}
             >
+              <ShrinkFace shrink={shrink} face={{ backgroundColor: color.brand }} wheel="#FFFFFF" />
+              <Animated.View style={{ opacity: shrink.wordsOpacity }}>
               {loading ? (
                 <View style={styles.buttonInner}>
-                  <ActivityIndicator size="small" color="#FFFFFF" />
                   <Text style={styles.primaryLoginButtonText}>{t({ en: 'Signing in…', th: 'กำลังเข้าสู่ระบบ...', zh: '正在登录…' })}</Text>
                 </View>
               ) : (
@@ -459,6 +463,7 @@ export function LoginScreen({
                   <ArrowRight size={18} color="#FFFFFF" strokeWidth={2.4} />
                 </View>
               )}
+              </Animated.View>
             </Pressable>
 
             {/* Divider "หรือ" */}
