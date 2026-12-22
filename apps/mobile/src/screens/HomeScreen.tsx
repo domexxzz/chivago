@@ -69,6 +69,7 @@ import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { color } from '../theme/index.ts';
 import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
+import { RiseRows } from '../components/motion/RiseIn.tsx';
 import { TopBar, useTopBarPanel } from '../components/TopBar.tsx';
 import { Hero } from './home/hero.tsx';
 import { Doors } from './home/doors.tsx';
@@ -243,6 +244,7 @@ export function HomeScreen({
         onOpenMarket={onOpenMarket ?? onOpenWallet}
         keptClear={keptClear.doors}
       />
+      <RiseRows>
       <Shore onOpenDebrisReport={onOpenDebrisReport} />
       <Places places={here} onOpenMap={onOpenMap} onOpenPlace={onOpenPlace ?? onOpenMap} />
       {/*
@@ -256,6 +258,7 @@ export function HomeScreen({
         the only way in. Draws nothing where no pier has been surveyed.
       */}
       <Boat areaKey={area.key} onOpen={onOpenBoats} onBack={onOpenBoatBack} />
+      </RiseRows>
       <View style={{ height: CLIPS_DOOR_CLEAR }} />
       {/*
         The figures behind the mark: the real card, unfolded, in a sheet. Last

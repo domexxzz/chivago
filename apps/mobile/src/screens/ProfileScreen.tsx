@@ -46,6 +46,7 @@ import { TravelHeroBackdrop } from '../components/Shell.tsx';
 import { ErrorState, LoadingState } from '../components/States.tsx';
 import { STAGE_LABEL } from './CompanionHome.tsx';
 import { LOCALES, LOCALE_NAMES, setLocale, t, useLocale } from '../i18n/locale.ts';
+import { RiseRows } from '../components/motion/RiseIn.tsx';
 import { formatInteger } from '../i18n/format.ts';
 
 type Icon = LucideIcon;
@@ -184,6 +185,7 @@ export function ProfileScreen({
 
       {wallet.error ? <ErrorState message={wallet.error} onRetry={wallet.reload} /> : null}
       {wallet.loading && !wallet.data ? <LoadingState /> : null}
+      <RiseRows>
       {wallet.data ? (
         <>
           <RoleStatusCard
@@ -282,6 +284,7 @@ export function ProfileScreen({
       ) : null}
 
       {onDeleteAccount ? <DeleteAccountAction onDelete={onDeleteAccount} /> : null}
+      </RiseRows>
 
       <View style={{ height: 32 }} />
 

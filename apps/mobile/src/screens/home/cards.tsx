@@ -21,6 +21,7 @@ import {
 import { type Here } from '../../state/here.ts';
 import { color, onFill, radius, shadow } from '../../theme/index.ts';
 import { Heading, Label } from '../../components/Type.tsx';
+import { usePhotoLaunch } from '../../components/motion/PhotoFlight.tsx';
 import { t } from '../../i18n/locale.ts';
 
 const PLACE_CATEGORY: Record<string, { label: Localised; Icon: LucideIcon; accent: string; pale: string }> = {
@@ -61,10 +62,11 @@ export function PlaceRow({ place, here, onPress }: { place: ScoredPlace; here: H
   const far = way ? (way.arrived ? t(strings.place.arrivedShort) : t(way.distance)) : null;
   const { label: category, Icon, accent } = placeAppearance(place);
   const featured = isFeatured(place.id);
+  const photo = usePhotoLaunch(`place:${place.id}`, place.photo && !fitsWhole(place.photo) ? photoUri(place.photo.url) : null, 14);
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => { photo.launch(); onPress(); }}
       accessibilityRole="button"
       accessibilityLabel={[
         t(place.name),
@@ -77,7 +79,7 @@ export function PlaceRow({ place, here, onPress }: { place: ScoredPlace; here: H
         opacity: pressed ? 0.86 : 1,
       }]}
     >
-      <View style={{ width: THUMB, height: THUMB, borderRadius: 14, overflow: 'hidden', backgroundColor: photoBackdrop(place.photo) }}>
+      <View ref={photo.ref} style={{ width: THUMB, height: THUMB, borderRadius: 14, overflow: 'hidden', backgroundColor: photoBackdrop(place.photo) }}>
         {place.photo ? (
           <Image
             source={{ uri: photoUri(place.photo.url) }}

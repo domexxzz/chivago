@@ -25,6 +25,7 @@ import { OceanBackdrop, TravelHeroBackdrop } from '../components/Shell.tsx';
 import { ErrorState, LoadingState } from '../components/States.tsx';
 import { GentleSteps } from '../components/GentleSteps.tsx';
 import { t } from '../i18n/locale.ts';
+import { RiseRows } from '../components/motion/RiseIn.tsx';
 import { formatInteger } from '../i18n/format.ts';
 
 /**
@@ -96,6 +97,7 @@ export function ImpactScreen({
       {mine.loading || community.loading ? <LoadingState /> : null}
       {mine.error ? <ErrorState message={mine.error} onRetry={mine.reload} /> : null}
 
+      <RiseRows>
       {mine.data ? (
         <View
           style={[
@@ -258,6 +260,7 @@ export function ImpactScreen({
           style={{ marginTop: 14 }}
         />
       </View>
+      </RiseRows>
     </ScrollView>
   );
 }

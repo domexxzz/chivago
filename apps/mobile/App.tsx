@@ -111,6 +111,7 @@ import { promoScreen } from './src/navigation/promo-link.ts';
 import { takeInstagramLink, type InstagramLink } from './src/api/instagram.ts';
 import { UnfencedBand } from './src/components/UnfencedBand.tsx';
 import { ErrorBoundary } from './src/components/ErrorBoundary.tsx';
+import { PhotoFlight } from './src/components/motion/PhotoFlight.tsx';
 import { OpeningCurtain } from './src/components/opening/OpeningCurtain.tsx';
 import { markOpeningPlayed, openingPending } from './src/components/opening/timeline.ts';
 
@@ -1379,6 +1380,7 @@ export default function App() {
         <Toast message={toast.message} />
       </SafeAreaView>
       {/* The title card, once per open, over everything - safe areas included. See components/opening. */}
+      <PhotoFlight />
       {opening ? <OpeningCurtain onDone={() => { markOpeningPlayed(); setOpening(false); }} /> : null}
       </ClipUploadProvider>
       </GuestActionProvider>

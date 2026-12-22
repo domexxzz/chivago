@@ -62,7 +62,7 @@ function Send({ sending, problem, error, onSend }: { sending: boolean; problem: 
       {refused && FINAL.includes(refused) ? null : (
         <Button
           label={label.en} thai={label.th} chinese={label.zh} icon={null} onPress={onSend}
-          busy={sending} busyLabel={t({ en: 'Sending to Instagram…', th: 'กำลังส่งขึ้น Instagram…', zh: '正在发送到 Instagram…' })}
+          busy={sending} keepWords busyLabel={t({ en: 'Sending to Instagram…', th: 'กำลังส่งขึ้น Instagram…', zh: '正在发送到 Instagram…' })}
         />
       )}
       {said ? null : (
