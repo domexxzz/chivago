@@ -55,8 +55,10 @@ function refuseWhatDurableObjectsRefuse(query: string, bindings: number): void {
   if (bindings > MAX_BOUND_PARAMETERS) throw new Error(TOO_MANY_VARIABLES);
   JOURNAL_MODE_PRAGMA.lastIndex = 0;
   if (JOURNAL_MODE_PRAGMA.test(query)) throw new Error(SQLITE_AUTH);
+  // With or without its semicolon: `transact()` writes `BEGIN IMMEDIATE`, and
+  // letting that through hid a console that could not approve anything.
   TRANSACTION_CONTROL.lastIndex = 0;
-  if (TRANSACTION_CONTROL.test(query)) throw new Error(USE_TRANSACTION_SYNC);
+  if (TRANSACTION_CONTROL.test(`${query.trimEnd().replace(/;$/, '')};`)) throw new Error(USE_TRANSACTION_SYNC);
 }
 
 /** A cursor whose rows are already in hand. The real one streams; nothing here depends on that. */

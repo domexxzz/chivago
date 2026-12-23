@@ -200,16 +200,19 @@ export function openDurableDb(storage: DurableStorage): SyncDatabase {
 }
 
 /**
- * Which databases are Durable-Object-backed, and how to transact on them.
+ * Where a handle carries the storage it transacts on.
  *
- * A registry rather than a method on `SyncDatabase`, so that a bare
- * `DatabaseSync` still satisfies `DB` - `migrations.test.ts` builds one
- * directly and passes it to `migrate()`.
+ * ON THE HANDLE, UNDER A SYMBOL, so that anything forwarding to the handle
+ * forwards this too. It was a WeakMap keyed by the handle, and the console
+ * holds its database through a Proxy: the lookup missed, `transact()` fell
+ * back to `BEGIN`, and Cloudflare refused it. A bare `DatabaseSync` simply has
+ * no such property, and still satisfies `DB`.
  */
-const durable = new WeakMap<object, DurableStorage>();
+const STORAGE = Symbol('chivago.durableStorage');
 
 export const registerDurable = (db: SyncDatabase, storage: DurableStorage): void => {
-  durable.set(db, storage);
+  Object.defineProperty(db, STORAGE, { value: storage });
 };
 
-export const durableStorageFor = (db: object): DurableStorage | undefined => durable.get(db);
+export const durableStorageFor = (db: object): DurableStorage | undefined =>
+  (db as { [STORAGE]?: DurableStorage })[STORAGE];

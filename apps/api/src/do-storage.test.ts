@@ -187,6 +187,13 @@ describe('transact() over transactionSync()', () => {
     transact(db, () => transact(db, () => transact(db, () => add('u2'))));
     assert.deepEqual(ids(), ['u1', 'u2']);
   });
+
+  test('through a wrapper that forwards to the handle, as the console holds it', () => {
+    const wrapped = new Proxy({} as SyncDatabase, { get: (_, property) => Reflect.get(db, property) });
+    transact(wrapped, () => add('u2'));
+    assert.throws(() => transact(wrapped, () => { add('u3'); throw new Error('boom'); }), /boom/);
+    assert.deepEqual(ids(), ['u1', 'u2']);
+  });
 });
 
 describe('the stand-in refuses what Durable Objects refuse', () => {
@@ -200,6 +207,10 @@ describe('the stand-in refuses what Durable Objects refuse', () => {
 
   test('BEGIN as a statement', () => {
     assert.throws(() => storage().sql.exec('BEGIN;'), /transactionSync/);
+  });
+
+  test('BEGIN with no semicolon, which is how transact() writes it on Node', () => {
+    assert.throws(() => storage().sql.exec('BEGIN IMMEDIATE'), /transactionSync/);
   });
 
   test('SAVEPOINT', () => {
