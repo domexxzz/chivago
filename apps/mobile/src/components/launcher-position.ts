@@ -1,10 +1,13 @@
 export interface LauncherPoint { x: number; y: number }
 
+/** From the bottom of the window up to the top of the launcher at the lowest it may sit. A wide screen rests it there. */
+export const LAUNCHER_FLOOR = 142;
+
 /** Keep the AssistiveTouch-style launcher inside the visible safe frame. */
 export function constrainLauncherPoint(point: LauncherPoint, width: number, height: number): LauncherPoint {
   return {
     x: Math.max(8, Math.min(Math.max(8, width - 78), point.x)),
-    y: Math.max(48, Math.min(Math.max(48, height - 142), point.y)),
+    y: Math.max(48, Math.min(Math.max(48, height - LAUNCHER_FLOOR), point.y)),
   };
 }
 

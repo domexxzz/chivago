@@ -26,6 +26,7 @@
 import React from 'react';
 import { Pressable, View } from 'react-native';
 import { Check, Compass, Crosshair, Expand, Layers3, Minus, Plus, Route } from 'lucide-react-native';
+import { LAUNCHER_FLOOR } from '../../components/launcher-position.ts';
 import type { FlatBasemap } from '../../components/terrain-style.ts';
 import { color, gutter, shadow } from '../../theme/index.ts';
 import { Body } from '../../components/Type.tsx';
@@ -63,6 +64,11 @@ const BASEMAPS: { key: FlatBasemap; label: { en: string; th: string; zh: string 
  * there on purpose. So the stack gives way to it rather than the other way
  * round: 88 is its drawn height plus the gap that keeps the lowest button
  * from reading as part of it.
+ *
+ * That is over a sheet, which the mascot rests on. With the side column
+ * there is no sheet, and it rests at its own floor, higher up the window:
+ * `LAUNCHER_FLOOR` is what the stack clears there. At 88 the mascot stood on
+ * the zoom-out button.
  */
 export const MASCOT_CLEAR_PX = 88;
 
@@ -71,7 +77,8 @@ export const MASCOT_CLEAR_PX = 88;
  * five buttons is taller than what a phone has left over the sheet: the first
  * row, the one that goes back to the default map, was off the top of the
  * screen. Beside it, and down to the sheet, all four fit. The width still
- * leaves a gap at the left of a 320-pixel phone.
+ * leaves a gap at the left of a 320-pixel phone. A wide screen has the
+ * height, so there the menu stands level with the stack, off the mascot.
  */
 export const LAYERS_MENU = { position: 'absolute', right: 44 + 8, bottom: -MASCOT_CLEAR_PX, width: 248 } as const;
 
@@ -93,9 +100,9 @@ const KEEP_FIRST: readonly StackButton[] = ['layers', 'here', 'route', 'north', 
  * the full-screen button. So the least needed ones leave until the sheet
  * comes down again. `gap` is what is left between the bar and the sheet.
  */
-export function buttonsThatFit(gap: number, offered: readonly StackButton[]): StackButton[] {
+export function buttonsThatFit(gap: number, offered: readonly StackButton[], mascot = MASCOT_CLEAR_PX): StackButton[] {
   const cost = (button: StackButton) => (button === 'zoom' ? 2 : 1) * BUTTON_PX;
-  let room = gap - MASCOT_CLEAR_PX - STACK_MARGIN_PX * 2;
+  let room = gap - mascot - STACK_MARGIN_PX * 2;
   const kept: StackButton[] = [];
   for (const button of KEEP_FIRST) {
     if (!offered.includes(button)) continue;
@@ -137,23 +144,26 @@ export interface MapControlsProps {
   bottom: number;
   /** Height of the map between the bar at the top and the sheet. See `buttonsThatFit`. */
   gap?: number;
+  /** The side column is there instead of the sheet. See `MASCOT_CLEAR_PX`. */
+  wide?: boolean;
 }
 
 export function MapControls({
-  basemap, onBasemap, onZoomIn, onZoomOut, onHere, onRecentre, onPlanRoute, bottom, gap = Infinity,
+  basemap, onBasemap, onZoomIn, onZoomOut, onHere, onRecentre, onPlanRoute, bottom, gap = Infinity, wide = false,
 }: MapControlsProps) {
   const [open, setOpen] = React.useState(false);
   const current = BASEMAPS.find((b) => b.key === basemap) ?? BASEMAPS[0];
+  const mascot = wide ? LAUNCHER_FLOOR : MASCOT_CLEAR_PX;
   const fits = buttonsThatFit(gap, [
     'layers', ...(onHere ? ['here' as const] : []), ...(onPlanRoute ? ['route' as const] : []), 'north', 'zoom',
-  ]);
+  ], mascot);
   if (fits.length === 0) return null;
 
   return (
     <View
       pointerEvents="box-none"
       style={{
-        position: 'absolute', right: 12, bottom: bottom + STACK_MARGIN_PX + MASCOT_CLEAR_PX,
+        position: 'absolute', right: 12, bottom: bottom + STACK_MARGIN_PX + mascot,
         alignItems: 'flex-end', zIndex: 15,
       }}
     >
@@ -161,7 +171,7 @@ export function MapControls({
         <View
           accessibilityRole="menu"
           style={{
-            ...LAYERS_MENU, borderRadius: 18, overflow: 'hidden',
+            ...LAYERS_MENU, ...(wide ? { bottom: 0 } : null), borderRadius: 18, overflow: 'hidden',
             borderWidth: 1, borderColor: '#D1E8EE', backgroundColor: color.surface, ...shadow.card,
           }}
         >
