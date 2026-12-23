@@ -741,7 +741,7 @@ export function MapScreen({
       </View>
 
       {/* The map's own buttons, bottom right, clear of the sheet and of the bar. */}
-      {satellite2D ? <MapControls {...search.controls} onPlanRoute={planning.start} bottom={bottomClear} gap={frameHeight - barHeight - bottomClear} /> : null}
+      {satellite2D ? <MapControls {...search.controls} onPlanRoute={planning.start} bottom={bottomClear} gap={frameHeight - barHeight - bottomClear} wide={wide} /> : null}
 
       <View
         pointerEvents="box-none"

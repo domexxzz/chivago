@@ -21,6 +21,7 @@ import {
   type ClusterPoint, clusterLabel, clusterRadius, clusterSourceData, fillClusterSource,
 } from '../src/components/marker-clusters.ts';
 import { type FlatBasemap, flatBasemapStyle } from '../src/components/terrain-style.ts';
+import { restingLauncherPoint } from '../src/components/launcher-position.ts';
 import { buttonsThatFit, ExpandMapButton, LAYERS_MENU, MapControls, MASCOT_CLEAR_PX } from '../src/screens/map/map-controls.tsx';
 
 const at = (id: string, lat: number, lng: number): ClusterPoint => ({ id, kind: 'place', lat, lng });
@@ -173,7 +174,7 @@ describe('the control stack', () => {
     basemap: 'hybrid' as FlatBasemap, onBasemap: noop, onZoomIn: noop, onZoomOut: noop,
     onRecentre: noop, bottom: 0,
   };
-  const mount = (over: Partial<typeof base> & { onHere?: () => void; gap?: number } = {}) => {
+  const mount = (over: Partial<typeof base> & { onHere?: () => void; gap?: number; wide?: boolean } = {}) => {
     let tree!: ReactTestRenderer;
     act(() => { tree = create(h(MapControls, { ...base, ...over })); });
     return tree;
@@ -211,6 +212,19 @@ describe('the control stack', () => {
     const said = labels(mount({ gap: 180 })).join(' | ');
     assert.match(said, /ชั้นแผนที่|Map layers/);
     assert.doesNotMatch(said, /Zoom in|Zoom out|ย่อแผนที่/);
+  });
+
+  test('ON A WIDE SCREEN the whole stack, and its menu, stands above the resting Chivar Bot', () => {
+    const tree = mount({ wide: true, bottom: 0 });
+    const flat = (style: unknown) => StyleSheet.flatten(style as never) as Record<string, number>;
+    const stack = tree.root.findAll((n) => n.props.pointerEvents === 'box-none')[0]!;
+    for (const [w, tall] of [[1000, 700], [1280, 800], [1920, 1080]] as const) {
+      const bot = restingLauncherPoint(w, tall, { wide: true });
+      assert.ok(tall - flat(stack.props.style).bottom! < bot.y, `the bot at ${bot.y} stands on the last button at ${w}x${tall}`);
+    }
+    press(tree, /^(ชั้นแผนที่|Map layers)/);
+    const menu = tree.root.findAll((n) => n.props.accessibilityRole === 'menu')[0]!;
+    assert.equal(flat(menu.props.style).bottom, 0);
   });
 
   test('THE FULL-SCREEN BUTTON STAYS IN THE BAR, where the stack cannot cover it', () => {
