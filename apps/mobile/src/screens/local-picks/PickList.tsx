@@ -9,14 +9,14 @@ import React from 'react';
 import { Image, Linking, Pressable, View } from 'react-native';
 import { Clock, ExternalLink, MapPin, Navigation, Phone, type LucideIcon } from 'lucide-react-native';
 
-import type { LocalPickTapKind, Localised, PickCategory, SichangPick } from '@chivago/core';
+import { pickName, type LocalPickTapKind, type PickCategory, type SichangPick } from '@chivago/core';
 import { color, radius, shadow } from '../../theme/index.ts';
 import { Body, Heading, Label } from '../../components/Type.tsx';
 import { RiseIn } from '../../components/motion/RiseIn.tsx';
 import type { NavDestination } from '../../navigation/session.ts';
 import { t } from '../../i18n/locale.ts';
 import { photoUri } from '../../api/photos.ts';
-import { countTap } from './count-tap.ts';
+import { countTap } from '../../api/count-tap.ts';
 
 export interface PickSection {
   key: PickCategory;
@@ -25,14 +25,6 @@ export interface PickSection {
   accent: string;
   pale: string;
 }
-
-/** Both languages filled, the missing one from the other: a brand or a Thai name is not translated here. */
-export const pickName = (pick: SichangPick): Localised => ({
-  en: pick.nameEn ?? pick.nameTh ?? '',
-  th: pick.nameTh ?? pick.nameEn ?? '',
-  // A business keeps its own name in Chinese too: the one on its sign, in Latin letters where it has one.
-  zh: pick.nameEn ?? pick.nameTh ?? '',
-});
 
 /** Whether a pick answers a search, in either of its names or where it is. */
 export function pickMatches(pick: SichangPick, query: string): boolean {

@@ -9,7 +9,7 @@
 import React from 'react';
 import { Image, Linking, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import { ArrowUpRight, BedDouble, Flag, LayoutGrid, List, Map, Search, Ship, ShoppingBag, Utensils, type LucideIcon } from 'lucide-react-native';
-import { KONIIX_PICK_ID, SICHANG_PICKS, SINRANI_PICK_ID } from '@chivago/core';
+import { KONIIX_PICK_ID, piersIn, SICHANG_PICKS, SINRANI_PICK_ID } from '@chivago/core';
 import { color, gutter, radius, shadow } from '../theme/index.ts';
 import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
@@ -20,7 +20,9 @@ import { photoUri } from '../api/photos.ts';
 import { t } from '../i18n/locale.ts';
 import { RiseRows } from '../components/motion/RiseIn.tsx';
 import sinraniBadminton from '../../assets/sinrani-badminton-local-pick.webp';
-import { countTap } from './local-picks/count-tap.ts';
+import { useArea } from '../state/area.ts';
+import { BoatDoor, boatMatches } from './local-picks/BoatDoor.tsx';
+import { countTap } from '../api/count-tap.ts';
 import { PickSections, pickMatches, type PickSection } from './local-picks/PickList.tsx';
 import { ViewTabs, type LocalPicksView } from './local-picks/ViewTabs.tsx';
 
@@ -67,6 +69,8 @@ export function LocalPicksScreen({
   onBack,
   onNavigate,
   onOpenMap,
+  onOpenBoats,
+  onOpenBoatBack,
 }: {
   onBack: () => void;
   /** Retained on the public screen props; the picks are not shops in the directory. */
@@ -75,7 +79,11 @@ export function LocalPicksScreen({
   onNavigate?: (destination: NavDestination) => void;
   /** Opens the existing MapLibre surface; this screen never creates a second map. */
   onOpenMap?: () => void;
+  /** The boats off this area, and when to leave for the last one. Drawn only where a pier is known. */
+  onOpenBoats?: () => void;
+  onOpenBoatBack?: () => void;
 }) {
+  const area = useArea();
   const { width } = useWindowDimensions();
   const [category, setCategory] = React.useState<LocalPickCategory>('all');
   const [query, setQuery] = React.useState('');
@@ -130,7 +138,9 @@ export function LocalPicksScreen({
   const showStay = (category === 'all' || category === 'stay') && (!normalizedQuery || stayName.toLocaleLowerCase().includes(normalizedQuery));
   const sections = categories.filter((item) => item.key !== 'all' && (category === 'all' || item.key === category)) as PickSection[];
   const picks = SICHANG_PICKS.filter((pick) => (category === 'all' || pick.category === category) && pickMatches(pick, normalizedQuery));
-  const hasResults = showSport || showStay || picks.length > 0;
+  const showBoats = Boolean(onOpenBoats) && piersIn(area.key).length > 0
+    && (category === 'all' || category === 'transport') && boatMatches(normalizedQuery);
+  const hasResults = showBoats || showSport || showStay || picks.length > 0;
 
   return (
     <View style={{ flex: 1, backgroundColor: color.bg }}>
@@ -185,6 +195,8 @@ export function LocalPicksScreen({
               );
             })}
           </ScrollView>
+
+          {showBoats ? <BoatDoor areaKey={area.key} onOpen={onOpenBoats} onBack={onOpenBoatBack} /> : null}
 
           <View style={{ marginTop: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <Heading size={24}>{t({ en: 'Explore nearby', th: 'สำรวจในพื้นที่', zh: '探索附近' })}</Heading>

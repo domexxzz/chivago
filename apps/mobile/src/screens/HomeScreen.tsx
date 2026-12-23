@@ -25,8 +25,14 @@
  *   0. Anything that must not wait   the warning band, when there is one
  *   1. Order ahead                   only where a food court takes orders
  *                                    ahead (docs/65): on a campus, food first
- *   2. Where to go                   the row of doors, then three places
- *   3. How to get here               the bus or the boat
+ *   2. Taking part                   what to join with the people who live here
+ *   3. The row of doors
+ *   4. Where to go                   three places
+ *   5. How to get here               the bus
+ *
+ * TAKING PART CAME ON 24 DECEMBER, AND THE BOAT WENT (docs/86 §12). The
+ * owner's reading was that Home did not show what this product is for. The
+ * boats are on Local Picks now, one tap away on the bar.
  *
  * ONE COLUMN AT EVERY WIDTH. There was a two-column layout past 980pt, with
  * the score card beside the doors. With the score card gone there is nothing
@@ -74,7 +80,8 @@ import { TopBar, useTopBarPanel } from '../components/TopBar.tsx';
 import { Hero } from './home/hero.tsx';
 import { Doors } from './home/doors.tsx';
 import { useKeepClearBands } from './home/keep-clear-bands.ts';
-import { Boat, Bus, Shore } from './home/sections.tsx';
+import { Community } from './home/community.tsx';
+import { Bus, Shore } from './home/sections.tsx';
 import { Places } from './home/places.tsx';
 import { TopCards } from './home/top-cards.tsx';
 import { WeatherBand, WeatherPill, WeatherSheet, useWeatherAction } from '../components/WeatherAction.tsx';
@@ -88,7 +95,7 @@ export { questOrder } from './home/summary.ts';
 export { DOOR_MIN } from './home/doors.tsx';
 
 export function HomeScreen({
-  onOpenMap, onOpenQuests, onOpenWallet, onOpenMarket, onOpenFair, onOpenCampus, onOpenBuildings, onOpenBoats, onOpenBoatBack,
+  onOpenMap, onOpenQuests, onOpenWallet, onOpenMarket, onOpenFair, onOpenCampus, onOpenBuildings, onOpenQuest,
   onOpenImpact, onOpenConcierge, onOpenSafety, onOpenParty, onOpenProfile, onOpenPlace, onOpenStays, onOpenSummon, onOpenCommunity,
   onOpenDebrisReport, onToast, now = new Date(),
 }: {
@@ -123,9 +130,8 @@ export function HomeScreen({
   onOpenFair?: () => void;
   /** A university's booking and services. Optional for the same reason. */
   onOpenCampus?: () => void;
-  /** The boats off this area. Absent where nothing about them is known. */
-  onOpenBoats?: () => void;
-  onOpenBoatBack?: () => void;
+  /** One activity, from its card. Falls back to the quests page. */
+  onOpenQuest?: (id: string) => void;
   /** The campus's mapped buildings. Optional, and offered only where some are. */
   onOpenBuildings?: () => void;
   /** Photographing washed-up rubbish. The card draws itself only where somebody reads the reports. */
@@ -230,6 +236,10 @@ export function HomeScreen({
         // opens on nothing is worse than no card at all.
         onOpenBuildings={directory}
       />
+      {/* Above the doors: under them it was off the first screen of a phone. */}
+      <RiseRows>
+        <Community areaKey={area.key} now={now} onOpenQuest={onOpenQuest} onOpenQuests={onOpenQuests} />
+      </RiseRows>
       <Doors
         onOpenMap={onOpenMap}
         onOpenQuests={onOpenQuests}
@@ -253,11 +263,6 @@ export function HomeScreen({
         area with no route, so the island is unchanged.
       */}
       <Bus areaKey={area.key} onToast={onToast} />
-      {/*
-        And the boat, which on an island is not an alternative to the bus but
-        the only way in. Draws nothing where no pier has been surveyed.
-      */}
-      <Boat areaKey={area.key} onOpen={onOpenBoats} onBack={onOpenBoatBack} />
       </RiseRows>
       <View style={{ height: CLIPS_DOOR_CLEAR }} />
       {/*

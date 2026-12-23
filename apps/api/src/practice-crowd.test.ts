@@ -47,7 +47,8 @@ describe('a hall on one connection', () => {
     for (const page of ['หน้าแรก', 'ภารกิจ', 'แผนที่']) assert.match(out, new RegExp(`${page}\\s+5/8`), out);
     assert.match(out, /ติดก่อน.*\/devices.*429.*TOO_MANY_REGISTRATIONS/);
     assert.match(out, /3 ครั้ง.*\/devices/);
-    assert.doesNotMatch(out, /401/, 'a phone that was turned away is counted once, not once for each page');
+    // The words around it, because the address above has a random port: 40177 once read as a 401.
+    assert.doesNotMatch(out, /ตอบ 401/, 'a phone that was turned away is counted once, not once for each page');
     assert.equal(practice.resets, 2, 'a hall that did not fit is emptied too');
     assert.equal(phonesLeft(), 0);
   });
@@ -56,8 +57,9 @@ describe('a hall on one connection', () => {
 describe('a page that did not open is not counted', () => {
   test('one refused answer costs that page and no other', async () => {
     let asked = 0;
-    practice.fault = (request, path) => {
-      if (path !== '/quests' || new URL(request.url).search) return null;
+    practice.fault = (_request, path) => {
+      // Asked by the quests page and by no other: Home asks for /quests as well now.
+      if (path !== '/standing') return null;
       asked += 1;
       return asked === 1 ? no(500) : null;
     };
@@ -66,7 +68,7 @@ describe('a page that did not open is not counted', () => {
     assert.match(out, /หน้าแรก\s+4\/4/);
     assert.match(out, /ภารกิจ\s+3\/4/);
     assert.match(out, /แผนที่\s+4\/4/);
-    assert.match(out, /ติดก่อน.*\/quests.*500.*BROKEN/);
+    assert.match(out, /ติดก่อน.*\/standing.*500.*BROKEN/);
   });
 
   test('a quest list with nothing in it is not the quest page', async () => {

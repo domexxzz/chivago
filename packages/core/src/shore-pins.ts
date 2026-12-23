@@ -27,6 +27,9 @@
 
 import { metresBetween } from './presence.ts';
 
+/** A quest that surveys one stretch of a beach: the seed writes them as a run of ids. */
+export const isShoreStretch = (questId: string): boolean => /-shore-\d+$/.test(questId);
+
 /** The shape both the drift run and the committed island file satisfy. */
 export interface ShoreSegment {
   id: number;

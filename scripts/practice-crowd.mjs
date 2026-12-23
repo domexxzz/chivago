@@ -33,7 +33,7 @@ const APP_WAITS_MS = 8_000;
 const ISLAND = '/areas/koh-sichang';
 /** What each page asks for once the phone has its key, as a browser showed it on 24 December. */
 const PAGES = {
-  หน้าแรก: ['/account', '/profile', '/sos', '/notifications', '/wallet', '/places', `${ISLAND}/transit`, `${ISLAND}/weather`],
+  หน้าแรก: ['/account', '/profile', '/sos', '/notifications', '/wallet', '/places', '/quests', `${ISLAND}/transit`, `${ISLAND}/weather`],
   ภารกิจ: ['/account', '/quests', '/standing', '/offers', '/wallet'],
   แผนที่: ['/account', '/places', '/quests?filter=today', '/explored', '/shops?area=koh-sichang', `${ISLAND}/stories`, `${ISLAND}/transit`],
 };

@@ -8,8 +8,8 @@ import { LocalPicksScreen } from '../src/screens/LocalPicksScreen.tsx';
 import { mountScreen, server, offline } from './interact.ts';
 import * as fx from './fixtures.ts';
 import { __setAreaForTests } from '../src/state/area.ts';
-import { KONIIX_PICK_ID, SICHANG_PICKS, SINRANI_PICK_ID } from '@chivago/core';
-import { pickMatches, pickName } from '../src/screens/local-picks/PickList.tsx';
+import { KONIIX_PICK_ID, pickName, SICHANG_PICKS, SINRANI_PICK_ID } from '@chivago/core';
+import { pickMatches } from '../src/screens/local-picks/PickList.tsx';
 
 /**
  * Local Picks - the island's own businesses, by category.
@@ -373,3 +373,67 @@ describe('taps on a Local Picks card are counted', () => {
 function escape(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
+
+/*
+  Moved here from Home on 24 December, the owner's call. It is still the only
+  way on or off the island, so it stands near the top and not at the end of a
+  list of ninety-six places.
+*/
+describe('the boats', () => {
+  beforeEach(() => { __setAreaForTests('koh-sichang'); });
+  const boats = /^Boats and piers$/;
+  const back = /^Do not miss the boat back$/;
+  const screen = (opened: string[] = []) => mountScreen(h(LocalPicksScreen, {
+    ...props, onOpenBoats: () => opened.push('boats'), onOpenBoatBack: () => opened.push('back'),
+  }));
+
+  test('are under All, before the list of shops, and open their pages', async () => {
+    const opened: string[] = [];
+    const ui = await screen(opened);
+    const said = ui.text();
+    assert.ok(said.indexOf('Boats and piers') > 0 && said.indexOf('Boats and piers') < said.indexOf('Sinrani Badminton'));
+    await ui.press(boats);
+    await ui.press(back);
+    assert.deepEqual(opened, ['boats', 'back']);
+    ui.unmount();
+  });
+
+  test('are under Getting around, and not under Food', async () => {
+    const ui = await screen();
+    await ui.press('Category: Getting around');
+    assert.ok(ui.find(boats));
+    await ui.press('Category: Food');
+    assert.ok(!ui.find(boats));
+    ui.unmount();
+  });
+
+  test('a search finds them by name and does not carry them into every other search', async () => {
+    const ui = await screen();
+    await ui.type('boat');
+    assert.ok(ui.find(boats));
+    await ui.type('badminton');
+    assert.ok(!ui.find(boats));
+    ui.unmount();
+  });
+
+  test('a search only the boats answer does not also say nothing was found', async () => {
+    const ui = await screen();
+    await ui.type('boats');
+    assert.ok(ui.find(boats));
+    assert.doesNotMatch(ui.text(), /No matching local picks/);
+    ui.unmount();
+
+    __setAreaForTests('rmutt');
+    const elsewhere = await screen();
+    await elsewhere.type('boats');
+    assert.match(elsewhere.text(), /No matching local picks/);
+    elsewhere.unmount();
+  });
+
+  test('an area nobody has surveyed a pier in has no boat card', async () => {
+    __setAreaForTests('rmutt');
+    const ui = await screen();
+    assert.ok(!ui.find(boats));
+    ui.unmount();
+  });
+});
