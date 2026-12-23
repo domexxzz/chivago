@@ -43,6 +43,10 @@ export const practiceKey = () => secret('CHIVAGO_PRACTICE_KEY', /^[\x21-\x7e]+$/
 /** Any one line that does not begin or end with a space, which is what a bad copy looks like. */
 export const practicePassword = () => secret('CHIVAGO_PRACTICE_PASSWORD', /^\S(.*\S)?$/);
 
+export const post = (body) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+/** How long ago `since` was, as it is told to a person. */
+export const seconds = (since) => ((performance.now() - since) / 1000).toFixed(1);
+
 /** One request. `manual`, so nothing secret is carried on to another address. */
 export const send = (address, path, options = {}) =>
   fetch(new URL(path, address), { ...options, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) })
@@ -63,6 +67,20 @@ export async function ask(address, path, options) {
   let body = null;
   try { body = JSON.parse(text); } catch { /* `refused` tells it as it came */ }
   return res.ok && body?.ok ? body.data : refused(path, res.status, text);
+}
+
+/** The page, and every program it loads. A missing program answers with the page itself, so the type is read too. */
+export async function openApp(address) {
+  const page = await send(address, '/');
+  const html = await page.text();
+  if (!page.ok) refused('/', page.status, html);
+  const programs = [...html.matchAll(/<script[^>]+src="(\/_expo\/[^"]+)"/g)].map((m) => m[1]);
+  if (programs.length === 0) stop('หน้าแรกไม่ได้โหลดแอป');
+  for (const path of programs) {
+    const program = await send(address, path);
+    await program.arrayBuffer();
+    if (!program.ok || !program.headers.get('content-type')?.includes('javascript')) stop(`โหลดไฟล์แอปไม่ได้: ${path} ตอบ ${program.status}`);
+  }
 }
 
 export async function mustBePractice(address) {

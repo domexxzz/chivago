@@ -19,7 +19,7 @@
  * a camera that will not start is still for a person with a phone to find.
  */
 import {
-  ask, mustBePractice, practiceAddress, practiceKey, practicePassword, refused, resetPractice, run, send, stop,
+  ask, mustBePractice, openApp, post, practiceAddress, practiceKey, practicePassword, refused, resetPractice, run, seconds, send, stop,
 } from './lib/practice-server.mjs';
 
 /** In order. The number told is the place in this list, and docs/116 lists the same ones. */
@@ -39,8 +39,6 @@ const PHOTO = Buffer.concat([
   Buffer.alloc(2 * 1024 * 1024),
 ]);
 
-const seconds = (since) => ((performance.now() - since) / 1000).toFixed(1);
-
 /** Does one step and says how long it took, or stops the walk with its number and name. */
 async function step(name, work) {
   const label = `${STEPS.indexOf(name) + 1} ${name}`;
@@ -48,22 +46,6 @@ async function step(name, work) {
   const result = await work().catch((err) => stop(`พังที่ขั้น ${label}: ${err.message}`));
   console.log(`  ผ่าน ${label} (${seconds(started)} วิ)`);
   return result;
-}
-
-const post = (body) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-
-/** The page, and every program it loads. A missing program answers with the page itself, so the type is read too. */
-async function openApp(address) {
-  const page = await send(address, '/');
-  const html = await page.text();
-  if (!page.ok) refused('/', page.status, html);
-  const programs = [...html.matchAll(/<script[^>]+src="(\/_expo\/[^"]+)"/g)].map((m) => m[1]);
-  if (programs.length === 0) stop('หน้าแรกไม่ได้โหลดแอป');
-  for (const path of programs) {
-    const program = await send(address, path);
-    await program.arrayBuffer();
-    if (!program.ok || !program.headers.get('content-type')?.includes('javascript')) stop(`โหลดไฟล์แอปไม่ได้: ${path} ตอบ ${program.status}`);
-  }
 }
 
 /** A phone signed in as one of the two practice accounts: how it asks, and how it signs out. */
