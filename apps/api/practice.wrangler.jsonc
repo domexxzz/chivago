@@ -1,0 +1,66 @@
+{
+  // The practice server. NOT chivargo.com, and never pointed at anything of its.
+  //
+  // For rehearsing the whole chain away from the island: positions are not
+  // checked, everything in it is made up, and one command starts it again.
+  // docs/116 is how to create it and how to use it.
+  //
+  // A SEPARATE FILE, not an `env` in wrangler.jsonc. An environment inherits
+  // what it does not override, and the live file has chivargo.com's `routes`.
+  // practice-config.test.ts holds the two apart.
+  //
+  //   npx wrangler deploy --config practice.wrangler.jsonc
+  //
+  // Two secrets, both different from every live one, and it answers 503 until
+  // it has them: CHIVAGO_PRACTICE_PASSWORD, CHIVAGO_PRACTICE_KEY.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "chivago-practice",
+  "main": "src/worker-practice.ts",
+  "build": { "command": "node ../../scripts/deploy-guard.mjs ../mobile/dist-live" },
+  "compatibility_date": "2026-08-06",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // Its only address.
+  "workers_dev": true,
+
+  // No ENCODER: a clip needs Docker and a paid container, and the rehearsal has no clips in it.
+  "durable_objects": {
+    "bindings": [{ "name": "CHIVAGO", "class_name": "PracticePilot" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PracticePilot"] }],
+
+  // EVERYTHING IN THIS BUCKET IS DELETED ON A RESET.
+  "r2_buckets": [{ "binding": "UPLOADS", "bucket_name": "chivago-practice-uploads" }],
+
+  "assets": {
+    "directory": "../mobile/dist-live",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+
+  "vars": {
+    // Nobody rehearsing is on the island. The app shows a band on every screen
+    // while this is on, and that band stays. Never set it in wrangler.jsonc.
+    "CHIVAGO_FENCE_OFF": "1",
+
+    "CHIVAGO_PUBLIC_URL": "https://chivago-practice.dometeenlek.workers.dev",
+    "CHIVAGO_ORIGINS": "https://chivago-practice.dometeenlek.workers.dev",
+
+    // As on the live server.
+    "CHIVAGO_SECURE_COOKIES": "1",
+    "CHIVAGO_OPENING_TRIP": "0",
+    "CHIVAGO_OPENING_GREEN": "0",
+    "CHIVAGO_STAY_BOOKING": "0",
+    "CHIVAGO_EPIDEMIC": "0",
+    "CHIVAGO_BOOTSTRAP_KOH_SICHANG": "1",
+
+    // No ceiling: a room full of people trying it shares one address.
+    "CHIVAGO_REGISTRATIONS_PER_HOUR": "0"
+
+    // CHIVAGO_STORIES_AUTO_APPROVE is left out, so a stranger's story waits for
+    // approval. A community post does not wait: reset just before going on stage.
+  },
+
+  "triggers": { "crons": ["7 * * * *"] },
+  "observability": { "enabled": true }
+}
