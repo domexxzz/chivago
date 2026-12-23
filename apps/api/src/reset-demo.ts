@@ -490,6 +490,8 @@ export function reset(db: DB): void {
   // `offers` is KEPT - the partner offers are pilot content - but a reward a
   // shop put on itself (shop-reward-service.ts) goes with the shop it belongs
   // to, which the loop above just removed. Its vouchers went first.
+  // A quest tied to one of those rewards is untied first: the tie points at it.
+  db.prepare('DELETE FROM quest_coupon_rewards WHERE offer_id IN (SELECT id FROM offers WHERE shop_id IS NOT NULL)').run();
   db.prepare('DELETE FROM offers WHERE shop_id IS NOT NULL').run();
 }
 

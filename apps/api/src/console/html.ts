@@ -90,7 +90,7 @@ interface LayoutOptions {
       business filled in a form and somebody has to ring them. Moderators
       only, like the queue next to it.
     */
-    | 'scrapBuyers'
+    | 'scrapBuyers' | 'questCoupons'
     | 'admin' | 'debris';
   pendingCount?: number;
   /** Shows the Reviews tab. Moderators only - see place-review-service.ts. */
@@ -308,6 +308,7 @@ export function layout(options: LayoutOptions, body: Raw | string): string {
              ${canAdmin ? `<a href="/console/admin" class="${activeNav === 'admin' ? 'on' : ''}">ADMIN</a>` : ''}
              ${canModerate || options.debrisDesk ? `<a href="/console/debris" class="${activeNav === 'debris' ? 'on' : ''}">${locale === 'en' ? 'Debris' : locale === 'zh' ? '垃圾报告' : 'รายงานขยะ'}</a>` : ''}
              <a href="/console/quest-desk" class="${activeNav === 'questDesk' ? 'on' : ''}">${tr('questDesk')}</a>
+             ${canModerate ? `<a href="/console/quest-coupons" class="${activeNav === 'questCoupons' ? 'on' : ''}">${locale === 'en' ? 'Quest coupons' : locale === 'zh' ? '任务优惠券' : 'คูปองภารกิจ'}</a>` : ''}
              <a href="/console/quests" class="${activeNav === 'quests' ? 'on' : ''}">${tr('quests')}</a>
              <a href="/console/sponsor" class="${activeNav === 'sponsor' ? 'on' : ''}">${tr('sponsor')}</a>
              <a href="/console/esg" class="${activeNav === 'esg' ? 'on' : ''}">${tr('esg')}</a>

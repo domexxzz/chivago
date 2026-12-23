@@ -422,7 +422,8 @@ CREATE TABLE IF NOT EXISTS camera_incident_evidence (
 //     for its owner to claim it, with where the facts came from beside them.
 // 52: local_pick_daily_stats - taps on a Local Picks card, counted per day; and
 //     local_pick_shops, the team's word on which shop a card belongs to.
-export const SCHEMA_VERSION = 52;
+// 53: quest_coupon_rewards gains what a shop agreed to (how many, at what price), a tally, and who set it and when.
+export const SCHEMA_VERSION = 53;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and

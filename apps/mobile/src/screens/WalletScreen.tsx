@@ -49,9 +49,10 @@ import { MyCollection } from '../components/MyCollection.tsx';
 import { BackpackIcon } from '../components/BackpackIcon.tsx';
 import { CurrencyItemCard, RewardInventory } from '../components/AdventureInventory.tsx';
 import { MascotPortrait } from '../components/MascotPortrait.tsx';
+import { VoucherSheet } from '../components/VoucherSheet.tsx';
 import { InteractiveTravelDuo } from '../components/InteractiveTravelDuo.tsx';
 import { t } from '../i18n/locale.ts';
-import { formatInteger } from '../i18n/format.ts';
+import { formatDate, formatInteger } from '../i18n/format.ts';
 import adventureDuo from '../../assets/backpack-adventure-duo-v1.png';
 import lighthouseBanner from '../../assets/menu/backpack-lighthouse-banner.png';
 import backpackWorld from '../../assets/backpack-tropical-world-v1.png';
@@ -62,8 +63,9 @@ import petCharacterIcon from '../../assets/backpack/backpack-dog-v2.png';
 export function WalletScreen({
   onOpenCompanion,
   onOpenMarket, onOpenAccount, refreshKey, notifications, unread, onMarkRead, onMarkAllRead,
-  onOpenQuest, onOpenMascots = () => {}, onOpenSummon = () => {}, onOpenCollect, onOpenMedals,
+  onOpenQuest, onOpenMascots = () => {}, onOpenSummon = () => {}, onOpenCollect, onOpenMedals, onToast,
 }: {
+  onToast?: (msg: string) => void;
   onOpenMarket: () => void;
   onOpenAccount: () => void;
   refreshKey: number;
@@ -171,7 +173,7 @@ export function WalletScreen({
           >
             <View style={{ flex: three ? 1 : undefined, width: three ? undefined : '100%', gap: phone ? 12 : 16 }}>
               <TravelBoxDoor onOpen={onOpenSummon} />
-              <VoucherInventory vouchers={vouchers.data ?? []} />
+              <VoucherInventory vouchers={vouchers.data ?? []} onToast={onToast} />
               <SectionPanel
                 icon={<BackpackIcon name="my-backpack" size={46} />}
                 title={t({ en: 'My Backpack', th: 'กระเป๋าของฉัน', zh: '我的背包' })}
@@ -273,18 +275,54 @@ function TravelBoxDoor({ onOpen }: { onOpen: () => void }) {
   </Pressable>;
 }
 
-function VoucherInventory({ vouchers }: { vouchers: Voucher[] }) {
+function VoucherInventory({ vouchers, onToast }: { vouchers: Voucher[]; onToast: ((msg: string) => void) | undefined }) {
+  const [open, setOpen] = React.useState<Voucher | null>(null);
   return <View style={[shadow.card, { marginHorizontal: gutter, padding: 16, borderRadius: 20, backgroundColor: color.surface, borderWidth: 1, borderColor: '#DCEFF5' }]}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}><Ticket size={23} color={color.brand} /><Heading size={17}>{t({ en: 'Discounts & coupons', th: 'ส่วนลดและคูปอง', zh: '折扣与优惠券' })}</Heading></View>
-    {vouchers.length === 0 ? <Body size={13} colour={color.neutral600} style={{ marginTop: 9 }}>{t({ en: 'No coupons in your backpack yet.', th: 'ยังไม่มีคูปองในกระเป๋า', zh: '背包里还没有优惠券。' })}</Body> : vouchers.slice(0, 6).map((voucher) => {
-      const source = voucher.sourceKind === 'quest'
-        ? t({ en: 'Quest reward', th: 'รางวัลจากเควส', zh: '任务奖励' })
-        : voucher.sourceKind === 'gacha'
-          ? t({ en: 'Gashapon reward', th: 'รางวัลจาก Gashapon', zh: 'Gashapon 奖励' })
-          : t({ en: 'Redeemed with points', th: 'แลกด้วยแต้ม', zh: '使用积分兑换' });
-      return <View key={voucher.id} style={{ marginTop: 10, padding: 12, borderRadius: 14, backgroundColor: voucher.status === 'active' ? '#FFF8E7' : color.neutral200, borderWidth: 1, borderColor: voucher.status === 'active' ? '#E9C96D' : color.neutral300 }}><View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}><Heading size={14} style={{ flex: 1 }}>{voucher.merchant}</Heading><Label size={9} colour={voucher.status === 'active' ? color.accent700 : color.neutral600}>{voucher.status.toUpperCase()}</Label></View><Body size={13} colour={color.neutral700} style={{ marginTop: 4 }}>{source}</Body><Label size={9} colour={color.neutral600} style={{ marginTop: 4, textTransform: 'none' }}>{voucher.code}</Label></View>;
-    })}
+    {vouchers.length === 0 ? <Body size={13} colour={color.neutral600} style={{ marginTop: 9 }}>{t({ en: 'No coupons in your backpack yet.', th: 'ยังไม่มีคูปองในกระเป๋า', zh: '背包里还没有优惠券。' })}</Body> : vouchers.slice(0, 6).map((voucher) => (
+      <VoucherLine key={voucher.id} voucher={voucher} onOpen={() => setOpen(voucher)} />
+    ))}
+    <VoucherSheet voucher={open} onClose={() => setOpen(null)} {...(onToast ? { onToast } : {})} />
   </View>;
+}
+
+const VOUCHER_STATUS: Record<Voucher['status'], { en: string; th: string; zh: string }> = {
+  active: { en: 'Ready to use', th: 'ใช้ได้', zh: '可使用' },
+  redeemed: { en: 'Used', th: 'ใช้แล้ว', zh: '已使用' },
+  expired: { en: 'Expired', th: 'หมดอายุ', zh: '已过期' },
+  cancelled: { en: 'Cancelled', th: 'ยกเลิกแล้ว', zh: '已取消' },
+};
+
+/** One coupon. Tapping a usable one opens the code and the QR, which is the only way to spend it. */
+function VoucherLine({ voucher, onOpen }: { voucher: Voucher; onOpen: () => void }) {
+  // The server writes `expired` when a shop tries the code, so the date is read here too.
+  const status = voucher.status === 'active' && new Date(voucher.expiresAt) < new Date() ? 'expired' : voucher.status;
+  const usable = status === 'active';
+  const source = voucher.sourceKind === 'quest'
+    ? t({ en: 'Quest reward', th: 'รางวัลจากเควส', zh: '任务奖励' })
+    : voucher.sourceKind === 'gacha'
+      ? t({ en: 'Gashapon reward', th: 'รางวัลจาก Gashapon', zh: 'Gashapon 奖励' })
+      : t({ en: 'Redeemed with points', th: 'แลกด้วยแต้ม', zh: '使用积分兑换' });
+  const name = voucher.rewardName ?? voucher.merchant;
+  return (
+    <Pressable
+      onPress={onOpen}
+      disabled={!usable}
+      accessibilityRole="button"
+      accessibilityLabel={t({ en: `Show coupon: ${name}, ${voucher.merchant}`, th: `แสดงคูปอง ${name} ที่ ${voucher.merchant}`, zh: `出示优惠券：${name}，${voucher.merchant}` })}
+      style={{ marginTop: 10, padding: 12, borderRadius: 14, backgroundColor: usable ? '#FFF8E7' : color.neutral200, borderWidth: 1, borderColor: usable ? '#E9C96D' : color.neutral300 }}
+    >
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+        <Heading size={14} style={{ flex: 1 }}>{name}</Heading>
+        <Label size={9} colour={usable ? color.accent700 : color.neutral600}>{t(VOUCHER_STATUS[status])}</Label>
+      </View>
+      {voucher.rewardName ? <Body size={13} colour={color.neutral700}>{voucher.merchant}</Body> : null}
+      <Body size={13} colour={color.neutral700} style={{ marginTop: 4 }}>
+        {source}{usable ? ` · ${t(strings.market.voucherExpires(formatDate(voucher.expiresAt, { day: 'numeric', month: 'short', year: 'numeric' })))}` : ''}
+      </Body>
+      <Label size={9} colour={color.neutral600} style={{ marginTop: 4, textTransform: 'none' }}>{voucher.code}</Label>
+    </Pressable>
+  );
 }
 
 /**

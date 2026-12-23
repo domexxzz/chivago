@@ -22,7 +22,7 @@
 
 import React from 'react';
 import { Image, Pressable, ScrollView, Text, View } from 'react-native';
-import { ChevronRight, Clock, Compass, MapPin } from 'lucide-react-native';
+import { ChevronRight, Clock, Compass, MapPin, Ticket } from 'lucide-react-native';
 import chivagoLogo from '../../assets/chivago-logo.png';
 import adventureGameHero from '../../assets/adventure-koh-sichang-game-v1.png';
 import sichangBanner from '../../assets/quest-sichang-explorer.png';
@@ -528,6 +528,7 @@ export function QuestRow({
       accessibilityLabel={
         `${t(quest.name)}, ${quest.rewardExp != null ? `${quest.rewardExp} EXP` : `${quest.rewardPoints} ${quest.rewardCurrency === 'green' ? 'Green' : 'Trip'} Points`}, `
         + `at ${t(quest.where)}, by ${quest.host.name}`
+        + (quest.coupon && progress?.stage !== 'complete' ? `, coupon: ${quest.coupon.rewardName}, ${quest.coupon.merchant}` : '')
       }
       style={({ pressed }) => [shadow.card, {
         width: '92%',
@@ -575,6 +576,9 @@ export function QuestRow({
             to a screen reader or in a locale it was not drawn for. The pill
             keeps its label; the icon is hidden from accessibility.
           */}
+          {quest.coupon && progress?.stage !== 'complete' ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 }}><Ticket size={15} color={color.accent700} /><Body size={13} colour={color.accent700} style={{ flexShrink: 1 }}>{t({ en: `Coupon: ${quest.coupon.rewardName}`, th: `คูปอง: ${quest.coupon.rewardName}`, zh: `优惠券：${quest.coupon.rewardName}` })}</Body></View>
+          ) : null}
           {progress && progress.stage !== 'complete' ? (
             <View style={{ paddingRight: 9, minHeight: 30, borderRadius: 999, backgroundColor: color.brandSoft, flexDirection: 'row', alignItems: 'center', gap: 2 }}><ChivarIcon name="questInProgress" size={28} /><Label size={9} tracking={0.08} colour={color.brand}>{t({ en: 'IN PROGRESS', th: 'กำลังทำอยู่', zh: '进行中' })}</Label></View>
           ) : null}
