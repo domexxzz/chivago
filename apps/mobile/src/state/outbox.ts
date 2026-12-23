@@ -104,13 +104,41 @@ export function ownedBy(store: OutboxStore, who: () => string | null): OutboxSto
 // by a phone between accounts, and dropping it would lose work already done.
 const RETRIABLE = new Set(['NETWORK', 'TIMEOUT', 'UNAUTHENTICATED']);
 const MAX_ITEMS = 30;
+/** How often a proof is tried again when the fault is the server's own. */
+const MAX_STUMBLES = 10;
+/**
+ * Worth another try? INTERNAL is the server failing, not refusing: the photos
+ * may be the only ones there are, taken by somebody who has since gone home.
+ */
+const worthRetrying = (item: OutboxItem, code: string): boolean =>
+  RETRIABLE.has(code) || (code === 'INTERNAL' && item.attempts < MAX_STUMBLES);
 const isQuest = (item: OutboxItem): item is QuestOutboxItem => item.kind === undefined || item.kind === 'quest';
+/** Whatever kind it is, the photographs it is waiting with. */
+export const photosOf = (item: OutboxItem): { uri: string }[] => {
+  if (isQuest(item)) return item.payload.photos;
+  return item.kind === 'adventureEvidence' ? item.photos : [];
+};
 const ready = (item: OutboxItem, now: Date): boolean => !item.nextAttemptAt || item.nextAttemptAt <= now.toISOString();
 const retry = <T extends OutboxItem>(item: T, now: Date): T => {
   const attempts = item.attempts + 1;
   const delay = Math.min(15 * 60_000, 30_000 * (2 ** Math.min(5, attempts - 1)));
   return { ...item, attempts, nextAttemptAt: new Date(now.getTime() + delay).toISOString() };
 };
+
+/**
+ * Write back what a flush came to, and only that.
+ *
+ * Sending three photographs can take minutes, and the queue goes on changing
+ * under it: another proof is saved, a journal note is edited again, an account
+ * is deleted. So it is read afresh, and an item counts as the one that was sent
+ * only while it is still the same item from the same moment.
+ */
+async function settle(store: OutboxStore, report: FlushReport): Promise<void> {
+  const same = (a: OutboxItem) => (b: OutboxItem) => a.id === b.id && a.queuedAt === b.queuedAt;
+  const done = [...report.sent, ...report.dropped.map(({ item }) => item)];
+  const left = (await store.read()).filter((item) => !done.some(same(item)));
+  await store.write(left.map((item) => report.kept.find(same(item)) ?? item));
+}
 
 export async function enqueueProof(store: OutboxStore, questId: string, payload: ProofPayload, now = new Date()): Promise<OutboxItem> {
   const items = await store.read();
@@ -144,7 +172,6 @@ export async function flushOutbox(
   now = new Date(),
 ): Promise<FlushReport> {
   const all = await store.read();
-  const other = all.filter((item) => !isQuest(item));
   const items = all.filter(isQuest);
   const report: FlushReport = { sent: [], kept: [], dropped: [] };
   let offline = false;
@@ -153,14 +180,14 @@ export async function flushOutbox(
     if (offline) { report.kept.push(item); continue; }
     const res = await send(item.questId, item.payload);
     if (res.ok) { report.sent.push(item); continue; }
-    if (RETRIABLE.has(res.code)) {
+    if (worthRetrying(item, res.code)) {
       offline = true;
       report.kept.push(retry(item, now));
       continue;
     }
     report.dropped.push({ item, error: res.error });
   }
-  await store.write([...other, ...report.kept]);
+  await settle(store, report);
   return report;
 }
 
@@ -187,7 +214,6 @@ export async function flushActivityEvidenceOutbox(
   now = new Date(),
 ): Promise<FlushReport> {
   const all = await store.read();
-  const other = all.filter((item) => item.kind !== 'adventureEvidence');
   const items = all.filter((item): item is ActivityEvidenceOutboxItem => item.kind === 'adventureEvidence');
   const report: FlushReport = { sent: [], kept: [], dropped: [] };
   let offline = false;
@@ -196,12 +222,12 @@ export async function flushActivityEvidenceOutbox(
     if (offline) { report.kept.push(item); continue; }
     const result = await send(item);
     if (result.ok) { report.sent.push(item); continue; }
-    if (RETRIABLE.has(result.code)) {
+    if (worthRetrying(item, result.code)) {
       offline = true;
       report.kept.push(retry(item, now));
     } else report.dropped.push({ item, error: result.error });
   }
-  await store.write([...other, ...report.kept]);
+  await settle(store, report);
   return report;
 }
 
@@ -227,7 +253,6 @@ export async function flushJournalOutbox(
   now = new Date(),
 ): Promise<FlushReport> {
   const all = await store.read();
-  const other = all.filter((item) => item.kind !== 'journal');
   const items = all.filter((item): item is JournalOutboxItem => item.kind === 'journal');
   const report: FlushReport = { sent: [], kept: [], dropped: [] };
   let offline = false;
@@ -236,10 +261,10 @@ export async function flushJournalOutbox(
     if (offline) { report.kept.push(item); continue; }
     const result = await send(item);
     if (result.ok) report.sent.push(item);
-    else if (RETRIABLE.has(result.code)) { offline = true; report.kept.push(retry(item, now)); }
+    else if (worthRetrying(item, result.code)) { offline = true; report.kept.push(retry(item, now)); }
     else report.dropped.push({ item, error: result.error });
   }
-  await store.write([...other, ...report.kept]);
+  await settle(store, report);
   return report;
 }
 

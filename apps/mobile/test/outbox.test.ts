@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test, describe } from 'node:test';
 
-import { enqueueProof, flushOutbox, memoryStore, pendingCount, pendingFor, type ProofPayload } from '../src/state/outbox.ts';
+import { enqueueJournalChange, enqueueProof, flushJournalOutbox, flushOutbox, memoryStore, pendingCount, pendingFor, type ProofPayload } from '../src/state/outbox.ts';
 
 /**
  * "Saved - will upload when you have signal", held to meaning it.
@@ -54,6 +54,54 @@ describe('the proof outbox', () => {
     assert.equal(report.dropped.length, 1);
     assert.equal(report.dropped[0]!.error, 'Arrive first');
     assert.equal(report.sent.length, 1);
+    assert.equal(await pendingCount(store), 0);
+  });
+});
+
+describe('what changes in the queue while a slow upload is going', () => {
+  test('a proof queued meanwhile is still there afterwards', async () => {
+    const store = memoryStore();
+    await enqueueProof(store, 'q1', payload(1));
+    await flushOutbox(store, async () => { await enqueueProof(store, 'q2', payload(2)); return { ok: true }; });
+    assert.equal(await pendingFor(store, 'q1'), 0);
+    assert.equal(await pendingFor(store, 'q2'), 1, 'it was told "Saved" and must be');
+  });
+
+  test('a queue emptied meanwhile stays empty: the account was deleted', async () => {
+    const store = memoryStore();
+    await enqueueProof(store, 'q1', payload(1));
+    await flushOutbox(store, async () => { await store.write([]); return { ok: false, code: 'NETWORK', error: '' }; });
+    assert.equal(await pendingCount(store), 0);
+  });
+
+  test('a journal edited again while its first edit goes keeps the second', async () => {
+    const store = memoryStore();
+    await enqueueJournalChange(store, 'e1', { note: 'first' }, 'v1', new Date('2026-12-23T01:00:00Z'));
+    await flushJournalOutbox(store, async () => {
+      await enqueueJournalChange(store, 'e1', { note: 'second' }, 'v1', new Date('2026-12-23T01:00:05Z'));
+      return { ok: true };
+    }, new Date('2026-12-23T01:00:01Z'));
+    const [left] = await store.read();
+    assert.equal(left?.kind === 'journal' && left.patch.note, 'second');
+  });
+});
+
+describe('a server that stumbles', () => {
+  const stumble = async () => ({ ok: false as const, code: 'INTERNAL', error: 'our side' });
+  test('a proof is kept and tried again: the volunteer has left the beach', async () => {
+    const store = memoryStore();
+    await enqueueProof(store, 'q1', payload(1));
+    const report = await flushOutbox(store, stumble);
+    assert.equal(report.dropped.length, 0);
+    assert.equal(await pendingCount(store), 1);
+  });
+
+  test('but not for ever', async () => {
+    const store = memoryStore();
+    await enqueueProof(store, 'q1', payload(1));
+    for (let day = 1; day <= 40 && await pendingCount(store) > 0; day += 1) {
+      await flushOutbox(store, stumble, new Date(Date.now() + day * 86_400_000));
+    }
     assert.equal(await pendingCount(store), 0);
   });
 });

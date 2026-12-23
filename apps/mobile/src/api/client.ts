@@ -15,6 +15,7 @@ import type {
 import type { DebrisAccess, DebrisAmount, DebrisKind, DebrisReportView } from '@chivago/core';
 import { Platform } from 'react-native';
 import { API_BASE } from './api-base.ts';
+import { appendPhoto } from './photo-part.ts';
 import type { Shop, ShopDetail, ShopInput, ShopReview, ShopStats } from './shops.ts';
 import type {
   DeskMethod,
@@ -641,10 +642,20 @@ const del = <T>(path: string) => call<T>(path, { method: 'DELETE' });
 /** A multipart POST. A minute, because a clip on one bar of signal is not a JSON envelope. */
 const upload = <T>(path: string, form: FormData, timeoutMs = 60_000, onSent?: (part: number) => void) =>
   call<T>(path, { method: 'POST', body: form }, timeoutMs, false, onSent);
+/**
+ * A photo that is gone from this phone. Its own code, because NETWORK would
+ * have the outbox try again for ever for something no signal can bring back.
+ */
+const photoUnreadable = (err: unknown): { ok: false; code: string; error: string } => {
+  console.warn('[chivago] a photo could not be read for sending', err);
+  return { ok: false, code: 'PHOTO_UNREADABLE', error: apiErrorMessage('PHOTO_UNREADABLE') };
+};
 /** Instagram collects the file from our server before it answers. */
 const INSTAGRAM_MS = 30_000;
 /** Fifteen megabytes at half a megabit, which is the far end of the beach. */
 const CLIP_UPLOAD_MS = 5 * 60_000;
+/** Three photographs on the same signal. */
+const PROOF_UPLOAD_MS = 3 * 60_000;
 
 let gachaRequestSequence = 0;
 export const newGachaIdempotencyKey = (): string => {
@@ -929,15 +940,10 @@ export const api = {
     position: Fix | null,
   ) => {
     const form = new FormData();
-    for (const [index, photo] of photos.entries()) {
-      if (Platform.OS === 'web') {
-        const blob = await fetch(photo.uri).then((response) => response.blob());
-        form.append('photo', blob, `adventure-${index + 1}.jpg`);
-      } else {
-        form.append('photo', {
-          uri: photo.uri, name: `adventure-${index + 1}.jpg`, type: photo.mimeType ?? 'image/jpeg',
-        } as any);
-      }
+    try {
+      for (const [index, photo] of photos.entries()) await appendPhoto(form, photo, `adventure-${index + 1}.jpg`);
+    } catch (err) {
+      return photoUnreadable(err);
     }
     form.append('position', JSON.stringify(position));
     return upload<AdventureEvidence>(`/adventure/evidence/${encodeURIComponent(evidenceId)}/submit`, form);
@@ -1271,7 +1277,11 @@ export const api = {
   /** `pos` is null only while the fence is open; see state/server-config.ts `locationOff`. */
   arriveAtQuest: (id: string, pos: Fix | null) =>
     post<QuestProgress>(`/quests/${id}/arrive`, pos ?? {}),
-  submitProof: (
+  /**
+   * The photographs go as files, never as the addresses this phone knows them
+   * by: the reviewer has to be able to look at them.
+   */
+  submitProof: async (
     id: string,
     payload: {
       photos: { uri: string; lat: number | null; lng: number | null; takenAt: string | null }[];
@@ -1279,7 +1289,18 @@ export const api = {
       /** Where the volunteer is at submission - the second in-fence sample. Null while the fence is open. */
       position: Fix | null;
     },
-  ) => post<{ progress: QuestProgress; proofId: string; partyPresent?: { userId: string; displayName: string }[] }>(`/quests/${id}/proof`, payload),
+  ): Promise<Result<{ progress: QuestProgress; proofId: string; partyPresent?: { userId: string; displayName: string }[] }>> => {
+    const form = new FormData();
+    try {
+      for (const [index, photo] of payload.photos.entries()) await appendPhoto(form, photo, `quest-proof-${index + 1}.jpg`);
+    } catch (err) {
+      return photoUnreadable(err);
+    }
+    form.append('meta', JSON.stringify(payload.photos.map(({ lat, lng, takenAt }) => ({ lat, lng, takenAt }))));
+    if (payload.weightKg !== null) form.append('weightKg', String(payload.weightKg));
+    if (payload.position) form.append('position', JSON.stringify(payload.position));
+    return upload(`/quests/${id}/proof`, form, PROOF_UPLOAD_MS);
+  },
 
   // -- check-in -----------------------------------------------------------
   /**
