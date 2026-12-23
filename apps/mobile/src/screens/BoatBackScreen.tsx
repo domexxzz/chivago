@@ -18,6 +18,7 @@ import {
   sayBack, sayBackSource, stillToSail, walkToPier, wayBack, type BackPlan, type BackState,
 } from '@chivago/core';
 import { api } from '../api/client.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Button } from '../components/Button.tsx';
 import { PushHeader } from '../components/Shell.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
@@ -103,7 +104,7 @@ export function BoatBackScreen({ onBack, onToast }: { onBack: () => void; onToas
   return (
     <ScrollView style={{ flex: 1, backgroundColor: color.bg }}>
       <PushHeader context={title} onBack={onBack} />
-      <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: 40, width: '100%', maxWidth: 560, alignSelf: 'center', gap: 12 }}>
+      <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: CLIPS_DOOR_CLEAR, width: '100%', maxWidth: 560, alignSelf: 'center', gap: 12 }}>
         <View style={{ backgroundColor: tone.bg, borderRadius: CARD, padding: 20 }}>
           {/* Only this line is announced: the one below counts down every minute. */}
           <View accessibilityLiveRegion="polite"><Body size={14} colour={tone.fg}>{t(said.lead)}</Body></View>

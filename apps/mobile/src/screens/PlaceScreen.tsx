@@ -28,6 +28,7 @@ import { cachedImageUri } from '../offline/image-cache.ts';
 import { locationOff, useServerConfig } from '../state/server-config.ts';
 import { pickStoryMedia, postStory } from '../state/tell-story.ts';
 import { color, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { AccentNumeral, Body, Heading, Label } from '../components/Type.tsx';
 import { Button, Tag } from '../components/Button.tsx';
 import { endFlight, flightReady, landFlight, rectOf, useAwaitingPhoto } from '../components/motion/flight.ts';
@@ -557,7 +558,7 @@ export function PlaceScreen({
             {actionsBlock}
             {reviews}
             </RiseRows>
-            <View style={{ height: 112 }} />
+            <View style={{ height: CLIPS_DOOR_CLEAR }} />
           </View>
         </ScrollView>
       ) : null}

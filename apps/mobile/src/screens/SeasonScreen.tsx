@@ -6,6 +6,7 @@ import travelHero from '../../assets/chivago-travel-hero-v2.png';
 import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { t } from '../i18n/locale.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/States.tsx';
 import { Button } from '../components/Button.tsx';
@@ -61,7 +62,7 @@ function Item({ item, season, onExchange }: { item: SeasonCollectionItem; season
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#EAF8FC' }, page: { width: '100%', maxWidth: 820, alignSelf: 'center', padding: gutter, paddingBottom: 48 },
+  root: { flex: 1, backgroundColor: '#EAF8FC' }, page: { width: '100%', maxWidth: 820, alignSelf: 'center', padding: gutter, paddingBottom: CLIPS_DOOR_CLEAR },
   top: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 }, back: { width: 43, height: 43, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
   hero: { minHeight: 255, justifyContent: 'flex-end', overflow: 'hidden', borderRadius: 27 }, heroImage: { borderRadius: 27 }, shade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(1,51,78,.48)' }, heroCopy: { padding: 22 },
   stats: { flexDirection: 'row', gap: 9, marginTop: 12 }, stat: { ...shadow.card, flex: 1, minWidth: 0, padding: 11, alignItems: 'center', gap: 4, borderRadius: 17, backgroundColor: '#FFFFFF' },

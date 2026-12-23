@@ -27,6 +27,7 @@ import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
 import { gameHabitat, gameRadius, gameShadow } from '@chivago/tokens';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { Button } from '../components/Button.tsx';
 import { OceanBackdrop, PushHeader, TravelHeroBackdrop } from '../components/Shell.tsx';
@@ -80,7 +81,7 @@ export function PartyScreen({
   }, []);
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={{ width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
+    <ScrollView style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={{ width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: CLIPS_DOOR_CLEAR }} showsVerticalScrollIndicator={false}>
       <PushHeader context={t({ en: 'Travelling with', th: 'ไปกับใคร', zh: '与谁同行' })} onBack={onBack} />
 
       {party.error ? <ErrorState message={party.error} onRetry={party.reload} /> : null}

@@ -11,6 +11,7 @@ import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { t } from '../i18n/locale.ts';
 import { formatDateTime } from '../i18n/format.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/States.tsx';
 import { gutter, shadow } from '../theme/index.ts';
@@ -228,7 +229,7 @@ function JournalCard({
 }
 
 const styles = StyleSheet.create({
-  page: { width: '100%', maxWidth: 1120, alignSelf: 'center', paddingHorizontal: gutter, paddingTop: 14, paddingBottom: 56, backgroundColor: '#EFFBFE' },
+  page: { width: '100%', maxWidth: 1120, alignSelf: 'center', paddingHorizontal: gutter, paddingTop: 14, paddingBottom: CLIPS_DOOR_CLEAR, backgroundColor: '#EFFBFE' },
   topBar: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 13, marginBottom: 12 },
   back: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBEAF2', alignItems: 'center', justifyContent: 'center', ...shadow.sm },
   hero: { minHeight: 126, borderRadius: 26, padding: 20, backgroundColor: '#087F9E', flexDirection: 'row', alignItems: 'center', gap: 15, ...shadow.card },

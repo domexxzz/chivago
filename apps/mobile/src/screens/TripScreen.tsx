@@ -24,6 +24,7 @@ import { useArea } from '../state/area.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
 import { tint } from '@chivago/tokens';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { Tag } from '../components/Button.tsx';
 import { OceanBackdrop, PushHeader } from '../components/Shell.tsx';
@@ -161,7 +162,7 @@ export function TripScreen({
           </>
         ) : null}
 
-        <View style={{ height: 32 }} />
+        <View style={{ height: CLIPS_DOOR_CLEAR }} />
       </ScrollView>
     </View>
   );

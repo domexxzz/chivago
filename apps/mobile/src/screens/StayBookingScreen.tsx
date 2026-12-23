@@ -4,6 +4,7 @@ import { BadgeCheck, Banknote, CreditCard, QrCode, ShieldAlert } from 'lucide-re
 import {
   api, type PaymentMethod, type StayBooking, type StayHold, type StayQuote, type StayRequest,
 } from '../api/client.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { PushHeader } from '../components/Shell.tsx';
 import { Button } from '../components/Button.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
@@ -235,7 +236,7 @@ export function StayBookingScreen({ stay, propertyName, roomName, onBack, onDone
   return <View style={{ flex: 1, backgroundColor: color.bg }}>
     <PushHeader context={t(copy.context)} onBack={onBack} />
     <ScrollView showsVerticalScrollIndicator={false}>
-      <View style={{ width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: gutter, paddingBottom: 40 }}>
+      <View style={{ width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: gutter, paddingBottom: CLIPS_DOOR_CLEAR }}>
         <Heading size={24} style={{ marginTop: 14 }}>{t(heading)}</Heading>
         {problem ? <Notice tone="warn">{problem}</Notice> : null}
 

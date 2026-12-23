@@ -24,6 +24,7 @@ import { adoptKey } from '../api/account.ts';
 import type { InstagramLink } from '../api/instagram.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { Button } from '../components/Button.tsx';
 import { InstagramPanel } from '../components/InstagramPanel.tsx';
@@ -64,7 +65,7 @@ export function AccountScreen({
     page.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - 16), animated: false });
   };
   return (
-    <ScrollView ref={page} style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={{ width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
+    <ScrollView ref={page} style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={{ width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: CLIPS_DOOR_CLEAR }} showsVerticalScrollIndicator={false}>
       <PushHeader context={t({ en: 'Settings', th: 'การตั้งค่า', zh: '设置' })} onBack={onBack} />
 
       {account.error ? <ErrorState message={account.error} onRetry={account.reload} /> : null}
@@ -131,8 +132,6 @@ export function AccountScreen({
           {instagramLink && instagram.error ? <ErrorState message={instagram.error} onRetry={instagram.reload} /> : null}
         </>
       ) : null}
-
-      <View style={{ height: 32 }} />
     </ScrollView>
   );
 }

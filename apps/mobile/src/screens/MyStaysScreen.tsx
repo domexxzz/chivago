@@ -2,6 +2,7 @@ import React from 'react';
 import { ScrollView, View } from 'react-native';
 import { BedDouble, CalendarDays, Hash } from 'lucide-react-native';
 import { api, type StayBooking } from '../api/client.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { PushHeader } from '../components/Shell.tsx';
 import { Button } from '../components/Button.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
@@ -82,7 +83,7 @@ export function MyStaysScreen({ onBack, onToast }: { onBack: () => void; onToast
   return <View style={{ flex: 1, backgroundColor: color.bg }}>
     <PushHeader context={t(copy.context)} onBack={onBack} />
     <ScrollView showsVerticalScrollIndicator={false}>
-      <View style={{ width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: gutter, paddingBottom: 40 }}>
+      <View style={{ width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: gutter, paddingBottom: CLIPS_DOOR_CLEAR }}>
         <Heading size={26} style={{ marginTop: 14 }}>{t(copy.title)}</Heading>
         <Body size={13} colour={color.neutral700} style={{ marginTop: 5 }}>{t(copy.lead)}</Body>
         {mine.loading ? <LoadingState />

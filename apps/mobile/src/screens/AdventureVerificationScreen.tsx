@@ -11,6 +11,7 @@ import type { AdventureEvidence, AdventureNode, Fix } from '@chivago/core';
 import { api } from '../api/client.ts';
 import { locationOff } from '../state/server-config.ts';
 import { t } from '../i18n/locale.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { shadow } from '../theme/index.ts';
 import { enqueueActivityEvidence } from '../state/outbox.ts';
@@ -228,7 +229,7 @@ function Requirement({ icon: Icon, label }: { icon: typeof MapPin; label: string
 function Action({ label, onPress, icon: Icon = ShieldCheck, disabled = false }: { label: string; onPress: () => void; icon?: typeof ShieldCheck; disabled?: boolean }) { return <Pressable disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.action, (pressed || disabled) && { opacity: disabled ? 0.55 : 0.82 }]}><Icon size={21} color="#fff" /><Text style={styles.actionText}>{label}</Text></Pressable>; }
 
 const styles = StyleSheet.create({
-  page: { flexGrow: 1, backgroundColor: '#EFFBFF', padding: 18, paddingBottom: 40 },
+  page: { flexGrow: 1, backgroundColor: '#EFFBFF', padding: 18, paddingBottom: CLIPS_DOOR_CLEAR },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 18 },
   back: { width: 43, height: 43, borderRadius: 22, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', ...shadow.card },
   content: { width: '100%', maxWidth: 620, alignSelf: 'center', alignItems: 'center', gap: 16 },

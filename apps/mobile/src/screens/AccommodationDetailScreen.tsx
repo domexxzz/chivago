@@ -7,6 +7,7 @@ import {
 import { islandDateKey, type AccommodationPublicDetail, type AccommodationPublicRate } from '@chivago/core';
 import { api } from '../api/client.ts';
 import { photoUri } from '../api/photos.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { PushHeader } from '../components/Shell.tsx';
 import { Button } from '../components/Button.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
@@ -247,7 +248,7 @@ export function AccommodationDetailScreen({ listingId,shopId,onBack,onAsk,onBook
     ? api.shopAccommodation(shopId,{checkIn,checkOut})
     : api.accommodation(listingId??'',{checkIn,checkOut}),[listingId,shopId,checkIn,checkOut]);
   return <View style={{ flex:1,backgroundColor:color.bg }}><PushHeader context={t(copy.context)} onBack={onBack}/><ScrollView showsVerticalScrollIndicator={false}>
-    <View style={{ width:'100%',maxWidth:1180,alignSelf:'center',paddingHorizontal:wide?24:0,paddingBottom:40 }}>
+    <View style={{ width:'100%',maxWidth:1180,alignSelf:'center',paddingHorizontal:wide?24:0,paddingBottom:CLIPS_DOOR_CLEAR }}>
       {detail.loading?<LoadingState/>:detail.error?<ErrorState message={detail.error} onRetry={detail.reload}/>:detail.data?<Detail data={detail.data} onAsk={onAsk} wide={wide} shopSummary={shopSummary} onBook={onBook&&detail.data.bookingOpen?(room,ratePlanId):void=>onBook(
         { roomTypeId:room.id,ratePlanId,checkIn,checkOut,rooms:1,adults:initialStay?.adults??2,children:0 },
         { property:t({ en:detail.data!.nameEn,th:detail.data!.nameTh,zh:detail.data!.nameEn }),room:room.name },

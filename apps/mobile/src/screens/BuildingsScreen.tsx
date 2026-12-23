@@ -25,6 +25,7 @@ import {
   BUILDINGS_READ_ON, UNNAMED_KIND, buildingsIn, findBuildings, findCampusPlaces, strings,
   type BuildingKind, type CampusBuilding, type Place,
 } from '@chivago/core';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Button } from '../components/Button.tsx';
 import { PushHeader } from '../components/Shell.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
@@ -109,7 +110,7 @@ export function BuildingsScreen({ onBack, onShowOnMap, onOpenPlace, initialView 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: color.bg }} keyboardShouldPersistTaps="handled">
       <PushHeader context={t(strings.buildings.kicker)} onBack={onBack} />
-      <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: 32 }}>
+      <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: CLIPS_DOOR_CLEAR }}>
         <Heading size={26} tracking={-0.4}>{t(strings.buildings.title)}</Heading>
         <Body size={14} colour={color.neutral700} style={{ marginTop: 6 }}>{t(area.name)}</Body>
         <Body size={13} colour={color.neutral700} style={{ marginTop: 10 }}>{t(strings.buildings.find)}</Body>

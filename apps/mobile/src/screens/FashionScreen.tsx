@@ -16,6 +16,7 @@ import {
 import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, gutter, radius, shadow } from '../theme/index.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { IconButton } from '../components/Button.tsx';
 import { ErrorState, LoadingState } from '../components/States.tsx';
@@ -89,7 +90,7 @@ export function FashionScreen({ onBack }: { onBack: () => void }) {
           </View>
         </>
       ) : null}
-      <View style={{ height: 36 }} />
+      <View style={{ height: CLIPS_DOOR_CLEAR }} />
     </ScrollView>
   );
 }

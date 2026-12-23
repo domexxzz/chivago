@@ -58,7 +58,7 @@ export function TabBar({
   onOpenLocalPicks: () => void;
   localPicksActive?: boolean;
   clips: ClipsWay;
-  /** Whether the page leaves room for the button to stand up. See `raisesClipsDoor`. */
+  /** Whether the button stands up out of the bar. It does on every page; a live SOS sits it down. */
   raised: boolean;
 }) {
   const { width } = useWindowDimensions();

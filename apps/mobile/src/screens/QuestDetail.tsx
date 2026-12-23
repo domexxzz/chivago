@@ -30,6 +30,7 @@ import { enqueueProof, pendingFor } from '../state/outbox.ts';
 import { deviceOutbox } from '../state/outbox-device.ts';
 import { locationOff, useServerConfig } from '../state/server-config.ts';
 import { color, gutter, layout, motion, onFill, radius, shadow } from '../theme/index.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { AccentNumeral, Body, Heading, Label } from '../components/Type.tsx';
 import { Button } from '../components/Button.tsx';
 import { OceanBackdrop } from '../components/Shell.tsx';
@@ -260,7 +261,7 @@ export function QuestDetailScreen({
 
       {quest ? (
         <>
-        <ScrollView contentContainerStyle={{ width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={{ width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: CLIPS_DOOR_CLEAR }} showsVerticalScrollIndicator={false}>
           <View style={{ height: 340, position: 'relative', overflow: 'hidden', backgroundColor: color.brandDeep, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 }}>
             <Image source={questArtworkSource(quest)} resizeMode="cover" style={{ width: '100%', height: '100%' }} />
             <View style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,35,52,0.16)' }} />

@@ -19,6 +19,7 @@ import { api, type TreeImpactView } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, gutter, layout, radius, shadow } from '../theme/index.ts';
 import { tintFor } from '@chivago/tokens';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { Button } from '../components/Button.tsx';
 import { OceanBackdrop, TravelHeroBackdrop } from '../components/Shell.tsx';
@@ -236,7 +237,7 @@ export function ImpactScreen({
           {
             margin: gutter,
             marginTop: 18,
-            marginBottom: 32,
+            marginBottom: CLIPS_DOOR_CLEAR,
             backgroundColor: color.surface,
             borderWidth: 1,
             borderColor: '#DCEFF5',

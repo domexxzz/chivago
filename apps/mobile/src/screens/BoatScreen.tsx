@@ -23,6 +23,7 @@ import {
   type Bilingual, type BoatPay, type BoatPier, type CrossingToday, type SeatHold,
   pierName, saySeat,
 } from '@chivago/core';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { BackDoor } from '../components/BackDoor.tsx';
 import { BoatTicket, PayChoice } from './boat/BoatTicket.tsx';
 import { SeatPicker } from './boat/SeatPicker.tsx';
@@ -136,7 +137,7 @@ export function BoatScreen({ onBack, onToast, onOpenTrips, onOpenBack }: {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: color.bg }} keyboardShouldPersistTaps="handled">
         <PushHeader context={title} onBack={onBack} />
-        <View style={{ paddingHorizontal: gutter, paddingTop: 8, paddingBottom: 40, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
+        <View style={{ paddingHorizontal: gutter, paddingTop: 8, paddingBottom: CLIPS_DOOR_CLEAR, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
           <TravellerThread boatId={chatWith.id} boatName={chatWith.name} onBack={() => setChatWith(null)} onToast={onToast} />
         </View>
       </ScrollView>
@@ -146,7 +147,7 @@ export function BoatScreen({ onBack, onToast, onOpenTrips, onOpenBack }: {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: color.bg }}>
       <PushHeader context={title} onBack={onBack} />
-      <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: 40, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
+      <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: CLIPS_DOOR_CLEAR, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
         <Heading size={26} tracking={-0.4}>{t(area.name)}</Heading>
         <BackDoor areaKey={area.key} onOpen={onOpenBack} />
 

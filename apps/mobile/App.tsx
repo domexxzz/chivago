@@ -70,7 +70,7 @@ import { rememberAccount, rememberedAccount } from './src/state/operator-identit
 import { ProfileScreen } from './src/screens/ProfileScreen.tsx';
 import { EditProfileScreen } from './src/screens/EditProfileScreen.tsx';
 import { ConnectAppScreen } from './src/screens/ConnectAppScreen.tsx';
-import { raisesClipsDoor } from './src/components/ClipsDoor.tsx';
+import { CLIPS_DOOR_RISE } from './src/components/ClipsDoor.tsx';
 import type { GameSection } from './src/components/GameSections.tsx';
 import { BROWSER_TOOLS } from './src/components/clips/studio/ClipStudio.tsx';
 import type { SoundPick } from './src/clips/studio/sound-pick.ts';
@@ -648,6 +648,7 @@ export default function App() {
       case 'concierge':
         return (
           <ConciergeScreen
+            foot={wideShell || sos.alert ? 0 : CLIPS_DOOR_RISE}
             onBack={nav.pop}
             onOpenMap={() => nav.selectTab('map')}
             onOpenPlace={(id) => nav.push('place', { placeId: id })}
@@ -843,7 +844,7 @@ export default function App() {
       case 'season':
         return <SeasonScreen onBack={nav.pop} onToast={toast.show} />;
       case 'miniGame':
-        return <MiniGameScreen gameKey={gameKey ?? ''} onBack={nav.pop} />;
+        return <MiniGameScreen gameKey={gameKey ?? ''} onBack={nav.pop} foot={wideShell || sos.alert ? 0 : CLIPS_DOOR_RISE} />;
       case 'wallet':
         return (
           <WalletScreen
@@ -1372,8 +1373,8 @@ export default function App() {
             onOpenLocalPicks={() => nav.reset('localPicks')}
             localPicksActive={nav.tabOwner === 'localPicks'}
             clips={clipsWay}
-            // Never over a live SOS: the banner it would cover says where help is being sent.
-            raised={raisesClipsDoor(nav.screen) && !sos.alert}
+            // The same on every page. Only a live SOS sits it down: the banner it would cover says where help is being sent.
+            raised={!sos.alert}
           />
         ) : null}
 

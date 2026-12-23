@@ -32,6 +32,7 @@ import {
   type Bilingual, type SeatHold, type TravellerInquiry, type TripBundleView,
 } from '@chivago/core';
 import { api } from '../api/client.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { PushHeader } from '../components/Shell.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { useAsync } from '../state/store.tsx';
@@ -114,7 +115,7 @@ export function TripPackagesScreen({ onBack, onToast, onOpenStays }: {
     return (
       <ScrollView key="ask" style={{ flex: 1, backgroundColor: color.bg }} keyboardShouldPersistTaps="handled">
         <PushHeader context={title} onBack={() => { setAsking(false); packages.reload(); holds.reload(); asked.reload(); }} />
-        <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: 40, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
+        <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: CLIPS_DOOR_CLEAR, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
           <Heading size={26} tracking={-0.4}>{heading}</Heading>
           <TripAskForm
             areaKey={area.key}
@@ -133,7 +134,7 @@ export function TripPackagesScreen({ onBack, onToast, onOpenStays }: {
   return (
     <ScrollView key="list" style={{ flex: 1, backgroundColor: color.bg }}>
       <PushHeader context={title} onBack={onBack} />
-      <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: 40, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
+      <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: CLIPS_DOOR_CLEAR, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
         <Heading size={26} tracking={-0.4}>{title}</Heading>
 
         {/*
