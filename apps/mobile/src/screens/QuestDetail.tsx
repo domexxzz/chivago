@@ -35,6 +35,7 @@ import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { AccentNumeral, Body, Heading, Label } from '../components/Type.tsx';
 import { Button } from '../components/Button.tsx';
 import { OceanBackdrop } from '../components/Shell.tsx';
+import { QuestCouponEarned, QuestCouponPromise } from '../components/QuestCoupon.tsx';
 import { QuestEventPanel } from '../components/QuestEvent.tsx';
 import { ErrorState, LoadingState } from '../components/States.tsx';
 import { t } from '../i18n/locale.ts';
@@ -65,6 +66,7 @@ export function QuestDetailScreen({
   const quest = data.data?.quest ?? null;
   const pilotBrief = quest ? sichangPilotBrief(quest.code) : null;
   const progress = data.data?.progress ?? null;
+  const voucher = data.data?.voucher ?? null;
   const stage: QuestStage | null = progress?.stage ?? null;
   // A quest with no dates is always open; one with them says when it is not.
   const canJoin = !quest?.event || questEventState(quest.event, new Date()) === 'open';
@@ -294,6 +296,8 @@ export function QuestDetailScreen({
             </View>
           </View>
 
+          {/* A promise to somebody who can still earn it, so it goes once the work is done. */}
+          {quest.coupon && stage !== 'complete' ? <QuestCouponPromise coupon={quest.coupon} /> : null}
           {pilotBrief ? <PilotBriefPanel brief={pilotBrief} /> : null}
           {quest.event ? (
             <QuestEventPanel event={quest.event} stage={stage} busy={busy} onLeave={() => { void leave(); }} />
@@ -330,10 +334,12 @@ export function QuestDetailScreen({
             {stage === 'complete' ? (
               <SuccessPanel
                 points={quest.rewardPoints}
+                exp={quest.rewardExp ?? null}
                 weightKg={progress?.weightKg ?? null}
                 onOpenWallet={onOpenWallet}
               />
             ) : null}
+            {voucher ? <QuestCouponEarned voucher={voucher} onToast={onToast} /> : null}
             {stage === 'complete' && onRecord ? <OnRecordPanel statement={onRecord} /> : null}
           </View>
         </ScrollView>
@@ -689,18 +695,20 @@ function VerifyingPanel({ host }: { host: string }) {
  * to the only place it runs as a field.)
  */
 function SuccessPanel({
-  points, weightKg, onOpenWallet,
-}: { points: number; weightKg: number | null; onOpenWallet: () => void }) {
+  points, exp, weightKg, onOpenWallet,
+}: { points: number; exp: number | null; weightKg: number | null; onOpenWallet: () => void }) {
+  // A quest that pays no points pays EXP, and "+0" under a green field reads as nothing earned.
+  const paid = points > 0 || exp === null ? 'points' : 'exp';
   return (
     <View style={{ backgroundColor: color.accent, padding: 20, borderRadius: radius.md }}>
       <Label size={10} tracking={0.16} colour={onFill.accent} style={{ opacity: 0.85 }}>
         {t(strings.quest.verified)}
       </Label>
       <Heading size={40} colour={onFill.accent} tracking={-0.8} style={{ marginTop: 8 }}>
-        {`+${points}`}
+        {paid === 'points' ? `+${points}` : `+${exp} EXP`}
       </Heading>
       <Body size={13} colour={onFill.accent} style={{ marginTop: 8 }}>
-        {t(strings.quest.verifiedDetail(weightKg))}
+        {t(strings.quest.verifiedDetail(weightKg, paid))}
       </Body>
       <Button
         label={t(strings.quest.ctaWallet)}

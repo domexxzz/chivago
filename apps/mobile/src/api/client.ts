@@ -1267,7 +1267,7 @@ export const api = {
       filter ? `/quests?filter=${filter}` : '/quests',
     ),
   quest: (id: string) =>
-    get<{ quest: Quest; progress: QuestProgress | null }>(`/quests/${id}`),
+    get<{ quest: Quest; progress: QuestProgress | null; voucher?: Voucher | null }>(`/quests/${id}`),
   joinQuest: (id: string) => post<QuestProgress>(`/quests/${id}/join`),
   /** A self-declared faculty and year: said, changed, taken back. */
   student: () => get<{ student: StudentProfile | null }>('/campus/student'),

@@ -6,6 +6,7 @@ import { AlertTriangle, ArrowLeft, Camera, Clock, Flag, Mail, MapPin, MessageCir
 import { lineUrl, mapsDirectionsUrl, type Localised } from '@chivago/core';
 import { api } from '../api/client.ts';
 import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
+import { ShopQuestCouponsPanel } from '../components/ShopQuestCouponsPanel.tsx';
 import { ShopRewardsForTravellers } from '../components/ShopRewardsPanel.tsx';
 import { shopImageUri, shopOpenNow, type ShopReview } from '../api/shops.ts';
 import { useAsync } from '../state/store.tsx';
@@ -269,6 +270,7 @@ export function ShopProfileScreen({ shopId, guest = false, onSignIn, onBack, onE
               ]} />
             </View> : null}
           </View> : null}
+          {canManage && stats.data?.questCoupons?.length ? <ShopQuestCouponsPanel lines={stats.data.questCoupons} /> : null}
           {canManage ? <Pressable onPress={() => { if (canManage) onEdit(); }} style={[button, { marginTop: 14 }]}><Text style={{ color: '#fff' }}>{t(shop.data.serviceType === 'guide' ? { en: 'Edit guide profile', th: 'แก้ไขโปรไฟล์ไกด์', zh: '编辑导游资料' } : { en: 'Edit business', th: 'แก้ไขร้านค้า', zh: '编辑店铺' })}</Text></Pressable> : null}
         </View>
       </View>

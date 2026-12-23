@@ -18,14 +18,14 @@
 import { randomUUID } from 'node:crypto';
 import { IN_LIST, asList, rows, transact, type DB } from './db.ts';
 import { awardStands, notReversed } from './ledger-sql.ts';
-import { isRejectionReasonKey, rejectionMessage, QUEST_MIN_DWELL_MIN, type Fix, type QuestCounts, type ProofPhoto, type Balances, type Currency, type QuestProgress, type QuestStage,
+import { isRejectionReasonKey, rejectionMessage, QUEST_MIN_DWELL_MIN, type Fix, type QuestCounts, type ProofPhoto, type Balances, type Currency, type QuestProgress, type QuestStage, type Voucher,
   questEventArrivable, questEventState, type RejectionReasonKey } from '@chivago/core';
 import { assertPresence, recordFix } from './presence-service.ts';
 import { fenceOff } from './fence.ts';
 import { activePartyFor } from './party-service.ts';
 import { awardQuestReward, getBalances } from './wallet-service.ts';
 import { recordQuestTravelCycle } from './travel-event-service.ts';
-import { enqueue } from './notification-service.ts';
+import { enqueue, type EnqueueInput } from './notification-service.ts';
 import { issueQuestCoupon } from './reward-voucher-service.ts';
 import { OutsideQuestHours, QuestNotJoinable, questWindow } from './host-quest-service.ts';
 
@@ -511,6 +511,22 @@ function partyOnProof(db: DB, proofId: string): string[] {
   try { return JSON.parse(found.party_present) as string[]; } catch { return []; }
 }
 
+interface ApprovedQuest {
+  name_en: string; name_th: string; reward_points: number; reward_exp: number | null;
+  reward_currency: string; host_name: string;
+}
+
+/** What somebody is told their work earned: the coupon if there was one, else what was really paid. */
+function approvalNews(quest: ApprovedQuest, coupon: Voucher | null): Pick<EnqueueInput, 'kind' | 'params'> {
+  const work = { host: quest.host_name, quest: quest.name_en, questTh: quest.name_th };
+  if (coupon) {
+    return { kind: 'quest_approved_coupon', params: { ...work, reward: coupon.rewardName ?? '', shop: coupon.merchant } };
+  }
+  return quest.reward_points > 0
+    ? { kind: 'quest_approved', params: { ...work, points: quest.reward_points } }
+    : { kind: 'quest_approved_exp', params: { ...work, exp: quest.reward_exp ?? 0 } };
+}
+
 export interface VerificationResult {
   progress: QuestProgress;
   /** Null when the host rejected, or when the award was already settled. */
@@ -549,12 +565,10 @@ export function resolveVerification(
 
   const quest = db
     .prepare(
-      `SELECT q.name_en, q.reward_points, q.reward_exp, q.reward_currency, h.name AS host_name
+      `SELECT q.name_en, q.name_th, q.reward_points, q.reward_exp, q.reward_currency, h.name AS host_name
        FROM quests q JOIN hosts h ON h.id = q.host_id WHERE q.id = ?`,
     )
-    .get(args.questId) as
-    | { name_en: string; reward_points: number; reward_exp: number | null; reward_currency: string; host_name: string }
-    | undefined;
+    .get(args.questId) as unknown as ApprovedQuest | undefined;
   if (!quest) throw new Error(`unknown quest: ${args.questId}`);
 
   const now = new Date().toISOString();
@@ -625,7 +639,7 @@ export function resolveVerification(
       questId: args.questId,
       ledgerSourceRef: result.entry.sourceRef,
     });
-    issueQuestCoupon(db, args.userId, args.questId, new Date(now));
+    const coupon = issueQuestCoupon(db, args.userId, args.questId, new Date(now));
     // The party that was there: the same approval, the same award each,
     // idempotent by source_ref like the submitter's. Told the same way.
     for (const uid of partyOnProof(db, args.proofId)) {
@@ -644,11 +658,10 @@ export function resolveVerification(
         questId: args.questId,
         ledgerSourceRef: theirReward.entry.sourceRef,
       });
-      issueQuestCoupon(db, uid, args.questId, new Date(now));
+      const theirCoupon = issueQuestCoupon(db, uid, args.questId, new Date(now));
       enqueue(db, {
         userId: uid,
-        kind: 'quest_approved',
-        params: { host: quest.host_name, quest: quest.name_en, points: quest.reward_points },
+        ...approvalNews(quest, theirCoupon),
         data: { screen: 'wallet', questId: args.questId },
         dedupeKey: `quest-approved:${args.questId}:${uid}`,
       });
@@ -659,12 +672,7 @@ export function resolveVerification(
     // transaction can guarantee they happen together.
     enqueue(db, {
       userId: args.userId,
-      kind: 'quest_approved',
-      params: {
-        host: quest.host_name,
-        quest: quest.name_en,
-        points: quest.reward_points,
-      },
+      ...approvalNews(quest, coupon),
       data: { screen: 'wallet', questId: args.questId },
       dedupeKey: `quest-approved:${args.questId}:${args.userId}`,
     });

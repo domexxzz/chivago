@@ -5014,6 +5014,27 @@ export function migrate(db: DB): string[] {
   `);
   applied.push('local_pick_daily_stats');
 
+  /*
+    A quest that gives a shop's reward, set by the team on a page.
+
+    The table was there and only a test had ever written to it. What a page
+    needs beside it is the ceiling the shop agreed to, because a coupon that
+    comes free with a quest is limited by nothing else, the price it agreed
+    at, and who said the shop had agreed and when. Nullable: a row from before
+    has no answer to any of them, and inventing one would put words in a shop's
+    mouth. `given_count` is the tally the ceiling is held against, because a
+    voucher goes when its holder deletes their account and a coffee does not
+    come back.
+  */
+  if (hasTable(db, 'quest_coupon_rewards')) {
+    if (addColumn(db, 'quest_coupon_rewards', 'max_coupons', 'INTEGER')) applied.push('quest_coupon_rewards.max_coupons');
+    if (addColumn(db, 'quest_coupon_rewards', 'agreed_value_thb', 'INTEGER')) applied.push('quest_coupon_rewards.agreed_value_thb');
+    if (addColumn(db, 'quest_coupon_rewards', 'given_count', 'INTEGER NOT NULL DEFAULT 0')) applied.push('quest_coupon_rewards.given_count');
+    if (addColumn(db, 'quest_coupon_rewards', 'set_by', 'TEXT')) applied.push('quest_coupon_rewards.set_by');
+    if (addColumn(db, 'quest_coupon_rewards', 'set_at', 'TEXT')) applied.push('quest_coupon_rewards.set_at');
+    db.exec("CREATE INDEX IF NOT EXISTS idx_vouchers_quest ON vouchers(source_ref) WHERE source_kind = 'quest'");
+  }
+
   return applied;
 }
 

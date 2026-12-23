@@ -857,18 +857,22 @@ export const strings = {
      * number the app does not hold is not printed: this panel used to say
      * 4.2 kg to everyone, next to a statement that said 3.2.
      */
-    verifiedDetail: (kg: number | null) =>
-      kg === null
+    verifiedDetail: (kg: number | null, paid: 'points' | 'exp' = 'points') => {
+      const added = paid === 'points'
+        ? t('Green Points added', 'เพิ่มแต้มสีเขียวแล้ว', '绿色积分已添加')
+        : t('EXP added', 'เพิ่ม EXP แล้ว', 'EXP 已添加');
+      return kg === null
         ? t(
-          'Green Points added · logged to the ChivarGo impact ledger',
-          'เพิ่มแต้มสีเขียวแล้ว · บันทึกลงบัญชีผลลัพธ์ ChivarGo',
-          '绿色积分已添加 · 已记入 ChivarGo 成效台账',
+          `${added.en} · logged to the ChivarGo impact ledger`,
+          `${added.th} · บันทึกลงบัญชีผลลัพธ์ ChivarGo`,
+          `${added.zh} · 已记入 ChivarGo 成效台账`,
         )
         : t(
-          `Green Points added · ${kg} kg waste logged to the ChivarGo impact ledger`,
-          `เพิ่มแต้มสีเขียวแล้ว · บันทึกขยะ ${kg} กก. ลงบัญชีผลลัพธ์ ChivarGo`,
-          `绿色积分已添加 · ${kg} kg 垃圾已记入 ChivarGo 成效台账`,
-        ),
+          `${added.en} · ${kg} kg waste logged to the ChivarGo impact ledger`,
+          `${added.th} · บันทึกขยะ ${kg} กก. ลงบัญชีผลลัพธ์ ChivarGo`,
+          `${added.zh} · ${kg} kg 垃圾已记入 ChivarGo 成效台账`,
+        );
+    },
     /**
      * The host filed this verification in a statement anyone can check - the
      * guest-facing half of the evidence layer (docs/31). The traveller is told
@@ -1964,6 +1968,24 @@ export const NOTIFICATIONS = {
       '{host} approved {quest}. +{points} Green Points added.',
       '{host} อนุมัติ {quest} แล้ว ได้รับ {points} แต้มสีเขียว',
       '{host} 已通过 {quest}。绿色积分 +{points}。',
+    ),
+  },
+  /** A quest that pays no points. The one above would have told them "+0". */
+  quest_approved_exp: {
+    title: t('Quest verified', 'ภารกิจผ่านการตรวจสอบ', '任务已验证'),
+    body: t(
+      '{host} approved {quest}. +{exp} EXP added.',
+      '{host} อนุมัติ {questTh} แล้ว ได้รับ {exp} EXP',
+      '{host} 已通过 {quest}。EXP +{exp}。',
+    ),
+  },
+  /** A quest that gave a shop's reward. The coupon is the news: it is the one thing here that runs out. */
+  quest_approved_coupon: {
+    title: t('Quest verified: a coupon for you', 'ภารกิจผ่านแล้ว ได้คูปองจากร้าน', '任务已验证，获得店铺优惠券'),
+    body: t(
+      '{host} approved {quest}. Your coupon for {reward} at {shop} is in your Backpack.',
+      '{host} อนุมัติ {questTh} แล้ว คูปอง {reward} ที่ {shop} อยู่ในกระเป๋าของคุณ',
+      '{host} 已通过 {quest}。{shop} 的“{reward}”优惠券已放入背包。',
     ),
   },
   /**

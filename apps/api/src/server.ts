@@ -61,6 +61,8 @@ import {
 import {
   listShopRewards, previewShopVoucher, redeemShopVoucher, saveShopReward,
 } from './shop-reward-service.ts';
+import { questCouponsFor, shopQuestCoupons } from './quest-coupon-service.ts';
+import { questVoucherOf, vouchersOf } from './reward-voucher-service.ts';
 import { mediaBytes, storeMedia, type MediaTable } from './media-store.ts';
 import { blobStore } from './blob-store.ts';
 import { sendMedia } from './send-media.ts';
@@ -260,7 +262,7 @@ import {
   ConversationLimitReached, ConversationNotFound, clearConversationHistory,
   conversationHistory, latestConversationHistory,
 } from './concierge-context.ts';
-import type { Voucher, WellnessProfile } from '@chivago/core';
+import type { Quest, WellnessProfile } from '@chivago/core';
 
 /**
  * The database these routes read, and the sweeps that run against it.
@@ -2035,7 +2037,11 @@ app.post('/shops/picks/:id/tap', async (c) => {
 /* The card's numbers beside the profile's, never added to them: `shopStats` has already refused everybody but the owner. */
 app.get('/shops/:id/stats', (c) => {
   const shopId = c.req.param('id');
-  return ok(c, { ...shopStats(db, userId(c), shopId), localPicks: localPickTapsForShop(db, shopId) });
+  return ok(c, {
+    ...shopStats(db, userId(c), shopId),
+    localPicks: localPickTapsForShop(db, shopId),
+    questCoupons: shopQuestCoupons(db, shopId),
+  });
 });
 app.post('/shops', async (c) => ok(c, saveShop(db, userId(c), await c.req.json<Record<string, unknown>>().catch(() => ({})))));
 app.put('/shops/:id', async (c) => ok(c, saveShop(db, userId(c), await c.req.json<Record<string, unknown>>().catch(() => ({})), c.req.param('id'))));
@@ -3365,10 +3371,17 @@ app.post('/reviews/:id/appeal', async (c) => {
 // Quests
 // ---------------------------------------------------------------------------
 
+/** A quest with the shop's reward it gives today, or as it was when there is none. */
+const withCoupon = (quest: Quest, coupons: ReturnType<typeof questCouponsFor>): Quest => {
+  const coupon = coupons.get(quest.id);
+  return coupon ? { ...quest, coupon } : quest;
+};
+
 app.get('/quests', (c) => {
   const filter = c.req.query('filter');
   const kind = filter === 'today' || filter === 'weekend' ? filter : undefined;
-  const quests = listQuests(db, kind, { userId: userId(c) });
+  const coupons = questCouponsFor(db);
+  const quests = listQuests(db, kind, { userId: userId(c) }).map((quest) => withCoupon(quest, coupons));
   // Progress ships with the list so the quest rows can show "in progress"
   // without an N+1 of per-quest lookups.
   return ok(c, { quests, progress: getAllProgress(db, userId(c)) }, { total: quests.length });
@@ -3377,7 +3390,11 @@ app.get('/quests', (c) => {
 app.get('/quests/:id', (c) => {
   const quest = getQuest(db, c.req.param('id'));
   if (!quest) return fail(c, 'NOT_FOUND', 'No such quest', 404);
-  return ok(c, { quest, progress: getProgress(db, userId(c), quest.id) });
+  return ok(c, {
+    quest: withCoupon(quest, questCouponsFor(db)),
+    progress: getProgress(db, userId(c), quest.id),
+    voucher: questVoucherOf(db, userId(c), quest.id),
+  });
 });
 
 app.post('/quests/:id/join', (c) => {
@@ -3998,7 +4015,7 @@ app.post('/offers/:id/redeem', (c) => {
     return {
       id: voucherId, offerId: offer.id, userId: id, merchant: offer.merchant,
       code, costPoints: offer.costPoints, valueTHB: offer.valueTHB, issuedAt: now.toISOString(),
-      expiresAt: expires.toISOString(), redeemedAt: null, status: 'active' as const,
+      expiresAt: expires.toISOString(), redeemedAt: null, status: 'active' as const, rewardName: offer.name,
     };
   });
 
@@ -4016,28 +4033,7 @@ app.post('/offers/:id/redeem', (c) => {
  * client, which is the entire argument for capturing it.
  */
 app.get('/vouchers', (c) => {
-  const rows = db
-    .prepare('SELECT * FROM vouchers WHERE user_id = ? ORDER BY issued_at DESC')
-    .all(userId(c)) as unknown as {
-      id: string; offer_id: string; user_id: string; merchant: string; code: string;
-      cost_points: number; value_thb: number | null; issued_at: string; expires_at: string;
-      redeemed_at: string | null; status: string; source_kind: string | null; source_ref: string | null;
-    }[];
-  const vouchers: Voucher[] = rows.map((r) => ({
-    id: r.id,
-    offerId: r.offer_id,
-    userId: r.user_id,
-    merchant: r.merchant,
-    code: r.code,
-    costPoints: r.cost_points,
-    valueTHB: r.value_thb ?? null,
-    issuedAt: r.issued_at,
-    expiresAt: r.expires_at,
-    redeemedAt: r.redeemed_at,
-    status: r.status as Voucher['status'],
-    sourceKind: (r.source_kind ?? 'marketplace') as Voucher['sourceKind'],
-    sourceRef: r.source_ref ?? null,
-  }));
+  const vouchers = vouchersOf(db, userId(c));
   return ok(c, vouchers, { total: vouchers.length });
 });
 

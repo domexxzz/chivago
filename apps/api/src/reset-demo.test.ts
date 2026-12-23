@@ -90,6 +90,7 @@ describe('what a reset clears and what it keeps', () => {
         VALUES ('sh1','u1','Pier Cafe','ร้านอาหาร','koh-sichang','','','','','','',1,'${AT}','${AT}');
       INSERT INTO offers (id, category, name, merchant, merchant_short, cost_points, currency, shop_id)
         VALUES ('shop-reward-1','local','Iced coffee','Pier Cafe','Pier Cafe',120,'trip','sh1');
+      INSERT INTO quest_coupon_rewards (quest_id, offer_id) VALUES ('q-sg-explorer','shop-reward-1');
     `);
     reset(db);
     assert.equal(count('local_shops'), 0);

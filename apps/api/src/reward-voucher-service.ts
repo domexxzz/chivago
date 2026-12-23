@@ -1,39 +1,59 @@
 import { randomUUID } from 'node:crypto';
 import type { Voucher } from '@chivago/core';
-import { row, type DB } from './db.ts';
+import { row, rows, type DB } from './db.ts';
+import { countGiven, givableCoupon, questSourceRef } from './quest-coupon-service.ts';
+
+interface VoucherRow {
+  id: string; offer_id: string; user_id: string; merchant: string; code: string;
+  cost_points: number; value_thb: number | null; issued_at: string; expires_at: string;
+  redeemed_at: string | null; status: string; source_kind: string | null; source_ref: string | null;
+  reward_name: string;
+}
+
+/** The one place a voucher's row becomes what a client reads. */
+const voucherOf = (r: VoucherRow): Voucher => ({
+  id: r.id, offerId: r.offer_id, userId: r.user_id, merchant: r.merchant, code: r.code,
+  costPoints: r.cost_points, valueTHB: r.value_thb ?? null,
+  issuedAt: r.issued_at, expiresAt: r.expires_at, redeemedAt: r.redeemed_at,
+  status: r.status as Voucher['status'], rewardName: r.reward_name,
+  sourceKind: (r.source_kind ?? 'marketplace') as Voucher['sourceKind'], sourceRef: r.source_ref ?? null,
+});
+
+const VOUCHERS = 'SELECT v.*, o.name AS reward_name FROM vouchers v JOIN offers o ON o.id = v.offer_id';
+
+/** Somebody's backpack, newest first. */
+export const vouchersOf = (db: DB, userId: string): Voucher[] =>
+  rows<VoucherRow>(db.prepare(`${VOUCHERS} WHERE v.user_id = ? ORDER BY v.issued_at DESC`).all(userId)).map(voucherOf);
+
+/** The coupon this person has from this quest, used or not. */
+export function questVoucherOf(db: DB, userId: string, questId: string): Voucher | null {
+  const found = row<VoucherRow>(db.prepare(
+    `${VOUCHERS} WHERE v.user_id = ? AND v.source_kind = 'quest' AND v.source_ref = ?`,
+  ).get(userId, questSourceRef(questId)));
+  return found ? voucherOf(found) : null;
+}
 
 /**
- * `funded_by_org` is WHOSE MONEY this reward is (CHV-35), null for the many
- * rewards no body funds. Without it a voucher recorded the shop and the price
- * and not who paid, so a municipality funding rewards out of tourism tax
+ * The coupon for work a host has just approved, or null when this quest has
+ * none to give. One per person per quest: a retried approval gets the same one.
+ *
+ * A configured reward never silently substitutes another shop's.
+ *
+ * `funded_by` is WHOSE MONEY this is (CHV-35), null for the many rewards no
+ * body funds. Without it a municipality funding rewards out of tourism tax
  * could not total its own spending.
  */
-type ConfiguredReward = { offer_id: string; expires_days: number; funded_by_org: string | null };
-type OfferRow = { id: string; merchant: string; cost_points: number; value_thb: number | null; available: number };
-
-function issue(db: DB, userId: string, config: ConfiguredReward, sourceKind: 'quest', sourceRef: string, now: Date): Voucher | null {
-  const prior = row<Record<string, unknown>>(db.prepare(
-    'SELECT * FROM vouchers WHERE user_id=? AND source_kind=? AND source_ref=?',
-  ).get(userId, sourceKind, sourceRef));
-  if (prior) return voucherOf(prior);
-  const offer = row<OfferRow>(db.prepare('SELECT id,merchant,cost_points,value_thb,available FROM offers WHERE id=?').get(config.offer_id));
-  // A configured reward never silently substitutes another merchant offer.
-  if (!offer || !offer.available) return null;
-  const id = randomUUID(); const issuedAt = now.toISOString();
-  const expiresAt = new Date(now.getTime() + config.expires_days * 86_400_000).toISOString();
-  const code = `CG-R-${id.replaceAll('-', '').slice(0, 12).toUpperCase()}`;
-  db.prepare(`INSERT INTO vouchers(id,offer_id,user_id,merchant,code,cost_points,value_thb,issued_at,expires_at,status,source_kind,source_ref,funded_by)
-    VALUES(?,?,?,?,?,0,?,?,?,'active',?,?,?)`)
-    .run(id, offer.id, userId, offer.merchant, code, offer.value_thb, issuedAt, expiresAt, sourceKind, sourceRef, config.funded_by_org ?? null);
-  return { id, offerId: offer.id, userId, merchant: offer.merchant, code, costPoints: 0, valueTHB: offer.value_thb, issuedAt, expiresAt, redeemedAt: null, status: 'active', sourceKind, sourceRef };
-}
-
-function voucherOf(raw: Record<string, unknown>): Voucher {
-  return { id: String(raw.id), offerId: String(raw.offer_id), userId: String(raw.user_id), merchant: String(raw.merchant), code: String(raw.code), costPoints: Number(raw.cost_points), valueTHB: raw.value_thb == null ? null : Number(raw.value_thb), issuedAt: String(raw.issued_at), expiresAt: String(raw.expires_at), redeemedAt: raw.redeemed_at == null ? null : String(raw.redeemed_at), status: String(raw.status) as Voucher['status'], sourceKind: String(raw.source_kind) as Voucher['sourceKind'], sourceRef: raw.source_ref == null ? null : String(raw.source_ref) };
-}
-
 export function issueQuestCoupon(db: DB, userId: string, questId: string, now = new Date()): Voucher | null {
-  const config = row<ConfiguredReward>(db.prepare('SELECT offer_id,expires_days,funded_by_org FROM quest_coupon_rewards WHERE quest_id=? AND active=1').get(questId));
-  return config ? issue(db, userId, config, 'quest', `quest:${questId}`, now) : null;
+  const prior = questVoucherOf(db, userId, questId);
+  if (prior) return prior;
+  const coupon = givableCoupon(db, questId);
+  if (!coupon) return null;
+  const id = randomUUID();
+  db.prepare(`INSERT INTO vouchers(id,offer_id,user_id,merchant,code,cost_points,value_thb,issued_at,expires_at,status,source_kind,source_ref,funded_by)
+    VALUES(?,?,?,?,?,0,?,?,?,'active','quest',?,?)`)
+    .run(id, coupon.offerId, userId, coupon.merchant, `CG-R-${id.replaceAll('-', '').slice(0, 12).toUpperCase()}`,
+      coupon.valueTHB, now.toISOString(), new Date(now.getTime() + coupon.expiresDays * 86_400_000).toISOString(),
+      questSourceRef(questId), coupon.fundedByOrg);
+  countGiven(db, questId, coupon.offerId);
+  return questVoucherOf(db, userId, questId);
 }
-

@@ -9,6 +9,7 @@
 // Type-only, and therefore erased at runtime: progression.ts imports Bilingual
 // back from here. A value import would be a cycle; this is not.
 import type { Progression } from './progression.ts';
+import type { QuestCoupon } from './quest-coupon.ts';
 
 /**
  * A string in every language the product speaks.
@@ -331,6 +332,8 @@ export interface Quest {
   geofenceRadiusM: number;
   /** Dates and seats, on an activity a campus host wrote (host-quest.ts). */
   event?: { startsAt: string; endsAt: string; seats: number; taken: number; closed: boolean };
+  /** A shop's reward this quest gives on approval (quest-coupon.ts). Absent when there is none to give. */
+  coupon?: QuestCoupon;
 }
 
 /**
@@ -524,6 +527,8 @@ export interface Voucher {
   expiresAt: string;
   redeemedAt: string | null;
   status: 'active' | 'redeemed' | 'expired' | 'cancelled';
+  /** What it is for, e.g. "Iced coffee". Read from the reward, so an older client may not have it. */
+  rewardName?: string;
   /** Where this exact voucher entered the backpack. */
   sourceKind?: 'marketplace' | 'quest' | 'gacha';
   sourceRef?: string | null;

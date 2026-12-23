@@ -848,6 +848,7 @@ export default function App() {
       case 'wallet':
         return (
           <WalletScreen
+            onToast={toast.show}
             onOpenCompanion={(c) => { setCompanion(c); nav.push('companion'); }}
             onOpenMarket={() => nav.push('market')}
             onOpenAccount={() => nav.push('account')}

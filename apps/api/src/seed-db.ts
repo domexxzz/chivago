@@ -189,6 +189,8 @@ prune('quests', [
   ...ACTIVE_QUESTS.map((q) => q.id),
   ...rows<{ id: string }>(db.prepare('SELECT id FROM host_quests').all()).map((q) => q.id),
 ]);
+// A quest tied to a shop's own reward points at it, so the tie goes before the reward does.
+db.prepare(`DELETE FROM quest_coupon_rewards WHERE offer_id NOT IN (${SEED_OFFERS.map(() => '?').join(',')})`).run(...SEED_OFFERS.map((o) => o.id));
 prune('offers', SEED_OFFERS.map((o) => o.id));
 
 const counts = {
