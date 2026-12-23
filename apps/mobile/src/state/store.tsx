@@ -15,7 +15,7 @@
 
 import React from 'react';
 import { api, type InboxItem, type Result } from '../api/client.ts';
-import { ensureAccount } from '../api/account.ts';
+import { ensureAccount, isTurnedAway, watchTurnedAway } from '../api/account.ts';
 import {
   currentPushToken, onNotificationTap, registerForPush, setBadge, unregisterPush, type DeepLink,
 } from '../notifications/push.ts';
@@ -327,6 +327,7 @@ export const CONSENT_VERSION = '2026-08-01';
 export function useAccount() {
   const [ready, setReady] = React.useState(false);
   const [registered, setRegistered] = React.useState(false);
+  const turnedAway = React.useSyncExternalStore(watchTurnedAway, isTurnedAway, isTurnedAway);
   /**
    * Which turn at this phone it is, or null between accounts.
    *
@@ -339,7 +340,10 @@ export function useAccount() {
 
   const end = React.useCallback(() => { turn.current += 1; setSession(null); }, []);
 
-  /** Begin again with whatever key the phone holds now, or a fresh one if none. */
+  /**
+   * Begin again with whatever key the phone holds now, or a fresh one if none.
+   * Answers whether that left the phone with an account.
+   */
   const renew = React.useCallback(async () => {
     turn.current += 1;
     const mine = turn.current;
@@ -356,7 +360,7 @@ export function useAccount() {
     // before this was wired, `deviceUserId()` answered 'demo-user' for the
     // life of the app, on every phone.
     const who = res.key ? await api.account() : null;
-    if (mine !== turn.current) return;
+    if (mine !== turn.current) return false;
     if (who?.ok) {
       setDeviceUser(who.data.userId);
       void rememberIdentity(who.data.userId);
@@ -364,11 +368,12 @@ export function useAccount() {
     setRegistered(res.registered);
     setReady(true);
     setSession(mine);
+    return res.key !== null;
   }, []);
 
   React.useEffect(() => { void renew(); }, [renew]);
 
-  return { ready, registered, session, renew, end };
+  return { ready, registered, turnedAway, session, renew, end };
 }
 
 /** A number while somebody (or an anonymous visitor) has the phone; null between them. */

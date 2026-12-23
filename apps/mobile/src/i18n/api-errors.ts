@@ -39,7 +39,7 @@ const EXACT: Readonly<Record<string, Localised>> = {
   IMPOSSIBLE_TRAVEL: message('This journey cannot be verified from the recorded locations.', 'ไม่สามารถยืนยันการเดินทางจากตำแหน่งที่บันทึกไว้ได้', '无法根据记录的位置验证此次行程。'),
   TOO_SOON: message('Please wait a moment and try again.', 'กรุณารอสักครู่แล้วลองอีกครั้ง', '请稍候再试。'),
   TOO_FAR: message('You need to be at the place to check in.', 'คุณต้องอยู่ที่สถานที่จึงจะเช็กอินได้', '请到达该地点后再签到。'),
-  TOO_MANY_REGISTRATIONS: message('Too many attempts. Please try again later.', 'มีการลองหลายครั้งเกินไป กรุณาลองใหม่ภายหลัง', '尝试次数过多，请稍后再试。'),
+  TOO_MANY_REGISTRATIONS: message('Too many new phones have joined from this connection. Switch to mobile data and try again, or wait an hour.', 'มีเครื่องใหม่เข้าใช้จากเน็ตนี้มากเกินไป สลับไปใช้เน็ตมือถือแล้วลองอีกครั้ง หรือรอ 1 ชั่วโมง', '此网络上的新设备过多。请切换到移动数据后重试，或等待一小时。'),
   BAD_REQUEST: message('Check the information and try again.', 'ตรวจสอบข้อมูลแล้วลองอีกครั้ง', '请检查信息后重试。'),
   // The boat (CHV-30). Three codes, not one `CONFLICT`, because two of these
   // three are not the traveller's mistake and should not read like one: the

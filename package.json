@@ -14,6 +14,7 @@
     "test:dart": "cd packages/sdk-dart && dart test",
     "contract": "pnpm --filter @chivago/api contract",
     "practice:check": "node scripts/practice-check.mjs",
+    "practice:crowd": "node scripts/practice-crowd.mjs",
     "test:scripts": "node --test scripts/*.test.mjs",
     "localization:check": "node scripts/localization-audit.mjs --check",
     "localization:report": "node scripts/localization-audit.mjs --json",

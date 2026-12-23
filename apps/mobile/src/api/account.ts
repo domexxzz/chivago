@@ -27,6 +27,33 @@ const KEY_SLOT = 'chivago.deviceKey';
  */
 let cached: string | null = null;
 
+/**
+ * The server had no room for another new phone on this connection.
+ *
+ * Kept beside the key because it is about the key: any key at all ends it, and
+ * losing the signal does not, since the phone is still without one. Read by
+ * `useAccount` for the band that says so.
+ */
+let turnedAway = false;
+const watchers = new Set<() => void>();
+export const isTurnedAway = (): boolean => turnedAway;
+export function watchTurnedAway(watcher: () => void): () => void {
+  watchers.add(watcher);
+  return () => { watchers.delete(watcher); };
+}
+function setTurnedAway(next: boolean): void {
+  if (next === turnedAway) return;
+  turnedAway = next;
+  watchers.forEach((watcher) => watcher());
+}
+/**
+ * Told of every refused registration. Only one of the reasons is a full
+ * connection, and one that comes after somebody signed in is not about them.
+ */
+export const registrationRefused = (code: string | undefined): void => {
+  if (code === 'TOO_MANY_REGISTRATIONS' && !cached) setTurnedAway(true);
+};
+
 /** The key, or null before `ensureAccount` has run. Never throws. */
 export const deviceKey = (): string | null => cached;
 
@@ -42,7 +69,10 @@ export const deviceKey = (): string | null => cached;
 export async function loadDeviceKey(): Promise<string | null> {
   if (cached) return cached;
   const stored = await read();
-  if (stored) cached = stored;
+  if (stored) {
+    cached = stored;
+    setTurnedAway(false);
+  }
   return cached;
 }
 
@@ -148,6 +178,7 @@ async function read(): Promise<string | null> {
 
 async function write(key: string): Promise<void> {
   cached = key;
+  setTurnedAway(false);
   try {
     await (await currentStore()).set(key);
   } catch {
@@ -158,7 +189,7 @@ async function write(key: string): Promise<void> {
 
 export interface AccountApi {
   register: (body: { label?: string; locale?: string }) => Promise<
-    { ok: true; data: { userId: string; deviceKey: string } } | { ok: false; error: string }
+    { ok: true; data: { userId: string; deviceKey: string } } | { ok: false; error: string; code?: string }
   >;
 }
 
@@ -172,22 +203,23 @@ export interface AccountApi {
 export async function ensureAccount(
   api: AccountApi, opts: { label?: string; locale?: string } = {},
 ): Promise<{ key: string | null; registered: boolean }> {
-  const existing = await read();
-  if (existing) {
-    cached = existing;
-    return { key: existing, registered: false };
-  }
+  // Memory first: a key this phone could not save is still its key, and asking
+  // for another would leave the account behind.
+  const existing = await loadDeviceKey();
+  if (existing) return { key: existing, registered: false };
 
   const res = await api.register({ label: opts.label, locale: opts.locale });
+  // Somebody signed in while this was on its way. Their key is the account:
+  // writing this one over it would sign them out into an empty one, and a
+  // refusal is no longer about them.
+  if (cached) return { key: cached, registered: false };
   if (!res.ok) {
+    registrationRefused(res.code);
     // Offline on first launch. The app still runs — it simply has no account
     // yet, and will try again next time rather than blocking the traveller at
     // a sign-in wall they never asked for.
     return { key: null, registered: false };
   }
-  // Somebody signed in while this was on its way. Their key is the account;
-  // writing this one over it would sign them out into an empty one.
-  if (cached) return { key: cached, registered: false };
   await write(res.data.deviceKey);
   return { key: res.data.deviceKey, registered: true };
 }
@@ -207,4 +239,5 @@ export async function forgetKey(): Promise<void> {
 
 /** Test seams. Never called by the app. */
 export const __setCachedKeyForTests = (key: string | null): void => { cached = key; };
+export const __setTurnedAwayForTests = setTurnedAway;
 export const __setStoreForTests = (next: KeyStore): void => { store = next; };
