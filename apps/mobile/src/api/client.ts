@@ -23,7 +23,7 @@ import type {
   StayFolio, StayFrontDeskView, StayGuestsView, StayMessage, StayMessagesView, StayProperty,
   StayRatesView, StayReportView, StayRoomUnit, StayRoomsView, StaySettingsView, StayType,
 } from './stay.ts';
-import { adoptKey, forgetKey, loadDeviceKey } from './account.ts';
+import { adoptKey, forgetKey, loadDeviceKey, registrationRefused } from './account.ts';
 import { t } from '../i18n/locale.ts';
 import { apiErrorMessage } from '../i18n/api-errors.ts';
 import { canWatch, sendWatched } from './watched.ts';
@@ -499,7 +499,10 @@ async function reviveDevice(): Promise<boolean> {
         body: JSON.stringify({}),
       });
       const body = (await res.json()) as ApiResponse<{ userId: string; deviceKey: string }>;
-      if (!body.ok) return false;
+      if (!body.ok) {
+        registrationRefused(body.code);
+        return false;
+      }
       await adoptKey(body.data.deviceKey);
       return true;
     } catch {

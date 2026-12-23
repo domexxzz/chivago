@@ -109,6 +109,7 @@ import { setGuestSandboxActive } from './src/demo/mode.ts';
 import { useServerConfig } from './src/state/server-config.ts';
 import { promoScreen } from './src/navigation/promo-link.ts';
 import { takeInstagramLink, type InstagramLink } from './src/api/instagram.ts';
+import { TurnedAwayBand } from './src/components/TurnedAwayBand.tsx';
 import { UnfencedBand } from './src/components/UnfencedBand.tsx';
 import { ErrorBoundary } from './src/components/ErrorBoundary.tsx';
 import { PhotoFlight } from './src/components/motion/PhotoFlight.tsx';
@@ -123,6 +124,13 @@ const newTrip = (): TripState => ({
   airLabel: '—',
   items: [],
 });
+
+/**
+ * The pages a phone without an account is refused, and so loads again once
+ * TurnedAwayBand has got it one. Only these: they hold nothing a person typed,
+ * and a sign-in form or a half-written post would be emptied.
+ */
+const REFUSED_WITHOUT_ACCOUNT: ReadonlySet<ScreenKey> = new Set(['home', 'map', 'quests']);
 
 export default function App() {
   const { width: viewportWidth } = useWindowDimensions();
@@ -364,6 +372,7 @@ export default function App() {
   const toast = useToast();
   // The account first: every other request carries its key in a header.
   const account = useAccount();
+  const [timesLetIn, setTimesLetIn] = React.useState(0);
   const { profile, loaded: profileLoaded, save } = useProfile(account.session);
   const { layers, toggle } = useLayers();
   const sos = useSos(toast.show, account.session);
@@ -1315,6 +1324,7 @@ export default function App() {
             checking where anybody is. See apps/api/src/fence.ts: the switch
             is allowed to exist only because the app is required to say so. */}
         {fenceOff ? <UnfencedBand /> : null}
+        {account.turnedAway ? <TurnedAwayBand onRetry={account.renew} onLetIn={() => setTimesLetIn((n) => n + 1)} /> : null}
         {guest && showTabs ? <GuestBand onSignIn={openLogin} /> : null}
 
         <View style={{ flex: 1, width: '100%', maxWidth: 1440, alignSelf: 'center', flexDirection: wideShell ? 'row' : 'column' }}>
@@ -1340,7 +1350,7 @@ export default function App() {
             />
           ) : null}
           <View style={{ flex: 1, minWidth: 0 }}>
-            <ErrorBoundary key={nav.screen} onReset={() => nav.selectTab('home')}>
+            <ErrorBoundary key={REFUSED_WITHOUT_ACCOUNT.has(nav.screen) ? `${nav.screen} ${timesLetIn}` : nav.screen} onReset={() => nav.selectTab('home')}>
               <ScreenTransition screenKey={nav.screen}>{renderScreen(nav.screen)}</ScreenTransition>
             </ErrorBoundary>
             {/* A clip on its way up, over whichever page is showing. */}
