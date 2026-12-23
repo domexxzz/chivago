@@ -228,6 +228,17 @@ describe('minting accounts is rate-limited per address', () => {
     assert.equal(res.code, 'TOO_MANY_REGISTRATIONS');
   });
 
+  test('behind Cloudflare the address is the one Cloudflare saw, whatever else the caller sends', async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < 11; i += 1) {
+      const res = await post('/devices', { label: `phone ${i}` }, {
+        'cf-connecting-ip': '203.0.113.20', 'x-forwarded-for': `198.51.100.${i}, 203.0.113.20`,
+      });
+      statuses.push(res.status);
+    }
+    assert.deepEqual(statuses, [...Array(10).fill(200), 429]);
+  });
+
   /*
     Zero means no limit, which is the setting an event runs on.
 

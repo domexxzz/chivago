@@ -16,8 +16,12 @@
  * text, the Ko Sichang bootstrap) calls it, so in practice a change shows on
  * the next request. Migrations and the seed CLIs run before any read.
  *
- * ONE CACHE PER DATABASE HANDLE, in a WeakMap: tests open a database each,
- * and one test's places must never answer for another's.
+ * ONE CACHE PER DATABASE HANDLE, carried on the handle itself: tests open a
+ * database each, and one test's places must never answer for another's. It
+ * was a WeakMap keyed by the handle. The console holds a Proxy that forwards
+ * to the handle (`consoleRoutes`), which is a different key, so a place
+ * hidden there stayed in the list until the minute ran out. The Proxy
+ * reads a property from the handle, so it finds this one and can clear it.
  *
  * ONE BUILD AT A TIME. A miss while another request is already building
  * waits for that build instead of starting its own, so a crowd arriving at
@@ -34,11 +38,13 @@ interface Entry {
   value: Promise<unknown>;
 }
 
-const entries = new WeakMap<object, Entry>();
+const SLOT = Symbol('chivago.placeList');
+type Cached = DB & { [SLOT]?: { entry?: Entry } };
 
 /** Forget this database's cached place list; the next read rebuilds it. */
 export function invalidatePlaceList(db: DB): void {
-  entries.delete(db as object);
+  const slot = (db as Cached)[SLOT];
+  if (slot) slot.entry = undefined;
 }
 
 /**
@@ -47,14 +53,14 @@ export function invalidatePlaceList(db: DB): void {
  * tries again instead of inheriting the failure for a minute.
  */
 export function cachedPlaceList<T>(db: DB, now: number, build: () => Promise<T>): Promise<T> {
-  const key = db as object;
-  const hit = entries.get(key);
+  const slot = ((db as Cached)[SLOT] ??= {});
+  const hit = slot.entry;
   if (hit && now - hit.at < PLACE_LIST_TTL_MS && now >= hit.at) return hit.value as Promise<T>;
   const value = build();
   const entry: Entry = { at: now, value };
-  entries.set(key, entry);
+  slot.entry = entry;
   value.catch(() => {
-    if (entries.get(key) === entry) entries.delete(key);
+    if (slot.entry === entry) slot.entry = undefined;
   });
   return value;
 }

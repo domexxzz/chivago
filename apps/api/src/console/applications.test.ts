@@ -158,6 +158,14 @@ describe('operators asking to list', () => {
     assert.equal(pendingApplications(db).length, 6);
   });
 
+  test('submissions sent all at once are counted one by one, on both forms', async () => {
+    for (const path of ['/apply', '/apply-buyer']) {
+      __resetApplyAttemptsForTests();
+      const answers = await Promise.all(Array.from({ length: 8 }, () => post(path, {})));
+      assert.deepEqual(answers.map((res) => res.status).sort(), [...Array(6).fill(400), 429, 429], path);
+    }
+  });
+
   test('the queue needs a session like every other page', async () => {
     const res = await app.request('/applications');
     assert.equal(res.status, 303);
