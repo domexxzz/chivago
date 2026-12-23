@@ -740,8 +740,8 @@ export function MapScreen({
         {mapContent(frameHeight, false)}
       </View>
 
-      {/* The map's own buttons, bottom right, clear of the sheet. */}
-      {satellite2D ? <MapControls {...search.controls} onPlanRoute={planning.start} bottom={bottomClear} /> : null}
+      {/* The map's own buttons, bottom right, clear of the sheet and of the bar. */}
+      {satellite2D ? <MapControls {...search.controls} onPlanRoute={planning.start} bottom={bottomClear} gap={frameHeight - barHeight - bottomClear} /> : null}
 
       <View
         pointerEvents="box-none"
@@ -757,7 +757,7 @@ export function MapScreen({
               <ViewChoice activeMapChoice={activeMapChoice} setMapChoice={chooseMap} setSelectedDriftPoint={setSelectedDriftPoint} />
             ) : null}
           </View>
-          <ExpandMapButton onPress={() => setExpandedMap(true)} underChips={hasDiorama} />
+          <ExpandMapButton onPress={() => setExpandedMap(true)} />
         </View>
       </View>
 

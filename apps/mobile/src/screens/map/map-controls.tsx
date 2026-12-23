@@ -75,6 +75,37 @@ export const MASCOT_CLEAR_PX = 88;
  */
 export const LAYERS_MENU = { position: 'absolute', right: 44 + 8, bottom: -MASCOT_CLEAR_PX, width: 248 } as const;
 
+/** What the stack keeps off the sheet and the mascot below it, and off the bar above it. */
+const STACK_MARGIN_PX = 12;
+const BUTTON_PX = 44;
+
+export type StackButton = 'layers' | 'here' | 'route' | 'north' | 'zoom';
+
+/** The last to go first. Zoom is two buttons, and the one a phone can do without: fingers pinch. */
+const KEEP_FIRST: readonly StackButton[] = ['layers', 'here', 'route', 'north', 'zoom'];
+
+/**
+ * WHICH BUTTONS FIT BETWEEN THE BAR AND THE SHEET.
+ *
+ * The stack stands on the sheet, so a tapped pin's card pushes it up. All
+ * five buttons are 220 pixels tall, and on a phone with a card open there is
+ * not that much map left: the stack climbed over the search box and covered
+ * the full-screen button. So the least needed ones leave until the sheet
+ * comes down again. `gap` is what is left between the bar and the sheet.
+ */
+export function buttonsThatFit(gap: number, offered: readonly StackButton[]): StackButton[] {
+  const cost = (button: StackButton) => (button === 'zoom' ? 2 : 1) * BUTTON_PX;
+  let room = gap - MASCOT_CLEAR_PX - STACK_MARGIN_PX * 2;
+  const kept: StackButton[] = [];
+  for (const button of KEEP_FIRST) {
+    if (!offered.includes(button)) continue;
+    if (cost(button) > room) break;
+    room -= cost(button);
+    kept.push(button);
+  }
+  return kept;
+}
+
 const BUTTON = {
   width: 44, height: 44, alignItems: 'center' as const, justifyContent: 'center' as const,
   backgroundColor: color.surface,
@@ -104,19 +135,25 @@ export interface MapControlsProps {
    * stack clears the mascot on top of that; see `MASCOT_CLEAR_PX`.
    */
   bottom: number;
+  /** Height of the map between the bar at the top and the sheet. See `buttonsThatFit`. */
+  gap?: number;
 }
 
 export function MapControls({
-  basemap, onBasemap, onZoomIn, onZoomOut, onHere, onRecentre, onPlanRoute, bottom,
+  basemap, onBasemap, onZoomIn, onZoomOut, onHere, onRecentre, onPlanRoute, bottom, gap = Infinity,
 }: MapControlsProps) {
   const [open, setOpen] = React.useState(false);
   const current = BASEMAPS.find((b) => b.key === basemap) ?? BASEMAPS[0];
+  const fits = buttonsThatFit(gap, [
+    'layers', ...(onHere ? ['here' as const] : []), ...(onPlanRoute ? ['route' as const] : []), 'north', 'zoom',
+  ]);
+  if (fits.length === 0) return null;
 
   return (
     <View
       pointerEvents="box-none"
       style={{
-        position: 'absolute', right: 12, bottom: bottom + 12 + MASCOT_CLEAR_PX,
+        position: 'absolute', right: 12, bottom: bottom + STACK_MARGIN_PX + MASCOT_CLEAR_PX,
         alignItems: 'flex-end', zIndex: 15,
       }}
     >
@@ -166,7 +203,7 @@ export function MapControls({
           style={BUTTON}
         ><Layers3 size={19} color={open ? color.brandDeep : color.brand} /></Pressable>
 
-        {onPlanRoute ? (
+        {fits.includes('route') ? (
           <Pressable
             onPress={onPlanRoute}
             accessibilityRole="button"
@@ -175,7 +212,7 @@ export function MapControls({
           ><Route size={19} color={color.brand} /></Pressable>
         ) : null}
 
-        {onHere ? (
+        {fits.includes('here') ? (
           <Pressable
             onPress={onHere}
             accessibilityRole="button"
@@ -184,26 +221,32 @@ export function MapControls({
           ><Crosshair size={19} color={color.brand} /></Pressable>
         ) : null}
 
-        <Pressable
-          onPress={onRecentre}
-          accessibilityRole="button"
-          accessibilityLabel={t({ en: 'Back to north, whole island', th: 'กลับทิศเหนือ เห็นทั้งเกาะ', zh: '回正北并显示全岛' })}
-          style={{ ...BUTTON, borderTopWidth: 1, borderTopColor: color.neutral300 }}
-        ><Compass size={19} color={color.brand} /></Pressable>
+        {fits.includes('north') ? (
+          <Pressable
+            onPress={onRecentre}
+            accessibilityRole="button"
+            accessibilityLabel={t({ en: 'Back to north, whole island', th: 'กลับทิศเหนือ เห็นทั้งเกาะ', zh: '回正北并显示全岛' })}
+            style={{ ...BUTTON, borderTopWidth: 1, borderTopColor: color.neutral300 }}
+          ><Compass size={19} color={color.brand} /></Pressable>
+        ) : null}
 
-        <Pressable
-          onPress={onZoomIn}
-          accessibilityRole="button"
-          accessibilityLabel={t({ en: 'Zoom in', th: 'ขยายแผนที่', zh: '放大' })}
-          style={{ ...BUTTON, borderTopWidth: 1, borderTopColor: color.neutral300 }}
-        ><Plus size={20} color={color.brand} strokeWidth={2.6} /></Pressable>
+        {fits.includes('zoom') ? (
+          <>
+            <Pressable
+              onPress={onZoomIn}
+              accessibilityRole="button"
+              accessibilityLabel={t({ en: 'Zoom in', th: 'ขยายแผนที่', zh: '放大' })}
+              style={{ ...BUTTON, borderTopWidth: 1, borderTopColor: color.neutral300 }}
+            ><Plus size={20} color={color.brand} strokeWidth={2.6} /></Pressable>
 
-        <Pressable
-          onPress={onZoomOut}
-          accessibilityRole="button"
-          accessibilityLabel={t({ en: 'Zoom out', th: 'ย่อแผนที่', zh: '缩小' })}
-          style={{ ...BUTTON, borderTopWidth: 1, borderTopColor: color.neutral300 }}
-        ><Minus size={20} color={color.brand} strokeWidth={2.6} /></Pressable>
+            <Pressable
+              onPress={onZoomOut}
+              accessibilityRole="button"
+              accessibilityLabel={t({ en: 'Zoom out', th: 'ย่อแผนที่', zh: '缩小' })}
+              style={{ ...BUTTON, borderTopWidth: 1, borderTopColor: color.neutral300 }}
+            ><Minus size={20} color={color.brand} strokeWidth={2.6} /></Pressable>
+          </>
+        ) : null}
       </View>
     </View>
   );
@@ -216,16 +259,17 @@ export function MapControls({
  * changes which map you are looking at - it opens the full-screen one - so
  * it stays in the corner it has always been in rather than joining a group
  * of controls it does not belong to.
+ *
+ * In the bar's own row, never hung below it: the stack is kept under the
+ * bar, so a button inside the bar is one the stack cannot cover.
  */
-export function ExpandMapButton({ onPress, underChips }: { onPress: () => void; underChips: boolean }) {
+export function ExpandMapButton({ onPress }: { onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={t({ en: 'Expand map', th: 'ขยายแผนที่', zh: '展开地图' })}
       style={{
-        // Under the chips, not beside them, where there are four: the row needs the width.
-        ...(underChips ? { position: 'absolute' as const, top: 54, right: 0 } : null),
         marginRight: gutter, width: 44, height: 44, borderRadius: 14,
         backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center',
         borderWidth: 1, borderColor: color.neutral300, ...shadow.sm,
