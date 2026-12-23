@@ -28,6 +28,7 @@ import { API_BASE, api, type FiledStatement, type Result } from '../api/client.t
 import { useAsync } from '../state/store.tsx';
 import { enqueueProof, pendingFor } from '../state/outbox.ts';
 import { deviceOutbox } from '../state/outbox-device.ts';
+import { persistEvidencePhotos } from '../state/outbox-photo.ts';
 import { locationOff, useServerConfig } from '../state/server-config.ts';
 import { color, gutter, layout, motion, onFill, radius, shadow } from '../theme/index.ts';
 import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
@@ -210,7 +211,6 @@ export function QuestDetailScreen({
       position,
     };
     const res = await api.submitProof(questId, payload);
-    setBusy(false);
     if (res.ok) {
       setPhotos([]); setWeight(''); data.reload();
       // The party that was in the fence rides this proof: say who.
@@ -222,11 +222,15 @@ export function QuestDetailScreen({
     // WRITTEN: the outbox (state/outbox.ts) holds it and tries again when
     // there is signal. For fifty commits this branch only showed the toast.
     else if (res.code === 'NETWORK' || res.code === 'TIMEOUT') {
-      await enqueueProof(deviceOutbox(), questId, payload);
+      // With copies of the photos: the addresses in `photos` end with this page.
+      const kept = await persistEvidencePhotos(photos, `${questId}:${Date.now()}`);
+      await enqueueProof(deviceOutbox(), questId, { ...payload, photos: kept });
       setPhotos([]); setWeight('');
       setPending((n) => n + 1);
       onToast(t(strings.quest.queuedOffline));
     } else onToast(res.error);
+    // Last: until the copies are made, a second tap would save the same proof twice.
+    setBusy(false);
   };
 
   /**
@@ -611,7 +615,10 @@ function ProofBox({
         label={t(strings.quest.ctaSend)}
         onPress={onSubmit}
         height={46}
-        disabled={busy || photos.length === 0}
+        disabled={photos.length === 0}
+        busy={busy}
+        busyLabel={t(strings.quest.sendingProof)}
+        keepWords
         style={{ marginTop: 14 }}
       />
     </View>

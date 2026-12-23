@@ -812,6 +812,8 @@ export const strings = {
     ctaJoin: t('Join this quest', 'เข้าร่วมภารกิจ', '加入这个任务'),
     ctaArrive: t("I'm at the site", 'ฉันถึงพื้นที่แล้ว', '我已到达现场'),
     ctaSend: t('Send for verification', 'ส่งตรวจสอบ', '提交验证'),
+    /** While the photographs go up, which on the island can take a minute. */
+    sendingProof: t('Sending your photos…', 'กำลังส่งรูป…', '正在上传照片…'),
     ctaWallet: t('Open wallet', 'เปิดกระเป๋าแต้ม', '打开钱包'),
     submitProof: t('Submit proof', 'ส่งหลักฐาน', '提交证据'),
     proofHelper: t(
@@ -903,7 +905,7 @@ export const strings = {
       `ส่งแล้ว ${names.join(', ')} อยู่ที่นี่ด้วยและจะได้รับการตรวจพร้อมคุณ`,
       `已发送。${names.join(', ')} 当时也在场，将与你一同接受验证。`,
     ),
-    outboxDropped: t('A saved proof was refused by the server and has been removed. Open the quest to see why.', 'หลักฐานที่บันทึกไว้ถูกเซิร์ฟเวอร์ปฏิเสธและถูกลบออก เปิดภารกิจเพื่อดูเหตุผล', '一份保存的证据被服务器拒收并已移除。打开任务查看原因。'),
+    outboxDropped: t('A saved proof could not be sent and has been removed. Open the quest to check it.', 'ส่งหลักฐานที่บันทึกไว้ไม่ได้ และลบออกแล้ว เปิดภารกิจเพื่อตรวจสอบ', '一份保存的证据无法发送，已移除。请打开任务查看。'),
     queuedOffline: t(
       'Saved — will upload when you have signal',
       'บันทึกแล้ว จะอัปโหลดเมื่อมีสัญญาณ',

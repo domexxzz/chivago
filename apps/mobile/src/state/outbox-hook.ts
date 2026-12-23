@@ -10,7 +10,7 @@ import { AppState, Platform } from 'react-native';
 import { api, knownDeviceUser } from '../api/client.ts';
 import { strings } from '@chivago/core';
 import { t } from '../i18n/locale.ts';
-import { flushActivityEvidenceOutbox, flushJournalOutbox, flushOutbox, pendingCount, type FlushReport } from './outbox.ts';
+import { flushActivityEvidenceOutbox, flushJournalOutbox, flushOutbox, pendingCount, photosOf, type FlushReport } from './outbox.ts';
 import { outboxOf } from './outbox-device.ts';
 import { deletePersistedEvidencePhotos } from './outbox-photo.ts';
 
@@ -47,9 +47,9 @@ export function useOutboxFlush(enabled: boolean, onToast: (msg: string) => void,
         return result.ok ? { ok: true } : { ok: false, code: result.code, error: result.error };
       });
       await Promise.all(
-        [...activities.sent, ...activities.dropped.map(({ item }) => item)]
-          .filter((item) => item.kind === 'adventureEvidence')
-          .map((item) => deletePersistedEvidencePhotos(item.photos)),
+        [report, activities]
+          .flatMap(({ sent, dropped }) => [...sent, ...dropped.map(({ item }) => item)])
+          .map((item) => deletePersistedEvidencePhotos(photosOf(item))),
       );
       if (report.sent.length > 0) { onToast(t(strings.quest.outboxSent)); onSent(); }
       if (report.dropped.length > 0) onToast(t(strings.quest.outboxDropped));
@@ -57,7 +57,7 @@ export function useOutboxFlush(enabled: boolean, onToast: (msg: string) => void,
         onToast(t({ en: 'Saved Adventure evidence was uploaded.', th: 'อัปโหลดหลักฐาน Adventure ที่บันทึกไว้แล้ว', zh: '已上传保存的冒险证据。' }));
         onSent();
       }
-      if (activities.dropped.length > 0) onToast(t({ en: 'Saved evidence was refused by the server.', th: 'เซิร์ฟเวอร์ปฏิเสธหลักฐานที่บันทึกไว้', zh: '服务器拒绝了保存的证据。' }));
+      if (activities.dropped.length > 0) onToast(t({ en: 'Saved evidence could not be sent and has been removed.', th: 'ส่งหลักฐานที่บันทึกไว้ไม่ได้ และลบออกแล้ว', zh: '保存的证据无法发送，已移除。' }));
       if (journals.sent.length > 0) { onToast(t({ en: 'Offline journal changes were synced.', th: 'ซิงก์บันทึกออฟไลน์แล้ว', zh: '离线手账更改已同步。' })); onSent(); }
       if (journals.dropped.length > 0) onToast(t({ en: 'A journal edit conflicted with a newer server copy. Open it again before saving.', th: 'บันทึกนี้ขัดแย้งกับข้อมูลใหม่บนเซิร์ฟเวอร์ กรุณาเปิดใหม่ก่อนบันทึก', zh: '手账编辑与服务器新版本冲突，请重新打开后保存。' }));
       return report;

@@ -3430,8 +3430,19 @@ app.post('/quests/:id/proof', async (c) => {
     const position = parsePosition(form.get('position'));
     if (!position && !fenceOff()) return fail(c, 'LOCATION_REQUIRED', 'Your location is needed to submit proof.');
 
-    // The state machine runs first: an invalid transition must not leave
-    // orphaned files on disk.
+    // Every file is looked at before anything moves. A quest that went on to
+    // the host with a photo refused could not be sent again.
+    // One at a time: three at the limit are 24 MB, and a Worker holds 128.
+    const bytesOf = async (file: File) => Buffer.from(await file.arrayBuffer());
+    try {
+      for (const file of files) sniff(await bytesOf(file));
+    } catch (err) {
+      if (err instanceof UnsupportedUpload) return fail(c, 'UNSUPPORTED_UPLOAD', err.message, 415);
+      throw err;
+    }
+
+    // Then the state machine, before the bytes are kept: an invalid transition
+    // must not leave orphaned files behind.
     const result = submitProof(db, id, questId, {
       photos: files.map((f, i) => ({
         uri: f.name,
@@ -3443,21 +3454,14 @@ app.post('/quests/:id/proof', async (c) => {
       position,
     });
 
-    try {
-      for (const [i, file] of files.entries()) {
-        await storePhoto(db, {
-          proofId: result.proofId,
-          bytes: Buffer.from(await file.arrayBuffer()),
-          lat: meta[i]?.lat ?? null,
-          lng: meta[i]?.lng ?? null,
-          takenAt: meta[i]?.takenAt ?? null,
-        });
-      }
-    } catch (err) {
-      if (err instanceof UnsupportedUpload) {
-        return fail(c, 'UNSUPPORTED_UPLOAD', err.message, 415);
-      }
-      throw err;
+    for (const [i, file] of files.entries()) {
+      await storePhoto(db, {
+        proofId: result.proofId,
+        bytes: await bytesOf(file),
+        lat: meta[i]?.lat ?? null,
+        lng: meta[i]?.lng ?? null,
+        takenAt: meta[i]?.takenAt ?? null,
+      });
     }
 
     startAssist(result.proofId);

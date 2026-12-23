@@ -210,6 +210,7 @@ const EXACT: Readonly<Record<string, Localised>> = {
   NAME_INVALID: message('Enter a valid name.', 'กรุณากรอกชื่อให้ถูกต้อง', '请输入有效的姓名。'),
   INVALID_RATING: message('Choose a rating from 1 to 5.', 'เลือกคะแนนตั้งแต่ 1 ถึง 5', '请选择 1 至 5 分。'),
   PHOTO_REQUIRED: message('Choose a photo first.', 'กรุณาเลือกรูปภาพก่อน', '请先选择照片。'),
+  PHOTO_UNREADABLE: message('That photo can no longer be read. Take it again.', 'เปิดรูปนี้ไม่ได้แล้ว กรุณาถ่ายหรือเลือกใหม่', '无法再读取这张照片，请重新拍摄。'),
   FILE_REQUIRED: message('Choose a file first.', 'กรุณาเลือกไฟล์ก่อน', '请先选择文件。'),
   DOCUMENT_REQUIRED: message('Choose a document first.', 'กรุณาเลือกเอกสารก่อน', '请先选择文件。'),
   FILE_TOO_LARGE: message('The selected file is too large.', 'ไฟล์ที่เลือกมีขนาดใหญ่เกินไป', '所选文件过大。'),

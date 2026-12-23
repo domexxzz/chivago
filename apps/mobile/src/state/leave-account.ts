@@ -20,6 +20,7 @@ import { currentPushToken } from '../notifications/push.ts';
 import { forgetAccount } from './operator-identity.ts';
 import { deviceOutbox } from './outbox-device.ts';
 import { deletePersistedEvidencePhotos } from './outbox-photo.ts';
+import { photosOf } from './outbox.ts';
 
 /**
  * Must this person stay signed in until their SOS is over?
@@ -77,9 +78,7 @@ async function settleOutbox(reason: 'logout' | 'deleted'): Promise<void> {
     return;
   }
   await outbox.write([]);
-  await Promise.all(mine.map((item) => (
-    item.kind === 'adventureEvidence' ? deletePersistedEvidencePhotos(item.photos) : undefined
-  )));
+  await Promise.all(mine.map((item) => deletePersistedEvidencePhotos(photosOf(item))));
 }
 
 async function pushTokenSoon(): Promise<string | null> {
