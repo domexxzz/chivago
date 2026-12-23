@@ -45,12 +45,13 @@ import { piersIn, trapsIn, type Area, type FairLot, type Quest, type QuestProgre
 import type { Shop } from '../api/shops.ts';
 import { t } from '../i18n/locale.ts';
 import {
-  EXPAND_BUTTON_CLEAR_PX, type FlatBasemap, type FlatMapHandle,
-  boundsOf, crowdOffsets, flatBasemapStyle,
+  EXPAND_BUTTON_CLEAR_PX, type FlatBasemap, type FlatMapHandle, QUEST_MARK_OFFSET,
+  boundsOf, crowdOffsets, flatBasemapStyle, questOffsets,
 } from './terrain-style.ts';
+import { MAP_MARKS_CSS, lotMarkEl, pierMarkEl, questMarkEl, stopMarkEl, tagsToKeep, trapMarkEl, type BusStop } from './map-marks.ts';
 import {
   CLUSTER, CLUSTER_MAX_ZOOM, CLUSTER_MIN_POINTS, CLUSTER_RADIUS_PX,
-  type ClusterPoint, clusterLabel, clusterRadius, clusterSourceData,
+  type ClusterPoint, clusterLabel, clusterRadius, clusterSourceData, fillClusterSource,
 } from './marker-clusters.ts';
 import { shopMarkerSvg } from './shop-map-marker.tsx';
 import { PLACE_SCORE_CSS, placeMarkerHtml, placeMarkerVisual } from './place-map-marker.tsx';
@@ -219,6 +220,9 @@ ${MAP_MARKS_CSS}
   align-items:center;justify-content:center;cursor:pointer}
 .cg-flat-pin img{width:18px;height:18px;display:block}
 .cg-flat-pin:focus-visible{outline:3px solid #15C8D8;outline-offset:2px}
+/* The island map's two rings, in this map's size: a story, and a concierge pick. */
+.cg-flat-pin.cg-storied{box-shadow:0 0 0 3px #F2B84B,0 2px 6px rgba(7,36,58,.45)}
+.cg-flat-pin.cg-recommended{box-shadow:0 0 0 3px #F2B84B,0 0 0 6px rgba(255,255,255,.9),0 3px 8px rgba(7,36,58,.5)}
 .cg-flat-cluster{width:var(--cluster-size,36px);height:var(--cluster-size,36px);border-radius:50%;
   background:#07243A;border:2px solid #FFFFFF;box-shadow:0 2px 6px rgba(7,36,58,.45);
   display:flex;align-items:center;justify-content:center;cursor:pointer;
@@ -383,10 +387,11 @@ export function FlatSatelliteMap(props: FlatSatelliteMapProps) {
         again every time the map settles, and never while it is moving. The
         markers are rebuilt from that answer; see `drawPins`.
       */
-      m.on('moveend', () => { if (ready.current) drawPins(m, markers, latest.current); });
+      m.on('moveend', () => { if (ready.current) { drawPins(m, markers, latest.current); thinQuestTags(m); } });
       m.on('sourcedata', (event: { sourceId?: string; isSourceLoaded?: boolean }) => {
         if (event.sourceId === CLUSTER.source && event.isSourceLoaded && ready.current) {
           drawPins(m, markers, latest.current);
+          thinQuestTags(m);
         }
       });
 
@@ -465,6 +470,7 @@ export function FlatSatelliteMap(props: FlatSatelliteMapProps) {
       drawAlternates(m, latest.current.alternates ?? []);
       drawRoute(m, latest.current.way ?? null);
       drawPins(m, markers, latest.current);
+      thinQuestTags(m);
     });
   }, [basemap, hour]);
 
@@ -716,7 +722,7 @@ function drawPins(
       .map((s) => ({ id: s.id, kind: 'shop' as const, lat: s.lat as number, lng: s.lng as number })),
   ];
   const source = m.getSource(CLUSTER.source) as GeoJSONSource | undefined;
-  source?.setData(clusterSourceData(points) as never);
+  if (source) fillClusterSource(source, points);
   const grouped = grouping(m);
   const alone = (id: string) => grouped === null || grouped.lone.has(id);
 
@@ -765,7 +771,8 @@ function drawPins(
   for (const place of props.places ?? []) {
     if (!Number.isFinite(place.lat) || !Number.isFinite(place.lng)) continue;
     if (!alone(place.id)) continue;
-    const el = pin('cg-flat-pin', placeMarkerHtml(place), t(place.name), () => props.onSelect?.(place));
+    const ring = props.highlightedPlaceIds?.has(place.id) ? ' cg-recommended' : props.storied?.has(place.id) ? ' cg-storied' : '';
+    const el = pin(`cg-flat-pin${ring}`, placeMarkerHtml(place), t(place.name), () => props.onSelect?.(place));
     el.style.setProperty('--marker-colour', placeMarkerVisual(place).colour);
     markers.current.push(
       new Marker({ element: el, offset: nudge.get(place.id) ?? [0, 0] })

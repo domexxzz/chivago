@@ -40,6 +40,15 @@ describe('the 2D map draws what the 3D map draws', () => {
     }
   });
 
+  test('a place with a story and a concierge pick keep their rings, as on the island map', () => {
+    // A merge once dropped all three lines, and nothing failed: the pins still drew, only plain.
+    for (const ring of ['cg-storied', 'cg-recommended']) {
+      assert.match(flat, new RegExp(`\\.cg-flat-pin\\.${ring}\\{`), `${ring} has no look`);
+    }
+    assert.match(flat, /highlightedPlaceIds\?\.has\(place\.id\) \? ' cg-recommended' : props\.storied\?\.has\(place\.id\) \? ' cg-storied'/);
+    assert.match(flat, /`cg-flat-pin\$\{ring\}`/);
+  });
+
   test('the piers come from the area, as on the island map', () => {
     assert.match(flat, /piersIn\(props\.area\.key\)/);
   });
@@ -80,6 +89,10 @@ describe('quest tags that would print over each other', () => {
 
   test('the 2D map thins them when the camera stops, best-paying first', () => {
     assert.match(flat, /m\.on\('moveend', onMoveEnd\)/);
+    // A redraw brings every tag back, so each one is followed by a thinning.
+    const draws = flat.match(/ drawPins\(m, markers, latest\.current\);\s*(thinQuestTags\(m\);)?/g) ?? [];
+    assert.ok(draws.length >= 5, `only ${draws.length} redraws found`);
+    assert.deepEqual(draws.filter((d) => !d.includes('thinQuestTags')), [], 'a redraw leaves the tags printed over each other');
     assert.match(flat, /sort\(\(a, b\) => b\.pays - a\.pays\)/);
   });
 });

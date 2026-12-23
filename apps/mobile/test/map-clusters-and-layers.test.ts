@@ -14,18 +14,41 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement as h } from 'react';
-import { Pressable } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import {
   CLUSTER, CLUSTER_MAX_ZOOM, CLUSTER_MIN_POINTS, CLUSTER_RADIUS_PX,
-  type ClusterPoint, clusterLabel, clusterRadius, clusterSourceData,
+  type ClusterPoint, clusterLabel, clusterRadius, clusterSourceData, fillClusterSource,
 } from '../src/components/marker-clusters.ts';
 import { type FlatBasemap, flatBasemapStyle } from '../src/components/terrain-style.ts';
-import { MapControls } from '../src/screens/map/map-controls.tsx';
+import { LAYERS_MENU, MapControls } from '../src/screens/map/map-controls.tsx';
 
 const at = (id: string, lat: number, lng: number): ClusterPoint => ({ id, kind: 'place', lat, lng });
 
 describe('what the clustering source is given', () => {
+  test('THE SAME PINS ARE NOT GIVEN TWICE, or the map redraws itself for ever', () => {
+    /*
+      The source says it settled, the map draws its pins, and drawing them
+      fills the source. Filled every time, that ran about 200 times a second
+      on a map nobody was touching.
+    */
+    let filled = 0;
+    const source = { setData: () => { filled += 1; } };
+    fillClusterSource(source, [at('pier', 13.15, 100.81)]);
+    fillClusterSource(source, [at('pier', 13.15, 100.81)]);
+    assert.equal(filled, 1);
+
+    fillClusterSource(source, [at('pier', 13.16, 100.81)]);
+    assert.equal(filled, 2, 'a pin that moved is new data');
+    fillClusterSource(source, []);
+    assert.equal(filled, 3, 'and so is a filter that took them all away');
+
+    // Another basemap is another style, and its source starts out empty.
+    const next = { setData: () => { filled += 1; } };
+    fillClusterSource(next, []);
+    assert.equal(filled, 4);
+  });
+
   test('a point becomes a GeoJSON feature in lng,lat order', () => {
     const data = clusterSourceData([at('pier', 13.15, 100.81)]);
     assert.equal(data.type, 'FeatureCollection');
@@ -160,6 +183,17 @@ describe('the control stack', () => {
   const press = (tree: ReactTestRenderer, label: RegExp) => {
     act(() => { tree.root.findAllByType(Pressable).find((p) => label.test(String(p.props.accessibilityLabel)))!.props.onPress(); });
   };
+
+  test('THE LAYERS MENU OPENS BESIDE THE BUTTONS, so its first row is not off the top of a phone', () => {
+    const tree = mount();
+    press(tree, /^(ชั้นแผนที่|Map layers)/);
+    const menu = tree.root.findAll((n) => n.props.accessibilityRole === 'menu')[0]!;
+    const style = StyleSheet.flatten(menu.props.style as never) as Record<string, unknown>;
+    assert.equal(style.position, 'absolute', 'in the column with the buttons it is pushed up past the screen');
+    assert.equal(style.bottom, LAYERS_MENU.bottom);
+    // 12 from the edge, then the menu: it has to fit the narrowest phone.
+    assert.ok(12 + LAYERS_MENU.right + LAYERS_MENU.width <= 320);
+  });
 
   test('zoom, compass and layers are in one stack', () => {
     const said = labels(mount()).join(' | ');

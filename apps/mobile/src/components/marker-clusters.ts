@@ -126,3 +126,23 @@ export const clusterLabel = (count: number, say: (value: { en: string; th: strin
     th: `${count} จุดรวมกันอยู่ · กดเพื่อแยกดู`,
     zh: `${count} 个地点聚在一起 · 点击展开`,
   });
+
+/** What each source was last given. Keyed by the source, so a new style's empty one is filled again. */
+const given = new WeakMap<object, string>();
+
+/**
+ * Hands the source its points ONLY WHEN THEY CHANGED.
+ *
+ * The map redraws its pins when the source says it has settled, and drawing
+ * pins is what fills the source. Filled every time, each redraw asked for the
+ * next one: with nobody touching the map, every marker on it was torn down
+ * and rebuilt about 200 times a second.
+ */
+export function fillClusterSource(
+  source: { setData: (data: never) => unknown }, points: readonly ClusterPoint[],
+): void {
+  const key = points.map((p) => `${p.kind}:${p.id}:${p.lat}:${p.lng}`).join('|');
+  if (given.get(source) === key) return;
+  given.set(source, key);
+  source.setData(clusterSourceData(points) as never);
+}
