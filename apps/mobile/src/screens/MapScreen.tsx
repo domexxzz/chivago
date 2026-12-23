@@ -55,7 +55,7 @@ import { PlanningDoors } from './map/planning-doors.tsx';
 import { ExpandedMap, useIslandPreload } from './map/expanded-map.tsx';
 import { MomentBar, useMoment } from './map/moment-bar.tsx';
 import { RecommendedPlaces } from './map/recommended.tsx';
-import { type SheetStop } from './map/sheet.tsx';
+import { SPARKS_FOOT, type SheetStop } from './map/sheet.tsx';
 import { MapAside, usesSidePanel } from './map/side-panel.tsx';
 import { RoutePanel } from './map/route-panel.tsx';
 import { usePlanning } from './map/use-planning.ts';
@@ -707,7 +707,7 @@ export function MapScreen({
     topClear={barHeight}
     stop={sheetStop}
     onStop={setSheetStop}
-    onPeek={setPeekHeight}
+    onPeek={setPeekHeight} foot={SPARKS_FOOT}
     header={(
       <MapSheetHeader
         drift={driftLayer ? selectedDriftPoint : null}

@@ -11,11 +11,12 @@
  * opening style is the RESULT of three arguments and two pieces of state, and
  * a regex over the file would pass on a line that never runs.
  */
-import { describe, test } from 'node:test';
+import { afterEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement as h } from 'react';
 import { act, create } from 'react-test-renderer';
 import { useMapChoice } from '../src/screens/map/use-island.ts';
+import { __forgetMapStylesForTests } from '../src/state/map-style.ts';
 
 type Choice = ReturnType<typeof useMapChoice>;
 
@@ -31,6 +32,9 @@ function ask(areaKey: string, offline: boolean, roadsFirst: boolean): Choice {
 }
 
 describe('the map opens flat', () => {
+  // A road map chosen in one test is kept, and would be what the next one opens on.
+  afterEach(() => { __forgetMapStylesForTests(); });
+
   test('KO SICHANG OPENS ON 2D, NOT THE ISLAND AND NOT 3D', () => {
     const open = ask('koh-sichang', false, false);
     assert.equal(open.activeMapChoice, 'map2d');
@@ -69,7 +73,7 @@ describe('the map opens flat', () => {
     assert.equal(open.satellite2D, false);
   });
 
-  test('a choice still beats the default, and still resets with the area', () => {
+  test('a choice still beats the default, and is kept for its own area', () => {
     let seen!: Choice;
     let area = 'koh-sichang';
     function Probe() {
@@ -83,8 +87,9 @@ describe('the map opens flat', () => {
 
     area = 'koh-samui';
     act(() => { tree.update(h(Probe)); });
+    assert.equal(seen.satellite2D, false, 'a choice about Ko Sichang says nothing about Samui');
     area = 'koh-sichang';
     act(() => { tree.update(h(Probe)); });
-    assert.equal(seen.activeMapChoice, 'map2d', 'coming back to the island opens flat again');
+    assert.equal(seen.activeMapChoice, 'map', 'coming back to the island opens on the 3D map they chose');
   });
 });

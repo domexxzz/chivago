@@ -12,8 +12,8 @@ import type { MapChoice } from '../src/screens/map/view-choice.tsx';
 import { mount, settle } from './interact.ts';
 
 /**
- * The map opens on the road map somebody chose last time - 2D or 3D - instead
- * of on the island every time.
+ * The map opens flat the first time, and after that on the road map somebody
+ * chose last time - 2D or 3D.
  */
 
 const kept = new Map<string, string>();
@@ -90,7 +90,8 @@ function probe(opts: { area?: string; offline?: boolean; roadsFirst?: boolean } 
 describe('the map tab', () => {
   test('OPENS ON 2D WHEN 2D WAS CHOSEN LAST TIME', async () => {
     const first = probe();
-    assert.equal(first.shown(), 'island', 'nothing chosen yet: the island opens first, as before');
+    assert.equal(first.shown(), 'map2d', 'nothing chosen yet: the flat map opens first');
+    await first.choose('map');
     await first.choose('map2d');
     assert.equal(first.shown(), 'map2d');
     first.unmount();
@@ -111,26 +112,26 @@ describe('the map tab', () => {
     again.unmount();
   });
 
-  test('choosing Places again goes back to opening on the island', async () => {
+  test('choosing Places forgets the road map, so the flat one opens again', async () => {
     const first = probe();
-    await first.choose('map2d');
+    await first.choose('map');
     await first.choose('island');
     first.unmount();
     const again = probe();
     await settle();
-    assert.equal(again.shown(), 'island');
+    assert.equal(again.shown(), 'map2d');
     again.unmount();
   });
 
   test('quests and the current are a look, not a home: they do not replace the remembered map', async () => {
     const first = probe();
-    await first.choose('map2d');
+    await first.choose('map');
     await first.choose('drift');
     await first.choose('quests');
     first.unmount();
     const again = probe();
     await settle();
-    assert.equal(again.shown(), 'map2d');
+    assert.equal(again.shown(), 'map');
     again.unmount();
   });
 
@@ -143,10 +144,10 @@ describe('the map tab', () => {
   });
 
   test('a way being shown still opens on a road map, the remembered one', async () => {
-    rememberRoadStyle('koh-sichang', 'map2d');
+    rememberRoadStyle('koh-sichang', 'map');
     const ui = probe({ roadsFirst: true });
     await settle();
-    assert.equal(ui.shown(), 'map2d');
+    assert.equal(ui.shown(), 'map');
     ui.unmount();
   });
 
