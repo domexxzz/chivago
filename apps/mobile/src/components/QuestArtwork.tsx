@@ -33,6 +33,9 @@ const SICHANG_ARTWORK: Record<string, ImageSourcePropType> = {
   'SC-05': sichangGreenJourney,
 };
 
+/** Whether this quest's picture is one of the island's wide drawn banners rather than a photograph. */
+export const isIslandBanner = (quest: Pick<Quest, 'code'>): boolean => quest.code.toUpperCase() in SICHANG_ARTWORK;
+
 /**
  * Stable artwork assignment for a quest.
  *

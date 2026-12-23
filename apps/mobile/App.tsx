@@ -893,8 +893,7 @@ export default function App() {
             onOpenMarket={() => nav.push('market')}
             onOpenFair={openFair}
             onOpenCampus={() => nav.push('campus')}
-            onOpenBoats={() => nav.push('boats')}
-            onOpenBoatBack={() => nav.push('boatBack')}
+            onOpenQuest={(id) => nav.push('quest', { questId: id })}
             onOpenBuildings={openBuildings}
             onOpenImpact={() => nav.push('impact')}
             onOpenConcierge={() => nav.push('concierge')}
@@ -919,6 +918,8 @@ export default function App() {
             onBack={nav.pop}
             onOpenShop={(id) => nav.push('shop', { shopId: id })}
             onOpenMap={() => nav.selectTab('map')}
+            onOpenBoats={() => nav.push('boats')}
+            onOpenBoatBack={() => nav.push('boatBack')}
             /*
               The same navigator the map and the shop screen use, not a second
               one. On Koh Sichang `navigationProviderFor` keeps the route

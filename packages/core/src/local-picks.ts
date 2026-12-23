@@ -5,6 +5,7 @@
  * are here, not in the app, because the server has to know them too: it counts
  * taps for a pick, and an open counter must refuse an id nobody wrote down.
  */
+import type { Localised } from './types.ts';
 import { SICHANG_PICKS } from './sichang-picks.ts';
 
 export type PickCategory = 'food' | 'stay' | 'activity' | 'community' | 'transport';
@@ -40,6 +41,14 @@ export interface PickPhoto {
   source?: string;
   alt?: string;
 }
+
+/** Both languages filled, the missing one from the other: a brand or a Thai name is not translated here. */
+export const pickName = (pick: SichangPick): Localised => ({
+  en: pick.nameEn ?? pick.nameTh ?? '',
+  th: pick.nameTh ?? pick.nameEn ?? '',
+  // A business keeps its own name in Chinese too: the one on its sign, in Latin letters where it has one.
+  zh: pick.nameEn ?? pick.nameTh ?? '',
+});
 
 /**
  * The three things a list entry can be told about. There is no "view": all the

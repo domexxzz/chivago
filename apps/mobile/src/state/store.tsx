@@ -58,9 +58,9 @@ export type ScreenKey =
   | 'clipNew'
   /** Photograph washed-up rubbish for the municipality. Reached from Home, only where somebody reads it. */
   | 'debrisReport'
-  /** Boats and piers (CHV-30). Reached from Home, only where a pier has been surveyed. */
+  /** Boats and piers (CHV-30). Reached from Local Picks, only where a pier has been surveyed. */
   | 'boats'
-  /** When to leave here for the boat back. Reached from the boats page and from Home's boat row. */
+  /** When to leave here for the boat back. Reached from the boats page and from Local Picks' boat row. */
   | 'boatBack'
   /**
    * A crossing tied to a question about a bed (CHV-31). Reached from the

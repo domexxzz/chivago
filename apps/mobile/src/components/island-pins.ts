@@ -6,7 +6,7 @@
  * The island shows places, or it shows quests, and the traveller says which.
  */
 
-import { areaByKey, type Bilingual } from '@chivago/core';
+import { areaByKey, isShoreStretch, type Bilingual } from '@chivago/core';
 import { t } from '../i18n/locale.ts';
 import { toIsland } from './island-metres.ts';
 
@@ -57,8 +57,6 @@ const ORDER = new Map(SHORT.map(([id], index) => [id, index]));
 
 /** Quests this close together are one place to stand, so one pin. */
 const SAME_SPOT_M = 60;
-/** The surveyed stretches of one beach: the seed writes them as a run. */
-const SHORE_STRETCH = /-shore-\d+$/;
 
 export function islandPlacePins(places: readonly Spot[], island: string): IslandPin[] {
   if (!areaByKey(island as Parameters<typeof areaByKey>[0])) return [];
@@ -78,10 +76,10 @@ export function islandQuestPins(quests: readonly Spot[], island: string): Island
   });
 
   const groups = placed.reduce<(typeof placed)[]>((all, item) => {
-    const shore = SHORE_STRETCH.test(item.quest.id);
+    const shore = isShoreStretch(item.quest.id);
     const index = all.findIndex(([first]) => shore
-      ? SHORE_STRETCH.test(first!.quest.id)
-      : !SHORE_STRETCH.test(first!.quest.id)
+      ? isShoreStretch(first!.quest.id)
+      : !isShoreStretch(first!.quest.id)
         && Math.hypot(first!.at[0] - item.at[0], first!.at[1] - item.at[1]) < SAME_SPOT_M);
     return index < 0 ? [...all, [item]] : all.map((group, i) => (i === index ? [...group, item] : group));
   }, []);
@@ -91,7 +89,7 @@ export function islandQuestPins(quests: readonly Spot[], island: string): Island
     const n = group.length;
     const name = n === 1
       ? t(middle.quest.name)
-      : SHORE_STRETCH.test(middle.quest.id)
+      : isShoreStretch(middle.quest.id)
         ? t({ en: `Shoreline cleanup · ${n} stretches`, th: `เก็บขยะชายฝั่ง · ${n} ช่วง`, zh: `海岸清洁 · ${n} 段` })
         : t({ en: `${n} quests here`, th: `${n} เควสต์ตรงนี้`, zh: `此处 ${n} 个任务` });
     return {

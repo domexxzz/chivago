@@ -1,8 +1,8 @@
 /**
- * The door to "when do I leave for the boat back", on Home and on the boats page.
+ * The door to "when do I leave for the boat back", on Local Picks and on the boats page.
  *
- * It names no time: Home's boat row says why (screens/home/sections.tsx). Drawn only
- * where somebody has stated a sailing off the island.
+ * It names no time: `screens/local-picks/BoatDoor.tsx` says why. Drawn only where
+ * somebody has stated a sailing off the island.
  */
 import { Pressable, View } from 'react-native';
 import { ChevronRight, Clock } from 'lucide-react-native';

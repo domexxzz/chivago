@@ -46,10 +46,10 @@ const DOORWAYS: Record<string, string> = {
   Hero: 'the search box, and the concierge',
   TopCards: 'order-ahead, the fair, the campus, the building directory',
   Doors: 'Map, Quests, Wallet, Impact, Safety, Party, Stays, Summon, Community, Market',
+  Community: 'an activity with the people of the place, the quests page, or the tourism club\'s own page',
   Shore: 'reporting debris on the beach',
   Places: 'a place, or the map',
   Bus: 'how to get here by road',
-  Boat: 'the boat rounds',
   WeatherSheet: 'the sheet the icon and the band open',
 };
 

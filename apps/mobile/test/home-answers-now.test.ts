@@ -234,7 +234,7 @@ describe('three places to go, not every place there is', () => {
     let map = 0;
     const s = server(routes()); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, { ...props, onOpenMap: () => { map += 1; } }));
-    await ui.press(/^See all/);
+    await ui.press(/^See all: Places/);
     assert.equal(map, 1);
     ui.unmount();
   });

@@ -8,7 +8,7 @@
  */
 import type { LocalPickTapKind } from '@chivago/core';
 
-import { api } from '../../api/client.ts';
+import { api } from './client.ts';
 
 export function countTap(pickId: string, kind: LocalPickTapKind): void {
   void api.recordLocalPickTap(pickId, kind).catch(() => {});
