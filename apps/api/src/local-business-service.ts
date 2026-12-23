@@ -83,7 +83,10 @@ export type ShopEventKind = (typeof SHOP_EVENT_KINDS)[number];
 /** How far back the owner's panel looks. One month reads as "this month" without a date picker. */
 export const STATS_WINDOW_DAYS = 30;
 
-const dayOf = (when: Date) => when.toISOString().slice(0, 10);
+export const dayOf = (when: Date) => when.toISOString().slice(0, 10);
+
+/** The first day the window covers, today included. */
+export const statsSince = (now: Date) => dayOf(new Date(now.getTime() - (STATS_WINDOW_DAYS - 1) * 86_400_000));
 
 /**
  * Add one to today's counter. Upsert rather than read-then-write: two tourists
@@ -120,7 +123,7 @@ export function recordShopTap(db: DB, shopId: string, kind: unknown, viewer?: st
  */
 export function shopStats(db: DB, uid: string, shopId: string, now = new Date()) {
   ownedShop(db, uid, shopId);
-  const since = dayOf(new Date(now.getTime() - (STATS_WINDOW_DAYS - 1) * 86_400_000));
+  const since = statsSince(now);
   const counted = rows<{ day: string; kind: string; count: number }>(
     db.prepare(
       `SELECT day, kind, count FROM local_shop_daily_stats

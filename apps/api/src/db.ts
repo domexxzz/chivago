@@ -420,7 +420,9 @@ CREATE TABLE IF NOT EXISTS camera_incident_evidence (
 // 50: seat_holds.seat_ids - the seats a traveller would like on a boat with a known layout.
 // 51: unclaimed_listings - a business page built from public facts, waiting
 //     for its owner to claim it, with where the facts came from beside them.
-export const SCHEMA_VERSION = 51;
+// 52: local_pick_daily_stats - taps on a Local Picks card, counted per day; and
+//     local_pick_shops, the team's word on which shop a card belongs to.
+export const SCHEMA_VERSION = 52;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and

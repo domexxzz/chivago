@@ -1,3 +1,4 @@
+import type { LocalPickTaps } from '@chivago/core';
 import { API_BASE } from './client.ts';
 
 export const SHOP_CATEGORIES = ['ที่พัก', 'ร้านอาหาร', 'ร้านขายของ', 'เช่ารถ', 'เสริมสวย', 'ตัดผม', 'ไกด์นำเที่ยว', 'อื่นๆ'] as const;
@@ -25,6 +26,8 @@ export interface ShopStats {
   /** Only days something happened. A quiet day is absent, not a row of zeros. */
   days: ShopStatsDay[];
   totals: { view: number; phone: number; route: number; line: number };
+  /** The same shop's card on the Local Picks list. Null until the team has said which card is theirs. */
+  localPicks?: LocalPickTaps | null;
 }
 export interface ShopReview {
   id: string; rating: number; body: string; author: string; mine: boolean;

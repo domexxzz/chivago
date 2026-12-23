@@ -7,7 +7,7 @@
  */
 
 import { strings } from '@chivago/core';
-import type { DrawnItem, Lang, QueueLevel, QueueReading } from '@chivago/core';
+import type { DrawnItem, Lang, LocalPickTapKind, QueueLevel, QueueReading } from '@chivago/core';
 import type {
   BoatChatMessage, BoatDeskBooking, BoatDeskChat, BoatPay, BoatPier, CrossingToday, RegisteredBoat, SeatHold,
   TravellerBoatChat, TripBundleView,
@@ -819,6 +819,8 @@ export const api = {
     where the profile is served and is refused from here.
   */
   recordShopTap: (id: string, kind: 'phone' | 'route' | 'line') => post<{ counted: boolean }>(`/shops/${encodeURIComponent(id)}/tap`, { kind }),
+  /** A tap on a Local Picks card. Counted for people with no account too, so it needs no key. */
+  recordLocalPickTap: (pickId: string, kind: LocalPickTapKind) => post<{ counted: boolean }>(`/shops/picks/${encodeURIComponent(pickId)}/tap`, { kind }),
   shopStats: (id: string) => get<ShopStats>(`/shops/${encodeURIComponent(id)}/stats`),
   // A shop's rewards and its counter (docs: shop-reward-service.ts in the API).
   shopRewards: (id: string) => get<ShopReward[]>(`/shops/${encodeURIComponent(id)}/rewards`),

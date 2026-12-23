@@ -235,6 +235,9 @@ export const TRAVELLER_TABLES = [
   // a demo that opens with four hundred views and nobody who made them is
   // worse than one that opens at zero.
   'local_shop_daily_stats',
+  // The same numbers for a Local Picks card, and which shop the card belongs
+  // to. The tie points at `local_shops`, so it goes before the shops do.
+  'local_pick_daily_stats', 'local_pick_shops',
   'local_shop_media', 'local_shop_review_reports', 'local_shop_reviews', 'local_shops',
   'users',
 ] as const;

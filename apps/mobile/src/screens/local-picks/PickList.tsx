@@ -9,14 +9,14 @@ import React from 'react';
 import { Image, Linking, Pressable, View } from 'react-native';
 import { Clock, ExternalLink, MapPin, Navigation, Phone, type LucideIcon } from 'lucide-react-native';
 
-import type { Localised } from '@chivago/core';
+import type { LocalPickTapKind, Localised, PickCategory, SichangPick } from '@chivago/core';
 import { color, radius, shadow } from '../../theme/index.ts';
 import { Body, Heading, Label } from '../../components/Type.tsx';
 import { RiseIn } from '../../components/motion/RiseIn.tsx';
 import type { NavDestination } from '../../navigation/session.ts';
 import { t } from '../../i18n/locale.ts';
 import { photoUri } from '../../api/photos.ts';
-import type { PickCategory, SichangPick } from './types.ts';
+import { countTap } from './count-tap.ts';
 
 export interface PickSection {
   key: PickCategory;
@@ -77,12 +77,18 @@ export function PickSections({
   );
 }
 
+/** Opens something outside the app and counts it, or null when the business gave none. */
+const leaveFor = (pick: SichangPick, kind: LocalPickTapKind, url: string | undefined) =>
+  (url ? () => { countTap(pick.id, kind); void Linking.openURL(url); } : null);
+
 function PickRow({ pick, accent, onNavigate }: { pick: SichangPick; accent: string; onNavigate?: (destination: NavDestination) => void }) {
   const name = pickName(pick);
   const point = pick.lat !== undefined && pick.lng !== undefined ? { id: null, name, lat: pick.lat, lng: pick.lng } : null;
-  const go = point && onNavigate ? () => onNavigate(point) : null;
-  const outside = pick.link ?? pick.maps;
-  const open = go ?? (outside ? () => { void Linking.openURL(outside); } : null);
+  const go = point && onNavigate ? () => { countTap(pick.id, 'route'); onNavigate(point); } : null;
+  const page = leaveFor(pick, 'page', pick.link);
+  const call = leaveFor(pick, 'phone', pick.phone && dial(pick.phone));
+  // The whole card does the most useful thing it can, and is counted as that thing.
+  const open = go ?? page ?? leaveFor(pick, 'route', pick.maps);
   return (
     <Pressable
       onPress={open ?? undefined}
@@ -117,11 +123,11 @@ function PickRow({ pick, accent, onNavigate }: { pick: SichangPick; accent: stri
         {pick.price ? <Label size={10} colour={accent} style={{ textTransform: 'none' }}>{pick.price}</Label> : null}
       </View>
       {pick.about ? <Body size={13} colour={color.neutral700} numberOfLines={2}>{pick.about}</Body> : null}
-      {go || pick.phone || pick.link ? (
+      {go || call || page ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2 }}>
           {go ? <Action icon={Navigation} label={t({ en: 'Directions', th: 'นำทาง', zh: '导航' })} onPress={go} accent={accent} /> : null}
-          {pick.phone ? <Action icon={Phone} label={pick.phone} onPress={() => { void Linking.openURL(dial(pick.phone ?? '')); }} accent={accent} /> : null}
-          {pick.link ? <Action icon={ExternalLink} label={t({ en: 'Page', th: 'เพจ', zh: '主页' })} onPress={() => { void Linking.openURL(pick.link ?? ''); }} accent={accent} /> : null}
+          {call ? <Action icon={Phone} label={pick.phone ?? ''} onPress={call} accent={accent} /> : null}
+          {page ? <Action icon={ExternalLink} label={t({ en: 'Page', th: 'เพจ', zh: '主页' })} onPress={page} accent={accent} /> : null}
         </View>
       ) : null}
     </Pressable>

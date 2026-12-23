@@ -56,6 +56,9 @@ import {
   saveReview as saveShopReview, saveShop, shopStats,
 } from './local-business-service.ts';
 import {
+  linkLocalPick, localPickReport, localPickTap, localPickTapsForShop, recordLocalPickTap,
+} from './local-pick-service.ts';
+import {
   listShopRewards, previewShopVoucher, redeemShopVoucher, saveShopReward,
 } from './shop-reward-service.ts';
 import { mediaBytes, storeMedia, type MediaTable } from './media-store.ts';
@@ -451,6 +454,18 @@ const conciergeRateLimit = createConciergeRateLimiter();
   this Worker.
 */
 const marketLookupRateLimit = createConciergeRateLimiter(240, 60_000);
+/*
+  Taps on a Local Picks card, which arrive from people with no account and end
+  up as a number a shop is shown. Two limits, both per address: five an hour
+  on the same button of the same card, and sixty a minute over the whole list.
+
+  Five leaves room for a few people behind one address (the pier's wifi, a
+  phone network) and errs towards counting too few. It SLOWS somebody running
+  up their own number and does not stop them: a second address starts again,
+  and so does a restart.
+*/
+const localPickButtonRateLimit = createConciergeRateLimiter(5, 60 * 60_000, 10_000);
+const localPickTapRateLimit = createConciergeRateLimiter(60, 60_000);
 
 
 const oncall = webhookTransport();
@@ -1310,6 +1325,9 @@ const PUBLIC_PREFIXES = [
   // answered every one of them 404. Both must stay unauthenticated: a font
   // or a place photograph behind a 401 is the whole app sitting on LOADING.
   '/_expo/', '/assets/', '/icons/', '/islands/', '/vendor/', '/media/', '/shops/media/', '/shops/guide-photos/', '/community/media/',
+  // A tap on a Local Picks card. The list is read before anybody signs up, and
+  // a count of members only would tell a shop that almost nobody came.
+  '/shops/picks/',
 ];
 const PUBLIC_PATHS = new Set(['/', '/index.html', '/favicon.ico', '/metadata.json', '/health', '/config']);
 const isPublicPath = (path: string): boolean =>
@@ -1994,7 +2012,31 @@ app.post('/shops/:id/tap', async (c) => {
   recordShopTap(db, c.req.param('id'), body.kind, userId(c));
   return ok(c, { counted: true });
 });
-app.get('/shops/:id/stats', (c) => ok(c, shopStats(db, userId(c), c.req.param('id'))));
+/*
+  A tap on a Local Picks card. The path is public, so nobody has looked at the
+  device key yet: it is read here only to leave out an owner trying their own
+  button, and a missing or stale one still counts as a visitor.
+
+  Cloudflare's own header first. `x-forwarded-for` arrives with whatever the
+  caller wrote at the front of it, so a limit keyed on that alone is a limit
+  the caller chooses.
+*/
+app.post('/shops/picks/:id/tap', async (c) => {
+  const address = c.req.header('cf-connecting-ip') ?? clientAddress(c);
+  const tooMany = () => fail(c, 'RATE_LIMITED', 'Too many taps. Try again later.', 429);
+  if (!localPickTapRateLimit.take(address)) return tooMany();
+  const pickId = c.req.param('id');
+  const body = await boundedJson(c, 1024).catch(() => null) as { kind?: unknown } | null;
+  const tap = localPickTap(pickId, body?.kind);
+  if (!localPickButtonRateLimit.take(`${address} ${tap.pickId} ${tap.kind}`)) return tooMany();
+  recordLocalPickTap(db, tap, resolveDevice(db, c.req.header('x-chivago-device-key')));
+  return ok(c, { counted: true });
+});
+/* The card's numbers beside the profile's, never added to them: `shopStats` has already refused everybody but the owner. */
+app.get('/shops/:id/stats', (c) => {
+  const shopId = c.req.param('id');
+  return ok(c, { ...shopStats(db, userId(c), shopId), localPicks: localPickTapsForShop(db, shopId) });
+});
 app.post('/shops', async (c) => ok(c, saveShop(db, userId(c), await c.req.json<Record<string, unknown>>().catch(() => ({})))));
 app.put('/shops/:id', async (c) => ok(c, saveShop(db, userId(c), await c.req.json<Record<string, unknown>>().catch(() => ({})), c.req.param('id'))));
 app.delete('/shops/:id', (c) => { deleteShop(db, userId(c), c.req.param('id')); return ok(c, { deleted: true }); });
@@ -3543,6 +3585,17 @@ const operatorRefused = (c: Context<AppEnv>): Response | null => {
   return null;
 };
 
+/*
+  The team reads these in Windows PowerShell 5.1, which takes JSON for Latin-1
+  unless the answer names its encoding, and turns every Thai name to noise.
+*/
+app.use('/internal/*', async (c, next) => {
+  await next();
+  if (c.res.headers.get('content-type') === 'application/json') {
+    c.res.headers.set('content-type', 'application/json; charset=utf-8');
+  }
+});
+
 app.post('/internal/host-key', async (c) => {
   const refused = operatorRefused(c);
   if (refused) return refused;
@@ -3597,6 +3650,28 @@ app.post('/internal/boats/:id/decide', async (c) => {
     console.log(`[chivago] boat ${boat.id} ${boat.status}`);
     return ok(c, { boat });
   } catch (err) { return boatDeskFailure(c, err); }
+});
+
+/**
+ * Local Picks for the team: every card's numbers, and whose card it is.
+ *
+ * Only the team may tie a card to a shop. An operator who could claim one
+ * would be reading a competitor's numbers the same afternoon.
+ */
+app.get('/internal/local-picks', (c) => {
+  const refused = operatorRefused(c);
+  if (refused) return refused;
+  noStore(c);
+  return ok(c, localPickReport(db));
+});
+
+app.post('/internal/local-picks/:id/shop', async (c) => {
+  const refused = operatorRefused(c);
+  if (refused) return refused;
+  const body = await boundedJson(c, 1024).catch(() => null) as { shopId?: unknown } | null;
+  const link = linkLocalPick(db, c.req.param('id'), body?.shopId);
+  console.log(`[chivago] local pick ${link.pickId} ${link.shopId === null ? 'unlinked' : `linked to shop ${link.shopId}`}`);
+  return ok(c, link);
 });
 
 /**

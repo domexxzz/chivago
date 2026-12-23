@@ -270,3 +270,39 @@ describe('a traveller can reach the business on LINE', () => {
     } finally { net.restore(); }
   });
 });
+
+describe("the owner's numbers", () => {
+  const routesFor = (localPicks: unknown) => ({
+    'GET /shops/shop-1': { ...shop(), images: [] },
+    'GET /shops/shop-1/reviews': { reviews: [], nextCursor: null },
+    'GET /shops/shop-1/reviews/mine': { review: null },
+    'GET /shops/shop-1/stats': {
+      windowDays: 30, since: '2026-11-24', days: [], totals: { view: 41, phone: 6, route: 9, line: 3 }, localPicks,
+    },
+  });
+  const read = async (localPicks: unknown) => {
+    const net = server(routesFor(localPicks));
+    try {
+      const ui = await mountScreen(h(ShopProfileScreen, { shopId: 'shop-1', onBack() {}, onEdit() {} }));
+      const said = ui.text();
+      ui.unmount();
+      return said;
+    } finally { net.restore(); }
+  };
+
+  it('shows the Local Picks card apart from the profile, and adds nothing together', async () => {
+    const said = await read({ phone: 12, route: 27, page: 5 });
+    // The name the page has in this language, not ours for it.
+    assert.match(said, /จากการ์ดของร้านในหน้า “ร้านเด็ด”/);
+    for (const n of [41, 6, 9, 3, 12, 27, 5]) assert.match(said, new RegExp(`(^|\\D)${n}(\\D|$)`), String(n));
+    assert.doesNotMatch(said, /(^|\D)(18|36)(\D|$)/, 'one person can press both, so a sum would count them twice');
+  });
+
+  it('says nothing about a card when none is tied to the shop, or the server is older', async () => {
+    for (const none of [null, undefined]) {
+      const said = await read(none);
+      assert.match(said, /สถิติ 30 วันล่าสุด/);
+      assert.doesNotMatch(said, /ร้านเด็ด/);
+    }
+  });
+});
