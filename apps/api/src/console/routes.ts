@@ -7,6 +7,7 @@
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 
 import type { DB } from '../db.ts';
 import { MODERNIST_CSS } from './stylesheet.ts';
@@ -159,6 +160,15 @@ const csrfValid = (session: HostSession, submitted: unknown): boolean => {
   const actual = Buffer.from(String(submitted ?? ''));
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 };
+
+/**
+ * The three forms a stranger can send are a few short fields. They are read
+ * before the attempt is counted, so what is read has a ceiling.
+ */
+const publicForm = bodyLimit({
+  maxSize: 256 * 1024,
+  onError: (c) => c.text('ข้อมูลที่ส่งมาใหญ่เกินไป · That form is too large.', 413),
+});
 
 const LOGIN_ATTEMPTS_PER_WINDOW = Number(process.env.CHIVAGO_LOGIN_ATTEMPTS ?? 10);
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -423,7 +433,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
 
   app.get('/login', (c) => c.html(loginPage(localeFor(c))));
 
-  app.post('/login', async (c) => {
+  app.post('/login', publicForm, async (c) => {
     // Every attempt costs a scrypt derivation PER HOST (the check is
     // timing-uniform on purpose), so an unmetered login form was a CPU
     // denial-of-service that needed no key at all. Ten tries a quarter hour
@@ -491,7 +501,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
 
   app.get('/apply', (c) => c.html(applyPage({ locale: localeFor(c) })));
 
-  app.post('/apply', async (c) => {
+  app.post('/apply', publicForm, async (c) => {
     // A public form that writes rows. Nothing here needs a key, so the only
     // thing between it and a thousand rows is this: six in an hour from one
     // address is more than any business filling in one form needs, and a
@@ -547,7 +557,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
   */
   app.get('/apply-buyer', (c) => c.html(applyBuyerPage({ locale: localeFor(c) })));
 
-  app.post('/apply-buyer', async (c) => {
+  app.post('/apply-buyer', publicForm, async (c) => {
     const form = await c.req.parseBody();
     const address = clientAddress(c);
     if (applyBlocked(address)) {

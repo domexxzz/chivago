@@ -909,6 +909,19 @@ describe('signing in is metered', () => {
     __resetLoginAttemptsForTests();
   });
 
+  test('a form far bigger than any real one is refused before it is read', async () => {
+    const { __resetLoginAttemptsForTests } = await import('./routes.ts');
+    __resetLoginAttemptsForTests();
+    for (const path of ['/login', '/apply', '/apply-buyer']) {
+      const res = await app.request(path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: `note=${'a'.repeat(256 * 1024)}`,
+      });
+      assert.equal(res.status, 413, path);
+    }
+  });
+
   test('a different address is not affected', async () => {
     const { __resetLoginAttemptsForTests } = await import('./routes.ts');
     __resetLoginAttemptsForTests();
