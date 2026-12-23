@@ -37,6 +37,7 @@ import { api } from '../api/client.ts';
 import { useAsync, type Async } from '../state/store.tsx';
 import { bar, color, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
 import { tint } from '@chivago/tokens';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { DeleteAccountAction } from '../components/DeleteAccount.tsx';
 import { Button, IconButton } from '../components/Button.tsx';
@@ -93,7 +94,7 @@ export function GuestProfileScreen({
   const locale = useLocale();
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={{ flexGrow: 1 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={{ flexGrow: 1, paddingBottom: CLIPS_DOOR_CLEAR }}>
       <View style={{ minHeight: 230, padding: 18, paddingTop: 14, backgroundColor: '#028090', borderBottomLeftRadius: 28, borderBottomRightRadius: 28, overflow: 'hidden' }}>
         <TravelHeroBackdrop compact focalPoint="right" />
         <IconButton inverted onPress={onBack} accessibilityLabel={t(strings.common.back)}>
@@ -286,7 +287,7 @@ export function ProfileScreen({
       {onDeleteAccount ? <DeleteAccountAction onDelete={onDeleteAccount} /> : null}
       </RiseRows>
 
-      <View style={{ height: 32 }} />
+      <View style={{ height: CLIPS_DOOR_CLEAR }} />
 
       <Modal
         visible={logoutModalVisible}

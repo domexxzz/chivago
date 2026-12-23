@@ -5,6 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { AlertTriangle, ArrowLeft, Camera, Clock, Flag, Mail, MapPin, MessageCircle, Navigation, Phone, Star, Store, Trash2, UserRound, X } from 'lucide-react-native';
 import { lineUrl, mapsDirectionsUrl } from '@chivago/core';
 import { api } from '../api/client.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { ShopRewardsForTravellers } from '../components/ShopRewardsPanel.tsx';
 import { shopImageUri, shopOpenNow, type ShopReview } from '../api/shops.ts';
 import { useAsync } from '../state/store.tsx';
@@ -187,7 +188,7 @@ export function ShopProfileScreen({ shopId, guest = false, onSignIn, onBack, onE
     />;
   }
 
-  return <ScrollView {...scroll} style={{ flex: 1, backgroundColor: '#EAF7FB' }} contentContainerStyle={{ paddingBottom: 80 }}>
+  return <ScrollView {...scroll} style={{ flex: 1, backgroundColor: '#EAF7FB' }} contentContainerStyle={{ paddingBottom: CLIPS_DOOR_CLEAR }}>
     {offlineStamp ? <Text style={{ padding: 12, backgroundColor: '#FFF3D6', color: '#684B12' }}>{t({ en: 'Offline snapshot · ratings and hours may have changed. Last updated: ', th: 'ข้อมูลออฟไลน์ · คะแนนและเวลาเปิดร้านอาจเปลี่ยนแล้ว อัปเดตล่าสุด: ', zh: '离线资料 · 评分和营业时间可能已变化。上次更新：' })}{formatDateTime(offlineStamp)}</Text> : null}
     {shop.loading && !shop.data ? <View><Pressable onPress={onBack} accessibilityLabel={t({ en: 'Back', th: 'กลับ', zh: '返回' })} style={{ margin: 16, width: 44, height: 44, borderRadius: 22, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}><ArrowLeft color="#004E64" /></Pressable><ActivityIndicator style={{ margin: 32 }} color={blue} /></View> : null}
     {shop.error && !shop.data ? <View style={{ padding: 16 }}><Pressable onPress={onBack} accessibilityLabel={t({ en: 'Back', th: 'กลับ', zh: '返回' })} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', marginBottom: 14 }}><ArrowLeft color="#004E64" /></Pressable><View style={card}><Text>{t({ en: 'Could not load this business.', th: 'โหลดข้อมูลร้านค้าไม่สำเร็จ', zh: '无法加载该店铺信息。' })}</Text><Pressable onPress={shop.reload}><Text style={{ color: blue }}>{t({ en: 'Try again', th: 'ลองใหม่', zh: '重试' })}</Text></Pressable></View></View> : null}

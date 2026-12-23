@@ -31,6 +31,7 @@ import {
 import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, gutter, layout, radius, shadow } from '../theme/index.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { PushHeader, TravelHeroBackdrop } from '../components/Shell.tsx';
 import { ErrorState, LoadingState } from '../components/States.tsx';
@@ -65,7 +66,7 @@ export function PassportScreen({ onBack, onOpenMascots }: { onBack?: () => void;
   const collection = provinceCollection(companions);
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: '#F4FBFC' }} contentContainerStyle={{ width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
+    <ScrollView style={{ flex: 1, backgroundColor: '#F4FBFC' }} contentContainerStyle={{ width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: CLIPS_DOOR_CLEAR }} showsVerticalScrollIndicator={false}>
       {onBack ? <PushHeader context={t({ en: 'Thailand passport', th: 'พาสปอร์ตไทย', zh: '泰国护照' })} onBack={onBack} /> : (
         <View style={{ paddingHorizontal: gutter, paddingTop: 18, paddingBottom: 14, backgroundColor: color.surface }}>
           <Heading size={22} colour={color.brandDeep}>{t({ en: 'Thailand Passport', th: 'พาสปอร์ตไทย', zh: '泰国护照' })}</Heading>

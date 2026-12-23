@@ -13,6 +13,7 @@ import { BookOpen, CalendarCheck, ChevronDown, ExternalLink, Phone } from 'lucid
 import {
   campusServicesFor, campusShuttlePage, isCampusLink, type CampusService, type CampusServices,
 } from '@chivago/core';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Button } from '../components/Button.tsx';
 import { RoomNotes } from '../components/RoomNotes.tsx';
 import { PushHeader } from '../components/Shell.tsx';
@@ -59,7 +60,7 @@ export function CampusServicesScreen({ onBack, onOpenQuests, onToast }: {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: color.bg }} keyboardShouldPersistTaps="handled">
       <PushHeader context={title} onBack={onBack} />
-      <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: 40, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
+      <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: CLIPS_DOOR_CLEAR, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
         <Heading size={26} tracking={-0.4}>{t(area.name)}</Heading>
         <Body size={14} colour={color.neutral700} style={{ marginTop: 6 }}>
           {t({

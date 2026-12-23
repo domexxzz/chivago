@@ -49,6 +49,7 @@ import { api } from '../api/client.ts';
 import { shopImageUri, type Shop } from '../api/shops.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, gutter, radius, shadow } from '../theme/index.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { Button } from '../components/Button.tsx';
 import { PushHeader } from '../components/Shell.tsx';
@@ -227,7 +228,7 @@ export function AskScreen({
           else setAsking(l);
         }} />)}
 
-        <View style={{ height: 32 }} />
+        <View style={{ height: CLIPS_DOOR_CLEAR }} />
       </ScrollView>
 
       <AskSheet
@@ -347,7 +348,7 @@ function AccommodationDirectory({ shops,onBack,onSelect,onOpenTours,onMyStays }:
     {(query||minRating||facility)?<Pressable onPress={clear} style={{ marginTop:16,alignSelf:'flex-start' }}><Label size={10} colour={color.brand}>{t(directoryCopy.clear)}</Label></Pressable>:null}
   </View>;
 
-  return <View style={{ flex:1,backgroundColor:color.bg }}><PushHeader context={t(strings.ask.context)} onBack={onBack}/><ScrollView showsVerticalScrollIndicator={false}><View style={{ width:'100%',maxWidth:1180,alignSelf:'center',paddingHorizontal:gutter,paddingBottom:40 }}>
+  return <View style={{ flex:1,backgroundColor:color.bg }}><PushHeader context={t(strings.ask.context)} onBack={onBack}/><ScrollView showsVerticalScrollIndicator={false}><View style={{ width:'100%',maxWidth:1180,alignSelf:'center',paddingHorizontal:gutter,paddingBottom:CLIPS_DOOR_CLEAR }}>
     <View style={{ paddingVertical:18,flexDirection:wide?'row':'column',justifyContent:'space-between',alignItems:wide?'flex-end':'flex-start',gap:14 }}><View style={{ flex:1 }}><Label size={10} colour={color.brand}>CHIVARGO STAYS</Label><Heading size={wide?30:25} style={{ marginTop:5 }}>{t(directoryCopy.title)}</Heading><Body size={14} colour={color.neutral700} style={{ marginTop:5,maxWidth:680 }}>{t(directoryCopy.subtitle)}</Body></View><View style={{ flexDirection:'row',gap:9,flexWrap:'wrap' }}><Pressable onPress={onMyStays} style={{ minHeight:44,paddingHorizontal:16,borderRadius:14,borderWidth:1,borderColor:color.brand,backgroundColor:color.brand,flexDirection:'row',alignItems:'center',gap:7 }}><BedDouble size={18} color="#fff"/><Label size={10} colour="#fff">{t(directoryCopy.myStays)}</Label></Pressable><Pressable onPress={onOpenTours} style={{ minHeight:44,paddingHorizontal:16,borderRadius:14,borderWidth:1,borderColor:color.brand,backgroundColor:'#fff',flexDirection:'row',alignItems:'center',gap:7 }}><Compass size={18} color={color.brand}/><Label size={10} colour={color.brand}>{t(directoryCopy.tours)}</Label><ChevronRight size={16} color={color.brand}/></Pressable></View></View>
     <StaySearchBar propertyName={query} onPropertyNameChange={(value)=>{setQuery(value);setAvailability(null);}} checkIn={checkIn} checkOut={checkOut} adults={adults} wide={wide} pickerOpen={pickerOpen} onCheckInChange={(value)=>{if(!value)return;setCheckIn(value);if(value>=checkOut)setNights(1);setAvailability(null);}} onCheckOutChange={(value)=>{const days=Math.round((Date.parse(`${value}T00:00:00Z`)-Date.parse(`${checkIn}T00:00:00Z`))/DAY_MS);if(days>0){setNights(days);setAvailability(null);}}} onToggleDates={()=>setPickerOpen((value)=>!value)} onCycleNights={()=>{setNights((value)=>value>=7?1:value+1);setAvailability(null);}} onCycleAdults={()=>setAdults((value)=>value>=4?1:value+1)} onSearch={()=>void searchAvailability()} searching={searching}/>
     {pickerOpen?<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap:8,paddingTop:10,paddingBottom:2 }}>{choices.map((day)=><Pressable key={day} onPress={()=>{setCheckIn(day);setAvailability(null);setPickerOpen(false);}} accessibilityRole="button" accessibilityState={{selected:day===checkIn}} style={{ paddingHorizontal:13,paddingVertical:9,borderRadius:999,backgroundColor:day===checkIn?color.brand:color.surface,borderWidth:1,borderColor:day===checkIn?color.brand:'#CFE7EE' }}><Body size={13} colour={day===checkIn?'#fff':color.text}>{dayLabel(day)} · {nights} {t({en:nights===1?'night':'nights',th:'คืน',zh:'晚'})}</Body></Pressable>)}</ScrollView>:null}

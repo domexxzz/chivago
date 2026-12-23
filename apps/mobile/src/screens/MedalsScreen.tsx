@@ -19,6 +19,7 @@ import { ledgerDate, strings, type MedalState } from '@chivago/core';
 import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, gutter, shadow } from '../theme/index.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { PushHeader, TravelHeroBackdrop } from '../components/Shell.tsx';
 import { ErrorState, LoadingState } from '../components/States.tsx';
@@ -227,7 +228,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 760,
     alignSelf: 'center',
-    paddingBottom: 36,
+    paddingBottom: CLIPS_DOOR_CLEAR,
   },
   hero: {
     marginHorizontal: gutter,

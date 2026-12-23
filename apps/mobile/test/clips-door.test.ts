@@ -1,13 +1,15 @@
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import { createElement as h } from 'react';
 
-import { CLIPS_DOOR_CLEAR, CLIPS_DOOR_RISE, raisesClipsDoor } from '../src/components/ClipsDoor.tsx';
+import { CLIPS_DOOR_CLEAR, CLIPS_DOOR_RISE } from '../src/components/ClipsDoor.tsx';
 import { NavigationRail } from '../src/components/Shell.tsx';
 import { TabBar } from '../src/components/TabBar.tsx';
 import { mount } from './interact.ts';
 
 const noop = () => {};
+const source = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const bar = (clips: { posting: boolean; onPress: () => void }, raised = true) =>
   mount(h(TabBar, { active: 'home', onChange: noop, onOpenLocalPicks: noop, clips, raised }));
 
@@ -36,12 +38,25 @@ describe('the button in the middle of the bar', () => {
     ui.unmount();
   });
 
-  test('it stands up over a page, and sits down inside the bar where it would cover one', () => {
-    for (const screen of ['home', 'map', 'quests', 'game', 'localPicks', 'community', 'creator', 'clips'] as const) {
-      assert.ok(raisesClipsDoor(screen), `${screen} leaves room for it`);
-    }
-    for (const screen of ['place', 'quest', 'concierge', 'miniGame', 'safety', 'clipNew', 'navigate'] as const) {
-      assert.equal(raisesClipsDoor(screen), false, `it would cover the foot of ${screen}`);
+  test('it stands up on every page, and only a live SOS sits it down', () => {
+    assert.match(source('App.tsx'), /raised=\{!sos\.alert\}/);
+  });
+
+  test('every page with the bar under it leaves room for it', () => {
+    const noBar = ['Onboarding', 'NavigateScreen', 'LoginScreen', 'RegisterScreen', 'ShopManageScreen', 'ClipComposerScreen'];
+    const nothingOnIt = ['ConnectAppScreen'];
+    const screens = [...source('App.tsx').matchAll(/from '\.\/src\/screens\/(\w+)\.tsx'/g)].map((m) => m[1]!);
+    assert.ok(screens.length > 40, `only ${screens.length} screens found`);
+    const without = screens
+      .filter((name) => !noBar.includes(name) && !nothingOnIt.includes(name))
+      .filter((name) => !/CLIPS_DOOR_CLEAR|\bfoot\b|SPARKS_FOOT|footUnder/.test(source(`src/screens/${name}.tsx`)));
+    assert.deepEqual(without, [], 'the button would cover the last line of these');
+  });
+
+  test('what is fixed at the foot of a page is lifted clear of it', () => {
+    const app = source('App.tsx');
+    for (const name of ['ConciergeScreen', 'MiniGameScreen']) {
+      assert.match(app, new RegExp(`<${name}[^>]*?foot=\\{wideShell \\|\\| sos\\.alert \\? 0 : CLIPS_DOOR_RISE\\}`), name);
     }
   });
 

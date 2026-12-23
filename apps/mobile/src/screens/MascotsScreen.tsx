@@ -19,6 +19,7 @@ import { mascotBeachUri } from '../api/photos.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, gutter, layout, radius, shadow } from '../theme/index.ts';
 import { gameRadius, gameRegion, gameShadow } from '@chivago/tokens';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { GameBar, Medal, Tray, TrayLine } from '../components/Game.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { IconButton } from '../components/Button.tsx';
@@ -193,7 +194,7 @@ export function MascotsScreen({
         <Body size={13} colour={color.neutral700}>{t(strings.mascots.note)}</Body>
       </View>
       <MascotGrid visited={visited} onOpen={onOpen} />
-      <View style={{ height: 36 }} />
+      <View style={{ height: CLIPS_DOOR_CLEAR }} />
     </ScrollView>
   );
 }

@@ -25,6 +25,7 @@ import QRCode from 'react-native-qrcode-svg';
 import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, currencyTone, font, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { Button } from '../components/Button.tsx';
 import { PushHeader } from '../components/Shell.tsx';
@@ -258,7 +259,7 @@ export function MarketScreen({
             </View>
           ) : null}
 
-          <View style={{ height: 32 }} />
+          <View style={{ height: CLIPS_DOOR_CLEAR }} />
         </ScrollView>
       ) : (
         <MyVouchersTab
@@ -462,7 +463,7 @@ function MyVouchersTab({
 
   return (
     <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }}>
-      <View style={{ paddingHorizontal: gutter, paddingTop: 12, paddingBottom: 24 }}>
+      <View style={{ paddingHorizontal: gutter, paddingTop: 12, paddingBottom: CLIPS_DOOR_CLEAR }}>
         {activeVouchers.length > 0 ? (
           <View style={{ marginBottom: 24 }}>
             <Label size={11} tracking={0.14} colour={color.accent700} style={{ marginBottom: 12 }}>

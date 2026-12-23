@@ -30,6 +30,7 @@ import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, gutter, layout, radius, shadow } from '../theme/index.ts';
 import { gameRadius, gameShadow } from '@chivago/tokens';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { Button } from '../components/Button.tsx';
 import { PushHeader } from '../components/Shell.tsx';
@@ -60,7 +61,7 @@ export function FindPartyScreen({
   const data = board.data;
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={{ width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
+    <ScrollView style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={{ width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: CLIPS_DOOR_CLEAR }} showsVerticalScrollIndicator={false}>
       <PushHeader context={t({ en: 'Find a party', th: 'หาปาร์ตี้', zh: '寻找队伍' })} onBack={onBack} />
 
       {board.error ? <ErrorState message={board.error} onRetry={board.reload} /> : null}

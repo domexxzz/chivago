@@ -16,7 +16,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Play, Plus } from 'lucide-react-native';
 
 import { t } from '../i18n/locale.ts';
-import type { ScreenKey } from '../state/store.tsx';
 import { POST_A_SPARK, WATCH_SPARKS } from '../clips/names.ts';
 import { color, platformShadow } from '../theme/index.ts';
 import { Label } from './Type.tsx';
@@ -24,23 +23,23 @@ import { DIP, DISC, RISE } from './tab-bar-shape.ts';
 
 const BLUE = '#005BBB';
 const PRESSED = '#004A99';
-/** Across the button where it sits inside a straight bar, over its word. */
+/** Across the button where it sits inside a straight bar, over its word: during a live SOS. */
 const SEATED = 38;
 
 /** From the foot of the page, which runs on under the dip, to the top of the button standing in it. */
 export const CLIPS_DOOR_RISE = RISE + DIP;
-/** What a page under it leaves empty at its foot, so the last line can be scrolled clear. */
-export const CLIPS_DOOR_CLEAR = CLIPS_DOOR_RISE + 16;
-
 /**
- * The screens it stands up over. A list of where it does, not of where it does
- * not: a new screen with a Pay button at its foot must not find this on top.
- * The map is on it (owner's call, 22 December: the seated button looked like
- * another app's); its sheet grows by `CLIPS_DOOR_RISE` so the card of a tapped
- * pin is still all above the button.
+ * What a page under it leaves empty at its foot, so the last line can be
+ * scrolled clear.
+ *
+ * IT STANDS UP ON EVERY PAGE (owner's call, 23 December: seated on some and
+ * standing on others, it looked like two apps), so every page with the bar
+ * under it owes this room. One that scrolls ends in `CLIPS_DOOR_CLEAR`; one
+ * with something fixed at its foot - the concierge's text box, a mini-game,
+ * the map's sheet - lifts it by `CLIPS_DOOR_RISE`. `test/clips-door.test.ts`
+ * fails a new screen that does neither.
  */
-const OVER: ReadonlySet<ScreenKey> = new Set<ScreenKey>(['home', 'map', 'quests', 'game', 'localPicks', 'community', 'creator', 'clips']);
-export const raisesClipsDoor = (screen: ScreenKey): boolean => OVER.has(screen);
+export const CLIPS_DOOR_CLEAR = CLIPS_DOOR_RISE + 16;
 
 export interface ClipsWay {
   /** The clips are on screen, so the button is for posting one. */

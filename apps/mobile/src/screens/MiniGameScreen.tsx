@@ -58,12 +58,17 @@ const inBrowser = Platform.OS === 'web'
   && typeof document !== 'undefined'
   && typeof window !== 'undefined';
 
-export function MiniGameScreen({ gameKey, onBack }: { gameKey: string; onBack: () => void }) {
+export function MiniGameScreen({ gameKey, onBack, foot = 0 }: {
+  gameKey: string;
+  onBack: () => void;
+  /** What the raised Sparks button covers at the foot of the page. A game has controls down there, so it ends above it. */
+  foot?: number;
+}) {
   const game = miniGame(gameKey);
   const locale = useLocale();
 
   return (
-    <View style={{ flex: 1, backgroundColor: color.bg }}>
+    <View style={{ flex: 1, backgroundColor: color.bg, paddingBottom: foot }}>
       <PushHeader
         context={t({ en: 'MINI GAME', th: 'มินิเกม', zh: '小游戏' })}
         onBack={onBack}

@@ -11,6 +11,7 @@ import type { SosAlertRecord } from '../api/client.ts';
 import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, gutter, layout, motion, onFill, radius, shadow } from '../theme/index.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label, Thai } from '../components/Type.tsx';
 import { Button, IconButton } from '../components/Button.tsx';
 import { ErrorState, LoadingState } from '../components/States.tsx';
@@ -128,7 +129,7 @@ export function SafetyScreen({
         <Body size={13} colour={color.neutral700}>{strings.safety.antiScamFooter.en}</Body>
         <Thai always size={11} style={{ marginTop: 6 }}>{strings.safety.antiScamFooter.th}</Thai>
       </View>
-      <View style={{ height: 24 }} />
+      <View style={{ height: CLIPS_DOOR_CLEAR }} />
     </ScrollView>
   );
 }

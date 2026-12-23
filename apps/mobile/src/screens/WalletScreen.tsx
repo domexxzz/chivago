@@ -39,6 +39,7 @@ import { api, type InboxItem } from '../api/client.ts';
 import { STAGE_LABEL } from './CompanionHome.tsx';
 import { useAsync } from '../state/store.tsx';
 import { color, currencyTone, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { AccentNumeral, Body, Heading, Label } from '../components/Type.tsx';
 import { Creature } from '../components/Creature.tsx';
 import { Button } from '../components/Button.tsx';
@@ -158,7 +159,7 @@ export function WalletScreen({
           together and drops under them; below 780 everything stacks, in the
           order a thumb reads it.
         */
-        <View style={{ width: '100%', maxWidth: 1440, alignSelf: 'center', paddingBottom: 40 }}>
+        <View style={{ width: '100%', maxWidth: 1440, alignSelf: 'center', paddingBottom: CLIPS_DOOR_CLEAR }}>
           <View
             style={{
               flexDirection: three ? 'row' : 'column',

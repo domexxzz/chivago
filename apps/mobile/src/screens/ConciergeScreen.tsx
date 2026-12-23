@@ -89,7 +89,7 @@ function turnsFromHistory(messages: HistoryMessage[]): Turn[] {
 }
 
 export function ConciergeScreen({
-  onBack, onOpenMap, onOpenPlace, onShowOnMap, onShowRecommendationsOnMap, onNavigatePlace, onAction,
+  onBack, onOpenMap, onOpenPlace, onShowOnMap, onShowRecommendationsOnMap, onNavigatePlace, onAction, foot = 0,
 }: {
   onBack?: () => void;
   onOpenMap: () => void;
@@ -98,6 +98,8 @@ export function ConciergeScreen({
   onShowRecommendationsOnMap?: (places: ScoredPlace[]) => void;
   onNavigatePlace?: (place: ScoredPlace) => void;
   onAction: (action: NonNullable<Reply['action']>) => void;
+  /** What the raised Sparks button covers at the foot of the page. The composer cannot be scrolled clear, so it stands above it. */
+  foot?: number;
 }) {
   const places = useAsync(() => api.places(), []);
   const area = useArea();
@@ -289,7 +291,7 @@ export function ConciergeScreen({
         ))}
       </ScrollView>
 
-      <Composer value={draft} onChange={setDraft} onSend={() => ask(draft)} busy={waiting || historyLoading || clearing} />
+      <Composer value={draft} onChange={setDraft} onSend={() => ask(draft)} busy={waiting || historyLoading || clearing} foot={foot} />
 
       <ClearChatModal
         visible={clearModalVisible}
@@ -769,8 +771,8 @@ const ACTION_LABEL: Record<NonNullable<Reply['action']>, Bilingual> = {
 };
 
 function Composer({
-  value, onChange, onSend, busy,
-}: { value: string; onChange: (v: string) => void; onSend: () => void; busy: boolean }) {
+  value, onChange, onSend, busy, foot,
+}: { value: string; onChange: (v: string) => void; onSend: () => void; busy: boolean; foot: number }) {
   return (
     <View
       style={{
@@ -778,7 +780,8 @@ function Composer({
         alignItems: 'center',
         gap: 10,
         paddingHorizontal: gutter,
-        paddingVertical: 10,
+        paddingTop: 10,
+        paddingBottom: Math.max(10, foot + 4),
         borderTopWidth: 1,
         borderTopColor: '#DCEFF5',
         backgroundColor: '#F7FFFF',

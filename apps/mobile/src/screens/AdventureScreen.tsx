@@ -15,6 +15,7 @@ import { useAsync } from '../state/store.tsx';
 import { locationOff } from '../state/server-config.ts';
 import { t } from '../i18n/locale.ts';
 import { gutter, shadow } from '../theme/index.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/States.tsx';
 import { SamuiMap } from '../components/SamuiMap.tsx';
@@ -380,7 +381,7 @@ function RewardStat({ value, label }: { value: string; label: string }) { return
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#EFFBFE' },
-  page: { width: '100%', maxWidth: 1120, alignSelf: 'center', paddingHorizontal: gutter, paddingTop: 14, paddingBottom: 44 },
+  page: { width: '100%', maxWidth: 1120, alignSelf: 'center', paddingHorizontal: gutter, paddingTop: 14, paddingBottom: CLIPS_DOOR_CLEAR },
   topBar: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
   back: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBEAF2', alignItems: 'center', justifyContent: 'center', ...shadow.sm },
   hero: { minHeight: 330, borderRadius: 28, overflow: 'hidden', justifyContent: 'flex-end', ...shadow.card },

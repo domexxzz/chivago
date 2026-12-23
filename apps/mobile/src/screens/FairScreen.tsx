@@ -17,6 +17,7 @@ import { ExternalLink, MapPin, Search, X } from 'lucide-react-native';
 import {
   fairLots, fairOrderUrl, fairsIn, isOrderLink, searchFair, strings, type Fair, type FairLot,
 } from '@chivago/core';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Button } from '../components/Button.tsx';
 import { PushHeader } from '../components/Shell.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
@@ -78,7 +79,7 @@ export function FairScreen({ onBack, onShowOnMap, initialView = ALL_OF_THE_FAIR,
   return (
     <ScrollView style={{ flex: 1, backgroundColor: color.bg }} keyboardShouldPersistTaps="handled">
       <PushHeader context={t(strings.fair.kicker)} onBack={onBack} />
-      <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: 32 }}>
+      <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: CLIPS_DOOR_CLEAR }}>
         <Heading size={26} tracking={-0.4}>{t(fair.name)}</Heading>
         {fair.example ? (
           <Label size={10} tracking={0.12} colour={color.accent2} style={{ marginTop: 6 }}>{t(strings.fair.example)}</Label>

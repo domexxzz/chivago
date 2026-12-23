@@ -33,6 +33,7 @@ import {
 import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, gutter, layout, radius, shadow } from '../theme/index.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { CreatureScene, type PetGestureAction } from '../components/CreatureScene.tsx';
 import { ErrorState, LoadingState } from '../components/States.tsx';
@@ -198,7 +199,7 @@ export function CompanionHomeScreen({
         Two actions, and both are things you do outdoors. The reference has
         three buttons that all resolve inside the app; these leave it.
       */}
-      <View style={{ marginTop: 24, marginBottom: 32, paddingHorizontal: gutter, gap: 10 }}>
+      <View style={{ marginTop: 24, marginBottom: CLIPS_DOOR_CLEAR, paddingHorizontal: gutter, gap: 10 }}>
         {habitat ? (
           <Action
             label="Go there"

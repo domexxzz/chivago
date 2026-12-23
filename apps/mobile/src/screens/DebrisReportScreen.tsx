@@ -29,6 +29,7 @@ import {
 import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, gutter, radius, shadow } from '../theme/index.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { Button } from '../components/Button.tsx';
 import { PushHeader } from '../components/Shell.tsx';
@@ -171,7 +172,7 @@ export function DebrisReportScreen({ onBack, onToast }: { onBack: () => void; on
   return (
     <View style={{ flex: 1, backgroundColor: color.bg }}>
       <PushHeader context={t({ en: 'Report washed-up rubbish', th: 'รายงานขยะที่ลอยมาติดหาด', zh: '报告冲上岸的垃圾' })} onBack={onBack} />
-      <ScrollView contentContainerStyle={{ padding: gutter, paddingBottom: 48, gap: 14, width: '100%', maxWidth: 640, alignSelf: 'center' }}>
+      <ScrollView contentContainerStyle={{ padding: gutter, paddingBottom: CLIPS_DOOR_CLEAR, gap: 14, width: '100%', maxWidth: 640, alignSelf: 'center' }}>
         {stage.kind === 'start' ? (
           <Start busy={busy} onCapture={() => void capture()} reports={mine.data?.reports ?? []} />
         ) : stage.kind === 'questions' ? (

@@ -31,6 +31,7 @@ const SECTIONS: Record<Exclude<StaySection, 'desk'>, () => React.ReactElement | 
   reports: ReportsSection,
   settings: SettingsSection,
 };
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { PromoteChecklist } from '../components/PromoteChecklist.tsx';
 import type { PromoteProfile } from '@chivago/core';
 import { PushHeader } from '../components/Shell.tsx';
@@ -293,7 +294,7 @@ export function StayDeskScreen({ onBack, onOpenAccount, onPromote }: {
       */}
       <ScrollView
         contentContainerStyle={{
-          padding: gutter, gap: gutter, paddingBottom: 48,
+          padding: gutter, gap: gutter, paddingBottom: CLIPS_DOOR_CLEAR,
           width: '100%', maxWidth: DESK_WIDTH, alignSelf: 'center',
         }}
       >

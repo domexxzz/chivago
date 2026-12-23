@@ -17,6 +17,7 @@ import { api } from '../api/client.ts';
 import { useAsync, useToast } from '../state/store.tsx';
 import { color, gutter, radius, shadow } from '../theme/index.ts';
 import { gameRadius, gameRegion, gameShadow } from '@chivago/tokens';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { IconButton } from '../components/Button.tsx';
 import { OceanBackdrop } from '../components/Shell.tsx';
@@ -102,7 +103,7 @@ export function MascotRoomScreen({ code, onBack }: { code: string; onBack: () =>
           {`${t(strings.mascots.drawnFrom)}: ${t(BASIS_LABEL[mascot.basis])}`}
         </Label>
       </View>
-      <View style={{ height: 36 }} />
+      <View style={{ height: CLIPS_DOOR_CLEAR }} />
     </ScrollView>
   );
 }

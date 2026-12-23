@@ -38,6 +38,7 @@ import {
 import { useAsync } from '../state/store.tsx';
 import { color, gutter, radius, shadow } from '../theme/index.ts';
 import { gameRadius, gameShadow, gameTray } from '@chivago/tokens';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { GameBar, Tray, TrayLine } from '../components/Game.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { Button, IconButton } from '../components/Button.tsx';
@@ -1032,7 +1033,7 @@ export function SummonScreen({ onBack }: { onBack: () => void }) {
           : (guide.data?.fashion ?? []).map((card) => <FashionCardView key={card.key} card={card} />)}
       </View>
 
-      <View style={{ paddingHorizontal: gutter, paddingBottom: 40, gap: 10 }}>
+      <View style={{ paddingHorizontal: gutter, paddingBottom: CLIPS_DOOR_CLEAR, gap: 10 }}>
         <Heading size={16}>{t({ en: 'Gacha History', th: 'ประวัติการสุ่ม', zh: '抽取记录' })}</Heading>
         {(history.data?.summons ?? []).slice(0, 20).map((entry) => (
           <View key={entry.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 11, borderRadius: 16, borderWidth: 1, borderColor: '#A9D5E2', backgroundColor: 'rgba(255,255,255,0.9)' }}>

@@ -18,6 +18,7 @@ import { ScrollView, View } from 'react-native';
 import { Ship } from 'lucide-react-native';
 import { BOAT_STATUS_WORDS, type RegisteredBoat } from '@chivago/core';
 import { api, type BoatForm as BoatFormValues } from '../api/client.ts';
+import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { PushHeader } from '../components/Shell.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
 import { Button } from '../components/Button.tsx';
@@ -71,7 +72,7 @@ export function BoatDeskScreen({ onBack, onToast }: {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: color.bg }} keyboardShouldPersistTaps="handled">
         <PushHeader context={title} onBack={onBack} />
-        <View style={{ paddingHorizontal: gutter, paddingTop: 8, paddingBottom: 48, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
+        <View style={{ paddingHorizontal: gutter, paddingTop: 8, paddingBottom: CLIPS_DOOR_CLEAR, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
           <DeskThread
             travellerId={chatWith.travellerId}
             guestName={chatWith.guestName}
@@ -86,7 +87,7 @@ export function BoatDeskScreen({ onBack, onToast }: {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: color.bg }} keyboardShouldPersistTaps="handled">
       <PushHeader context={title} onBack={onBack} />
-      <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: 48, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
+      <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: CLIPS_DOOR_CLEAR, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Ship size={24} color={color.brand} strokeWidth={2.2} />
           <Heading size={24} tracking={-0.3} style={{ flex: 1 }}>{boat?.name ?? title}</Heading>
