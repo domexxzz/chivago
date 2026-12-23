@@ -3,7 +3,7 @@
 import React from 'react';
 import { Animated, Image, Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { AlertTriangle, Bell, ChevronLeft, ChevronRight, Phone, ShieldCheck } from 'lucide-react-native';
-import chivagoLogo from '../../assets/chivago-logo.png';
+import chivagoLogo from '../../assets/chivago-logo.webp';
 import {
   EMERGENCY_AS_OF, emergencyNear, greetingFor, strings, type ShieldService,
 } from '@chivago/core';

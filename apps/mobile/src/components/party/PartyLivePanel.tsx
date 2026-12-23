@@ -12,7 +12,7 @@ import { Body, Heading, Label } from '../Type.tsx';
 import { Button } from '../Button.tsx';
 import { SamuiMap } from '../SamuiMap.tsx';
 import { useArea } from '../../state/area.ts';
-import coastalWatchHero from '../../../assets/coastal-watch-party-hero-v1.png';
+import coastalWatchHero from '../../../assets/coastal-watch-party-hero-v1.webp';
 
 const panel: StyleProp<ViewStyle> = [shadow.card, { marginHorizontal: gutter, marginTop: 14, padding: 16, borderRadius: 20, backgroundColor: color.surface }];
 

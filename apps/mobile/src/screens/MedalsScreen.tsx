@@ -24,13 +24,13 @@ import { Body, Heading, Label } from '../components/Type.tsx';
 import { PushHeader, TravelHeroBackdrop } from '../components/Shell.tsx';
 import { ErrorState, LoadingState } from '../components/States.tsx';
 import { t } from '../i18n/locale.ts';
-import firstStepsArt from '../../assets/medal-first-steps-v1.png';
-import explorerArt from '../../assets/medal-explorer-v1.png';
-import samuiCoastArt from '../../assets/medal-samui-coast-v1.png';
-import forestWaterArt from '../../assets/medal-forest-water-v1.png';
-import allSamuiArt from '../../assets/medal-all-samui-v1.png';
-import allCampusArt from '../../assets/medal-all-campus-v1.png';
-import hopperArt from '../../assets/medal-hopper-v1.png';
+import firstStepsArt from '../../assets/medal-first-steps-v1.webp';
+import explorerArt from '../../assets/medal-explorer-v1.webp';
+import samuiCoastArt from '../../assets/medal-samui-coast-v1.webp';
+import forestWaterArt from '../../assets/medal-forest-water-v1.webp';
+import allSamuiArt from '../../assets/medal-all-samui-v1.webp';
+import allCampusArt from '../../assets/medal-all-campus-v1.webp';
+import hopperArt from '../../assets/medal-hopper-v1.webp';
 
 const MEDAL_ART: Record<string, ImageSourcePropType> = {
   'first-steps': firstStepsArt,

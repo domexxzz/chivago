@@ -29,8 +29,8 @@ export type { TabKey } from '../state/store.tsx';
 import type { TabKey } from '../state/store.tsx';
 import { t } from '../i18n/locale.ts';
 import { useArea } from '../state/area.ts';
-import travelHero from '../../assets/chivago-travel-hero-v2.png';
-import aiGuideRobot from '../../assets/chivargo-ai-robot-v1.png';
+import travelHero from '../../assets/chivago-travel-hero-v2.webp';
+import aiGuideRobot from '../../assets/chivargo-ai-robot-v1.webp';
 /*
   THE RAIL DRAWS THE DRAWN PACK AGAIN, at the owner's request (21 December),
   as the door row on Home does.

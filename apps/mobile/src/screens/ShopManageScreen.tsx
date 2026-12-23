@@ -18,8 +18,8 @@ import { categoryForBusinessType } from '../operator/business.ts';
 import { AccommodationPartnerDashboard } from './shop-manage/AccommodationPartnerDashboard.tsx';
 import { ShopReviewsManager } from './shop-manage/ShopReviewsManager.tsx';
 import { blue, button, inputStyle } from './shop-manage/styles.ts';
-import chivarGoLogo from '../../assets/chivago-color-logo.png';
-import restaurantPreview from '../../assets/operator-restaurant-preview-v1.jpg';
+import chivarGoLogo from '../../assets/chivago-color-logo.webp';
+import restaurantPreview from '../../assets/operator-restaurant-preview-v1.webp';
 
 type ShopManageForm = ShopInput & Pick<Shop, 'guideStatus' | 'guideProfilePhotoUrl'>;
 const BUSINESS_TYPE_LABELS: Record<OperatorBusinessType, { en: string; th: string; zh: string }> = {

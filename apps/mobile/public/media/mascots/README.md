@@ -8,7 +8,7 @@ claim about the animals of Koh Sichang.** That sentence ships on the card.
 | --- | --- | --- |
 | `changchang.glb` | the small build: vertex-coloured, no textures — 39,726 triangles, 19,630 vertices | 771 KB |
 | `changchang-detailed.glb` | the full build: base colour, normal and metallic-roughness maps — 149,992 triangles, 155,527 vertices; quantised + `EXT_meshopt_compression` | 3.2 MB (2.9 MB gzipped) |
-| `changchang-greeting.png` | the detailed model rendered face-on, waving; 626 × 760, alpha trimmed to the character | 538 KB |
+| `changchang-greeting.webp` | the detailed model rendered face-on, waving; 625 × 760, alpha trimmed to the character | 79 KB |
 | `changchang-mark.png` | the same render at 181 × 220, for a row or a chip | 61 KB |
 
 `GreeterScene` decides which build a machine is sent: everyone gets the

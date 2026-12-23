@@ -19,7 +19,7 @@ import type { NavDestination } from '../navigation/session.ts';
 import { photoUri } from '../api/photos.ts';
 import { t } from '../i18n/locale.ts';
 import { RiseRows } from '../components/motion/RiseIn.tsx';
-import sinraniBadminton from '../../assets/sinrani-badminton-local-pick.png';
+import sinraniBadminton from '../../assets/sinrani-badminton-local-pick.webp';
 import { countTap } from './local-picks/count-tap.ts';
 import { PickSections, pickMatches, type PickSection } from './local-picks/PickList.tsx';
 import { ViewTabs, type LocalPicksView } from './local-picks/ViewTabs.tsx';

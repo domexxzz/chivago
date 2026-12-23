@@ -32,7 +32,7 @@ import { ErrorState, SkeletonList } from '../components/States.tsx';
 import { t } from '../i18n/locale.ts';
 import { useHere } from '../state/here.ts';
 import { photoUri } from '../api/photos.ts';
-import aiGuideRobot from '../../assets/chivargo-ai-robot-v1.png';
+import aiGuideRobot from '../../assets/chivargo-ai-robot-v1.webp';
 
 interface Turn {
   id: number;

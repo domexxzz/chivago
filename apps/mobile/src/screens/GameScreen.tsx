@@ -40,8 +40,8 @@
 import React from 'react';
 import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { Backpack, ChevronRight, PawPrint, Shirt, type LucideIcon } from 'lucide-react-native';
-import collectFriends from '../../assets/collect-travel-friends-v1.png';
-import chivagoLogo from '../../assets/chivago-logo.png';
+import collectFriends from '../../assets/collect-travel-friends-v1.webp';
+import chivagoLogo from '../../assets/chivago-logo.webp';
 import {
   collectionSummary, strings,
   type Companion, type Progression,

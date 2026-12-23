@@ -93,16 +93,20 @@ const square = (out, size, inset, backdrop = '#00000000') => {
   console.log(`${out}: ${size}px, ${(fs.statSync(out).size / 1024).toFixed(1)} KB`);
 };
 
-/** The full lockup, scaled to a width. */
+/**
+ * The full lockup, scaled to a width. The two the app bundles are WebP, a
+ * fifth of the PNG's weight; the quality is `lighten-pictures.py`'s.
+ */
 const lockup = (out, width) => {
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  ff(['-i', SRC, '-vf', `scale=${width}:-1:flags=lanczos`, '-frames:v', '1', out]);
+  const webp = out.endsWith('.webp') ? ['-c:v', 'libwebp', '-quality', '86', '-compression_level', '6'] : [];
+  ff(['-i', SRC, '-vf', `scale=${width}:-1:flags=lanczos`, ...webp, '-frames:v', '1', out]);
   const { w, h } = sizeOf(out);
   console.log(`${out}: ${w} x ${h}, ${(fs.statSync(out).size / 1024).toFixed(1)} KB`);
 };
 
-lockup(path.join(ROOT, 'assets/chivago-logo.png'), 1035);
-lockup(path.join(ROOT, 'assets/chivago-color-logo.png'), 1035);
+lockup(path.join(ROOT, 'assets/chivago-logo.webp'), 1035);
+lockup(path.join(ROOT, 'assets/chivago-color-logo.webp'), 1035);
 lockup(path.join(ROOT, 'public/media/brand/chivago-logo.png'), 1035);
 
 // 0.86 matches the inset the replaced icons used; the maskable one keeps

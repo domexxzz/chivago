@@ -14,8 +14,8 @@ Both need `ffmpeg` on the machine and nothing else.
 
 | File | What it holds |
 | --- | --- |
-| `assets/chivago-logo.png` | the full lockup, 1035 × 814, transparent |
-| `assets/chivago-color-logo.png` | the same lockup; the auth screens import this name |
+| `assets/chivago-logo.webp` | the full lockup, 1035 × 814, transparent |
+| `assets/chivago-color-logo.webp` | the same lockup; the auth screens import this name |
 | `public/media/brand/chivago-logo.png` | the same lockup, for the web origin |
 | `public/icons/icon-512.png`, `icon-192.png` | the CG mark alone, transparent, 86% inset |
 | `public/icons/favicon-32.png` | the mark at 94% inset — small sizes want less margin |

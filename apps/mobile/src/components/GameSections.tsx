@@ -10,9 +10,9 @@ import { Image, Pressable, View, useWindowDimensions, type ImageSourcePropType }
 import { strings } from '@chivago/core';
 
 import collectTabIcon from '../../assets/menu/menu-my-backpack-v2.png';
-import gamesTabIcon from '../../assets/party/05-game-controller.png';
-import questsTabIcon from '../../assets/party/03-quest-scroll.png';
-import partyTabIcon from '../../assets/party/04-party-group.png';
+import gamesTabIcon from '../../assets/party/05-game-controller.webp';
+import questsTabIcon from '../../assets/party/03-quest-scroll.webp';
+import partyTabIcon from '../../assets/party/04-party-group.webp';
 import { areaWords } from '../i18n/area-words.ts';
 import { t } from '../i18n/locale.ts';
 import { useArea } from '../state/area.ts';

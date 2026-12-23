@@ -67,9 +67,9 @@ import {
   finishGoogleSignIn, googleFailureMessage, googleSignInAvailable, insideAppBrowser,
   startGoogleSignIn,
 } from '../api/google-signin.ts';
-import chivagoColorLogo from '../../assets/chivago-color-logo.png';
-import authTropicalFooter from '../../assets/auth-tropical-footer-v1.png';
-import authIslandHero from '../../assets/auth-island-hero.png';
+import chivagoColorLogo from '../../assets/chivago-color-logo.webp';
+import authTropicalFooter from '../../assets/auth-tropical-footer-v1.webp';
+import authIslandHero from '../../assets/auth-island-hero.webp';
 import { api, type OperatorBusinessType } from '../api/client.ts';
 import { looksLikeOperatorCredentials, openOperatorConsole } from '../api/operator-console.ts';
 import { adoptKey } from '../api/account.ts';

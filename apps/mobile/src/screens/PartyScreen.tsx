@@ -37,9 +37,9 @@ import { useRequireAccount } from '../components/GuestActionGate.tsx';
 import { PartyLivePanel, TripSummaryCard } from '../components/party/PartyLivePanel.tsx';
 import { PartyQuestStatusCard } from '../components/party/PartyHub.tsx';
 import { stopPartyBackgroundLocation } from '../location/party-background.ts';
-import travelPartyIcon from '../../assets/party/01-travel-map-pin.png';
-import questPartyIcon from '../../assets/party/03-quest-scroll.png';
-import qrJoinIcon from '../../assets/party/12-qr-join-illustration.png';
+import travelPartyIcon from '../../assets/party/01-travel-map-pin.webp';
+import questPartyIcon from '../../assets/party/03-quest-scroll.webp';
+import qrJoinIcon from '../../assets/party/12-qr-join-illustration.webp';
 
 /** Provinces open today. Two, and the passport says so on its own screen. */
 const OPEN_PROVINCES = 2;

@@ -16,15 +16,15 @@ import {
   type ScoredPlace,
 } from '@chivago/core';
 
-import partyHero from '../../../assets/party-adventure-hero-v1.png';
-import coastalWatchHero from '../../../assets/coastal-watch-party-hero-v1.png';
-import travelPartyIcon from '../../../assets/party/01-travel-map-pin.png';
-import questPartyIcon from '../../../assets/party/03-quest-scroll.png';
-import partyGroupIcon from '../../../assets/party/04-party-group.png';
-import trophyIcon from '../../../assets/party/07-trophy.png';
-import starIcon from '../../../assets/party/08-star-points.png';
-import qrJoinIcon from '../../../assets/party/12-qr-join-illustration.png';
-import islandMapIcon from '../../../assets/party/17-island-map.png';
+import partyHero from '../../../assets/party-adventure-hero-v1.webp';
+import coastalWatchHero from '../../../assets/coastal-watch-party-hero-v1.webp';
+import travelPartyIcon from '../../../assets/party/01-travel-map-pin.webp';
+import questPartyIcon from '../../../assets/party/03-quest-scroll.webp';
+import partyGroupIcon from '../../../assets/party/04-party-group.webp';
+import trophyIcon from '../../../assets/party/07-trophy.webp';
+import starIcon from '../../../assets/party/08-star-points.webp';
+import qrJoinIcon from '../../../assets/party/12-qr-join-illustration.webp';
+import islandMapIcon from '../../../assets/party/17-island-map.webp';
 import { api, type Result } from '../../api/client.ts';
 import { useAuthedImage } from '../../api/authed-image.ts';
 import { useAsync } from '../../state/store.tsx';

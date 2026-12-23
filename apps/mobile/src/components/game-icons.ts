@@ -1,7 +1,7 @@
 import type { ImageSourcePropType } from 'react-native';
 
 import secretRecipeLogo from '../../assets/game-secret-recipe-logo.png';
-import trashHeroLogo from '../../assets/trash-hero-logo.png';
+import trashHeroLogo from '../../assets/trash-hero-logo.webp';
 import trueFrameLogo from '../../assets/game-true-frame-logo.png';
 import type { MiniGameKey } from '../games/index.ts';
 
