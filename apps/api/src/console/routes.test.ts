@@ -878,6 +878,50 @@ describe('signing in is metered', () => {
     __resetLoginAttemptsForTests();
   });
 
+  test('behind Cloudflare the meter is on the address Cloudflare saw', async () => {
+    const { __resetLoginAttemptsForTests } = await import('./routes.ts');
+    __resetLoginAttemptsForTests();
+    const statuses: number[] = [];
+    for (let i = 0; i < 11; i += 1) {
+      const res = await app.request('/login', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          'cf-connecting-ip': '203.0.113.52', 'x-forwarded-for': `198.51.100.${i}, 203.0.113.52`,
+        },
+        body: new URLSearchParams({ key: 'chv_WRONG-WRONG-WRONG-WRONG', reviewer: 'x' }),
+      });
+      statuses.push(res.status);
+    }
+    assert.deepEqual(statuses, [...Array(10).fill(401), 429]);
+    __resetLoginAttemptsForTests();
+  });
+
+  test('attempts sent all at once are counted one by one', async () => {
+    const { __resetLoginAttemptsForTests } = await import('./routes.ts');
+    __resetLoginAttemptsForTests();
+    const answers = await Promise.all(Array.from({ length: 13 }, () => app.request('/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', 'cf-connecting-ip': '203.0.113.53' },
+      body: new URLSearchParams({ key: 'chv_WRONG-WRONG-WRONG-WRONG', reviewer: 'x' }),
+    })));
+    assert.deepEqual(answers.map((res) => res.status).sort(), [...Array(10).fill(401), 429, 429, 429]);
+    __resetLoginAttemptsForTests();
+  });
+
+  test('a form far bigger than any real one is refused before it is read', async () => {
+    const { __resetLoginAttemptsForTests } = await import('./routes.ts');
+    __resetLoginAttemptsForTests();
+    for (const path of ['/login', '/apply', '/apply-buyer']) {
+      const res = await app.request(path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: `note=${'a'.repeat(256 * 1024)}`,
+      });
+      assert.equal(res.status, 413, path);
+    }
+  });
+
   test('a different address is not affected', async () => {
     const { __resetLoginAttemptsForTests } = await import('./routes.ts');
     __resetLoginAttemptsForTests();

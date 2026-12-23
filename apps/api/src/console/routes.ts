@@ -7,6 +7,7 @@
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 
 import type { DB } from '../db.ts';
 import { MODERNIST_CSS } from './stylesheet.ts';
@@ -119,6 +120,7 @@ import {
   reconcile, reviewDeclared,
   type ActivityFacts, type KpiMeasure, type Placement,
 } from '@chivago/core';
+import { clientAddress } from '../client-address.ts';
 import { flaggedModerators, moderatorWatch } from '../moderator-watch.ts';
 import { mediaBytes } from '../media-store.ts';
 import { isModerationReasonKey } from '@chivago/core';
@@ -159,15 +161,18 @@ const csrfValid = (session: HostSession, submitted: unknown): boolean => {
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 };
 
+/**
+ * The three forms a stranger can send are a few short fields. They are read
+ * before the attempt is counted, so what is read has a ceiling.
+ */
+const publicForm = bodyLimit({
+  maxSize: 256 * 1024,
+  onError: (c) => c.text('ข้อมูลที่ส่งมาใหญ่เกินไป · That form is too large.', 413),
+});
+
 const LOGIN_ATTEMPTS_PER_WINDOW = Number(process.env.CHIVAGO_LOGIN_ATTEMPTS ?? 10);
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const loginAttempts = new Map<string, number[]>();
-
-function clientAddress(c: { req: { header: (n: string) => string | undefined } }): string {
-  const forwarded = c.req.header('x-forwarded-for');
-  if (forwarded) return forwarded.split(',')[0]!.trim();
-  return c.req.header('x-real-ip') ?? 'local';
-}
 
 /**
  * FAILED attempts are what is counted. A reviewer who signs in every morning
@@ -428,16 +433,20 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
 
   app.get('/login', (c) => c.html(loginPage(localeFor(c))));
 
-  app.post('/login', async (c) => {
+  app.post('/login', publicForm, async (c) => {
     // Every attempt costs a scrypt derivation PER HOST (the check is
     // timing-uniform on purpose), so an unmetered login form was a CPU
     // denial-of-service that needed no key at all. Ten tries a quarter hour
     // is more than any person mistyping a 20-character key needs.
+    //
+    // The form is read BEFORE the count is, here and in both forms below:
+    // waiting between looking at the count and adding to it let attempts
+    // that arrived together all pass as the first.
+    const form = await c.req.parseBody();
     const address = clientAddress(c);
     if (loginBlocked(address)) {
       return c.text('Too many sign-in attempts from this connection. Try again in 15 minutes.', 429);
     }
-    const form = await c.req.parseBody();
     const key = String(form.key ?? '').trim();
     const username = String(form.username ?? '').trim() || null;
     const requestedNext = String(form.next ?? '').trim();
@@ -492,11 +501,12 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
 
   app.get('/apply', (c) => c.html(applyPage({ locale: localeFor(c) })));
 
-  app.post('/apply', async (c) => {
+  app.post('/apply', publicForm, async (c) => {
     // A public form that writes rows. Nothing here needs a key, so the only
     // thing between it and a thousand rows is this: six in an hour from one
     // address is more than any business filling in one form needs, and a
     // flooded queue is a queue a moderator stops reading.
+    const form = await c.req.parseBody();
     const address = clientAddress(c);
     if (applyBlocked(address)) {
       return c.text(
@@ -504,7 +514,6 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
         429,
       );
     }
-    const form = await c.req.parseBody();
     const text = (key: string): string => (typeof form[key] === 'string' ? form[key] : '');
     const values = {
       businessName: text('businessName'), kind: text('kind'), whereLabel: text('whereLabel'),
@@ -548,7 +557,8 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
   */
   app.get('/apply-buyer', (c) => c.html(applyBuyerPage({ locale: localeFor(c) })));
 
-  app.post('/apply-buyer', async (c) => {
+  app.post('/apply-buyer', publicForm, async (c) => {
+    const form = await c.req.parseBody();
     const address = clientAddress(c);
     if (applyBlocked(address)) {
       return c.text(
@@ -556,7 +566,6 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
         429,
       );
     }
-    const form = await c.req.parseBody();
     const text = (key: string): string => (typeof form[key] === 'string' ? form[key] : '');
 
     /*

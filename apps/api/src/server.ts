@@ -113,6 +113,7 @@ import {
 } from './boat-chat-service.ts';
 import { askTrip, bundlesFor, tieTrip, untie, type BundleRefusal, type TripBoatAsk } from './trip-bundle-service.ts';
 import { queueFor, reportQueue, takesQueueReports } from './canteen-service.ts';
+import { clientAddress } from './client-address.ts';
 import { forgetStudent, saveStudent, studentOf } from './student-service.ts';
 import { hostQuestById, setHostCampus } from './host-quest-service.ts';
 import { reviewsInArea } from './place-review-service.ts';
@@ -1548,13 +1549,6 @@ const registrationsPerHour = (): number => {
 const REGISTRATION_WINDOW_MS = 60 * 60 * 1000;
 const registrations = new Map<string, number[]>();
 
-function clientAddress(c: { req: { header: (n: string) => string | undefined } }): string {
-  // Fly and every reverse proxy set this; the first hop is the client.
-  const forwarded = c.req.header('x-forwarded-for');
-  if (forwarded) return forwarded.split(',')[0]!.trim();
-  return c.req.header('x-real-ip') ?? 'local';
-}
-
 /** True if this address may register now; records the attempt if so. */
 export function allowRegistration(address: string, now = Date.now()): boolean {
   const limit = registrationsPerHour();
@@ -2018,13 +2012,9 @@ app.post('/shops/:id/tap', async (c) => {
   A tap on a Local Picks card. The path is public, so nobody has looked at the
   device key yet: it is read here only to leave out an owner trying their own
   button, and a missing or stale one still counts as a visitor.
-
-  Cloudflare's own header first. `x-forwarded-for` arrives with whatever the
-  caller wrote at the front of it, so a limit keyed on that alone is a limit
-  the caller chooses.
 */
 app.post('/shops/picks/:id/tap', async (c) => {
-  const address = c.req.header('cf-connecting-ip') ?? clientAddress(c);
+  const address = clientAddress(c);
   const tooMany = () => fail(c, 'RATE_LIMITED', 'Too many taps. Try again later.', 429);
   if (!localPickTapRateLimit.take(address)) return tooMany();
   const pickId = c.req.param('id');

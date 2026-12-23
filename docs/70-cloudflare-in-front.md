@@ -34,11 +34,10 @@ right here, which is the finding worth recording:
   once, and the favicon a day. The comment there already worked out why: the
   bundle is 681 KB and venue wifi, not CPU, is what falls over first. A CDN
   can cache all of that as it stands.
-- **The client IP survives a second proxy.** `clientAddress()` in `server.ts`
-  and in `console/routes.ts` reads `x-forwarded-for` and takes the FIRST hop.
-  Cloudflare puts the real client first in that header, so per-IP registration
-  throttling and console login throttling keep working. This is the thing that
-  usually breaks silently behind a new proxy, and here it does not.
+- **The client IP survives a second proxy.** `clientAddress()`
+  (`client-address.ts`) reads `cf-connecting-ip`, which Cloudflare sets
+  itself, so per-IP registration throttling and console login throttling keep
+  working. This is the thing that usually breaks silently behind a new proxy.
 
 So this is entirely a dashboard and registrar job. Nobody needs to touch the
 repository.

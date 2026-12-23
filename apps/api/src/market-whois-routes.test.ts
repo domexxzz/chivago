@@ -170,8 +170,8 @@ describe('POST /internal/market/whois when the secret is not usable', () => {
 describe('POST /internal/market/whois is throttled', () => {
   /*
     Its own address, so this test has its own bucket and does not spend the
-    allowance every other test in this file shares. `clientAddress` reads
-    `x-forwarded-for` first, which is what a proxy in front of the Worker sets.
+    allowance every other test in this file shares. Off Cloudflare,
+    `clientAddress` takes the first hop of `x-forwarded-for`.
   */
   const FROM = { ...MARKET, 'x-forwarded-for': '203.0.113.9' };
 
