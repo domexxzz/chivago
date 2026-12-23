@@ -8,8 +8,8 @@ import { LocalPicksScreen } from '../src/screens/LocalPicksScreen.tsx';
 import { mountScreen, server, offline } from './interact.ts';
 import * as fx from './fixtures.ts';
 import { __setAreaForTests } from '../src/state/area.ts';
-import { SICHANG_PICKS } from '../src/screens/local-picks/sichang-picks.ts';
-import { pickName } from '../src/screens/local-picks/PickList.tsx';
+import { KONIIX_PICK_ID, SICHANG_PICKS, SINRANI_PICK_ID } from '@chivago/core';
+import { pickMatches, pickName } from '../src/screens/local-picks/PickList.tsx';
 
 /**
  * Local Picks - the island's own businesses, by category.
@@ -288,6 +288,85 @@ describe('the island\'s businesses in Local Picks', () => {
     assert.match(String(opened.mock.calls.at(-1)?.arguments[0]), /^tel:\+?\d{9,12}$/);
     ui.unmount();
     opened.mock.restore();
+  });
+});
+
+/**
+ * Every button on a card is counted, once, as what it did.
+ *
+ * The plan sells a shop its numbers and this list is where most people meet
+ * the shop, so a tap that is not reported here is a tap the shop is told never
+ * happened. The other half is that counting may never get in the way: these
+ * are phone calls and directions, on an island with patchy signal.
+ */
+describe('taps on a Local Picks card are counted', () => {
+  const tapped = (net: { calls: { method: string; path: string; body: unknown }[] }) => net.calls
+    .filter((call) => call.method === 'POST' && call.path.startsWith('/shops/picks/'))
+    .map((call) => [call.path, (call.body as { kind: string }).kind]);
+  const routesFor = (...ids: string[]) => Object.fromEntries(ids.map((id) => [`POST /shops/picks/${id}/tap`, { counted: true }]));
+
+  test('directions, the call button and the page each report their own kind, once', async () => {
+    // One whose name finds it alone: "Directions" and "Page" are on every card in the results.
+    const alone = (p: typeof SICHANG_PICKS[number]) =>
+      SICHANG_PICKS.filter((other) => pickMatches(other, pickName(p).en.toLocaleLowerCase())).length === 1;
+    const pick = SICHANG_PICKS.find((p) => p.lat !== undefined && p.phone && p.link && alone(p));
+    assert.ok(pick?.phone);
+    const opened = mock.method(Linking, 'openURL', async () => true);
+    const net = server(routesFor(pick.id));
+    const ui = await mountScreen(h(LocalPicksScreen, { ...props, onNavigate: noop }));
+    await ui.type(pickName(pick).en, 'Search local picks');
+    assert.deepEqual(tapped(net), [], 'drawing the card is not a tap');
+
+    await ui.press(pickName(pick).en);
+    await ui.press('Directions');
+    await ui.press(pick.phone);
+    await ui.press('Page');
+    const path = `/shops/picks/${pick.id}/tap`;
+    assert.deepEqual(tapped(net), [[path, 'route'], [path, 'route'], [path, 'phone'], [path, 'page']]);
+    ui.unmount(); net.restore(); opened.mock.restore();
+  });
+
+  test('a card with no point counts where it really sent the person', async () => {
+    const pageOnly = SICHANG_PICKS.find((p) => p.lat === undefined && p.link);
+    const mapOnly = SICHANG_PICKS.find((p) => p.lat === undefined && !p.link && p.maps);
+    const opened = mock.method(Linking, 'openURL', async () => true);
+    for (const [pick, kind] of [[pageOnly, 'page'], [mapOnly, 'route']] as const) {
+      if (!pick) continue;
+      const net = server(routesFor(pick.id));
+      const ui = await mountScreen(h(LocalPicksScreen, { ...props, onNavigate: noop }));
+      await ui.type(pickName(pick).en, 'Search local picks');
+      await ui.press(pickName(pick).en);
+      assert.deepEqual(tapped(net), [[`/shops/picks/${pick.id}/tap`, kind]], pick.id);
+      ui.unmount(); net.restore();
+    }
+    assert.ok(pageOnly ?? mapOnly, 'the list has at least one card without a point');
+    opened.mock.restore();
+  });
+
+  test('the two fixed cards are counted too', async () => {
+    const opened = mock.method(Linking, 'openURL', async () => true);
+    const net = server(routesFor(KONIIX_PICK_ID, SINRANI_PICK_ID));
+    const ui = await mountScreen(h(LocalPicksScreen, { ...props, onNavigate: noop }));
+    await ui.press('Koniix Garden Cottage');
+    await ui.press('Sinrani Badminton');
+    assert.deepEqual(tapped(net), [
+      [`/shops/picks/${KONIIX_PICK_ID}/tap`, 'route'],
+      [`/shops/picks/${SINRANI_PICK_ID}/tap`, 'page'],
+    ]);
+    ui.unmount(); net.restore(); opened.mock.restore();
+  });
+
+  test('a count that cannot be sent never stops the call', async () => {
+    const pick = SICHANG_PICKS.find((p) => p.phone);
+    assert.ok(pick?.phone);
+    const opened = mock.method(Linking, 'openURL', async () => true);
+    const net = server({ [`POST /shops/picks/${pick.id}/tap`]: offline() });
+    const ui = await mountScreen(h(LocalPicksScreen, { ...props, onNavigate: noop }));
+    await ui.type(pickName(pick).en, 'Search local picks');
+    await ui.press(pick.phone);
+    assert.match(String(opened.mock.calls.at(-1)?.arguments[0]), /^tel:/);
+    assert.doesNotMatch(ui.text(), /offline|connection|try again/i, 'and nobody is told about it');
+    ui.unmount(); net.restore(); opened.mock.restore();
   });
 });
 

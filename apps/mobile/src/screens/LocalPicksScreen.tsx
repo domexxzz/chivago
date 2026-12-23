@@ -9,6 +9,7 @@
 import React from 'react';
 import { Image, Linking, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import { ArrowUpRight, BedDouble, Flag, LayoutGrid, List, Map, Search, Ship, ShoppingBag, Utensils, type LucideIcon } from 'lucide-react-native';
+import { KONIIX_PICK_ID, SICHANG_PICKS, SINRANI_PICK_ID } from '@chivago/core';
 import { color, gutter, radius, shadow } from '../theme/index.ts';
 import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Body, Heading, Label } from '../components/Type.tsx';
@@ -19,8 +20,8 @@ import { photoUri } from '../api/photos.ts';
 import { t } from '../i18n/locale.ts';
 import { RiseRows } from '../components/motion/RiseIn.tsx';
 import sinraniBadminton from '../../assets/sinrani-badminton-local-pick.png';
+import { countTap } from './local-picks/count-tap.ts';
 import { PickSections, pickMatches, type PickSection } from './local-picks/PickList.tsx';
-import { SICHANG_PICKS } from './local-picks/sichang-picks.ts';
 import { ViewTabs, type LocalPicksView } from './local-picks/ViewTabs.tsx';
 
 type LocalPickCategory = 'all' | 'food' | 'stay' | 'activity' | 'community' | 'transport';
@@ -47,7 +48,7 @@ const SINRANI_BOOKING_URL = 'https://badminton-booking-ihw1.onrender.com/';
  * the shop screen use.
  */
 const KONIIX = {
-  id: 'koniix-garden-cottage',
+  id: KONIIX_PICK_ID,
   /*
     The same in all three, because it is a brand name and a brand name is not
     translated. The navigator takes a localised name like any destination, so
@@ -239,7 +240,7 @@ function StayPickCard({
   const stay = categoriesAccent.stay;
   return (
     <Pressable
-      onPress={() => onNavigate?.(KONIIX)}
+      onPress={onNavigate && (() => { countTap(KONIIX.id, 'route'); onNavigate(KONIIX); })}
       disabled={onNavigate === undefined}
       accessibilityRole="button"
       accessibilityLabel={t(KONIIX.name)}
@@ -317,7 +318,7 @@ function SportsPickCard({ compact }: { compact: boolean }) {
   const name = t({ en: 'Sinrani Badminton', th: 'สินธานี แบดมินตัน', zh: '辛拉尼羽毛球馆' });
   return (
     <Pressable
-      onPress={() => { void Linking.openURL(SINRANI_BOOKING_URL); }}
+      onPress={() => { countTap(SINRANI_PICK_ID, 'page'); void Linking.openURL(SINRANI_BOOKING_URL); }}
       accessibilityRole="link"
       accessibilityLabel={name}
       accessibilityHint={t({ en: 'Open court booking', th: 'เปิดระบบจองสนาม', zh: '打开球场预订' })}

@@ -4985,6 +4985,35 @@ export function migrate(db: DB): string[] {
   `);
   applied.push('unclaimed_listings');
 
+  /*
+    Taps on a Local Picks card, per business per day.
+
+    Shaped exactly like `local_shop_daily_stats` and for the same two reasons:
+    a row per tap has no ceiling in a database that has one, and a shop needs
+    to know how many, never who. It is a separate table because a pick is not
+    a shop - it comes from the team's survey and has no owner to reference.
+
+    `local_pick_shops` is the bridge, written by the team and nobody else: this
+    pick is that owner's shop. One pick, one shop, both ways round, so a number
+    is never shown to two people. The tie goes with the shop; the counts stay,
+    because they are about the card and not about the account.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS local_pick_daily_stats (
+      pick_id TEXT NOT NULL,
+      day     TEXT NOT NULL,
+      kind    TEXT NOT NULL CHECK (kind IN ('phone','route','page')),
+      count   INTEGER NOT NULL DEFAULT 0 CHECK (count >= 0),
+      PRIMARY KEY (pick_id, day, kind)
+    );
+    CREATE TABLE IF NOT EXISTS local_pick_shops (
+      pick_id   TEXT PRIMARY KEY,
+      shop_id   TEXT NOT NULL UNIQUE REFERENCES local_shops(id) ON DELETE CASCADE,
+      linked_at TEXT NOT NULL
+    );
+  `);
+  applied.push('local_pick_daily_stats');
+
   return applied;
 }
 

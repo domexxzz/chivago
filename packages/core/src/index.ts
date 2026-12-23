@@ -114,3 +114,5 @@ export * from './display-name.ts';
 export * from './songs.ts';
 export * from './clip-sounds.ts';
 export * from './music.ts';
+export * from './sichang-picks.ts';
+export * from './local-picks.ts';

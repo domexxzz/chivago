@@ -143,6 +143,11 @@ const EXACT: Readonly<Record<string, Localised>> = {
   INVALID_FILE: message('Choose a valid file.', 'กรุณาเลือกไฟล์ที่ถูกต้อง', '请选择有效文件。'),
   INVALID_INQUIRY: message('Check your enquiry and try again.', 'ตรวจสอบคำสอบถามแล้วลองใหม่', '请检查咨询内容后重试。'),
   INVALID_KIND: message('Choose a valid type.', 'กรุณาเลือกประเภทให้ถูกต้อง', '请选择有效类型。'),
+  ALREADY_LINKED: message(
+    'This card or shop is already linked. Undo that link first.',
+    'การ์ดหรือร้านนี้ผูกไว้แล้ว ยกเลิกการผูกเดิมก่อน',
+    '该卡片或店铺已关联，请先解除原有关联。',
+  ),
   // Says what a LINE id looks like, because the field accepts a pasted invite
   // link as well and "invalid" alone leaves the owner guessing which half is wrong.
   INVALID_LINE_ID: message(

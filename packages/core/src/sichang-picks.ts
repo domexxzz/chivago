@@ -11,7 +11,7 @@
  * from it), places that may have closed, and offices a traveller has no use
  * for. `phone` is the number the business published itself.
  */
-import type { SichangPick } from './types.ts';
+import type { SichangPick } from './local-picks.ts';
 
 export const SICHANG_PICKS: readonly SichangPick[] = [
   {"id": "sc-charlie-s-bungalows", "category": "stay", "nameTh": "ชาลีส์ บังกะโลส์", "nameEn": "Charlie's Bungalows", "area": "39/2 หมู่ 2 ต.ท่าเทววงษ์ ย่านร้านอาหารกลางเกาะ ห่างท่าเรือราว 600 ม.–1 กม.", "hours": "เช็กอิน 14:00 เช็กเอาต์ 12:00", "price": "300–1,000 บาท", "about": "บังกะโลห้องแอร์จัดรอบสวนกว้าง อยู่กลางเกาะใกล้ร้านอาหารและเดินไปท่าเรือได้ มีจักรยานและมอเตอร์ไซค์ให้เช่า", "phone": "+66 61 749 4242", "lat": 13.156865, "lng": 100.810673, "maps": "https://www.google.com/maps/search/?api=1&query=13.156865,100.810673"},

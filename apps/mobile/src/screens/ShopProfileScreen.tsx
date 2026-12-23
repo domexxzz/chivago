@@ -3,7 +3,7 @@ import React from 'react';
 import { ActivityIndicator, Image, Linking, Modal, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { AlertTriangle, ArrowLeft, Camera, Clock, Flag, Mail, MapPin, MessageCircle, Navigation, Phone, Star, Store, Trash2, UserRound, X } from 'lucide-react-native';
-import { lineUrl, mapsDirectionsUrl } from '@chivago/core';
+import { lineUrl, mapsDirectionsUrl, type Localised } from '@chivago/core';
 import { api } from '../api/client.ts';
 import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { ShopRewardsForTravellers } from '../components/ShopRewardsPanel.tsx';
@@ -52,6 +52,18 @@ function ShopPhoto({ url, height, hero = false, guide = false }: { url: string |
   return url && !failed
     ? <Image source={{ uri: source ?? shopImageUri(url) }} onError={() => setFailed(true)} style={{ width: '100%', height, borderRadius: hero ? 0 : 16, marginBottom: hero ? 0 : 12 }} resizeMode="cover" />
     : <View style={{ width: '100%', height, backgroundColor: guide ? '#D8F1F4' : '#DDF4FA', borderRadius: hero ? 0 : 16, marginBottom: hero ? 0 : 12, alignItems: 'center', justifyContent: 'center' }}>{guide ? <UserRound size={64} color={blue} /> : <Store size={54} color={blue} />}</View>;
+}
+
+/** A row of numbers in the owner's panel. */
+function StatTiles({ tiles }: { tiles: readonly { value: number; label: Localised }[] }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: 9 }}>
+      {tiles.map((tile) => <View key={tile.label.en} style={{ flex: 1, minWidth: 0, backgroundColor: '#F0F9FD', borderRadius: 14, paddingVertical: 12, paddingHorizontal: 10 }}>
+        <Text style={{ color: blue, fontWeight: '800', fontSize: 23 }}>{tile.value}</Text>
+        <Text style={{ color: '#52748A', fontSize: 12, marginTop: 2 }} numberOfLines={2}>{t(tile.label)}</Text>
+      </View>)}
+    </View>
+  );
 }
 
 export function ShopProfileScreen({ shopId, guest = false, onSignIn, onBack, onEdit, onNavigate, onBook, scrollState, initialStay }: {
@@ -235,18 +247,27 @@ export function ShopProfileScreen({ shopId, guest = false, onSignIn, onBack, onE
           {canManage && stats.data ? <View style={{ marginTop: 14, borderTopWidth: 1, borderTopColor: '#E1ECF0', paddingTop: 14 }}>
             <Text style={{ color: '#123B64', fontWeight: '800', fontSize: 15 }}>{t({ en: 'Last 30 days', th: 'สถิติ 30 วันล่าสุด', zh: '最近 30 天' })}</Text>
             <Text style={{ color: '#64748B', fontSize: 12, marginTop: 2, marginBottom: 11 }}>{t({ en: 'Visitors only. Your own visits are not counted, and we never record who they were.', th: 'นับเฉพาะผู้มาเยี่ยมชม ไม่นับการเปิดดูของคุณเอง และไม่เก็บว่าเป็นใคร', zh: '仅统计访客，不含您自己的访问，也不记录是谁。' })}</Text>
-            <View style={{ flexDirection: 'row', gap: 9 }}>
-              {([
-                { value: stats.data.totals.view, label: { en: 'Profile views', th: 'เปิดดูร้าน', zh: '浏览' } },
-                { value: stats.data.totals.phone, label: { en: 'Call taps', th: 'กดโทร', zh: '点击电话' } },
-                { value: stats.data.totals.route, label: { en: 'Directions', th: 'กดนำทาง', zh: '点击导航' } },
-                { value: stats.data.totals.line, label: { en: 'LINE taps', th: 'กดแชท LINE', zh: '点击 LINE' } },
-              ] as const).map((tile) => <View key={tile.label.en} style={{ flex: 1, minWidth: 0, backgroundColor: '#F0F9FD', borderRadius: 14, paddingVertical: 12, paddingHorizontal: 10 }}>
-                <Text style={{ color: blue, fontWeight: '800', fontSize: 23 }}>{tile.value}</Text>
-                <Text style={{ color: '#52748A', fontSize: 12, marginTop: 2 }} numberOfLines={2}>{t(tile.label)}</Text>
-              </View>)}
-            </View>
+            <StatTiles tiles={[
+              { value: stats.data.totals.view, label: { en: 'Profile views', th: 'เปิดดูร้าน', zh: '浏览' } },
+              { value: stats.data.totals.phone, label: { en: 'Call taps', th: 'กดโทร', zh: '点击电话' } },
+              { value: stats.data.totals.route, label: { en: 'Directions', th: 'กดนำทาง', zh: '点击导航' } },
+              { value: stats.data.totals.line, label: { en: 'LINE taps', th: 'กดแชท LINE', zh: '点击 LINE' } },
+            ]} />
             {stats.data.totals.view === 0 ? <Text style={{ color: '#64748B', fontSize: 12, marginTop: 10 }}>{t({ en: 'Nobody has opened this profile yet. Numbers appear the day they do.', th: 'ยังไม่มีใครเปิดดูร้านนี้ ตัวเลขจะขึ้นในวันที่มีคนเข้ามา', zh: '还没有人打开过此资料。有人访问当天即会显示数字。' })}</Text> : null}
+            {/*
+              Its card on the Local Picks list, kept apart from the profile above
+              and never added to it: one person can press both, and a sum would
+              count them twice. Drawn only once the team has tied the card to
+              this shop.
+            */}
+            {stats.data.localPicks ? <View style={{ marginTop: 14 }}>
+              <Text style={{ color: '#123B64', fontWeight: '700', fontSize: 13, marginBottom: 8 }}>{t({ en: 'From your card in Local Picks', th: 'จากการ์ดของร้านในหน้า “ร้านเด็ด”', zh: '来自“本地精选”中的店铺卡片' })}</Text>
+              <StatTiles tiles={[
+                { value: stats.data.localPicks.phone, label: { en: 'Call taps', th: 'กดโทร', zh: '点击电话' } },
+                { value: stats.data.localPicks.route, label: { en: 'Directions', th: 'กดนำทาง', zh: '点击导航' } },
+                { value: stats.data.localPicks.page, label: { en: 'Page opens', th: 'กดเปิดเพจ', zh: '打开主页' } },
+              ]} />
+            </View> : null}
           </View> : null}
           {canManage ? <Pressable onPress={() => { if (canManage) onEdit(); }} style={[button, { marginTop: 14 }]}><Text style={{ color: '#fff' }}>{t(shop.data.serviceType === 'guide' ? { en: 'Edit guide profile', th: 'แก้ไขโปรไฟล์ไกด์', zh: '编辑导游资料' } : { en: 'Edit business', th: 'แก้ไขร้านค้า', zh: '编辑店铺' })}</Text></Pressable> : null}
         </View>
