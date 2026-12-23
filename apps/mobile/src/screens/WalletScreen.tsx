@@ -53,12 +53,12 @@ import { VoucherSheet } from '../components/VoucherSheet.tsx';
 import { InteractiveTravelDuo } from '../components/InteractiveTravelDuo.tsx';
 import { t } from '../i18n/locale.ts';
 import { formatDate, formatInteger } from '../i18n/format.ts';
-import adventureDuo from '../../assets/backpack-adventure-duo-v1.png';
+import adventureDuo from '../../assets/backpack-adventure-duo-v1.webp';
 import lighthouseBanner from '../../assets/menu/backpack-lighthouse-banner.png';
-import backpackWorld from '../../assets/backpack-tropical-world-v1.png';
+import backpackWorld from '../../assets/backpack-tropical-world-v1.webp';
 import gashaponArt from '../../assets/menu-travel-box-v1.png';
-import explorerCharacterIcon from '../../assets/backpack/backpack-explorer-v2.png';
-import petCharacterIcon from '../../assets/backpack/backpack-dog-v2.png';
+import explorerCharacterIcon from '../../assets/backpack/backpack-explorer-v2.webp';
+import petCharacterIcon from '../../assets/backpack/backpack-dog-v2.webp';
 
 export function WalletScreen({
   onOpenCompanion,

@@ -72,9 +72,9 @@ import {
   UserRound,
 } from 'lucide-react-native';
 
-import chivagoColorLogo from '../../assets/chivago-color-logo.png';
-import authTropicalFooter from '../../assets/auth-tropical-footer-v1.png';
-import authIslandHero from '../../assets/auth-island-hero.png';
+import chivagoColorLogo from '../../assets/chivago-color-logo.webp';
+import authTropicalFooter from '../../assets/auth-tropical-footer-v1.webp';
+import authIslandHero from '../../assets/auth-island-hero.webp';
 import { api, type OperatorBusinessType } from '../api/client.ts';
 import { finishLineSignIn, lineSignInAvailable, startLineSignIn } from '../api/line-signin.ts';
 import {

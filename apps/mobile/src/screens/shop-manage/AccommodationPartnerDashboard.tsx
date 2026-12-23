@@ -3,7 +3,7 @@ import { Image, ImageBackground, Pressable, ScrollView, Text, View, useWindowDim
 import { BedDouble, Building2, CalendarDays, ChevronRight, Coins, MessageCircle, Settings, Star, Users } from 'lucide-react-native';
 import { shopImageUri, type Shop } from '../../api/shops.ts';
 import { t } from '../../i18n/locale.ts';
-import chivarGoLogo from '../../../assets/chivago-color-logo.png';
+import chivarGoLogo from '../../../assets/chivago-color-logo.webp';
 
 /*
   The accommodation operator's workspace. It left ShopManageScreen.tsx because that file had

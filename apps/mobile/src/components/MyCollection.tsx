@@ -19,13 +19,13 @@ import {
   type Species,
 } from '@chivago/core';
 import { gameShadow } from '@chivago/tokens';
-import collectMedal from '../../assets/collect-medal-v1.png';
-import collectPassport from '../../assets/collect-passport-v1.png';
-import collectFriends from '../../assets/collect-travel-friends-v1.png';
-import coralArt from '../../assets/mission-coral-v1.png';
-import communityArt from '../../assets/mission-community-v1.png';
-import beachArt from '../../assets/mission-beach-cleanup-v1.png';
-import backpackWorld from '../../assets/backpack-tropical-world-v1.png';
+import collectMedal from '../../assets/collect-medal-v1.webp';
+import collectPassport from '../../assets/collect-passport-v1.webp';
+import collectFriends from '../../assets/collect-travel-friends-v1.webp';
+import coralArt from '../../assets/mission-coral-v1.webp';
+import communityArt from '../../assets/mission-community-v1.webp';
+import beachArt from '../../assets/mission-beach-cleanup-v1.webp';
+import backpackWorld from '../../assets/backpack-tropical-world-v1.webp';
 import { Creature } from './Creature.tsx';
 import { INV, SectionBanner } from './AdventureInventory.tsx';
 import { BackpackIcon } from './BackpackIcon.tsx';

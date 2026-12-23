@@ -25,7 +25,7 @@ import {
 } from '@chivago/core';
 import { tint, type TintKey } from '@chivago/tokens';
 
-import creatorHero from '../../assets/quest-sichang-green-journey.png';
+import creatorHero from '../../assets/quest-sichang-green-journey.webp';
 import { api, type CommunityPost } from '../api/client.ts';
 import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { Button } from '../components/Button.tsx';

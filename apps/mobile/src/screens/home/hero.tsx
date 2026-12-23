@@ -35,7 +35,7 @@ import { Mic, ScanLine, Search } from 'lucide-react-native';
 import { color, gutter, onFill, platformShadow } from '../../theme/index.ts';
 import { Body, Heading } from '../../components/Type.tsx';
 import { t } from '../../i18n/locale.ts';
-import chivagoLogo from '../../../assets/chivago-logo.png';
+import chivagoLogo from '../../../assets/chivago-logo.webp';
 import { TravelHeroBackdrop } from '../../components/Shell.tsx';
 
 /** The search field, the gap above it and the room under it: the shade is placed from these. */

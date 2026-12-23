@@ -49,8 +49,8 @@ import { formatDate, formatInteger } from '../i18n/format.ts';
 import { useRequireAccount } from '../components/GuestActionGate.tsx';
 import { useReduceMotion } from '../components/reduce-motion.ts';
 import { announceTravelReward } from '../state/travel-companion-events.ts';
-import travelHero from '../../assets/chivago-travel-hero-v2.png';
-import summonPetStyleMachine from '../../assets/summon-pet-style-machine-v1.png';
+import travelHero from '../../assets/chivago-travel-hero-v2.webp';
+import summonPetStyleMachine from '../../assets/summon-pet-style-machine-v1.webp';
 
 /** The day a round opened, in the reader's own calendar conventions. */
 const openedOn = (iso: string): string =>

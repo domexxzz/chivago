@@ -476,8 +476,8 @@ describe('the Games list', () => {
       the cooking game's logo not at all.
     */
     assert.equal(
-      pictures.filter((p) => p === 'trash-hero-logo.png').length, 1,
-      `the waste game's badge was drawn ${pictures.filter((p) => p === 'trash-hero-logo.png').length} times`,
+      pictures.filter((p) => p === 'trash-hero-logo.webp').length, 1,
+      `the waste game's badge was drawn ${pictures.filter((p) => p === 'trash-hero-logo.webp').length} times`,
     );
     ui.unmount();
   });

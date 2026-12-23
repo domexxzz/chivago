@@ -23,10 +23,10 @@
 import React from 'react';
 import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { ChevronRight, Clock, Compass, MapPin, Ticket } from 'lucide-react-native';
-import chivagoLogo from '../../assets/chivago-logo.png';
-import adventureGameHero from '../../assets/adventure-koh-sichang-game-v1.png';
-import sichangBanner from '../../assets/quest-sichang-explorer.png';
-import creatorDoorImage from '../../assets/quest-sichang-green-journey.png';
+import chivagoLogo from '../../assets/chivago-logo.webp';
+import adventureGameHero from '../../assets/adventure-koh-sichang-game-v1.webp';
+import sichangBanner from '../../assets/quest-sichang-explorer.webp';
+import creatorDoorImage from '../../assets/quest-sichang-green-journey.webp';
 
 import { areaByKey, greetingFor, inArea, isCreatorCode, isRetiredQuestCode, isRankable, strings, type HostStanding, type Offer, type Quest, type QuestProgress } from '@chivago/core';
 import { api } from '../api/client.ts';

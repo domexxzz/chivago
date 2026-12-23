@@ -9,7 +9,7 @@ import {
 } from 'lucide-react-native';
 import type { AdventureArc, AdventureNode, Fix, ScoredPlace } from '@chivago/core';
 import { areaByKey } from '@chivago/core';
-import travelHero from '../../assets/chivago-travel-hero-v2.png';
+import travelHero from '../../assets/chivago-travel-hero-v2.webp';
 import { api, type CheckinResult } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { locationOff } from '../state/server-config.ts';

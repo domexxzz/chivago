@@ -53,7 +53,7 @@ describe('the greeter card', () => {
         { deep: true },
       );
       assert.ok(
-        images.some((n) => String(n.props.source.uri).includes('changchang-greeting.png')),
+        images.some((n) => String(n.props.source.uri).includes('changchang-greeting.webp')),
         'the greeting portrait is not on the card',
       );
     } finally { ui.unmount(); }

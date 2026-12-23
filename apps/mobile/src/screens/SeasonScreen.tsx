@@ -2,7 +2,7 @@ import React from 'react';
 import { ImageBackground, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { ArrowLeft, Check, Clock3, Coins, Gift, LockKeyhole, Sparkles } from 'lucide-react-native';
 import type { SeasonCollectionItem, SeasonOverview } from '@chivago/core';
-import travelHero from '../../assets/chivago-travel-hero-v2.png';
+import travelHero from '../../assets/chivago-travel-hero-v2.webp';
 import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { t } from '../i18n/locale.ts';

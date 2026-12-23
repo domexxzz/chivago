@@ -1,14 +1,14 @@
 import type { ImageSourcePropType } from 'react-native';
 import type { Quest } from '@chivago/core';
 
-import beachCleanup from '../../assets/mission-beach-cleanup-v1.png';
-import community from '../../assets/mission-community-v1.png';
-import coral from '../../assets/mission-coral-v1.png';
-import sichangExplorer from '../../assets/quest-sichang-explorer.png';
-import sichangSecretRecipe from '../../assets/quest-sichang-secret-recipe.png';
-import sichangTrashHero from '../../assets/quest-sichang-trash-hero.png';
-import sichangLocalTreasure from '../../assets/quest-sichang-local-treasure.png';
-import sichangGreenJourney from '../../assets/quest-sichang-green-journey.png';
+import beachCleanup from '../../assets/mission-beach-cleanup-v1.webp';
+import community from '../../assets/mission-community-v1.webp';
+import coral from '../../assets/mission-coral-v1.webp';
+import sichangExplorer from '../../assets/quest-sichang-explorer.webp';
+import sichangSecretRecipe from '../../assets/quest-sichang-secret-recipe.webp';
+import sichangTrashHero from '../../assets/quest-sichang-trash-hero.webp';
+import sichangLocalTreasure from '../../assets/quest-sichang-local-treasure.webp';
+import sichangGreenJourney from '../../assets/quest-sichang-green-journey.webp';
 
 /**
  * The island's five activities, under both codes they have been issued.

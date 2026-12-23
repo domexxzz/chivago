@@ -14,8 +14,8 @@ import {
   Animated, Easing, Image, Platform, Pressable, View,
 } from 'react-native';
 
-import explorerArt from '../../assets/backpack/backpack-explorer-v2.png';
-import dogArt from '../../assets/backpack/backpack-dog-v2.png';
+import explorerArt from '../../assets/backpack/backpack-explorer-v2.webp';
+import dogArt from '../../assets/backpack/backpack-dog-v2.webp';
 import { useReduceMotion } from './reduce-motion.ts';
 import {
   claimTravelReward, subscribeTravelReward, travelRewardSnapshot,
