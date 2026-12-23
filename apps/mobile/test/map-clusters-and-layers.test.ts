@@ -21,7 +21,7 @@ import {
   type ClusterPoint, clusterLabel, clusterRadius, clusterSourceData, fillClusterSource,
 } from '../src/components/marker-clusters.ts';
 import { type FlatBasemap, flatBasemapStyle } from '../src/components/terrain-style.ts';
-import { LAYERS_MENU, MapControls } from '../src/screens/map/map-controls.tsx';
+import { buttonsThatFit, ExpandMapButton, LAYERS_MENU, MapControls, MASCOT_CLEAR_PX } from '../src/screens/map/map-controls.tsx';
 
 const at = (id: string, lat: number, lng: number): ClusterPoint => ({ id, kind: 'place', lat, lng });
 
@@ -173,7 +173,7 @@ describe('the control stack', () => {
     basemap: 'hybrid' as FlatBasemap, onBasemap: noop, onZoomIn: noop, onZoomOut: noop,
     onRecentre: noop, bottom: 0,
   };
-  const mount = (over: Partial<typeof base> & { onHere?: () => void } = {}) => {
+  const mount = (over: Partial<typeof base> & { onHere?: () => void; gap?: number } = {}) => {
     let tree!: ReactTestRenderer;
     act(() => { tree = create(h(MapControls, { ...base, ...over })); });
     return tree;
@@ -193,6 +193,31 @@ describe('the control stack', () => {
     assert.equal(style.bottom, LAYERS_MENU.bottom);
     // 12 from the edge, then the menu: it has to fit the narrowest phone.
     assert.ok(12 + LAYERS_MENU.right + LAYERS_MENU.width <= 320);
+  });
+
+  test('A STACK WITH NO ROOM GIVES BUTTONS UP, rather than climbing over the bar', () => {
+    const all = ['layers', 'here', 'route', 'north', 'zoom'] as const;
+    for (let gap = 0; gap <= 500; gap += 1) {
+      const kept = buttonsThatFit(gap, all);
+      const tall = kept.reduce((sum, b) => sum + (b === 'zoom' ? 88 : 44), 0);
+      if (kept.length > 0) assert.ok(tall + MASCOT_CLEAR_PX + 24 <= gap, `${gap}px of map cannot hold ${kept.join(', ')}`);
+    }
+    assert.deepEqual(buttonsThatFit(500, all), [...all]);
+    assert.deepEqual(buttonsThatFit(260, all), ['layers', 'here', 'route'], 'zoom goes first, a phone pinches');
+    assert.deepEqual(buttonsThatFit(100, all), []);
+  });
+
+  test('a card open on a short phone leaves the layers button and drops zoom', () => {
+    const said = labels(mount({ gap: 180 })).join(' | ');
+    assert.match(said, /ชั้นแผนที่|Map layers/);
+    assert.doesNotMatch(said, /Zoom in|Zoom out|ย่อแผนที่/);
+  });
+
+  test('THE FULL-SCREEN BUTTON STAYS IN THE BAR, where the stack cannot cover it', () => {
+    let tree!: ReactTestRenderer;
+    act(() => { tree = create(h(ExpandMapButton, { onPress: noop })); });
+    const style = StyleSheet.flatten(tree.root.findByType(Pressable).props.style as never) as Record<string, unknown>;
+    assert.notEqual(style.position, 'absolute');
   });
 
   test('zoom, compass and layers are in one stack', () => {
