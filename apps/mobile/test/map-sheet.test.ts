@@ -23,6 +23,7 @@ import { __forgetMapStylesForTests } from '../src/state/map-style.ts';
 
 const noop = () => {};
 const MAP_SCREEN_SOURCE = readFileSync(new URL('../src/screens/MapScreen.tsx', import.meta.url), 'utf8');
+const MAP_ASIDE_SOURCE = readFileSync(new URL('../src/screens/map/side-panel.tsx', import.meta.url), 'utf8');
 
 // The island listens for its page's messages on mount, and this harness has no window.
 const hadWindow = 'window' in globalThis;
@@ -49,7 +50,9 @@ describe('the sheet stops', () => {
     assert.equal(sheetHeights(844, 10, 110, CLIPS_DOOR_RISE).peek, 88 + CLIPS_DOOR_RISE);
     assert.equal(footed.full, plain.full);
     assert.equal(SPARKS_FOOT, CLIPS_DOOR_RISE);
-    assert.match(MAP_SCREEN_SOURCE, /<MapSheet[\s\S]*?foot=\{SPARKS_FOOT\}/);
+    // Through `MapAside`, which is where the sheet is drawn: a break at either step loses the room.
+    assert.match(MAP_SCREEN_SOURCE, /<MapAside[\s\S]*?foot=\{SPARKS_FOOT\}/);
+    assert.match(MAP_ASIDE_SOURCE, /<MapSheet[\s\S]*?foot=\{props\.foot\}/);
   });
 
   test('a tall pin card never pushes peek past full', () => {

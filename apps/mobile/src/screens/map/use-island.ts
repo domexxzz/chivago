@@ -20,7 +20,7 @@ import { loadRoadStyle, rememberRoadStyle, rememberedRoadStyle, type RoadStyle }
  * island drawn for it (docs/76).
  *
  * THE ROAD MAP SOMEBODY CHOSE IS KEPT (`state/map-style.ts`). Whoever picked
- * the 2D or 3D road map last time opens on it again instead of on the island;
+ * the 3D road map last time opens on it again instead of on the flat one;
  * picking Places again forgets it. Quests and the current are not kept - they
  * are a look at the island, not where the map should start. With no signal a
  * kept 2D map opens as the 3D one: the photograph is fetched tile by tile, and
@@ -56,7 +56,8 @@ export function useMapChoice(areaKey: string, offline: boolean, roadsFirst: bool
   const hasDiorama = areaKey === 'koh-sichang';
   const noIsland = offline || islandFailed;
   /**
-   * 2D OPENS, ALWAYS - the flat map over the satellite photograph.
+   * 2D OPENS FIRST - the flat map over the satellite photograph - and after
+   * that whichever road map this traveller last chose (`kept`).
    *
    * The island used to open, with the road map taking over when a way was
    * being drawn, when the concierge had marked places, or when the island
@@ -69,7 +70,8 @@ export function useMapChoice(areaKey: string, offline: boolean, roadsFirst: bool
    * quests have an island to stand on. The styles they served are hidden, not
    * deleted; put one back on the menu and this line is where it opens again.
    */
-  const activeMapChoice: MapChoice = hasDiorama ? (mapChoice ?? 'map2d') : 'map';
+  const kept: MapChoice | null = remembered === 'map2d' && offline ? 'map' : remembered;
+  const activeMapChoice: MapChoice = hasDiorama ? (mapChoice ?? kept ?? 'map2d') : 'map';
   const questMode = hasDiorama && activeMapChoice === 'quests';
   return {
     hasDiorama, activeMapChoice, setMapChoice: chooseMap, questMode, onIslandFail,

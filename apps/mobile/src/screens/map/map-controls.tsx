@@ -66,6 +66,15 @@ const BASEMAPS: { key: FlatBasemap; label: { en: string; th: string; zh: string 
  */
 export const MASCOT_CLEAR_PX = 88;
 
+/**
+ * THE LAYERS MENU OPENS BESIDE THE STACK, NOT ON TOP OF IT. Four rows above
+ * five buttons is taller than what a phone has left over the sheet: the first
+ * row, the one that goes back to the default map, was off the top of the
+ * screen. Beside it, and down to the sheet, all four fit. The width still
+ * leaves a gap at the left of a 320-pixel phone.
+ */
+export const LAYERS_MENU = { position: 'absolute', right: 44 + 8, bottom: -MASCOT_CLEAR_PX, width: 248 } as const;
+
 const BUTTON = {
   width: 44, height: 44, alignItems: 'center' as const, justifyContent: 'center' as const,
   backgroundColor: color.surface,
@@ -115,7 +124,7 @@ export function MapControls({
         <View
           accessibilityRole="menu"
           style={{
-            marginBottom: 8, maxWidth: 270, borderRadius: 18, overflow: 'hidden',
+            ...LAYERS_MENU, borderRadius: 18, overflow: 'hidden',
             borderWidth: 1, borderColor: '#D1E8EE', backgroundColor: color.surface, ...shadow.card,
           }}
         >

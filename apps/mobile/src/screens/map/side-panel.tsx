@@ -193,6 +193,8 @@ export function MapAside(props: {
   stop: SheetStop;
   onStop: (stop: SheetStop) => void;
   onPeek: (height: number) => void;
+  /** What the raised Sparks button covers at the foot of the sheet. The column has no bar under it. */
+  foot: number;
 }) {
   const header = props.plan ?? props.header;
   const body = props.plan ? null : props.children;
@@ -210,6 +212,7 @@ export function MapAside(props: {
       stop={props.stop}
       onStop={props.onStop}
       onPeek={props.onPeek}
+      foot={props.foot}
       header={header}
     >
       {body}
