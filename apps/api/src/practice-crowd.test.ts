@@ -47,7 +47,8 @@ describe('a hall on one connection', () => {
     for (const page of ['หน้าแรก', 'ภารกิจ', 'แผนที่']) assert.match(out, new RegExp(`${page}\\s+5/8`), out);
     assert.match(out, /ติดก่อน.*\/devices.*429.*TOO_MANY_REGISTRATIONS/);
     assert.match(out, /3 ครั้ง.*\/devices/);
-    assert.doesNotMatch(out, /401/, 'a phone that was turned away is counted once, not once for each page');
+    // The words around it, because the address above has a random port: 40177 once read as a 401.
+    assert.doesNotMatch(out, /ตอบ 401/, 'a phone that was turned away is counted once, not once for each page');
     assert.equal(practice.resets, 2, 'a hall that did not fit is emptied too');
     assert.equal(phonesLeft(), 0);
   });
