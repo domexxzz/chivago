@@ -901,6 +901,7 @@ export default function App() {
             onOpenConcierge={() => nav.push('concierge')}
             onOpenParty={() => { setMissionsInitialSection('party'); nav.selectTab('quests'); }}
             onOpenStays={() => nav.push('stays')}
+            onOpenBoats={() => nav.push('boats')}
             onOpenSummon={() => nav.push('summon')}
             onOpenCommunity={() => openCommunity()}
             onOpenSafety={() => nav.selectTab('safety')}

@@ -45,7 +45,7 @@ const DOORWAYS: Record<string, string> = {
   WeatherBand: 'the one interruption: a warning, or the fact it could not be read. Also opens the sheet',
   Hero: 'the search box, and the concierge',
   TopCards: 'order-ahead, the fair, the campus, the building directory',
-  Doors: 'Map, Quests, Wallet, Impact, Safety, Party, Stays, Summon, Community, Market',
+  Doors: 'Map, Quests, Wallet, Impact, Safety, Party, Stays, Boats, Summon, Community, Market',
   Community: 'an activity with the people of the place, the quests page, or the tourism club\'s own page',
   Shore: 'reporting debris on the beach',
   Places: 'a place, or the map',
