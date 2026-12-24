@@ -16,10 +16,11 @@
 import React from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
-import { Gift, ScanLine } from 'lucide-react-native';
+import { Camera, Gift, ScanLine } from 'lucide-react-native';
 import { api, type CounterVoucher, type ShopReward } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { t } from '../i18n/locale.ts';
+import { CodeScanner } from './CodeScanner.tsx';
 
 const blue = '#0077B6';
 const ink = '#123B64';
@@ -47,6 +48,7 @@ export function ShopRewardsPanel({ shopId }: { shopId: string }) {
 
   const [code, setCode] = React.useState('');
   const [checked, setChecked] = React.useState<CounterVoucher | null>(null);
+  const [scanning, setScanning] = React.useState(false);
 
   const saveDraft = async (next: Draft) => {
     setBusy(true); setNote(null);
@@ -67,13 +69,46 @@ export function ShopRewardsPanel({ shopId }: { shopId: string }) {
     id: r.id, name: r.name, costPoints: String(r.costPoints), valueTHB: r.valueTHB === null ? '' : String(r.valueTHB), available: !r.available,
   });
 
-  const check = async () => {
-    if (!code.trim()) return;
+  /*
+    `given` exists because of the camera.
+    `setCode` does not reach `code` until the next render, so a scan that set
+    the state and then called `check()` would check the PREVIOUS code - the
+    blank on the first scan, and the one before it ever after. The camera
+    passes the text it read straight through.
+  */
+  const check = async (given?: string) => {
+    const asked = (given ?? code).trim();
+    if (!asked) return;
     setBusy(true); setNote(null); setChecked(null);
-    const result = await api.shopVoucher(shopId, code);
+    const result = await api.shopVoucher(shopId, asked);
     setBusy(false);
-    if (!result.ok) { setNote({ text: result.error, ok: false }); return; }
+    /*
+      The SERVER'S sentence, where there is one.
+      The client's own line for a 404 is "ไม่พบข้อมูลที่ต้องการ", which at this
+      counter is the wrong thing to say: the code was found, it just belongs to
+      another shop, and the server already says exactly that. A camera makes
+      wrong-shop scans common enough to be worth the right words.
+    */
+    if (!result.ok) { setNote({ text: result.serverMessage ?? result.error, ok: false }); return; }
     setChecked(result.data);
+  };
+
+  /*
+    A scan CHECKS, it never hands over.
+
+    Pointing a camera is not a decision - it happens by accident, at the wrong
+    QR, over somebody's shoulder - and the voucher is gone the moment it is
+    marked used. So the camera does exactly what typing the code does, and the
+    person at the counter still reads the reward name and presses the green
+    button. The two-step is the whole point of this panel; the camera only
+    saves the typing.
+  */
+  const scanned = (text: string) => {
+    const found = text.trim();
+    setScanning(false);
+    setChecked(null);
+    setCode(found);
+    void check(found);
   };
 
   const handOver = async () => {
@@ -81,7 +116,7 @@ export function ShopRewardsPanel({ shopId }: { shopId: string }) {
     setBusy(true); setNote(null);
     const result = await api.redeemShopVoucher(shopId, checked.code);
     setBusy(false);
-    if (!result.ok) { setNote({ text: result.error, ok: false }); return; }
+    if (!result.ok) { setNote({ text: result.serverMessage ?? result.error, ok: false }); return; }
     setChecked(result.data);
     setNote(result.data.alreadyRedeemed
       ? { text: t({ en: 'This code was already used.', th: 'รหัสนี้ถูกใช้ไปแล้ว', zh: '此兑换码已被使用。' }), ok: false }
@@ -97,13 +132,38 @@ export function ShopRewardsPanel({ shopId }: { shopId: string }) {
           <ScanLine size={18} color={blue} />
           <Text style={{ color: blue, fontSize: 15, fontWeight: '800' }}>{t({ en: 'Accept a voucher', th: 'รับคูปองจากลูกค้า', zh: '核销兑换券' })}</Text>
         </View>
+        {/* The camera first, because it is what a counter reaches for; typing
+            stays right under it for the phone that will not open one. */}
         <Text style={{ color: '#4B6478', fontSize: 13 }}>
           {t({
-            en: 'Type the code under the traveller’s QR, or scan the QR with your camera app and paste what it reads.',
-            th: 'กรอกรหัสใต้ QR ของลูกค้า หรือสแกน QR ด้วยแอปกล้องแล้ววางข้อความที่อ่านได้',
-            zh: '输入旅客二维码下方的兑换码，或用相机扫描二维码后粘贴读取到的内容。',
+            en: 'Scan the traveller’s QR, or type the code printed under it.',
+            th: 'สแกน QR ของลูกค้า หรือพิมพ์รหัสที่อยู่ใต้ QR',
+            zh: '扫描旅客的二维码，或输入二维码下方的兑换码。',
           })}
         </Text>
+        <Pressable
+          onPress={() => { setScanning((on) => !on); }}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: scanning }}
+          accessibilityLabel={scanning
+            ? t({ en: 'Close the camera', th: 'ปิดกล้อง', zh: '关闭相机' })
+            : t({ en: 'Scan a voucher', th: 'สแกนคูปอง', zh: '扫描兑换券' })}
+          style={{
+            flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+            backgroundColor: scanning ? '#fff' : blue, borderWidth: 1, borderColor: blue,
+            borderRadius: 12, paddingVertical: 12,
+          }}
+        >
+          <Camera size={18} color={scanning ? blue : '#fff'} />
+          <Text style={{ color: scanning ? blue : '#fff', fontWeight: '800' }}>
+            {scanning
+              ? t({ en: 'Close the camera', th: 'ปิดกล้อง', zh: '关闭相机' })
+              : t({ en: 'Scan a voucher', th: 'สแกนคูปอง', zh: '扫描兑换券' })}
+          </Text>
+        </Pressable>
+        {scanning ? (
+          <CodeScanner kind="voucher" onCode={scanned} onClose={() => setScanning(false)} />
+        ) : null}
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <TextInput
             value={code}
@@ -116,6 +176,7 @@ export function ShopRewardsPanel({ shopId }: { shopId: string }) {
             style={[input, { flex: 1, letterSpacing: 1 }]}
           />
           <Pressable onPress={() => void check()} disabled={busy || !code.trim()} accessibilityRole="button"
+            accessibilityLabel={t({ en: 'Check', th: 'ตรวจสอบ', zh: '查验' })}
             style={{ backgroundColor: code.trim() ? blue : '#9CBAC7', borderRadius: 12, paddingHorizontal: 16, justifyContent: 'center' }}>
             <Text style={{ color: '#fff', fontWeight: '700' }}>{t({ en: 'Check', th: 'ตรวจสอบ', zh: '查验' })}</Text>
           </Pressable>
@@ -129,6 +190,7 @@ export function ShopRewardsPanel({ shopId }: { shopId: string }) {
             <Text style={{ color: statusText(checked).ok ? '#15803D' : '#B91C1C', fontWeight: '700' }}>{statusText(checked).text}</Text>
             {checked.status === 'active' ? (
               <Pressable onPress={() => void handOver()} disabled={busy} accessibilityRole="button"
+                accessibilityLabel={t({ en: 'Hand over and mark used', th: 'ส่งมอบและยืนยันการใช้', zh: '交付并确认使用' })}
                 style={{ backgroundColor: '#15803D', borderRadius: 12, paddingVertical: 12, alignItems: 'center', marginTop: 6, opacity: busy ? 0.6 : 1 }}>
                 <Text style={{ color: '#fff', fontWeight: '800' }}>{t({ en: 'Hand over and mark used', th: 'ส่งมอบและยืนยันการใช้', zh: '交付并确认使用' })}</Text>
               </Pressable>

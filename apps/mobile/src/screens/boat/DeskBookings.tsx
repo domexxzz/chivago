@@ -19,7 +19,7 @@ import { Button } from '../../components/Button.tsx';
 import { useAsync } from '../../state/store.tsx';
 import { color, radius, shadow } from '../../theme/index.ts';
 import { t } from '../../i18n/locale.ts';
-import { TicketScanner } from './TicketScanner.tsx';
+import { CodeScanner } from '../../components/CodeScanner.tsx';
 
 const DAY_MS = 86_400_000;
 
@@ -109,7 +109,7 @@ export function DeskBookings({ takesPromptPay, onToast }: {
           icon={<ScanLine size={18} color="#fff" />}
           onPress={() => { setSaid(null); setScanning(true); }}
         />
-        {scanning ? <TicketScanner onCode={(text) => { void byTicket(text); }} onClose={() => setScanning(false)} /> : null}
+        {scanning ? <CodeScanner kind="ticket" onCode={(text) => { void byTicket(text); }} onClose={() => setScanning(false)} /> : null}
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
           <TextInput
             accessibilityLabel={t({ en: 'Ticket code', th: 'รหัสตั๋ว', zh: '票号' })}
