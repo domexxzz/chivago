@@ -151,6 +151,15 @@ describe('leaving and disbanding', () => {
     assert.equal((await json(await get('/party', ana))).data.summary.size, 1);
   });
 
+  test('an owner hands their party over before a code takes them to another', async () => {
+    const made = await json(await post('/party', { name: 'Trip' }, ana));
+    await post('/party', { name: 'Another trip' }, bo);
+    const res = await post('/party/join', { code: made.data.code }, bo);
+    assert.equal(res.status, 409);
+    assert.equal((await json(res)).code, 'OWNER_TRANSFER_REQUIRED');
+    assert.equal((await json(await get('/party', bo))).data.party.name, 'Another trip');
+  });
+
   test('only the founder can disband', async () => {
     const made = await json(await post('/party', { name: 'Trip' }, ana));
     await post('/party/join', { code: made.data.code }, bo);

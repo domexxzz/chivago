@@ -4511,6 +4511,7 @@ app.post('/party/join', async (c) => {
   try {
     return ok(c, { party: joinParty(db, userId(c), body.code) });
   } catch (err) {
+    if (err instanceof PartyOwnershipError) return fail(c, err.code, err.message, err.status);
     if (err instanceof PartyRefused) {
       // Four reasons, four sentences. "Could not join" sends somebody to
       // retype a code that was never the problem.
