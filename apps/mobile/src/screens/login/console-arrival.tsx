@@ -48,7 +48,8 @@ export function ConsoleArrival({ onUseKey }: { onUseKey: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
+/** The invitation's note (`invite-arrival.tsx`) is the same box. */
+export const styles = StyleSheet.create({
   box: {
     gap: 4,
     backgroundColor: color.brandSoft,

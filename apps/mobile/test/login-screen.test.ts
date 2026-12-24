@@ -545,3 +545,22 @@ describe('arriving at sign-in from a console page', () => {
     }
   });
 });
+
+describe('somebody a friend invited to a party', () => {
+  it('is told what signing in is for, above the way in for visitors', async () => {
+    const ui = await mountScreen(h(LoginScreen, { onGuest: () => {}, partyInvite: 'H4X9TR' }));
+    try {
+      const text = ui.text();
+      assert.match(text, /เพื่อนชวนคุณเข้าปาร์ตี้/);
+      assert.match(text, /H4X9TR/);
+      assert.ok(text.indexOf('H4X9TR') < text.indexOf('เข้าชมแบบผู้เยี่ยมชม'), 'a visitor cannot join, and would press that first');
+    } finally {
+      ui.unmount();
+    }
+  });
+
+  it('and nobody else sees it', async () => {
+    const ui = await mountScreen(h(LoginScreen, {}));
+    try { assert.doesNotMatch(ui.text(), /ปาร์ตี้/); } finally { ui.unmount(); }
+  });
+});

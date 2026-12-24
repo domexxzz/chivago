@@ -2,9 +2,9 @@ import { strict as assert } from 'node:assert';
 import { test, describe, afterEach } from 'node:test';
 import { createElement as h } from 'react';
 
-import { PARTY_DOES_NOT, summarise } from '@chivago/core';
+import { JOIN_REFUSAL, PARTY_DOES_NOT, summarise } from '@chivago/core';
 import { PartyScreen } from '../src/screens/PartyScreen.tsx';
-import { mountScreen, server, refuses } from './interact.ts';
+import { mountScreen, scrolledDown, server, refuses, settle } from './interact.ts';
 import { __setLocaleForTests } from '../src/i18n/locale.ts';
 
 /**
@@ -32,7 +32,24 @@ const together = (members: ReturnType<typeof member>[]) => ({
 });
 
 let restore: (() => void) | null = null;
-afterEach(() => { restore?.(); restore = null; });
+afterEach(() => { restore?.(); restore = null; __setLocaleForTests('en'); });
+
+/** What the browser was asked to share or copy, for one test. */
+function browser(able: { share?: boolean; copy?: boolean }) {
+  const shared: { text?: string; url?: string }[] = [];
+  const copied: string[] = [];
+  const undo = (['share', 'clipboard'] as const).map((name) => {
+    const had = Object.getOwnPropertyDescriptor(navigator, name);
+    return () => { if (had) Object.defineProperty(navigator, name, had); else delete (navigator as never as Record<string, unknown>)[name]; };
+  });
+  Object.defineProperty(navigator, 'share', { configurable: true, value: able.share ? async (what: object) => { shared.push(what); } : undefined });
+  // `Share` looks for the sheet on `window`, which only a browser has.
+  const hadWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  undo.push(() => { if (hadWindow) Object.defineProperty(globalThis, 'window', hadWindow); else delete (globalThis as { window?: unknown }).window; });
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { ...(hadWindow?.value as object | undefined), navigator } });
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: able.copy ? { writeText: async (words: string) => { copied.push(words); } } : undefined });
+  return { shared, copied, undo: () => undo.forEach((back) => back()) };
+}
 
 describe('travelling on your own', () => {
   test('solo is a real screen, not an empty one', async () => {
@@ -76,17 +93,54 @@ describe('travelling on your own', () => {
     const said: string[] = [];
     const s = server({
       'GET /party': solo,
-      'POST /party/join': refuses('PARTY_FULL', 'That party is full — 8 people is the most it can hold.'),
+      'POST /party/join': refuses('PARTY_SOMETHING_NEW', 'a raw server sentence'),
     });
     restore = s.restore;
 
     const ui = await mountScreen(h(PartyScreen, { ...props, onToast: (m: string) => said.push(m) }));
     await ui.type('K7M2QP', 'Group code');
     await ui.pressText(/^Join$/);
-    assert.equal(said.length, 1);
-    assert.equal(said[0], 'Something went wrong. Please try again.');
-    assert.doesNotMatch(said[0]!, /8 people/, 'the raw server message reached the toast');
+    assert.deepEqual(said, ['Something went wrong. Please try again.'], 'the raw server message reached the toast');
     ui.unmount();
+  });
+
+  test('a code that does not work says why, in the reader’s language', async () => {
+    // "Something went wrong" sends somebody to press the same link again. A new
+    // code replaces the old one, so an earlier invitation really does stop working.
+    __setLocaleForTests('th');
+    for (const [code, why] of [
+      ['PARTY_UNKNOWN', JOIN_REFUSAL.unknown], ['PARTY_FULL', JOIN_REFUSAL.full],
+      ['PARTY_ALREADY_IN', JOIN_REFUSAL['already-in']], ['PARTY_DISBANDED', JOIN_REFUSAL.disbanded],
+      ['PARTY_TOO_MANY_TRIES', { th: 'ใส่รหัสผิดหลายครั้งเกินไป รอ 10 นาที แล้วใช้รหัสล่าสุดจากเพื่อน' }],
+    ] as const) {
+      const said: string[] = [];
+      const s = server({ 'GET /party': solo, 'POST /party/join': refuses(code, 'a raw server sentence') });
+      const ui = await mountScreen(h(PartyScreen, { ...props, initialInviteCode: 'K7M2QP', onToast: (m: string) => said.push(m) }));
+      await ui.press('เข้าร่วมกลุ่มนั้น');
+      assert.deepEqual(said, [why.th], code);
+      ui.unmount();
+      s.restore();
+    }
+  });
+
+  test('a code that will never work again is not held for their next visit', async () => {
+    for (const [refusal, typed, dropped] of [
+      ['PARTY_UNKNOWN', null, 1], ['PARTY_DISBANDED', null, 1],
+      // There may be room by then, and a code of their own says nothing about the one they were sent.
+      ['PARTY_FULL', null, 0], ['PARTY_UNKNOWN', 'H4X9TR', 0],
+      // Nobody looked at the code: it may well be the right one once the wait is over.
+      ['PARTY_TOO_MANY_TRIES', null, 0],
+    ] as const) {
+      let consumed = 0;
+      const s = server({ 'GET /party': solo, 'POST /party/join': refuses(refusal, 'a raw server sentence') });
+      const ui = await mountScreen(h(PartyScreen, { ...props, initialInviteCode: 'K7M2QP', onInviteCodeConsumed: () => { consumed += 1; } }));
+      if (typed) await ui.type(typed, 'Group code');
+      await ui.press('Join that group');
+      assert.equal(consumed, dropped, `${refusal} ${typed ?? 'as sent'}`);
+      assert.match(ui.text(), /A FRIEND INVITED YOU TO A PARTY/, 'the card moved while they were reading why');
+      ui.unmount();
+      s.restore();
+    }
   });
 
   test('an invite link can prefill the join code without submitting it', async () => {
@@ -101,9 +155,21 @@ describe('travelling on your own', () => {
       typeof node.props.onChangeText === 'function'
       && (node.props.accessibilityLabel === 'Group code' || node.props['aria-label'] === 'Group code'))[0];
     assert.equal(inviteInput?.props.value, 'K7M2QP');
-    assert.equal(consumed, 1);
+    assert.equal(consumed, 0, 'they may still have to sign in, and would arrive without the code');
     assert.equal(s.calls.filter((call) => call.path === '/party/join').length, 0);
     ui.unmount();
+  });
+
+  test('somebody who was invited is shown the way in first, not how to start their own', async () => {
+    const s = server({ 'GET /party': solo }); restore = s.restore;
+    const cards = async (more: object) => {
+      const ui = await mountScreen(h(PartyScreen, { ...props, ...more }));
+      const said = ui.text();
+      ui.unmount();
+      return said.match(/A FRIEND INVITED YOU TO A PARTY|JOIN WITH A CODE|CREATE PARTY/g);
+    };
+    assert.deepEqual(await cards({ initialInviteCode: 'H4X9TR' }), ['A FRIEND INVITED YOU TO A PARTY', 'CREATE PARTY']);
+    assert.deepEqual(await cards({}), ['CREATE PARTY', 'JOIN WITH A CODE']);
   });
 
   test('an empty code never reaches the server', async () => {
@@ -303,6 +369,115 @@ describe('the door out, and the people who came through it', () => {
     restore = s.restore;
     const ui = await mountScreen(h(PartyScreen, props));
     assert.match(ui.text(), /NOTHING VERIFIED YET/);
+    ui.unmount();
+  });
+});
+
+describe('handing somebody an invitation', () => {
+  const mine = () => server({
+    'GET /party': together([member({ userId: 'u1', you: true })]),
+    'POST /party/code': { code: 'K7M2QP' },
+  });
+  const LINK = 'https://chivargo.com/?party=K7M2QP';
+
+  test('THE QR AND THE COPIED LINK ARE A WEB ADDRESS, AND THE SAME ONE', async () => {
+    const said: string[] = [];
+    const s = mine(); const nav = browser({ copy: true });
+    restore = () => { s.restore(); nav.undo(); };
+    const ui = await mountScreen(h(PartyScreen, { ...props, onToast: (m: string) => said.push(m) }));
+    await ui.pressText(/Show QR and invite link/);
+    assert.equal(ui.root.findAll((node) => (node.type as unknown) === 'QRCode')[0]?.props.value, LINK);
+    // A computer has no share sheet, and the button used to do nothing there at all.
+    await ui.pressText(/SHARE INVITE LINK/);
+    await settle();
+    assert.equal(nav.copied.length, 1);
+    assert.ok(nav.copied[0]!.endsWith(LINK), nav.copied[0]);
+    assert.deepEqual(said, ['Link copied.']);
+    ui.unmount();
+  });
+
+  test('a phone gets its own share sheet, and is not told a link was copied', async () => {
+    const said: string[] = [];
+    const s = mine(); const nav = browser({ share: true, copy: true });
+    restore = () => { s.restore(); nav.undo(); };
+    const ui = await mountScreen(h(PartyScreen, { ...props, onToast: (m: string) => said.push(m) }));
+    await ui.pressText(/Show QR and invite link/);
+    await ui.pressText(/SHARE INVITE LINK/);
+    await settle();
+    assert.equal(nav.shared.length, 1);
+    assert.equal(nav.shared[0]!.url, LINK);
+    assert.match(nav.shared[0]!.text ?? '', /K7M2QP/);
+    // A browser's sheet answers with nothing at all, which was read as having failed.
+    assert.deepEqual(nav.copied, []);
+    assert.deepEqual(said, []);
+    ui.unmount();
+  });
+
+  test('where nothing can be shared or copied it says so', async () => {
+    const said: string[] = [];
+    const s = mine(); const nav = browser({});
+    restore = () => { s.restore(); nav.undo(); };
+    const ui = await mountScreen(h(PartyScreen, { ...props, onToast: (m: string) => said.push(m) }));
+    await ui.pressText(/Show QR and invite link/);
+    await ui.pressText(/SHARE INVITE LINK/);
+    await settle();
+    assert.deepEqual(said, ['The link could not be copied.']);
+    ui.unmount();
+  });
+
+  test('it says before the press that the link sent earlier stops working', async () => {
+    const s = mine(); restore = s.restore;
+    const ui = await mountScreen(h(PartyScreen, props));
+    assert.match(ui.text(), /makes a new code\. A link you sent before stops working/);
+    assert.equal(s.calls.filter((call) => call.path === '/party/code').length, 0);
+    ui.unmount();
+  });
+});
+
+describe('opening an invitation while already in a party', () => {
+  test('it says why nothing happened, and which code is waiting, on this visit only', async () => {
+    let consumed = 0;
+    const s = server({ 'GET /party': together([member({ userId: 'u1', you: true })]) }); restore = s.restore;
+    const ui = await mountScreen(h(PartyScreen, { ...props, initialInviteCode: 'H4X9TR', onInviteCodeConsumed: () => { consumed += 1; } }));
+    assert.match(ui.text(), /You are already in “Songkran trip”/);
+    assert.match(ui.text(), /H4X9TR/);
+    // The code is on this page only, so the way back to it has to be said too.
+    assert.match(ui.text(), /or tap the link again/);
+    assert.equal(consumed, 1);
+    ui.unmount();
+  });
+
+  test('leaving the old party shows the code that waited, not the far end of the page', async () => {
+    let inside = true;
+    const s = server({
+      'GET /party': () => (inside ? together([member({ userId: 'u2', you: true })]) : solo),
+      'POST /party/leave': () => { inside = false; return { left: 1 }; },
+    });
+    restore = s.restore;
+    const page = scrolledDown();
+    const ui = await mountScreen(h(PartyScreen, { ...props, initialInviteCode: 'H4X9TR' }), page.options);
+    assert.equal(page.atTop(), false);
+    await ui.pressText(/^Leave this group$/);
+    await settle();
+    assert.match(ui.text(), /A FRIEND INVITED YOU TO A PARTY/);
+    assert.equal(page.atTop(), true);
+    ui.unmount();
+  });
+
+  test('and says nothing once that code is the party they are in', async () => {
+    let inside = false;
+    let consumed = 0;
+    const s = server({
+      'GET /party': () => (inside ? together([member({ userId: 'u1', you: true })]) : solo),
+      'POST /party/join': () => { inside = true; return { party: { id: 'pty_1', name: 'Songkran trip' } }; },
+    });
+    restore = s.restore;
+    const ui = await mountScreen(h(PartyScreen, { ...props, initialInviteCode: 'H4X9TR', onInviteCodeConsumed: () => { consumed += 1; } }));
+    await ui.pressText(/^Join$/);
+    await settle();
+    assert.match(ui.text(), /Songkran trip/);
+    assert.doesNotMatch(ui.text(), /already in/);
+    assert.equal(consumed, 1);
     ui.unmount();
   });
 });

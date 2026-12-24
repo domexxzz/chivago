@@ -32,15 +32,17 @@ export const facebookLink = (id: string): string =>
   `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(clipLink(id))}`;
 
 /** The phone's own share sheet where there is one, and the clipboard where there is not. */
-export async function shareClip(clip: CommunityPost): Promise<Shared> {
-  if (!hasAddress(clip)) return 'not-possible';
-  const url = clipLink(clip.id);
-  const words = clip.body ? `${clip.author.displayName}: ${clip.body.slice(0, 120)}` : clip.author.displayName;
-  if (Platform.OS === 'web' && typeof navigator !== 'undefined' && !navigator.share) return copyClipLink(clip);
+export async function shareLink(words: string, url: string): Promise<Shared> {
+  if (Platform.OS === 'web' && typeof navigator !== 'undefined' && !navigator.share) return copyWords(url);
   try {
     const result = await Share.share(Platform.OS === 'android' ? { message: `${words}\n${url}` } : { message: words, url });
-    return result.action === Share.dismissedAction ? 'cancelled' : 'sent';
+    // A browser's own sheet answers with nothing at all, whatever the type says.
+    return result?.action === Share.dismissedAction ? 'cancelled' : 'sent';
   } catch (err) {
-    return (err as Error)?.name === 'AbortError' ? 'cancelled' : copyClipLink(clip);
+    return (err as Error)?.name === 'AbortError' ? 'cancelled' : copyWords(url);
   }
 }
+
+export const shareClip = async (clip: CommunityPost): Promise<Shared> => (hasAddress(clip)
+  ? shareLink(clip.body ? `${clip.author.displayName}: ${clip.body.slice(0, 120)}` : clip.author.displayName, clipLink(clip.id))
+  : 'not-possible');

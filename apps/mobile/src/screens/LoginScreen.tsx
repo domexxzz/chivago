@@ -81,6 +81,7 @@ import { firstComplaint } from './login/credentials.ts';
 import { InputPill } from './login/InputPill.tsx';
 import { OAuthNotice, RecoveryNotice } from './login/notices.tsx';
 import { ConsoleArrival } from './login/console-arrival.tsx';
+import { InviteArrival } from './login/invite-arrival.tsx';
 import { LEAF, styles } from './login/styles.ts';
 import { NEAR_SWELL, SWELLS, WAVE_BOX } from '../components/opening/waves.ts';
 
@@ -96,6 +97,8 @@ export interface LoginScreenProps {
    * they were going, and the team's way to their access-key form.
    */
   consoleArrival?: { onUseKey: () => void } | null;
+  /** The code of the party a friend invited them to, when that is what brought them here. */
+  partyInvite?: string | null;
 }
 
 export function LoginScreen({
@@ -104,6 +107,7 @@ export function LoginScreen({
   onBack,
   onGuest,
   consoleArrival,
+  partyInvite,
 }: LoginScreenProps) {
   const { width, height } = useWindowDimensions();
   // Subscribes the screen to the language, so the chips below re-render it.
@@ -344,6 +348,8 @@ export function LoginScreen({
               </View>
               <View style={styles.coralSpark} pointerEvents="none"><View style={styles.coralRayTall} /><View style={styles.coralRayShort} /><View style={styles.coralDot} /></View>
             </View>
+
+            {partyInvite ? <InviteArrival code={partyInvite} /> : null}
 
             {/*
               Guest mode, as the first control in the card.

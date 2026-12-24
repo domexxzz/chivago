@@ -102,7 +102,9 @@ import { loadArea, placeFromUrl } from './src/state/area.ts';
 import { clipFromUrl } from './src/clips/link.ts';
 import type { JustPosted } from './src/clips/story.ts';
 import { clearGuest, clearLoggedIn, hasLoggedIn, isGuest, setGuest, setLoggedIn } from './src/state/auth.ts';
-import { afterOnboarding, entryAfterGuest } from './src/state/first-run.ts';
+import { afterOnboarding, entryAfterGuest, opensAs } from './src/state/first-run.ts';
+import { usePartyInvite } from './src/state/party-invite.ts';
+import { comingBack } from './src/api/signin-round.ts';
 import { GuestBand } from './src/components/GuestGate.tsx';
 import { GuestActionProvider } from './src/components/GuestActionGate.tsx';
 import { setGuestSandboxActive } from './src/demo/mode.ts';
@@ -146,7 +148,6 @@ export default function App() {
 
   const nav = useNav('login');
   const [opening, setOpening] = React.useState(openingPending);
-  const [partyInviteCode, setPartyInviteCode] = React.useState<string | null>(null);
   const [missionsInitialSection, setMissionsInitialSection] = React.useState<GameSection>('quests');
   const consumeMissionsInitialSection = React.useCallback(() => setMissionsInitialSection('quests'), []);
   const detailScroll = React.useRef<Record<string, { offset: number }>>({});
@@ -162,8 +163,11 @@ export default function App() {
   const [profileRefreshKey, setProfileRefreshKey] = React.useState(0);
   React.useEffect(() => {
     void Promise.all([hasLoggedIn(), isGuest()]).then(([member, visitor]) => {
-      setLoggedInState(member);
-      setGuestState(!member && visitor);
+      const who = opensAs({ member, visitor, comingBack: comingBack() });
+      // Finishing a sign-in is asked of the real server, not of the demo.
+      if (!who.guest) setGuestSandboxActive(false);
+      setLoggedInState(who.member);
+      setGuestState(who.guest);
       setAuthReady(true);
     });
   }, []);
@@ -197,26 +201,6 @@ export default function App() {
     void load(0);
     return () => { live = false; };
   }, [loggedIn, guest]);
-
-  // Party invite links are application links, so handle them at the
-  // composition root instead of only while PartyScreen happens to be open.
-  // This lets an OS camera open a QR invitation directly into the join flow.
-  React.useEffect(() => {
-    const openPartyInvite = (url: string | null | undefined) => {
-      if (!url) return;
-      const match = /[?&]code=([^&#]+)/i.exec(url);
-      if (!match?.[1]) return;
-      try {
-        setPartyInviteCode(decodeURIComponent(match[1]).trim());
-        nav.push('party');
-      } catch {
-        // A malformed external URL is ignored rather than breaking app boot.
-      }
-    };
-    void Linking.getInitialURL().then(openPartyInvite);
-    const subscription = Linking.addEventListener('url', ({ url }) => openPartyInvite(url));
-    return () => subscription.remove();
-  }, [nav.push]);
 
   /*
     THESE TWO ARE MEMOISED AND THE OTHERS ARE NOT, FOR A REASON.
@@ -469,6 +453,8 @@ export default function App() {
   const endSession = account.end;
   const forgetPerson = () => {
     endSession();
+    // Not a visitor's: they are leaving the demo to sign in, and it is still ahead of them.
+    if (!guest) partyInvite.used();
     setBalances(emptyBalances());
     setTrip(newTrip());
     setCompanion(null);
@@ -585,6 +571,22 @@ export default function App() {
     setInstagramLink(link);
     nav.push('account');
   }, [profileLoaded, authReady, localeReady, loggedIn, guest, nav.screen, nav.push]);
+
+  // A friend's invitation to a party, held here and not in PartyScreen: most people it is sent to
+  // have to sign in first.
+  const openParty = React.useCallback(() => nav.push('party'), [nav.push]);
+  const refuseBusiness = React.useCallback(() => toast.show(t({
+    en: 'Parties are for traveller accounts. Sign in with one, then tap the invite link again.',
+    th: 'ปาร์ตี้ใช้กับบัญชีนักท่องเที่ยว เข้าสู่ระบบด้วยบัญชีนักท่องเที่ยว แล้วกดลิงก์เชิญอีกครั้ง',
+    zh: '队伍功能仅限旅行者账户。请用旅行者账户登录，再点一次邀请链接。',
+  })), [toast.show]);
+  const partyInvite = usePartyInvite({
+    ready: profileLoaded && authReady && localeReady,
+    member: loggedIn && !guest && signedInAccountType === 'traveller',
+    guest,
+    business: operatorOnly,
+    screen: nav.screen,
+  }, { openParty, openLogin, refuseBusiness });
 
   /*
     ABOVE THE EARLY RETURN, and it has to stay there.
@@ -1120,6 +1122,7 @@ export default function App() {
             }}
             onRegister={() => nav.push('register')}
             consoleArrival={pendingConsoleTarget() ? { onUseKey: openStaffSignIn } : null}
+            partyInvite={partyInvite.code}
             onGuest={loggedIn || guest ? undefined : async () => {
               await setGuest(true);
               setGuestState(true);
@@ -1192,8 +1195,9 @@ export default function App() {
             onBack={nav.pop}
             onToast={toast.show}
             onFind={() => nav.push('findParty')}
-            initialInviteCode={partyInviteCode ?? undefined}
-            onInviteCodeConsumed={() => setPartyInviteCode(null)}
+            initialInviteCode={partyInvite.code ?? undefined}
+            // The demo has a party of its own to be in, which is not the one they were asked to.
+            onInviteCodeConsumed={guest ? undefined : partyInvite.used}
           />
         );
       case 'findParty':

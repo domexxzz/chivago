@@ -6,7 +6,7 @@
  * render this registry (or its translated generic fallback), never the raw
  * server sentence.
  */
-import type { Localised } from '@chivago/core';
+import { JOIN_REFUSAL, type Localised } from '@chivago/core';
 import { t } from './locale.ts';
 
 const message = (en: string, th: string, zh: string): Localised => ({ en, th, zh });
@@ -353,6 +353,15 @@ const EXACT: Readonly<Record<string, Localised>> = {
     'กลุ่มนี้ยังไม่เปิดให้เข้าร่วมตอนนี้',
     '该队伍目前未开放。',
   ),
+  PARTY_UNKNOWN: JOIN_REFUSAL.unknown,
+  PARTY_FULL: JOIN_REFUSAL.full,
+  PARTY_ALREADY_IN: JOIN_REFUSAL['already-in'],
+  PARTY_DISBANDED: JOIN_REFUSAL.disbanded,
+  PARTY_TOO_MANY_TRIES: message(
+    'Too many wrong codes. Wait ten minutes, then use the newest one.',
+    'ใส่รหัสผิดหลายครั้งเกินไป รอ 10 นาที แล้วใช้รหัสล่าสุดจากเพื่อน',
+    '代码输错次数过多。请等 10 分钟，再使用朋友发来的最新代码。',
+  ),
   OWNER_TRANSFER_REQUIRED: message(
     'Hand the party to somebody else before you leave.',
     'ส่งต่อหัวหน้ากลุ่มให้คนอื่นก่อนออกจากกลุ่ม',
@@ -444,9 +453,9 @@ const EXACT: Readonly<Record<string, Localised>> = {
     '任务状态已改变，请重新打开查看。',
   ),
   END_FAILED: message(
-    'The quest could not be closed. Try again.',
-    'ปิดเควสต์ไม่สำเร็จ ลองอีกครั้ง',
-    '无法结束任务，请重试。',
+    'The trip could not be ended. Try again.',
+    'จบทริปไม่สำเร็จ ลองอีกครั้ง',
+    '无法结束旅行，请重试。',
   ),
 
   // Adventure verification, progression, trips and seasons. These codes are

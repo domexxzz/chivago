@@ -21,6 +21,7 @@ import { Platform } from 'react-native';
 import { API_BASE } from './client.ts';
 import { api } from './client.ts';
 import { adoptKey } from './account.ts';
+import { leaveFor, takeAnswer } from './signin-round.ts';
 
 /** Only the web build can run a redirect sign-in today. */
 export const lineSignInAvailable = (): boolean =>
@@ -29,8 +30,7 @@ export const lineSignInAvailable = (): boolean =>
 /** Send the browser to LINE, by way of our own API. */
 export function startLineSignIn(): void {
   if (!lineSignInAvailable()) return;
-  const next = window.location.pathname || '/';
-  window.location.assign(`${API_BASE.replace(/\/$/, '')}/auth/line?next=${encodeURIComponent(next)}`);
+  window.location.assign(`${API_BASE.replace(/\/$/, '')}/auth/line?next=${encodeURIComponent(leaveFor('line'))}`);
 }
 
 export type LineReturn =
@@ -40,17 +40,6 @@ export type LineReturn =
   | { kind: 'clash' }
   | { kind: 'failed' };
 
-/** Read the fragment the callback left, and clear it so a reload cannot replay it. */
-function takeFragment(): string | null {
-  if (typeof window === 'undefined') return null;
-  const m = /^#line=(.+)$/.exec(window.location.hash);
-  if (!m) return null;
-  try {
-    window.history.replaceState(null, '', window.location.pathname + window.location.search);
-  } catch { /* a browser that refuses is not a reason to drop the sign-in */ }
-  return decodeURIComponent(m[1]!);
-}
-
 /**
  * Finish a sign-in that is coming back from LINE, if one is.
  *
@@ -58,7 +47,7 @@ function takeFragment(): string | null {
  * ordinary page load and nothing should be shown.
  */
 export async function finishLineSignIn(): Promise<LineReturn> {
-  const value = takeFragment();
+  const value = takeAnswer('line');
   if (value === null) return { kind: 'none' };
   if (value === 'cancelled') return { kind: 'cancelled' };
   if (value === 'clash') return { kind: 'clash' };

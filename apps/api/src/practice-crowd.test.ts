@@ -103,7 +103,7 @@ describe('a page that did not open is not counted', () => {
   test('the first refusal is the one that came first, not the one whose page finished first', async () => {
     let accounts = 0;
     practice.fault = async (_request, path) => {
-      // The first phone is refused at once and then kept waiting. The second is turned away in between.
+      // Whichever is let in first is refused at once and then kept waiting. The other is turned away in between.
       if (path === '/devices') accounts += 1;
       if (path === '/devices' && accounts === 2) { await new Promise((done) => { setTimeout(done, 700); }); return no(429); }
       if (path === '/sos') return no(500);
@@ -111,7 +111,8 @@ describe('a page that did not open is not counted', () => {
       return null;
     };
     const { out } = await crowd(2);
-    assert.match(out, /ติดก่อน: เครื่องที่ 1 \/sos.*500/, out);
+    // Both set off together, so either of them can be the one that is let in.
+    assert.match(out, /ติดก่อน: เครื่องที่ [12] \/sos.*500/, out);
   });
 
   test('a connection that drops is a phone that did not get in, not a crash', async () => {

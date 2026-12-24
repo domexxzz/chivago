@@ -12,7 +12,7 @@
  * still lets a test decide what the server said.
  */
 
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
+import { act, create, type ReactTestInstance, type ReactTestRenderer, type TestRendererOptions } from 'react-test-renderer';
 import type { ReactElement } from 'react';
 
 export interface Mounted {
@@ -74,10 +74,10 @@ const textOf = (node: ReactTestInstance): string => {
   return parts.join(' ').replace(/\s+/g, ' ').trim();
 };
 
-export function mount(element: ReactElement): Mounted {
+export function mount(element: ReactElement, options?: TestRendererOptions): Mounted {
   let renderer!: ReactTestRenderer;
   act(() => {
-    renderer = create(element);
+    renderer = create(element, options);
   });
 
   const withLabel = (label: string | RegExp): ReactTestInstance | undefined =>
@@ -203,10 +203,32 @@ export async function settle(): Promise<void> {
 }
 
 /** Mount, then wait for whatever it fetches on mount. */
-export async function mountScreen(element: ReactElement): Promise<Mounted> {
-  const ui = mount(element);
+export async function mountScreen(element: ReactElement, options?: TestRendererOptions): Promise<Mounted> {
+  const ui = mount(element, options);
   await settle();
   return ui;
+}
+
+/**
+ * A page that was scrolled down, as options for `mountScreen`.
+ *
+ * Every box that scrolls gets a stand-in of its own, sideways lists included.
+ * Sharing one gives the page the scrolling of whichever box came last, which
+ * does nothing once that box is gone. Only code that is under test sends one
+ * back up, so any of them at the top is the one that was sent.
+ */
+export function scrolledDown(): { options: TestRendererOptions; atTop: () => boolean } {
+  const boxes: { scrollTop: number }[] = [];
+  return {
+    options: {
+      createNodeMock: (drawn) => {
+        if (!(drawn.props as { onWheel?: unknown }).onWheel) return null;
+        boxes.push({ scrollTop: 900 });
+        return boxes.at(-1);
+      },
+    },
+    atTop: () => boxes.some((box) => box.scrollTop === 0),
+  };
 }
 
 /** The server said no. A refusal with a reason, not a broken connection. */

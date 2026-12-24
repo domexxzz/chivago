@@ -1,12 +1,9 @@
 /** The address of one clip, and reading it back: `https://chivargo.com/?clip=<id>`. */
 
-const SITE = 'https://chivargo.com';
+import { siteOrigin } from '../navigation/address.ts';
 
-export function clipLink(id: string, origin?: string): string {
-  const here = origin ?? (typeof window !== 'undefined' ? window.location?.origin : undefined);
-  const base = here && /^https?:\/\//.test(here) ? here : SITE;
-  return `${base}/?clip=${encodeURIComponent(id)}`;
-}
+export const clipLink = (id: string, origin?: string): string =>
+  `${siteOrigin(origin)}/?clip=${encodeURIComponent(id)}`;
 
 /** The clip named in the page's address, shaped like one of ours or ignored. */
 export function clipFromUrl(search?: string): string | null {

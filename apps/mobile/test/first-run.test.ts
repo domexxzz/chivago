@@ -33,7 +33,7 @@ import { describe, it } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { afterOnboarding, entryAfterGuest } from '../src/state/first-run.ts';
+import { afterOnboarding, entryAfterGuest, opensAs } from '../src/state/first-run.ts';
 
 describe('the way in a visitor takes', () => {
   it('A GUEST IS ASKED THE THREE QUESTIONS, LIKE EVERYBODY ELSE', () => {
@@ -44,6 +44,21 @@ describe('the way in a visitor takes', () => {
     // The answers live on the device key, which outlives guest mode being
     // switched off and on. Asking twice would read as the app forgetting.
     assert.equal(entryAfterGuest({ onboarded: true }), 'home');
+  });
+});
+
+describe('coming back from LINE or Google', () => {
+  it('A VISITOR WHO HAS JUST SIGNED IN IS NOT PUT BACK IN THE DEMO', () => {
+    // They jumped to Home before the sign-in page had read the answer, so the
+    // account they had just signed in to was dropped and the demo went on.
+    assert.deepEqual(opensAs({ member: false, visitor: true, comingBack: true }), { member: false, guest: false });
+  });
+
+  it('everybody else opens as they were', () => {
+    assert.deepEqual(opensAs({ member: false, visitor: true, comingBack: false }), { member: false, guest: true });
+    assert.deepEqual(opensAs({ member: true, visitor: true, comingBack: false }), { member: true, guest: false });
+    assert.deepEqual(opensAs({ member: true, visitor: false, comingBack: true }), { member: true, guest: false });
+    assert.deepEqual(opensAs({ member: false, visitor: false, comingBack: false }), { member: false, guest: false });
   });
 });
 
@@ -80,6 +95,11 @@ describe('App.tsx asks, rather than deciding for itself', () => {
 
   it('the guest route goes through entryAfterGuest', () => {
     assert.match(APP, /entryAfterGuest\(/);
+  });
+
+  it('who the app opens as is asked of opensAs, and the demo let go of for whoever is not in it', () => {
+    assert.match(APP, /opensAs\(\{ member, visitor, comingBack: comingBack\(\) \}\)/);
+    assert.match(APP, /if \(!who\.guest\) setGuestSandboxActive\(false\)/);
   });
 
   it('the onboarding route goes through afterOnboarding', () => {

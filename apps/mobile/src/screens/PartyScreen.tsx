@@ -18,12 +18,14 @@
  */
 
 import React from 'react';
-import { Image, Linking, Pressable, ScrollView, Share, TextInput, View, type ImageSourcePropType } from 'react-native';
+import { Image, Pressable, ScrollView, TextInput, View, type ImageSourcePropType, type ScrollViewInstance } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import QRCode from 'react-native-qrcode-svg';
 import { Camera, Check, ChevronRight, Share2, Users } from 'lucide-react-native';
 import { MAX_PARTY_SIZE, PARTY_KIND_LABEL, nextTogether, type Bilingual, type PartyQuestInstance, type PartyQuestProgressSummary, type PartySummary, type PartyTripSummary } from '@chivago/core';
 import { api } from '../api/client.ts';
+import { shareLink } from '../clips/share.ts';
+import { inviteLink } from '../navigation/party-link.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
 import { gameHabitat, gameRadius, gameShadow } from '@chivago/tokens';
@@ -34,6 +36,7 @@ import { OceanBackdrop, PushHeader, TravelHeroBackdrop } from '../components/She
 import { ErrorState, LoadingState } from '../components/States.tsx';
 import { t } from '../i18n/locale.ts';
 import { useRequireAccount } from '../components/GuestActionGate.tsx';
+import { AlreadyInOne } from '../components/party/AlreadyInOne.tsx';
 import { PartyLivePanel, TripSummaryCard } from '../components/party/PartyLivePanel.tsx';
 import { PartyQuestStatusCard } from '../components/party/PartyHub.tsx';
 import { stopPartyBackgroundLocation } from '../location/party-background.ts';
@@ -55,6 +58,7 @@ export function PartyScreen({
 }) {
   const party = useAsync(() => api.party(), []);
   const data = party.data;
+  const page = React.useRef<ScrollViewInstance>(null);
   const currentQuest = useAsync<{ partyQuest: PartyQuestInstance | null; progress: PartyQuestProgressSummary | null }>(
     async () => {
       if (!data?.party) return { ok: true, data: { partyQuest: null, progress: null } };
@@ -68,65 +72,69 @@ export function PartyScreen({
   );
   const [tripSummary, setTripSummary] = React.useState<PartyTripSummary | null>(null);
   const [incomingCode, setIncomingCode] = React.useState('');
-  React.useEffect(() => {
-    if (!initialInviteCode) return;
-    setIncomingCode(initialInviteCode);
-    onInviteCodeConsumed?.();
-  }, [initialInviteCode, onInviteCodeConsumed]);
-  React.useEffect(() => {
-    const accept = (url: string | null | undefined) => { if (!url) return; const match = /[?&]code=([^&#]+)/i.exec(url); if (match?.[1]) setIncomingCode(decodeURIComponent(match[1])); };
-    void Linking.getInitialURL().then(accept);
-    const subscription = Linking.addEventListener('url', ({ url }) => accept(url));
-    return () => subscription.remove();
-  }, []);
+  React.useEffect(() => { if (initialInviteCode) setIncomingCode(initialInviteCode); }, [initialInviteCode]);
+  // What was last loaded about a party this phone is now out of. It stays loaded until a newer answer gets through.
+  const [stale, setStale] = React.useState<typeof data>(null);
+  const current = data && data !== stale ? data.party : null;
+  const inParty = current !== null;
+  const owner = inParty && current.createdBy === data?.summary.members.find((member) => member.you)?.userId;
+  // Not before they are in a party: whoever leaves this page to sign in comes back for the code.
+  React.useEffect(() => { if (inParty && initialInviteCode) onInviteCodeConsumed?.(); }, [inParty, initialInviteCode, onInviteCodeConsumed]);
+  // Every way out of a party is far down its page, and what comes next starts at the top.
+  const shown = React.useRef<string | null>(null);
+  React.useLayoutEffect(() => {
+    if (shown.current && !current) page.current?.scrollTo({ y: 0, animated: false });
+    shown.current = current?.id ?? null;
+  }, [current?.id]);
+  const out = (summary: PartyTripSummary | null) => { setStale(data); setTripSummary(summary); party.reload(); };
+  const gone = async (partyId: string) => {
+    await stopPartyBackgroundLocation();
+    const ended = await api.partyTripSummary(partyId);
+    // No signal: the page finds out again in five seconds. Or they are in another party by now.
+    if (!ended.ok || (shown.current ?? partyId) !== partyId) return;
+    // The summary its owner got, or none for somebody who left a trip still going on.
+    out(ended.data.summary);
+  };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={{ width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: CLIPS_DOOR_CLEAR }} showsVerticalScrollIndicator={false}>
+    <ScrollView ref={page} style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={{ width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: CLIPS_DOOR_CLEAR }} showsVerticalScrollIndicator={false}>
       <PushHeader context={t({ en: 'Travelling with', th: 'ไปกับใคร', zh: '与谁同行' })} onBack={onBack} />
 
       {party.error ? <ErrorState message={party.error} onRetry={party.reload} /> : null}
       {party.loading && !data ? <LoadingState /> : null}
 
+      {tripSummary ? <TripSummaryCard summary={tripSummary} /> : null}
+
       {data ? (
-        data.party === null
+        current === null
           ? (
             <>
-              <Alone onChanged={party.reload} onToast={onToast} initialCode={incomingCode} />
+              <Alone onChanged={() => { setIncomingCode(''); setTripSummary(null); party.reload(); }} onToast={onToast} initialCode={incomingCode} onDeadCode={onInviteCodeConsumed} />
               <FindDoor onFind={onFind} />
             </>
           )
           : (
             <>
+              {incomingCode ? <AlreadyInOne name={current.name} code={incomingCode} owner={owner} /> : null}
               <Together
-                name={data.party.name}
+                name={current.name}
                 summary={data.summary}
                 partyQuest={currentQuest.data?.partyQuest ?? null}
                 partyQuestProgress={currentQuest.data?.progress ?? null}
-                owner={data.party.createdBy === data.summary.members.find((member) => member.you)?.userId}
+                owner={owner}
                 onQuestChanged={currentQuest.reload}
                 onToast={onToast}
               />
-              <Members
-                summary={data.summary}
-                owner={data.party.createdBy === data.summary.members.find((member) => member.you)?.userId}
-                onChanged={party.reload}
-                onToast={onToast}
-              />
-              <InviteTools owner={data.party.createdBy === data.summary.members.find((member) => member.you)?.userId} onToast={onToast} />
-              <PartyLivePanel owner={data.party.createdBy === data.summary.members.find((member) => member.you)?.userId} onToast={onToast} onFinished={(summary) => { setTripSummary(summary); party.reload(); }} />
+              <Members summary={data.summary} owner={owner} onChanged={party.reload} onToast={onToast} />
+              <InviteTools owner={owner} onToast={onToast} />
+              <PartyLivePanel owner={owner} onToast={onToast} onFinished={out} onGone={() => { void gone(current.id); }} />
               <Requests onToast={onToast} onChanged={party.reload} />
               <FindDoor onFind={onFind} />
               <DoesNot items={data.doesNot} />
-              <Leave
-                owner={data.party.createdBy === data.summary.members.find((member) => member.you)?.userId}
-                onChanged={party.reload}
-                onToast={onToast}
-              />
+              <Leave owner={owner} onChanged={() => out(null)} onToast={onToast} />
             </>
           )
       ) : null}
-
-      {tripSummary ? <TripSummaryCard summary={tripSummary} /> : null}
 
       <View style={{ height: 8 }} />
     </ScrollView>
@@ -138,8 +146,8 @@ export function PartyScreen({
 // ---------------------------------------------------------------------------
 
 function Alone({
-  onChanged, onToast, initialCode,
-}: { onChanged: () => void; onToast: (msg: string) => void; initialCode?: string }) {
+  onChanged, onToast, initialCode, onDeadCode,
+}: { onChanged: () => void; onToast: (msg: string) => void; initialCode?: string; onDeadCode?: () => void }) {
   const requireAccount = useRequireAccount();
   const [code, setCode] = React.useState('');
   const [busy, setBusy] = React.useState(false);
@@ -174,7 +182,12 @@ function Alone({
     setBusy(false);
     // The server writes four different sentences for four different problems;
     // passing its own words through is more use than "could not join".
-    if (!res.ok) { onToast(res.error); return; }
+    if (!res.ok) {
+      onToast(res.error);
+      // The one they were sent, and it will never work again: not to greet them with on their next visit.
+      if (code === initialCode && ['PARTY_UNKNOWN', 'PARTY_DISBANDED'].includes(res.code)) onDeadCode?.();
+      return;
+    }
     setCode('');
     onToast(t({
       en: `You are travelling with ${res.data.party.name}.`,
@@ -183,6 +196,65 @@ function Alone({
     }));
     onChanged();
   };
+
+  // Whoever was sent a code came to join, not to start their own.
+  const invited = Boolean(initialCode);
+  const [heading, help] = invited
+    ? [
+      t({ en: 'A FRIEND INVITED YOU TO A PARTY', th: 'เพื่อนชวนคุณเข้าปาร์ตี้', zh: '朋友邀请你加入队伍' }),
+      t({ en: 'The code is filled in. Press Join to travel together.', th: 'กรอกรหัสให้แล้ว กด “เข้าร่วม” เพื่อเดินทางด้วยกัน', zh: '代码已填好，点“加入”即可结伴同行。' }),
+    ]
+    : [
+      t({ en: 'JOIN WITH A CODE', th: 'เข้าร่วมด้วยรหัส', zh: '使用代码加入' }),
+      t({ en: 'Have a code? Enter it here, or tap the invite link a friend sent you.', th: 'มีรหัสอยู่แล้ว? กรอกได้ที่นี่ หรือกดลิงก์เชิญที่เพื่อนส่งมา', zh: '已有代码？请在此输入，或点开朋友发来的邀请链接。' }),
+    ];
+  const place = invited
+    ? { marginBottom: 12, borderWidth: layout.ruleStrong, borderColor: color.brand }
+    : { marginTop: 12, borderWidth: 1, borderColor: '#DCEFF5' };
+  const joining = (
+    <View style={[shadow.card, { marginHorizontal: gutter, padding: 17, borderRadius: 20, backgroundColor: color.surface }, place]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Image source={qrJoinIcon} resizeMode="contain" style={{ width: 52, height: 52 }} /><View style={{ flex: 1 }}><Label size={10} tracking={0.14} colour={color.brand}>{heading}</Label><Body size={13} colour={color.neutral700} style={{ marginTop: 4 }}>{help}</Body></View></View>
+
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 11 }}>
+        <TextInput
+          value={code}
+          onChangeText={setCode}
+          onSubmitEditing={join}
+          returnKeyType="go"
+          autoCapitalize="characters"
+          autoCorrect={false}
+          maxLength={8}
+          placeholder="K7M2QP"
+          placeholderTextColor={color.neutral500}
+          accessibilityLabel={t({ en: 'Group code', th: 'รหัสกลุ่ม', zh: '队伍代码' })}
+          style={{
+            // minWidth 0 lets the field yield width to a longer button label
+            // (Thai's "เข้าร่วม" against English's "Join"); without it flex:1
+            // holds its content width and the button overflows the row.
+            flex: 1, minWidth: 0, minHeight: 48, paddingHorizontal: 14,
+            borderWidth: 1, borderColor: '#BFDCE7', borderRadius: 14, backgroundColor: '#F7FBFC',
+            color: color.text, fontSize: 18, letterSpacing: 3,
+          }}
+        />
+        <Pressable
+          onPress={join}
+          disabled={busy || code.trim().length === 0}
+          accessibilityRole="button"
+          accessibilityLabel={t({ en: 'Join that group', th: 'เข้าร่วมกลุ่มนั้น', zh: '加入该队伍' })}
+          style={{
+            minWidth: 76, minHeight: 48, flexShrink: 0, paddingHorizontal: 12,
+            alignItems: 'center', justifyContent: 'center',
+            borderRadius: 14,
+            backgroundColor: code.trim().length === 0 ? color.neutral300 : color.cta,
+          }}
+        >
+          <Heading size={14} colour={code.trim().length === 0 ? color.neutral600 : onFill.cta}>
+            {t({ en: 'Join', th: 'เข้าร่วม', zh: '加入' })}
+          </Heading>
+        </Pressable>
+      </View>
+    </View>
+  );
 
   return (
     <>
@@ -201,6 +273,8 @@ function Alone({
         </Heading>
         <Body size={13} colour="#E3F8FF" style={{ marginTop: 7 }}>{t({ en: 'You are travelling on your own. Share a live map, chat and plan real places together.', th: 'ตอนนี้คุณเดินทางคนเดียว ชวนเพื่อนมาแชร์แผนที่สด แชท และวางแผนสถานที่จริงด้วยกันได้', zh: '你正在独自旅行。邀请朋友共享实时地图、聊天并一起规划真实地点。' })}</Body>
       </View>
+
+      {invited ? joining : null}
 
       <View style={[shadow.card, { marginHorizontal: gutter, padding: 17, borderRadius: 20, backgroundColor: color.surface, borderWidth: 1, borderColor: '#DCEFF5' }]}>
         <Label size={10} tracking={0.14} colour={color.brand}>{t({ en: 'CREATE PARTY', th: 'สร้างปาร์ตี้', zh: '创建队伍' })}</Label>
@@ -222,52 +296,11 @@ function Alone({
             <Button label={busy ? 'Starting…' : 'Start a group'} thai="สร้างกลุ่ม" onPress={start} disabled={busy} height={48} style={{ marginTop: 14 }} />
           </>
         ) : (
-          <InviteCode code={made} />
+          <InviteCode code={made} onToast={onToast} />
         )}
       </View>
 
-      <View style={[shadow.card, { marginHorizontal: gutter, marginTop: 12, padding: 17, borderRadius: 20, backgroundColor: color.surface, borderWidth: 1, borderColor: '#DCEFF5' }]}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Image source={qrJoinIcon} resizeMode="contain" style={{ width: 52, height: 52 }} /><View style={{ flex: 1 }}><Label size={10} tracking={0.14} colour={color.brand}>{t({ en: 'JOIN WITH A CODE', th: 'เข้าร่วมด้วยรหัส', zh: '使用代码加入' })}</Label><Body size={13} colour={color.neutral700} style={{ marginTop: 4 }}>{t({ en: 'Have a code? Enter it here, or open a Party QR deep link.', th: 'มีรหัสอยู่แล้ว? กรอกได้ที่นี่ หรือเปิดลิงก์จาก QR ของปาร์ตี้', zh: '已有代码？请在此输入，或打开队伍二维码深层链接。' })}</Body></View></View>
-
-        <View style={{ flexDirection: 'row', gap: 8, marginTop: 11 }}>
-          <TextInput
-            value={code}
-            onChangeText={setCode}
-            onSubmitEditing={join}
-            returnKeyType="go"
-            autoCapitalize="characters"
-            autoCorrect={false}
-            maxLength={8}
-            placeholder="K7M2QP"
-            placeholderTextColor={color.neutral500}
-            accessibilityLabel={t({ en: 'Group code', th: 'รหัสกลุ่ม', zh: '队伍代码' })}
-            style={{
-              // minWidth 0 lets the field yield width to a longer button label
-              // (Thai's "เข้าร่วม" against English's "Join"); without it flex:1
-              // holds its content width and the button overflows the row.
-              flex: 1, minWidth: 0, minHeight: 48, paddingHorizontal: 14,
-              borderWidth: 1, borderColor: '#BFDCE7', borderRadius: 14, backgroundColor: '#F7FBFC',
-              color: color.text, fontSize: 18, letterSpacing: 3,
-            }}
-          />
-          <Pressable
-            onPress={join}
-            disabled={busy || code.trim().length === 0}
-            accessibilityRole="button"
-            accessibilityLabel={t({ en: 'Join that group', th: 'เข้าร่วมกลุ่มนั้น', zh: '加入该队伍' })}
-            style={{
-              minWidth: 76, minHeight: 48, flexShrink: 0, paddingHorizontal: 12,
-              alignItems: 'center', justifyContent: 'center',
-              borderRadius: 14,
-              backgroundColor: code.trim().length === 0 ? color.neutral300 : color.cta,
-            }}
-          >
-            <Heading size={14} colour={code.trim().length === 0 ? color.neutral600 : onFill.cta}>
-              {t({ en: 'Join', th: 'เข้าร่วม', zh: '加入' })}
-            </Heading>
-          </Pressable>
-        </View>
-      </View>
+      {invited ? null : joining}
     </>
   );
 }
@@ -291,21 +324,26 @@ function PartyTypeChoice({ source, title, detail, selected = false }: { source: 
   );
 }
 
-function InviteCode({ code }: { code: string }) {
-  const link = `chivago://party/join?code=${encodeURIComponent(code)}`;
+function InviteCode({ code, onToast }: { code: string; onToast: (message: string) => void }) {
+  const link = inviteLink(code);
+  const share = async () => {
+    const how = await shareLink(t({ en: `Join my ChivarGo party. Code ${code}`, th: `เข้าร่วมปาร์ตี้ ChivarGo ของฉัน รหัส ${code}`, zh: `加入我的 ChivarGo 队伍，代码 ${code}` }), link);
+    if (how === 'copied') onToast(t({ en: 'Link copied.', th: 'คัดลอกลิงก์แล้ว', zh: '链接已复制。' }));
+    if (how === 'not-possible') onToast(t({ en: 'The link could not be copied.', th: 'คัดลอกลิงก์ไม่สำเร็จ', zh: '链接复制失败。' }));
+  };
   return <View style={{ marginTop: 16, paddingVertical: 18, alignItems: 'center', borderWidth: layout.ruleStrong, borderColor: color.brand, borderRadius: radius.md, backgroundColor: color.surface }}>
     <Label size={10} tracking={0.12} colour={color.neutral600}>{t({ en: 'SCAN OR ENTER THIS CODE', th: 'สแกนหรือกรอกรหัสนี้', zh: '扫描或输入此代码' })}</Label>
     <View style={{ marginTop: 12, padding: 10, backgroundColor: '#fff', borderRadius: 12 }}><QRCode value={link} size={150} color={color.brandDeep} /></View>
     <Heading size={30} colour={color.brandDeep} tracking={5} style={{ marginTop: 10 }}>{code}</Heading>
     <Body size={13} colour={color.neutral700} style={{ marginTop: 4 }}>{t({ en: 'Share this code or QR with your travel companions.', th: 'แชร์รหัสนี้หรือ QR ให้เพื่อนร่วมเดินทาง', zh: '把此代码或二维码分享给同行伙伴。' })}</Body>
-    <Pressable onPress={() => void Share.share({ message: `${t({ en: 'Join my ChivarGo party', th: 'เข้าร่วมปาร์ตี้ ChivarGo ของฉัน', zh: '加入我的 ChivarGo 队伍' })}: ${link}\n${code}` })} style={{ flexDirection: 'row', gap: 7, alignItems: 'center', marginTop: 8, padding: 10 }}><Share2 size={18} color={color.brand} /><Label size={11} colour={color.brand}>{t({ en: 'SHARE INVITE LINK', th: 'แชร์ลิงก์เชิญ', zh: '分享邀请链接' })}</Label></Pressable>
+    <Pressable onPress={() => { void share(); }} accessibilityRole="button" style={{ flexDirection: 'row', gap: 7, alignItems: 'center', marginTop: 8, padding: 10 }}><Share2 size={18} color={color.brand} /><Label size={11} colour={color.brand}>{t({ en: 'SHARE INVITE LINK', th: 'แชร์ลิงก์เชิญ', zh: '分享邀请链接' })}</Label></Pressable>
   </View>;
 }
 
 function InviteTools({ owner, onToast }: { owner: boolean; onToast: (message: string) => void }) {
   const [code, setCode] = React.useState<string | null>(null);
   if (!owner) return null;
-  return <View style={{ marginHorizontal: gutter, marginTop: 10 }}>{code ? <InviteCode code={code} /> : <Button label="Show QR and invite link" thai="แสดง QR และลิงก์เชิญ" chinese="显示二维码和邀请链接" variant="secondary" height={44} onPress={async () => { const result = await api.rotatePartyCode(); if (!result.ok) onToast(result.error); else setCode(result.data.code); }} />}</View>;
+  return <View style={{ marginHorizontal: gutter, marginTop: 10 }}>{code ? <InviteCode code={code} onToast={onToast} /> : <><Button label="Show QR and invite link" thai="แสดง QR และลิงก์เชิญ" chinese="显示二维码和邀请链接" variant="secondary" height={44} onPress={async () => { const result = await api.rotatePartyCode(); if (!result.ok) onToast(result.error); else setCode(result.data.code); }} /><Body size={13} colour={color.neutral700} style={{ marginTop: 6, textAlign: 'center' }}>{t({ en: 'This makes a new code. A link you sent before stops working.', th: 'กดแล้วจะได้รหัสใหม่ ลิงก์ที่เคยส่งไปก่อนหน้านี้จะใช้ไม่ได้', zh: '点按后会生成新代码，之前发送的链接将失效。' })}</Body></>}</View>;
 }
 
 // ---------------------------------------------------------------------------
@@ -605,9 +643,9 @@ function Leave({
       */}
       <Label size={9} tracking={0.04} colour={color.neutral600} style={{ marginTop: 8, textTransform: 'none' }}>
         {owner ? t({
-          en: 'Transfer ownership to another active member before leaving. If you are alone, end the Party instead.',
-          th: 'โอนสิทธิ์เจ้าของให้สมาชิกที่ยังอยู่ก่อนออกจากกลุ่ม หากอยู่คนเดียวให้ยุติปาร์ตี้แทน',
-          zh: '离队前请将所有权转给另一名活跃成员；如果只有你一人，请结束队伍。',
+          en: 'Transfer ownership to another active member before leaving. If you are alone, press End trip under Activity instead.',
+          th: 'โอนสิทธิ์เจ้าของให้สมาชิกที่ยังอยู่ก่อนออกจากกลุ่ม หากอยู่คนเดียว ให้กด “จบทริป” ในแท็บ “กิจกรรม” แทน',
+          zh: '离队前请将所有权转给另一名活跃成员；如果只有你一人，请在“活动”中点“结束旅行”。',
         }) : t({
           en: 'Your points, stamps and companions stay with you. They always were yours.',
           th: 'แต้ม แสตมป์ และเพื่อนร่วมทางยังอยู่กับคุณ เป็นของคุณมาตลอด',

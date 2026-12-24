@@ -1,6 +1,8 @@
 /** Small in-process guard in front of the Groq-backed concierge route. */
 export interface ConciergeRateLimiter {
   take: (identity: string, now?: number) => boolean;
+  /** Whether the next `take` would be refused. Asking does not use a call. */
+  spent: (identity: string, now?: number) => boolean;
   reset: () => void;
   size: () => number;
 }
@@ -33,6 +35,10 @@ export function createConciergeRateLimiter(
       if (current.calls >= maxCalls) return false;
       current.calls += 1;
       return true;
+    },
+    spent(identity, now = Date.now()) {
+      const current = windows.get(identity);
+      return current !== undefined && now - current.startsAt < windowMs && current.calls >= maxCalls;
     },
     reset: () => windows.clear(),
     size: () => windows.size,
