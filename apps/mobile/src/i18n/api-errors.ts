@@ -448,9 +448,9 @@ const EXACT: Readonly<Record<string, Localised>> = {
     '任务状态已改变，请重新打开查看。',
   ),
   END_FAILED: message(
-    'The quest could not be closed. Try again.',
-    'ปิดเควสต์ไม่สำเร็จ ลองอีกครั้ง',
-    '无法结束任务，请重试。',
+    'The trip could not be ended. Try again.',
+    'จบทริปไม่สำเร็จ ลองอีกครั้ง',
+    '无法结束旅行，请重试。',
   ),
 
   // Adventure verification, progression, trips and seasons. These codes are

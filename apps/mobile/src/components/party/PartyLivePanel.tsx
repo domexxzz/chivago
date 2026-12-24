@@ -1,6 +1,6 @@
 import React from 'react';
 import * as Location from 'expo-location';
-import { Alert, Image, Platform, Pressable, ScrollView, Switch, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, Switch, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Compass, MapPin, MessageCircle, Navigation, Radio, Route, ShieldCheck, Users, Waves } from 'lucide-react-native';
 import { inArea, type CoastalIntelligence, type CoastalSurveyZone, type PartyItineraryItem, type PartyLiveMember, type PartyMessage, type PartyPingKind, type PartyTripSummary, type ScoredPlace } from '@chivago/core';
 import { api } from '../../api/client.ts';
@@ -12,6 +12,7 @@ import { Body, Heading, Label } from '../Type.tsx';
 import { Button } from '../Button.tsx';
 import { SamuiMap } from '../SamuiMap.tsx';
 import { useArea } from '../../state/area.ts';
+import { EndTrip } from './EndTrip.tsx';
 import coastalWatchHero from '../../../assets/coastal-watch-party-hero-v1.webp';
 
 const panel: StyleProp<ViewStyle> = [shadow.card, { marginHorizontal: gutter, marginTop: 14, padding: 16, borderRadius: 20, backgroundColor: color.surface }];
@@ -21,7 +22,13 @@ function Avatar({ member }: { member: PartyLiveMember }) {
   return <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: '#D8F2F5', alignItems: 'center', justifyContent: 'center' }}><Heading size={16} colour={color.brandDeep}>{member.displayName.slice(0, 1).toUpperCase()}</Heading></View>;
 }
 
-export function PartyLivePanel({ owner, onToast, onFinished }: { owner: boolean; onToast: (message: string) => void; onFinished: (summary: PartyTripSummary) => void }) {
+export function PartyLivePanel({ owner, onToast, onFinished, onGone }: {
+  owner: boolean;
+  onToast: (message: string) => void;
+  onFinished: (summary: PartyTripSummary) => void;
+  /** This phone was in the party, and now is not. Said every five seconds for as long as this is on the page. */
+  onGone: () => void;
+}) {
   const here = useHere({ watch: true });
   const area = useArea();
   const [members, setMembers] = React.useState<PartyLiveMember[]>([]);
@@ -31,10 +38,15 @@ export function PartyLivePanel({ owner, onToast, onFinished }: { owner: boolean;
   const [busy, setBusy] = React.useState(false);
   const [tab, setTab] = React.useState<'map' | 'activity' | 'chat' | 'members'>('map');
   const me = members.find((member) => member.you);
+  const wasIn = React.useRef(false);
+  const gone = React.useRef(onGone);
+  gone.current = onGone;
 
   const refresh = React.useCallback(async () => {
     const result = await api.partyLive();
-    if (result.ok) { setMembers(result.data.members); setMeeting(result.data.meetingPoint); }
+    if (result.ok) { wasIn.current = true; setMembers(result.data.members); setMeeting(result.data.meetingPoint); return; }
+    // The owner ended the trip on their own phone. A visitor's copy was never in, and would be told so for ever.
+    if (result.code === 'NO_PARTY' && wasIn.current) gone.current();
   }, []);
 
   React.useEffect(() => {
@@ -76,14 +88,6 @@ export function PartyLivePanel({ owner, onToast, onFinished }: { owner: boolean;
     if (!result.ok) onToast(result.error); else { setMeeting(result.data.meetingPoint); onToast(t({ en: 'Meeting point updated.', th: 'อัปเดตจุดนัดพบแล้ว', zh: '集合点已更新。' })); }
   };
 
-  const finish = () => Alert.alert(
-    t({ en: 'End this trip?', th: 'จบทริปนี้?', zh: '结束这次旅行？' }),
-    t({ en: 'Live location sharing will stop for everyone and a trip summary will be saved.', th: 'การแชร์ตำแหน่งของทุกคนจะหยุด และระบบจะบันทึกสรุปทริป', zh: '所有人的位置共享将停止，并保存旅行总结。' }),
-    [{ text: t({ en: 'Cancel', th: 'ยกเลิก', zh: '取消' }), style: 'cancel' }, { text: t({ en: 'End trip', th: 'จบทริป', zh: '结束旅行' }), style: 'destructive', onPress: async () => {
-      const result = await api.finishPartyTrip(); if (!result.ok) onToast(result.error); else { await stopPartyBackgroundLocation(); onFinished(result.data.summary); }
-    } }],
-  );
-
   return <>
     <PartyLiveTabs value={tab} onChange={setTab} />
 
@@ -105,7 +109,7 @@ export function PartyLivePanel({ owner, onToast, onFinished }: { owner: boolean;
 
     {tab === 'activity' ? <>
       <PartyItinerary onToast={onToast} />
-      {owner ? <View style={panel}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Navigation size={21} color={color.brand} /><Heading size={17}>{t({ en: 'Finish and summarize', th: 'จบทริปและดูสรุป', zh: '结束并总结' })}</Heading></View><Body size={13} colour={color.neutral600} style={{ marginTop: 6 }}>{t({ en: 'Saves the shared plan, activity counts and aggregate distance—never a raw GPS trail.', th: 'บันทึกแผนร่วม จำนวนกิจกรรม และระยะทางรวม โดยไม่เก็บเส้นทาง GPS ดิบ', zh: '保存共享计划、活动数量和总距离，不保存原始 GPS 轨迹。' })}</Body><Button label="End trip" thai="จบทริป" chinese="结束旅行" variant="secondary" height={44} style={{ marginTop: 12 }} onPress={finish} /></View> : null}
+      {owner ? <View style={panel}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Navigation size={21} color={color.brand} /><Heading size={17}>{t({ en: 'Finish and summarize', th: 'จบทริปและดูสรุป', zh: '结束并总结' })}</Heading></View><Body size={13} colour={color.neutral600} style={{ marginTop: 6 }}>{t({ en: 'Saves the shared plan, activity counts and aggregate distance—never a raw GPS trail.', th: 'บันทึกแผนร่วม จำนวนกิจกรรม และระยะทางรวม โดยไม่เก็บเส้นทาง GPS ดิบ', zh: '保存共享计划、活动数量和总距离，不保存原始 GPS 轨迹。' })}</Body><EndTrip onFinished={onFinished} /></View> : null}
     </> : null}
 
     {tab === 'chat' ? <PartyChat onToast={onToast} /> : null}
@@ -211,5 +215,5 @@ function PartyItinerary({ onToast }: { onToast: (message: string) => void }) {
 }
 
 export function TripSummaryCard({ summary }: { summary: PartyTripSummary }) {
-  return <View style={panel}><Heading size={21}>{t({ en: 'Trip summary', th: 'สรุปทริป', zh: '旅行总结' })}</Heading><Body size={14} style={{ marginTop: 7 }}>{summary.partyName}</Body><View style={{ flexDirection: 'row', gap: 18, marginTop: 12 }}><View><Heading size={23} colour={color.brand}>{summary.memberCount}</Heading><Label size={9}>{t({ en: 'MEMBERS', th: 'สมาชิก', zh: '成员' })}</Label></View><View><Heading size={23} colour={color.brand}>{summary.itinerary.length}</Heading><Label size={9}>{t({ en: 'PLACES', th: 'สถานที่', zh: '地点' })}</Label></View><View><Heading size={23} colour={color.brand}>{(summary.distanceTravelledM / 1000).toFixed(1)}</Heading><Label size={9}>{t({ en: 'KM', th: 'กม.', zh: '公里' })}</Label></View></View>{summary.itinerary.map((item, index) => <Body key={item.placeId} size={13} style={{ marginTop: 7 }}>{index + 1}. {t(item.name)}</Body>)}</View>;
+  return <View accessibilityRole="alert" style={panel}><Heading size={21}>{t({ en: 'Trip summary', th: 'สรุปทริป', zh: '旅行总结' })}</Heading><Body size={14} style={{ marginTop: 7 }}>{t({ en: `“${summary.partyName}” has ended.`, th: `“${summary.partyName}” จบแล้ว`, zh: `“${summary.partyName}”已结束。` })}</Body><View style={{ flexDirection: 'row', gap: 18, marginTop: 12 }}><View><Heading size={23} colour={color.brand}>{summary.memberCount}</Heading><Label size={9}>{t({ en: 'MEMBERS', th: 'สมาชิก', zh: '成员' })}</Label></View><View><Heading size={23} colour={color.brand}>{summary.itinerary.length}</Heading><Label size={9}>{t({ en: 'PLACES', th: 'สถานที่', zh: '地点' })}</Label></View><View><Heading size={23} colour={color.brand}>{(summary.distanceTravelledM / 1000).toFixed(1)}</Heading><Label size={9}>{t({ en: 'KM', th: 'กม.', zh: '公里' })}</Label></View></View>{summary.itinerary.map((item, index) => <Body key={item.placeId} size={13} style={{ marginTop: 7 }}>{index + 1}. {t(item.name)}</Body>)}</View>;
 }

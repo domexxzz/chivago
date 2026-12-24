@@ -36,6 +36,7 @@ import { OceanBackdrop, PushHeader, TravelHeroBackdrop } from '../components/She
 import { ErrorState, LoadingState } from '../components/States.tsx';
 import { t } from '../i18n/locale.ts';
 import { useRequireAccount } from '../components/GuestActionGate.tsx';
+import { AlreadyInOne } from '../components/party/AlreadyInOne.tsx';
 import { PartyLivePanel, TripSummaryCard } from '../components/party/PartyLivePanel.tsx';
 import { PartyQuestStatusCard } from '../components/party/PartyHub.tsx';
 import { stopPartyBackgroundLocation } from '../location/party-background.ts';
@@ -72,9 +73,28 @@ export function PartyScreen({
   const [tripSummary, setTripSummary] = React.useState<PartyTripSummary | null>(null);
   const [incomingCode, setIncomingCode] = React.useState('');
   React.useEffect(() => { if (initialInviteCode) setIncomingCode(initialInviteCode); }, [initialInviteCode]);
+  // What was last loaded about a party this phone is now out of. It stays loaded until a newer answer gets through.
+  const [stale, setStale] = React.useState<typeof data>(null);
+  const current = data && data !== stale ? data.party : null;
+  const inParty = current !== null;
+  const owner = inParty && current.createdBy === data?.summary.members.find((member) => member.you)?.userId;
   // Not before they are in a party: whoever leaves this page to sign in comes back for the code.
-  const inParty = Boolean(data?.party);
   React.useEffect(() => { if (inParty && initialInviteCode) onInviteCodeConsumed?.(); }, [inParty, initialInviteCode, onInviteCodeConsumed]);
+  // Every way out of a party is far down its page, and what comes next starts at the top.
+  const shown = React.useRef<string | null>(null);
+  React.useLayoutEffect(() => {
+    if (shown.current && !current) page.current?.scrollTo({ y: 0, animated: false });
+    shown.current = current?.id ?? null;
+  }, [current?.id]);
+  const out = (summary: PartyTripSummary | null) => { setStale(data); setTripSummary(summary); party.reload(); };
+  const gone = async (partyId: string) => {
+    await stopPartyBackgroundLocation();
+    const ended = await api.partyTripSummary(partyId);
+    // No signal: the page finds out again in five seconds. Or they are in another party by now.
+    if (!ended.ok || (shown.current ?? partyId) !== partyId) return;
+    // The summary its owner got, or none for somebody who left a trip still going on.
+    out(ended.data.summary);
+  };
 
   return (
     <ScrollView ref={page} style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={{ width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: CLIPS_DOOR_CLEAR }} showsVerticalScrollIndicator={false}>
@@ -83,48 +103,38 @@ export function PartyScreen({
       {party.error ? <ErrorState message={party.error} onRetry={party.reload} /> : null}
       {party.loading && !data ? <LoadingState /> : null}
 
+      {tripSummary ? <TripSummaryCard summary={tripSummary} /> : null}
+
       {data ? (
-        data.party === null
+        current === null
           ? (
             <>
-              <Alone onChanged={() => { setIncomingCode(''); party.reload(); }} onToast={onToast} initialCode={incomingCode} onDeadCode={onInviteCodeConsumed} />
+              <Alone onChanged={() => { setIncomingCode(''); setTripSummary(null); party.reload(); }} onToast={onToast} initialCode={incomingCode} onDeadCode={onInviteCodeConsumed} />
               <FindDoor onFind={onFind} />
             </>
           )
           : (
             <>
-              {incomingCode ? <AlreadyInOne name={data.party.name} code={incomingCode} /> : null}
+              {incomingCode ? <AlreadyInOne name={current.name} code={incomingCode} owner={owner} /> : null}
               <Together
-                name={data.party.name}
+                name={current.name}
                 summary={data.summary}
                 partyQuest={currentQuest.data?.partyQuest ?? null}
                 partyQuestProgress={currentQuest.data?.progress ?? null}
-                owner={data.party.createdBy === data.summary.members.find((member) => member.you)?.userId}
+                owner={owner}
                 onQuestChanged={currentQuest.reload}
                 onToast={onToast}
               />
-              <Members
-                summary={data.summary}
-                owner={data.party.createdBy === data.summary.members.find((member) => member.you)?.userId}
-                onChanged={party.reload}
-                onToast={onToast}
-              />
-              <InviteTools owner={data.party.createdBy === data.summary.members.find((member) => member.you)?.userId} onToast={onToast} />
-              <PartyLivePanel owner={data.party.createdBy === data.summary.members.find((member) => member.you)?.userId} onToast={onToast} onFinished={(summary) => { setTripSummary(summary); party.reload(); }} />
+              <Members summary={data.summary} owner={owner} onChanged={party.reload} onToast={onToast} />
+              <InviteTools owner={owner} onToast={onToast} />
+              <PartyLivePanel owner={owner} onToast={onToast} onFinished={out} onGone={() => { void gone(current.id); }} />
               <Requests onToast={onToast} onChanged={party.reload} />
               <FindDoor onFind={onFind} />
               <DoesNot items={data.doesNot} />
-              <Leave
-                owner={data.party.createdBy === data.summary.members.find((member) => member.you)?.userId}
-                // This button is at the far end, and a code that waited is at the top of what comes next.
-                onChanged={() => { page.current?.scrollTo({ y: 0, animated: false }); party.reload(); }}
-                onToast={onToast}
-              />
+              <Leave owner={owner} onChanged={() => out(null)} onToast={onToast} />
             </>
           )
       ) : null}
-
-      {tripSummary ? <TripSummaryCard summary={tripSummary} /> : null}
 
       <View style={{ height: 8 }} />
     </ScrollView>
@@ -310,20 +320,6 @@ function PartyTypeChoice({ source, title, detail, selected = false }: { source: 
       <Heading size={14} style={{ marginTop: 7, textAlign: 'center' }}>{title}</Heading>
       <Body size={13} colour={color.neutral600} style={{ marginTop: 2, textAlign: 'center' }}>{detail}</Body>
       {selected ? <View style={{ position: 'absolute', top: 8, right: 8, width: 19, height: 19, borderRadius: 10, backgroundColor: color.brand, alignItems: 'center', justifyContent: 'center' }}><Check size={12} color="#FFFFFF" strokeWidth={3} /></View> : null}
-    </View>
-  );
-}
-
-/** Joining moves a person out of the party they are in, so an invitation does not do it for them. */
-function AlreadyInOne({ name, code }: { name: string; code: string }) {
-  return (
-    <View accessibilityRole="alert" style={{ marginHorizontal: gutter, marginTop: gutter, padding: 14, borderRadius: 16, backgroundColor: color.brandSoft }}>
-      <Heading size={14} colour={color.brandDeep}>{t({ en: `You are already in “${name}”`, th: `คุณอยู่ในปาร์ตี้ “${name}” อยู่แล้ว`, zh: `你已经在“${name}”队伍中` })}</Heading>
-      <Body size={13} colour={color.text} style={{ marginTop: 4 }}>{t({
-        en: `If the invitation ${code} is for another party, leave this one first. Then press Join on this page, or tap the link again.`,
-        th: `ถ้าคำเชิญ ${code} เป็นของปาร์ตี้อื่น ให้ออกจากปาร์ตี้นี้ก่อน แล้วกด “เข้าร่วม” ในหน้านี้ หรือกดลิงก์เชิญอีกครั้ง`,
-        zh: `如果邀请 ${code} 来自其他队伍，请先离开当前队伍，然后在本页点“加入”，或再次点开邀请链接。`,
-      })}</Body>
     </View>
   );
 }
@@ -647,9 +643,9 @@ function Leave({
       */}
       <Label size={9} tracking={0.04} colour={color.neutral600} style={{ marginTop: 8, textTransform: 'none' }}>
         {owner ? t({
-          en: 'Transfer ownership to another active member before leaving. If you are alone, end the Party instead.',
-          th: 'โอนสิทธิ์เจ้าของให้สมาชิกที่ยังอยู่ก่อนออกจากกลุ่ม หากอยู่คนเดียวให้ยุติปาร์ตี้แทน',
-          zh: '离队前请将所有权转给另一名活跃成员；如果只有你一人，请结束队伍。',
+          en: 'Transfer ownership to another active member before leaving. If you are alone, press End trip under Activity instead.',
+          th: 'โอนสิทธิ์เจ้าของให้สมาชิกที่ยังอยู่ก่อนออกจากกลุ่ม หากอยู่คนเดียว ให้กด “จบทริป” ในแท็บ “กิจกรรม” แทน',
+          zh: '离队前请将所有权转给另一名活跃成员；如果只有你一人，请在“活动”中点“结束旅行”。',
         }) : t({
           en: 'Your points, stamps and companions stay with you. They always were yours.',
           th: 'แต้ม แสตมป์ และเพื่อนร่วมทางยังอยู่กับคุณ เป็นของคุณมาตลอด',

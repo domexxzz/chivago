@@ -209,6 +209,28 @@ export async function mountScreen(element: ReactElement, options?: TestRendererO
   return ui;
 }
 
+/**
+ * A page that was scrolled down, as options for `mountScreen`.
+ *
+ * Every box that scrolls gets a stand-in of its own, sideways lists included.
+ * Sharing one gives the page the scrolling of whichever box came last, which
+ * does nothing once that box is gone. Only code that is under test sends one
+ * back up, so any of them at the top is the one that was sent.
+ */
+export function scrolledDown(): { options: TestRendererOptions; atTop: () => boolean } {
+  const boxes: { scrollTop: number }[] = [];
+  return {
+    options: {
+      createNodeMock: (drawn) => {
+        if (!(drawn.props as { onWheel?: unknown }).onWheel) return null;
+        boxes.push({ scrollTop: 900 });
+        return boxes.at(-1);
+      },
+    },
+    atTop: () => boxes.some((box) => box.scrollTop === 0),
+  };
+}
+
 /** The server said no. A refusal with a reason, not a broken connection. */
 export const refuses = (code: string, error: string) => ({ __refuses: { code, error } });
 /** The connection died. `fetch` itself rejects; the client should say offline. */

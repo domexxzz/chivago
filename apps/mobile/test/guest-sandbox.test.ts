@@ -64,6 +64,23 @@ describe('guest presentation sandbox', () => {
     assert.equal(post?.comments[0]?.body, 'Looks great');
   });
 
+  test('a visitor who started a party can end it, as its owner can', async () => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => { throw new Error('this reached the real API'); }) as typeof fetch;
+    restores.push(() => { globalThis.fetch = original; });
+    restores.push(installDemoServer('https://api.example', { active: () => true, fallThroughUnknownReads: false }));
+    const ask = async (path: string, body?: object) => await (await fetch(`https://api.example${path}`, body
+      ? { method: 'POST', body: JSON.stringify(body) } : undefined)).json() as { ok: boolean; code?: string; data: any };
+
+    assert.equal((await ask('/party/finish', {})).code, 'NO_PARTY');
+    await ask('/party', { name: 'Songkran trip' });
+    const { summary } = (await ask('/party/finish', {})).data;
+    assert.equal(summary.partyName, 'Songkran trip');
+    assert.equal(summary.memberCount, 1);
+    assert.deepEqual(summary.itinerary, []);
+    assert.equal((await ask('/party')).data.party, null);
+  });
+
   test('normal guest mode sends only identity and Concierge traffic to the real API', async () => {
     const realCalls: string[] = [];
     const original = globalThis.fetch;

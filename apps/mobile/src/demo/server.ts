@@ -426,6 +426,16 @@ const writes: Record<string, (body: Json, m: RegExpMatchArray) => unknown> = {
     return { withdrawn: true };
   },
   'POST /party/disband': () => { state.party = null; return { disbanded: true }; },
+  'POST /party/finish': () => {
+    const trip = state.party;
+    if (!trip) return refuse('NO_PARTY', 'Join a party first.');
+    state.party = null;
+    // One visitor, who cannot chat, plan or share a position here.
+    return { summary: {
+      partyId: trip.id, partyName: trip.name, startedAt: trip.createdAt, endedAt: now(),
+      memberCount: 1, messageCount: 0, itinerary: [], distanceTravelledM: 0,
+    } };
+  },
 
   // Asking an operator (docs/61). The server's own rules, and no answers.
   'POST /listings/:id/inquiries': (body, m) => settle(desk.ask(m[1]!, body)),

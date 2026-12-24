@@ -4,7 +4,7 @@ import { createElement as h } from 'react';
 
 import { JOIN_REFUSAL, PARTY_DOES_NOT, summarise } from '@chivago/core';
 import { PartyScreen } from '../src/screens/PartyScreen.tsx';
-import { mountScreen, server, refuses, settle } from './interact.ts';
+import { mountScreen, scrolledDown, server, refuses, settle } from './interact.ts';
 import { __setLocaleForTests } from '../src/i18n/locale.ts';
 
 /**
@@ -451,15 +451,13 @@ describe('opening an invitation while already in a party', () => {
       'POST /party/leave': () => { inside = false; return { left: 1 }; },
     });
     restore = s.restore;
-    // Scrolled down to the button. Of all that is drawn, only the page itself listens to the wheel.
-    const page = { scrollTop: 900, scrollLeft: 0 };
-    const ui = await mountScreen(h(PartyScreen, { ...props, initialInviteCode: 'H4X9TR' }), {
-      createNodeMock: (drawn) => ((drawn.props as { onWheel?: unknown }).onWheel ? page : null),
-    });
+    const page = scrolledDown();
+    const ui = await mountScreen(h(PartyScreen, { ...props, initialInviteCode: 'H4X9TR' }), page.options);
+    assert.equal(page.atTop(), false);
     await ui.pressText(/^Leave this group$/);
     await settle();
     assert.match(ui.text(), /A FRIEND INVITED YOU TO A PARTY/);
-    assert.equal(page.scrollTop, 0);
+    assert.equal(page.atTop(), true);
     ui.unmount();
   });
 
