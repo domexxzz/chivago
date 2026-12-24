@@ -18,6 +18,7 @@ const { standInStorage } = await import('./do-storage-stand-in.ts');
 const { login, resolveSession, SESSION_COOKIE } = await import('./host-auth.ts');
 const { __csrfFor } = await import('./console/routes.ts');
 const { DRIFT_KEY } = await import('./drift-publish.ts');
+const { createHostQuest, publishHostQuest, submitHostQuest } = await import('./host-quest-service.ts');
 const {
   BUCKET_MARK, PRACTICE_QUEST, claimBucket, emptyBucket, isLiveHost, practiceRefusal, resetAnswer, restoreSignIns, seedPractice, signIns,
 } = await import('./practice.ts');
@@ -133,6 +134,18 @@ describe('the demo, walked twice', () => {
     assert.deepEqual((await call(visitor, '/vouchers')).body.data, [], 'the visitor starts with nothing');
 
     assert.notEqual(await walk(visitor, shop, session.token, again.shopId), first);
+  });
+
+  test('the island’s own team can rehearse putting up a dated activity, and the administrator approving it', () => {
+    const at = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+    const writer = login(current(), PASSWORD, 'Nok')!.hostId;
+    const draft = createHostQuest(current(), writer, 'Nok', {
+      area: 'koh-sichang', nameEn: 'Beach clean', nameTh: 'เก็บขยะ', whereEn: 'Tham Phang', whereTh: 'ถ้ำพัง', aboutEn: '', aboutTh: '',
+      minutes: 60, rewardPoints: 10, rewardCurrency: 'trip', lat: 13.1449, lng: 100.8066, radiusM: 120, seats: 5, startsAt: at(24), endsAt: at(27),
+    });
+    submitHostQuest(current(), writer, draft.id);
+    const admin = login(current(), PASSWORD, 'Nok', 'practice')!.hostId;
+    assert.equal(publishHostQuest(current(), { hostId: admin, name: 'Nok' }, draft.id).status, 'published');
   });
 
   test('everything made up says so where a person reads it', async () => {

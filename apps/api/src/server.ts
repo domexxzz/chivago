@@ -115,7 +115,7 @@ import { askTrip, bundlesFor, tieTrip, untie, type BundleRefusal, type TripBoatA
 import { queueFor, reportQueue, takesQueueReports } from './canteen-service.ts';
 import { clientAddress } from './client-address.ts';
 import { forgetStudent, saveStudent, studentOf } from './student-service.ts';
-import { hostQuestById, setHostCampus } from './host-quest-service.ts';
+import { canWriteActivities, hostQuestById, setHostCampus } from './host-quest-service.ts';
 import { reviewsInArea } from './place-review-service.ts';
 import {
   ForbiddenIncidentKind, IncidentAlreadyStored, InvalidIncident, receiveCameraIncident,
@@ -3736,9 +3736,9 @@ app.post('/internal/quests/host', async (c) => {
 });
 
 /**
- * Which campus a host may write activities for (host-quest-service.ts). Null
- * takes it away. An operator-type account is refused: it sells, it does not
- * run a university's programme.
+ * Which area a host may write activities for (host-quest-service.ts): a
+ * university, or Ko Sichang. Null takes it away. The ADMIN page does the same
+ * for somebody signed in; this is for before anybody can be.
  */
 app.post('/internal/host-campus', async (c) => {
   const refused = operatorRefused(c);
@@ -3746,11 +3746,11 @@ app.post('/internal/host-campus', async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as { hostId?: unknown; campus?: unknown };
   const hostId = typeof body.hostId === 'string' ? body.hostId.trim() : '';
   if (body.campus !== null && !isHostQuestArea(body.campus)) {
-    return fail(c, 'BAD_REQUEST', 'campus must be a university area, or null.', 400);
+    return fail(c, 'BAD_REQUEST', 'campus must be a university area or koh-sichang, or null.', 400);
   }
-  const host = row<{ type: string }>(db.prepare('SELECT type FROM hosts WHERE id = ?').get(hostId));
+  const host = row<{ type: string; role: string | null }>(db.prepare('SELECT type, role FROM hosts WHERE id = ?').get(hostId));
   if (!host) return fail(c, 'NOT_FOUND', 'No such host', 404);
-  if (host.type === 'operator') return fail(c, 'BAD_REQUEST', 'An operator does not write campus activities.', 400);
+  if (!canWriteActivities(host)) return fail(c, 'BAD_REQUEST', 'An operator or an administrator does not write activities.', 400);
   setHostCampus(db, hostId, body.campus as AreaKey | null);
   console.log(`[chivago] host ${hostId} campus: ${body.campus ?? 'none'}`);
   return ok(c, { hostId, campus: body.campus });

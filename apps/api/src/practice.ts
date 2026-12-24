@@ -20,6 +20,7 @@ import { upsertAdmin } from './admin-account.ts';
 import { row, rows, transact, type DB } from './db.ts';
 import { DRIFT_KEY } from './drift-publish.ts';
 import { hashApiKey } from './host-auth.ts';
+import { setHostCampus } from './host-quest-service.ts';
 import { saveShop } from './local-business-service.ts';
 import { setQuestCoupon } from './quest-coupon-service.ts';
 import { saveShopReward } from './shop-reward-service.ts';
@@ -95,8 +96,10 @@ export function seedPractice(db: DB, password: string, now = new Date()): { shop
   return transact(db, () => {
     openArea(db, 'koh-sichang', now);
 
-    db.prepare('UPDATE hosts SET api_key_hash = ? WHERE id = (SELECT host_id FROM quests WHERE id = ?)')
-      .run(hashApiKey(password), PRACTICE_QUEST);
+    // The quest's own host reviews it, and writes a dated activity for the administrator to approve.
+    const { host_id: host } = row<{ host_id: string }>(db.prepare('SELECT host_id FROM quests WHERE id = ?').get(PRACTICE_QUEST))!;
+    db.prepare('UPDATE hosts SET api_key_hash = ? WHERE id = ?').run(hashApiKey(password), host);
+    setHostCampus(db, host, 'koh-sichang');
     upsertAdmin(db, { username: PRACTICE_ADMIN, password, now });
 
     registerUser(db, { fullName: 'นักท่องเที่ยว (สมมติ)', email: VISITOR_EMAIL, phone: '0000000001', password, locale: 'th' }, now);

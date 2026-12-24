@@ -69,7 +69,7 @@ describe('what a host is shown', () => {
     host('h-one'); host('h-two'); host('h-dean');
     const run = (hostId: string) => {
       const q = createHostQuest(db, hostId, null, {
-        area: 'rmutt', nameEn: 'Walk', nameTh: 'เดินเล่น', whereEn: 'Park', whereTh: 'สวน', minutes: 60, rewardPoints: 10,
+        area: 'rmutt', nameEn: 'Walk', nameTh: 'เดินเล่น', whereEn: 'Park', whereTh: 'สวน', aboutEn: '', aboutTh: '', minutes: 60, rewardPoints: 10,
         rewardCurrency: 'trip', lat: 14.0334, lng: 100.7251, radiusM: 100, seats: 100,
         startsAt: new Date(now.getTime() + 3_600_000).toISOString(), endsAt: new Date(now.getTime() + 7_200_000).toISOString(),
       }, now);

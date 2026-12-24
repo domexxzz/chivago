@@ -153,6 +153,15 @@ describe('the section on Home', () => {
     ui.unmount();
   });
 
+  test('one an organiser wrote says what happens, or at least where to meet', async () => {
+    const soon = { ...dated('soon', '2026-12-26T02:00:00Z', '2026-12-26T05:00:00Z'), code: 'H-1A2B3C', where: { en: 'Tham Phang beach', th: 'หาดถ้ำพัง' } };
+    const told = { ...soon, id: 'told', code: 'H-4D5E6F', about: { en: 'Bring gloves.', th: 'นำถุงมือมาด้วย' } };
+    const ui = await home({ '/quests': { quests: [soon, told], progress: {} } });
+    assert.match(ui.text(), /Meet at Tham Phang beach/);
+    assert.match(ui.text(), /Bring gloves\./);
+    ui.unmount();
+  });
+
   test('the island\'s own tourism club has a card that opens its page, counted like its Local Picks card', async () => {
     const open = mock.method(Linking, 'openURL', async () => true);
     const s = server(routes()); restore = s.restore;

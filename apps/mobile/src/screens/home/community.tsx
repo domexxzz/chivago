@@ -26,7 +26,7 @@ import {
 import { doorTint } from '@chivago/tokens';
 import { api } from '../../api/client.ts';
 import { countTap } from '../../api/count-tap.ts';
-import { eventSeats, eventWhen } from '../../components/QuestEvent.tsx';
+import { eventSeats, eventWhen, meetAt } from '../../components/QuestEvent.tsx';
 import { isIslandBanner, questArtworkSource } from '../../components/QuestArtwork.tsx';
 import { WIDE_TABS_AT } from '../../components/Shell.tsx';
 import { Body, Heading, Label } from '../../components/Type.tsx';
@@ -188,7 +188,8 @@ function ActivityCard({ quest, progress, now, wide, onPress }: {
   quest: Quest; progress: QuestProgress | null; now: Date; wide: boolean; onPress: () => void;
 }) {
   const state = quest.event ? questEventState(quest.event, now) : null;
-  const about = t(sichangPilotBrief(quest.code)?.summary ?? quest.where);
+  const summary = quest.about ?? sichangPilotBrief(quest.code)?.summary;
+  const about = summary ? t(summary) : quest.event ? meetAt(quest.where) : t(quest.where);
   const host = t(strings.quests.by(quest.host.name));
   const when = quest.event ? eventWhen(quest.event) : t(quest.duration);
   const coupon = quest.coupon && progress?.stage !== 'complete'

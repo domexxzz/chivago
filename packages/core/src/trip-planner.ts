@@ -195,7 +195,10 @@ const parseDuration = (d: string): number => {
  *  5. drop a quest in wherever one sits near a place already chosen.
  */
 export function planDay(req: PlanRequest): TripPlan {
-  const { profile, places, quests } = req;
+  const { profile, places } = req;
+  // One with a date has an hour of its own, and this day's clock is the plan's.
+  // Offering Saturday's clean-up on a Monday sends somebody to an empty beach.
+  const quests = req.quests.filter((q) => !q.event);
   const energy = req.energy
     ?? req.bias?.energy
     ?? (profile?.activity === 'gentle' ? 'gentle' : profile?.activity === 'full' ? 'full' : 'moderate');

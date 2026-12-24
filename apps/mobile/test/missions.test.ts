@@ -87,6 +87,29 @@ describe('Game&Quest navigation', () => {
     ui.unmount();
   });
 
+  test('a dated activity leads the island’s list, and is not counted among the pilot quests or their XP', async () => {
+    const on = (id: string, days: number) => fx.quest({
+      id, code: `H-${id}`, ...SICHANG, kind: 'today', rewardPoints: 50, rewardCurrency: 'trip',
+      name: { en: `Activity ${id}`, th: id, zh: id },
+      event: {
+        startsAt: new Date(Date.now() + days * 86_400_000).toISOString(),
+        endsAt: new Date(Date.now() + days * 86_400_000 + 3_600_000).toISOString(), seats: 20, taken: 1, closed: false,
+      },
+    });
+    const finished = fx.progress({ questId: 'DONE', stage: 'complete' });
+    const s = server(routes({ '/quests': {
+      quests: [on('OVER', -7), on('LATER', 20), on('DONE', 5), sichangQuest(), on('SOONER', 10)], progress: { DONE: finished },
+    } }));
+    restore = s.restore;
+    const ui = await mountScreen(h(MissionsScreen, props));
+
+    assert.match(ui.text(), /1 quests · up to 150 XP/);
+    assert.match(ui.text(), /Activity SOONER[\s\S]*Activity LATER[\s\S]*Sichang Explorer[\s\S]*Activity OVER[\s\S]*Activity DONE/);
+    await ui.pressText('Today');
+    assert.doesNotMatch(ui.text(), /Activity/, 'ten days away is not today');
+    ui.unmount();
+  });
+
   test('the Games button replaces quests with the bundled game and opens it', async () => {
     const s = server(routes()); restore = s.restore;
     const ui = await mountScreen(h(MissionsScreen, props));

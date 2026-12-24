@@ -19,6 +19,7 @@ const DURING = new Date('2026-12-04T03:00:00Z');
 const input = {
   area: 'rmutt',
   nameEn: 'Plant a tree', nameTh: 'ปลูกต้นไม้', whereEn: 'Rajamangala Park', whereTh: 'สวนราชมงคล',
+  aboutEn: '', aboutTh: '',
   minutes: 90, rewardPoints: 80, rewardCurrency: 'green',
   lat: 14.0334, lng: 100.7251, radiusM: 120, seats: 2,
   startsAt: '2026-12-04T09:00:00+07:00', endsAt: '2026-12-04T12:00:00+07:00',
@@ -85,6 +86,14 @@ describe('from a draft to something a student can join', () => {
     refused(() => publishHostQuest(db, dean, q.id, NOW), /not waiting/);
   });
 
+  test('what the organiser says about it goes with it, and a blank is no description', () => {
+    const about = { aboutEn: 'Bring gloves. Water is provided.', aboutTh: 'นำถุงมือมาด้วย มีน้ำดื่มให้' };
+    assert.deepEqual(getQuest(db, published(about).id)!.about, { en: about.aboutEn, th: about.aboutTh });
+    assert.equal(getQuest(db, published().id)!.about, undefined);
+    const draft = createHostQuest(db, 'h-faculty', null, { ...input, ...about }, NOW);
+    assert.equal(editHostQuest(db, 'h-faculty', draft.id, { ...input, aboutEn: ' ', aboutTh: '' }, NOW).aboutTh, '');
+  });
+
   test('one that ended while it waited is not published', () => {
     const draft = createHostQuest(db, 'h-faculty', null, input, NOW);
     submitHostQuest(db, 'h-faculty', draft.id, NOW);
@@ -141,6 +150,24 @@ describe('the list a traveller reads', () => {
     const list = listQuests(db, undefined, { now: NOW });
     assert.equal(list.length, before + 1);
     assert.ok(list.some((x) => x.id === q.id));
+  });
+
+  test('an island host writes for the island, and it stands beside the island’s own', () => {
+    openArea(db, 'koh-sichang', NOW);
+    setHostCampus(db, 'h-faculty', 'koh-sichang');
+    const q = published({ area: 'koh-sichang', lat: 13.1449, lng: 100.8066 });
+    openArea(db, 'koh-sichang', NOW);
+    const list = listQuests(db, undefined, { now: NOW });
+    assert.ok(list.some((x) => x.id === q.id), 'opening the island again keeps what a host wrote');
+    assert.ok(list.some((x) => x.code === 'SG-03'));
+  });
+
+  test('today is the day it is on, not the day it was approved', () => {
+    const q = published();
+    const ids = (now: Date, filter: 'today' | 'weekend') => listQuests(db, filter, { now }).map((x) => x.id);
+    assert.equal(ids(NOW, 'today').includes(q.id), false, 'three days before');
+    assert.equal(ids(DURING, 'today').includes(q.id), true);
+    assert.equal(ids(DURING, 'weekend').includes(q.id), false, 'a Friday');
   });
 
   test('one that is over leaves the list, except for whoever was in it', () => {

@@ -28,7 +28,7 @@ import adventureGameHero from '../../assets/adventure-koh-sichang-game-v1.webp';
 import sichangBanner from '../../assets/quest-sichang-explorer.webp';
 import creatorDoorImage from '../../assets/quest-sichang-green-journey.webp';
 
-import { areaByKey, greetingFor, inArea, isCreatorCode, isRetiredQuestCode, isRankable, strings, type HostStanding, type Offer, type Quest, type QuestProgress } from '@chivago/core';
+import { areaByKey, greetingFor, inArea, isCreatorCode, isRetiredQuestCode, isRankable, questEventState, questIsOn, soonestFirst, strings, type HostStanding, type Offer, type Quest, type QuestProgress } from '@chivago/core';
 import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, currencyTone, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
@@ -43,7 +43,7 @@ import { useArea } from '../state/area.ts';
 import { formatInteger } from '../i18n/format.ts';
 import { TopBar, useTopBarPanel } from '../components/TopBar.tsx';
 import { questArtworkSource } from '../components/QuestArtwork.tsx';
-import { QuestEventLine } from '../components/QuestEvent.tsx';
+import { eventSeats, eventWhen, QuestEventLine } from '../components/QuestEvent.tsx';
 import { GAME_ICON } from '../components/game-icons.ts';
 import { GameSections, type GameSection } from '../components/GameSections.tsx';
 import { MINI_GAMES, type MiniGameKey } from '../games/index.ts';
@@ -78,6 +78,7 @@ export function MissionsScreen({
   const place = t(area.name);
   const campus = area.university === true;
   const [chosen, setFilter] = React.useState<Filter>('sichang');
+  const now = new Date();
 
   // Home can deep-link into the Party section without turning Party into the
   // permanent default for Game&Quest. Once this mounted screen has captured
@@ -132,15 +133,25 @@ export function MissionsScreen({
     brief a host has opened is on the island too, and is not one of the pilot's
     five: it stays in the list below and out of the number on the card.
   */
-  const sichangQuests = all.filter((q) => inArea(areaByKey('koh-sichang'), q) && !isCreatorCode(q.code));
+  const onIsland = all.filter((q) => inArea(areaByKey('koh-sichang'), q) && !isCreatorCode(q.code));
+  /*
+    What an organiser put on for a day is the island's too. It leads the list
+    until it is over or this traveller has finished it, then goes under the
+    rest: the server keeps sending the ones they were in. It is not one of the
+    pilot's quests, so it is out of the number and the XP on the card: those
+    are a promise that stands on any day somebody comes.
+  */
+  const sichangQuests = onIsland.filter((q) => !q.event);
+  const dated = soonestFirst(onIsland);
+  const ahead = (q: Quest) => Date.parse(q.event!.endsAt) > now.getTime() && data.data?.progress[q.id]?.stage !== 'complete';
   // A campus in another province has no pilot to feature: it opens on its own.
-  const pilot = !campus || sichangQuests.length > 0;
+  const pilot = !campus || onIsland.length > 0;
   const filter: Filter = !pilot && chosen === 'sichang' ? 'all' : chosen;
   const visible = filter === 'sichang'
-    ? sichangQuests
+    ? [...dated.filter(ahead), ...sichangQuests, ...dated.filter((q) => !ahead(q))]
     : filter === 'all'
       ? all
-      : all.filter((q) => q.kind === filter);
+      : all.filter((q) => questIsOn(q, filter, now));
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: color.bg }} showsVerticalScrollIndicator={false} {...bar.scroll}>
@@ -528,6 +539,7 @@ export function QuestRow({
       accessibilityLabel={
         `${t(quest.name)}, ${quest.rewardExp != null ? `${quest.rewardExp} EXP` : `${quest.rewardPoints} ${quest.rewardCurrency === 'green' ? 'Green' : 'Trip'} Points`}, `
         + `at ${t(quest.where)}, by ${quest.host.name}`
+        + (quest.event ? `, ${eventWhen(quest.event)}, ${eventSeats(quest.event, questEventState(quest.event, new Date()))}` : '')
         + (quest.coupon && progress?.stage !== 'complete' ? `, coupon: ${quest.coupon.rewardName}, ${quest.coupon.merchant}` : '')
       }
       style={({ pressed }) => [shadow.card, {
