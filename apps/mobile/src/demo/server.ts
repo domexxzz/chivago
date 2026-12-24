@@ -93,7 +93,7 @@ const state = {
 /**
  * A refusal, in the envelope the client already understands.
  *
- * The real API says no with a code the app branches on - PARTY_UNKNOWN,
+ * The real API says no with a code the app branches on - LOGIN_REQUIRED,
  * LINK_UNKNOWN - and the screens render that sentence. A demo that answered
  * every write with success would be demonstrating a product that cannot say
  * no, which is not this one.
@@ -397,7 +397,8 @@ const writes: Record<string, (body: Json, m: RegExpMatchArray) => unknown> = {
   },
   // Joining needs a second traveller, and a demo has exactly one. Refusing
   // with the real code is more honest than inventing a companion.
-  'POST /party/join': () => refuse('PARTY_UNKNOWN', 'No party has that code. Nothing is saved in this demo, so there is nobody else to join.'),
+  // Not PARTY_UNKNOWN: the code a friend sent is a good one, and it works for a member.
+  'POST /party/join': () => refuse('LOGIN_REQUIRED', 'Nothing is saved in this demo, so there is nobody else to join. A member can.'),
   'POST /party/leave': () => { state.party = null; return { left: true }; },
 
   /*

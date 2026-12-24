@@ -18,6 +18,7 @@ import { Platform } from 'react-native';
 import type { Localised } from '@chivago/core';
 import { API_BASE, api } from './client.ts';
 import { adoptKey } from './account.ts';
+import { leaveFor, takeAnswer } from './signin-round.ts';
 
 /** Only the web build can run a redirect sign-in today. */
 export const googleSignInAvailable = (): boolean =>
@@ -39,8 +40,7 @@ export function insideAppBrowser(ua: string | undefined = typeof navigator === '
 /** Send the browser to Google, by way of our own API. */
 export function startGoogleSignIn(): void {
   if (!googleSignInAvailable()) return;
-  const next = window.location.pathname || '/';
-  window.location.assign(`${API_BASE.replace(/\/$/, '')}/auth/google?next=${encodeURIComponent(next)}`);
+  window.location.assign(`${API_BASE.replace(/\/$/, '')}/auth/google?next=${encodeURIComponent(leaveFor('google'))}`);
 }
 
 export type GoogleReturn =
@@ -51,20 +51,9 @@ export type GoogleReturn =
   | { kind: 'unavailable' }
   | { kind: 'failed' };
 
-/** Read the fragment the callback left, and clear it so a reload cannot replay it. */
-function takeFragment(): string | null {
-  if (typeof window === 'undefined') return null;
-  const m = /^#google=(.+)$/.exec(window.location.hash);
-  if (!m) return null;
-  try {
-    window.history.replaceState(null, '', window.location.pathname + window.location.search);
-  } catch { /* a browser that refuses is not a reason to drop the sign-in */ }
-  return decodeURIComponent(m[1]!);
-}
-
 /** Finish a sign-in that is coming back from Google, if one is. */
 export async function finishGoogleSignIn(): Promise<GoogleReturn> {
-  const value = takeFragment();
+  const value = takeAnswer('google');
   if (value === null) return { kind: 'none' };
   if (value === 'cancelled') return { kind: 'cancelled' };
   if (value === 'clash') return { kind: 'clash' };

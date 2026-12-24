@@ -80,6 +80,23 @@ test('a callback with no round, or a cancelled one, says which', async () => {
   assert.equal(cancelled.headers.get('location'), '/#google=cancelled');
 });
 
+test('the answer goes to the address the app asked for, with what the app put in it', async () => {
+  // The app finishes only a round it began, and knows it by the mark it sends along in `next`.
+  configure();
+  Object.assign(process.env, { CHIVAGO_LINE_CHANNEL_ID: '2000000000', CHIVAGO_LINE_CHANNEL_SECRET: 'secret-under-test' });
+  try {
+    for (const way of ['google', 'line']) {
+      const out = await app.request(`/auth/${way}?next=${encodeURIComponent('/?round=0f3a')}`);
+      const cookie = (out.headers.get('set-cookie') ?? '').split(';')[0]!;
+      const back = await app.request(`/auth/${way}/callback?error=access_denied`, { headers: { cookie } });
+      assert.equal(back.headers.get('location'), `/?round=0f3a#${way}=cancelled`);
+    }
+  } finally {
+    delete process.env.CHIVAGO_LINE_CHANNEL_ID;
+    delete process.env.CHIVAGO_LINE_CHANNEL_SECRET;
+  }
+});
+
 test('a full sign-in creates a traveller, and the code it leaves claims a device key', async () => {
   configure();
   const { cookie, state, nonce } = await startRound();

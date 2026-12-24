@@ -6,7 +6,7 @@
  * render this registry (or its translated generic fallback), never the raw
  * server sentence.
  */
-import type { Localised } from '@chivago/core';
+import { JOIN_REFUSAL, type Localised } from '@chivago/core';
 import { t } from './locale.ts';
 
 const message = (en: string, th: string, zh: string): Localised => ({ en, th, zh });
@@ -353,6 +353,10 @@ const EXACT: Readonly<Record<string, Localised>> = {
     'กลุ่มนี้ยังไม่เปิดให้เข้าร่วมตอนนี้',
     '该队伍目前未开放。',
   ),
+  PARTY_UNKNOWN: JOIN_REFUSAL.unknown,
+  PARTY_FULL: JOIN_REFUSAL.full,
+  PARTY_ALREADY_IN: JOIN_REFUSAL['already-in'],
+  PARTY_DISBANDED: JOIN_REFUSAL.disbanded,
   OWNER_TRANSFER_REQUIRED: message(
     'Hand the party to somebody else before you leave.',
     'ส่งต่อหัวหน้ากลุ่มให้คนอื่นก่อนออกจากกลุ่ม',

@@ -18,12 +18,14 @@
  */
 
 import React from 'react';
-import { Image, Linking, Pressable, ScrollView, Share, TextInput, View, type ImageSourcePropType } from 'react-native';
+import { Image, Pressable, ScrollView, TextInput, View, type ImageSourcePropType } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import QRCode from 'react-native-qrcode-svg';
 import { Camera, Check, ChevronRight, Share2, Users } from 'lucide-react-native';
 import { MAX_PARTY_SIZE, PARTY_KIND_LABEL, nextTogether, type Bilingual, type PartyQuestInstance, type PartyQuestProgressSummary, type PartySummary, type PartyTripSummary } from '@chivago/core';
 import { api } from '../api/client.ts';
+import { shareLink } from '../clips/share.ts';
+import { inviteLink } from '../navigation/party-link.ts';
 import { useAsync } from '../state/store.tsx';
 import { color, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
 import { gameHabitat, gameRadius, gameShadow } from '@chivago/tokens';
@@ -68,17 +70,10 @@ export function PartyScreen({
   );
   const [tripSummary, setTripSummary] = React.useState<PartyTripSummary | null>(null);
   const [incomingCode, setIncomingCode] = React.useState('');
-  React.useEffect(() => {
-    if (!initialInviteCode) return;
-    setIncomingCode(initialInviteCode);
-    onInviteCodeConsumed?.();
-  }, [initialInviteCode, onInviteCodeConsumed]);
-  React.useEffect(() => {
-    const accept = (url: string | null | undefined) => { if (!url) return; const match = /[?&]code=([^&#]+)/i.exec(url); if (match?.[1]) setIncomingCode(decodeURIComponent(match[1])); };
-    void Linking.getInitialURL().then(accept);
-    const subscription = Linking.addEventListener('url', ({ url }) => accept(url));
-    return () => subscription.remove();
-  }, []);
+  React.useEffect(() => { if (initialInviteCode) setIncomingCode(initialInviteCode); }, [initialInviteCode]);
+  // Not before they are in a party: whoever leaves this page to sign in comes back for the code.
+  const inParty = Boolean(data?.party);
+  React.useEffect(() => { if (inParty && initialInviteCode) onInviteCodeConsumed?.(); }, [inParty, initialInviteCode, onInviteCodeConsumed]);
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={{ width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: CLIPS_DOOR_CLEAR }} showsVerticalScrollIndicator={false}>
@@ -91,12 +86,13 @@ export function PartyScreen({
         data.party === null
           ? (
             <>
-              <Alone onChanged={party.reload} onToast={onToast} initialCode={incomingCode} />
+              <Alone onChanged={() => { setIncomingCode(''); party.reload(); }} onToast={onToast} initialCode={incomingCode} />
               <FindDoor onFind={onFind} />
             </>
           )
           : (
             <>
+              {incomingCode ? <AlreadyInOne name={data.party.name} code={incomingCode} /> : null}
               <Together
                 name={data.party.name}
                 summary={data.summary}
@@ -222,12 +218,12 @@ function Alone({
             <Button label={busy ? 'Starting…' : 'Start a group'} thai="สร้างกลุ่ม" onPress={start} disabled={busy} height={48} style={{ marginTop: 14 }} />
           </>
         ) : (
-          <InviteCode code={made} />
+          <InviteCode code={made} onToast={onToast} />
         )}
       </View>
 
       <View style={[shadow.card, { marginHorizontal: gutter, marginTop: 12, padding: 17, borderRadius: 20, backgroundColor: color.surface, borderWidth: 1, borderColor: '#DCEFF5' }]}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Image source={qrJoinIcon} resizeMode="contain" style={{ width: 52, height: 52 }} /><View style={{ flex: 1 }}><Label size={10} tracking={0.14} colour={color.brand}>{t({ en: 'JOIN WITH A CODE', th: 'เข้าร่วมด้วยรหัส', zh: '使用代码加入' })}</Label><Body size={13} colour={color.neutral700} style={{ marginTop: 4 }}>{t({ en: 'Have a code? Enter it here, or open a Party QR deep link.', th: 'มีรหัสอยู่แล้ว? กรอกได้ที่นี่ หรือเปิดลิงก์จาก QR ของปาร์ตี้', zh: '已有代码？请在此输入，或打开队伍二维码深层链接。' })}</Body></View></View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Image source={qrJoinIcon} resizeMode="contain" style={{ width: 52, height: 52 }} /><View style={{ flex: 1 }}><Label size={10} tracking={0.14} colour={color.brand}>{t({ en: 'JOIN WITH A CODE', th: 'เข้าร่วมด้วยรหัส', zh: '使用代码加入' })}</Label><Body size={13} colour={color.neutral700} style={{ marginTop: 4 }}>{t({ en: 'Have a code? Enter it here, or tap the invite link a friend sent you.', th: 'มีรหัสอยู่แล้ว? กรอกได้ที่นี่ หรือกดลิงก์เชิญที่เพื่อนส่งมา', zh: '已有代码？请在此输入，或点开朋友发来的邀请链接。' })}</Body></View></View>
 
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 11 }}>
           <TextInput
@@ -291,21 +287,40 @@ function PartyTypeChoice({ source, title, detail, selected = false }: { source: 
   );
 }
 
-function InviteCode({ code }: { code: string }) {
-  const link = `chivago://party/join?code=${encodeURIComponent(code)}`;
+/** Joining moves a person out of the party they are in, so an invitation does not do it for them. */
+function AlreadyInOne({ name, code }: { name: string; code: string }) {
+  return (
+    <View accessibilityRole="alert" style={{ marginHorizontal: gutter, marginTop: gutter, padding: 14, borderRadius: 16, backgroundColor: color.brandSoft }}>
+      <Heading size={14} colour={color.brandDeep}>{t({ en: `You are already in “${name}”`, th: `คุณอยู่ในปาร์ตี้ “${name}” อยู่แล้ว`, zh: `你已经在“${name}”队伍中` })}</Heading>
+      <Body size={13} colour={color.text} style={{ marginTop: 4 }}>{t({
+        en: `If the invitation ${code} is for another party, leave this one first. The code will be waiting on this page.`,
+        th: `ถ้าคำเชิญ ${code} เป็นของปาร์ตี้อื่น ให้ออกจากปาร์ตี้นี้ก่อน รหัสจะรออยู่ในหน้านี้`,
+        zh: `如果邀请 ${code} 来自其他队伍，请先离开当前队伍，代码会保留在本页。`,
+      })}</Body>
+    </View>
+  );
+}
+
+function InviteCode({ code, onToast }: { code: string; onToast: (message: string) => void }) {
+  const link = inviteLink(code);
+  const share = async () => {
+    const how = await shareLink(t({ en: `Join my ChivarGo party. Code ${code}`, th: `เข้าร่วมปาร์ตี้ ChivarGo ของฉัน รหัส ${code}`, zh: `加入我的 ChivarGo 队伍，代码 ${code}` }), link);
+    if (how === 'copied') onToast(t({ en: 'Link copied.', th: 'คัดลอกลิงก์แล้ว', zh: '链接已复制。' }));
+    if (how === 'not-possible') onToast(t({ en: 'The link could not be copied.', th: 'คัดลอกลิงก์ไม่สำเร็จ', zh: '链接复制失败。' }));
+  };
   return <View style={{ marginTop: 16, paddingVertical: 18, alignItems: 'center', borderWidth: layout.ruleStrong, borderColor: color.brand, borderRadius: radius.md, backgroundColor: color.surface }}>
     <Label size={10} tracking={0.12} colour={color.neutral600}>{t({ en: 'SCAN OR ENTER THIS CODE', th: 'สแกนหรือกรอกรหัสนี้', zh: '扫描或输入此代码' })}</Label>
     <View style={{ marginTop: 12, padding: 10, backgroundColor: '#fff', borderRadius: 12 }}><QRCode value={link} size={150} color={color.brandDeep} /></View>
     <Heading size={30} colour={color.brandDeep} tracking={5} style={{ marginTop: 10 }}>{code}</Heading>
     <Body size={13} colour={color.neutral700} style={{ marginTop: 4 }}>{t({ en: 'Share this code or QR with your travel companions.', th: 'แชร์รหัสนี้หรือ QR ให้เพื่อนร่วมเดินทาง', zh: '把此代码或二维码分享给同行伙伴。' })}</Body>
-    <Pressable onPress={() => void Share.share({ message: `${t({ en: 'Join my ChivarGo party', th: 'เข้าร่วมปาร์ตี้ ChivarGo ของฉัน', zh: '加入我的 ChivarGo 队伍' })}: ${link}\n${code}` })} style={{ flexDirection: 'row', gap: 7, alignItems: 'center', marginTop: 8, padding: 10 }}><Share2 size={18} color={color.brand} /><Label size={11} colour={color.brand}>{t({ en: 'SHARE INVITE LINK', th: 'แชร์ลิงก์เชิญ', zh: '分享邀请链接' })}</Label></Pressable>
+    <Pressable onPress={() => { void share(); }} accessibilityRole="button" style={{ flexDirection: 'row', gap: 7, alignItems: 'center', marginTop: 8, padding: 10 }}><Share2 size={18} color={color.brand} /><Label size={11} colour={color.brand}>{t({ en: 'SHARE INVITE LINK', th: 'แชร์ลิงก์เชิญ', zh: '分享邀请链接' })}</Label></Pressable>
   </View>;
 }
 
 function InviteTools({ owner, onToast }: { owner: boolean; onToast: (message: string) => void }) {
   const [code, setCode] = React.useState<string | null>(null);
   if (!owner) return null;
-  return <View style={{ marginHorizontal: gutter, marginTop: 10 }}>{code ? <InviteCode code={code} /> : <Button label="Show QR and invite link" thai="แสดง QR และลิงก์เชิญ" chinese="显示二维码和邀请链接" variant="secondary" height={44} onPress={async () => { const result = await api.rotatePartyCode(); if (!result.ok) onToast(result.error); else setCode(result.data.code); }} />}</View>;
+  return <View style={{ marginHorizontal: gutter, marginTop: 10 }}>{code ? <InviteCode code={code} onToast={onToast} /> : <><Button label="Show QR and invite link" thai="แสดง QR และลิงก์เชิญ" chinese="显示二维码和邀请链接" variant="secondary" height={44} onPress={async () => { const result = await api.rotatePartyCode(); if (!result.ok) onToast(result.error); else setCode(result.data.code); }} /><Body size={13} colour={color.neutral700} style={{ marginTop: 6, textAlign: 'center' }}>{t({ en: 'This makes a new code. A link you sent before stops working.', th: 'กดแล้วจะได้รหัสใหม่ ลิงก์ที่เคยส่งไปก่อนหน้านี้จะใช้ไม่ได้', zh: '点按后会生成新代码，之前发送的链接将失效。' })}</Body></>}</View>;
 }
 
 // ---------------------------------------------------------------------------

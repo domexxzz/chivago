@@ -58,3 +58,15 @@ export interface OnboardingOutcome {
 export function afterOnboarding({ guest }: { guest: boolean }): OnboardingOutcome {
   return { becomeMember: !guest, askForPush: !guest };
 }
+
+/**
+ * Who the app opens as.
+ *
+ * A visitor who pressed LINE or Google has left to become a member, and comes
+ * back with an answer for the sign-in page to finish. Opened as a visitor
+ * again, they jumped to Home before that page had read it: the sign-in was
+ * dropped and the demo went on as if it had not happened.
+ */
+export const opensAs = (
+  { member, visitor, comingBack }: { member: boolean; visitor: boolean; comingBack: boolean },
+): { member: boolean; guest: boolean } => ({ member, guest: !member && visitor && !comingBack });
