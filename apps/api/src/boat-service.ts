@@ -28,7 +28,7 @@ import {
   BOAT_CROSSINGS, SEATS_PER_HOLD_MAX, bookability, canHold, crossingsIn, hasSeatPlan, isSailingTime, operatorOf,
   readSeatPick, sayFare,
   islandDateKey, nextSailing, paysOf, registeredBoatIdOf, registeredCrossings, sailsOn, sayBookability,
-  sayDepartures, sayRegisteredBooking, seatsLeft, statedSailings, ticketCodeFrom,
+  hiresWhole, sayDepartures, sayRegisteredBooking, seatsLeft, statedSailings, ticketCodeFrom,
   type AreaKey, type Bilingual, type BoatCrossing, type BoatPay, type BoatSailing,
   type CrossingToday, type RegisteredBoat, type SeatHold,
 } from '@chivago/core';
@@ -80,7 +80,13 @@ export function crossingsForArea(
         holding: boat ? sayRegisteredBooking(paysOf(boat)) : sayBookability(crossing),
       },
       operator: operatorOf(crossing),
-      boat: boat ? { name: boat.name, pays: paysOf(boat), contact: boat.contact } : null,
+      boat: boat
+        ? {
+          name: boat.name, pays: paysOf(boat), contact: boat.contact,
+          /* What a whole-boat request needs to name, and whether there is one. */
+          id: boat.id, kind: boat.kind, wholeBoatThb: hiresWhole(boat) ? boat.wholeBoatThb : null,
+        }
+        : null,
     };
   });
 }

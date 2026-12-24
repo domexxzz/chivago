@@ -25,6 +25,16 @@ import { islandDateKey } from './wallet.ts';
 import { isPromptPayId, normalisePromptPayId } from './promptpay.ts';
 
 export type BoatPay = 'cash' | 'promptpay';
+
+/**
+ * A scheduled crossing, or the fast one.
+ *
+ * Two values, not a free-text label, because the traveller's page lists them
+ * under separate headings and a third spelling of "speedboat" would quietly
+ * fall out of both.
+ */
+export type BoatKind = 'ferry' | 'speedboat';
+export const BOAT_KINDS: readonly BoatKind[] = ['ferry', 'speedboat'];
 export type BoatStatus = 'pending' | 'verified' | 'refused';
 
 /** A boat as its owner registered it. */
@@ -45,6 +55,28 @@ export interface RegisteredBoat {
   promptPay: string | null;
   /** A business contact they chose to publish. */
   contact: string | null;
+  /*
+    WHAT SORT OF BOAT. A ferry leaves on its printed times whoever turns up;
+    a speedboat is the fast, dearer crossing. They are listed apart because a
+    traveller choosing between 45 minutes at 60 baht and 15 at several hundred
+    is choosing between two different things, and one list of times would hide
+    that. It changes nothing a seat does - both still sell seats the same way.
+  */
+  kind: BoatKind;
+  /*
+    How long the crossing takes, in minutes, as the OWNER counted it - the
+    `saidBy: 'operator'` voice this whole file exists to collect. Null while
+    they have not said: an empty line, never a guess from the boat's kind.
+  */
+  minutesEach: number | null;
+  /*
+    What the whole boat costs for one sailing, in whole baht. Null means this
+    boat is not for hire as a whole, which is the default and most boats.
+    A price here is what the owner will HONOUR, not what they will quote: the
+    request a traveller sends carries this number, so the sum cannot move
+    between the asking and the answering.
+  */
+  wholeBoatThb: number | null;
   status: BoatStatus;
   /** Why the team refused it, in the team's words, shown to the owner. */
   refusedBecause: string | null;
@@ -55,10 +87,14 @@ export interface RegisteredBoat {
 
 /** The fields an owner fills in. */
 export type BoatInput = Pick<
-  RegisteredBoat, 'name' | 'fromPierId' | 'toPierId' | 'timesOut' | 'timesBack' | 'seats' | 'fareThb' | 'promptPay' | 'contact'
+  RegisteredBoat,
+  'name' | 'fromPierId' | 'toPierId' | 'timesOut' | 'timesBack' | 'seats' | 'fareThb' | 'promptPay' | 'contact'
+  | 'kind' | 'minutesEach' | 'wholeBoatThb'
 >;
 
-export type BoatInputProblem = 'name' | 'route' | 'times' | 'seats' | 'fare' | 'promptpay' | 'contact';
+export type BoatInputProblem =
+  | 'name' | 'route' | 'times' | 'seats' | 'fare' | 'promptpay' | 'contact'
+  | 'kind' | 'minutes' | 'wholeboat';
 
 /** Limits that keep a typing slip from becoming a timetable. */
 export const BOAT_LIMITS = {
@@ -68,6 +104,18 @@ export const BOAT_LIMITS = {
   timesPerWayMax: 40,
   seatsMax: 500,
   fareMaxThb: 10_000,
+  /*
+    Four hours. Ko Loy to Si Chang is 45 minutes and the fast boat 15, so this
+    is nowhere near a real crossing - it is the ceiling that catches somebody
+    typing the clock time into the minutes box.
+  */
+  minutesMax: 240,
+  /*
+    A whole boat costs more than one seat, so it gets its own ceiling. Charters
+    quoted around 1,800 baht in late 2026; 200,000 is far above anything on
+    this crossing and still stops a stray extra zero becoming a price.
+  */
+  wholeBoatMaxThb: 200_000,
 } as const;
 
 const TIME = /^([01]?\d|2[0-3]):([0-5]\d)$/;
@@ -130,6 +178,29 @@ export function readBoatInput(
   const contact = typeof raw.contact === 'string' ? raw.contact.trim() : '';
   if (contact.length > BOAT_LIMITS.contactMax) problems.push('contact');
 
+  /*
+    A boat that says nothing is a ferry. That is not a guess about the boat:
+    every boat registered before this field existed is a scheduled crossing,
+    and reading them as anything else would move them in the traveller's list
+    without their owner touching the form.
+  */
+  const kind: BoatKind = raw.kind === undefined || raw.kind === null || raw.kind === ''
+    ? 'ferry'
+    : BOAT_KINDS.includes(raw.kind as BoatKind) ? raw.kind as BoatKind : (problems.push('kind'), 'ferry');
+
+  /* Blank is "I have not said", which is a fact. Nonsense is a problem. */
+  const minutesEach = blankable(raw.minutesEach);
+  if (minutesEach === 'bad' || (typeof minutesEach === 'number' && (minutesEach < 1 || minutesEach > BOAT_LIMITS.minutesMax))) {
+    problems.push('minutes');
+  }
+
+  /* Likewise blank: most boats are not for hire whole, and that is the default. */
+  const wholeBoatThb = blankable(raw.wholeBoatThb);
+  if (wholeBoatThb === 'bad'
+    || (typeof wholeBoatThb === 'number' && (wholeBoatThb < 1 || wholeBoatThb > BOAT_LIMITS.wholeBoatMaxThb))) {
+    problems.push('wholeboat');
+  }
+
   if (problems.length > 0) return { boat: null, problems };
   return {
     boat: {
@@ -138,9 +209,25 @@ export function readBoatInput(
       seats: seats as number, fareThb: fareThb as number,
       promptPay: promptPayRaw ? normalisePromptPayId(promptPayRaw) : null,
       contact: contact || null,
+      kind,
+      minutesEach: minutesEach === 'bad' ? null : minutesEach,
+      wholeBoatThb: wholeBoatThb === 'bad' ? null : wholeBoatThb,
     },
     problems: [],
   };
+}
+
+/**
+ * A number the owner may leave empty.
+ *
+ * `null` is "they left it blank", a number is what they typed, and `'bad'` is
+ * neither - kept apart from `null` so a mistyped box is reported rather than
+ * silently stored as "not said".
+ */
+function blankable(raw: unknown): number | null | 'bad' {
+  if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) return null;
+  const n = wholeNumber(raw);
+  return n === null ? 'bad' : n;
 }
 
 /** What each problem means, for the line under the field. */
@@ -152,7 +239,14 @@ export const BOAT_INPUT_PROBLEM: Record<BoatInputProblem, Bilingual> = {
   fare: { en: 'The fare must be whole baht, 0 or more.', th: 'ค่าโดยสารต้องเป็นบาทเต็ม ตั้งแต่ 0 ขึ้นไป', zh: '票价须为整数泰铢，0 或以上。' },
   promptpay: { en: 'PromptPay must be a 10-digit mobile number or a 13-digit ID. Leave it empty for cash only.', th: 'พร้อมเพย์ต้องเป็นเบอร์มือถือ 10 หลัก หรือเลขประจำตัว 13 หลัก ถ้ารับแต่เงินสดให้เว้นว่าง', zh: 'PromptPay 须为 10 位手机号或 13 位证件号。只收现金请留空。' },
   contact: { en: 'Keep the contact under 80 letters.', th: 'ช่องทางติดต่อยาวได้ไม่เกิน 80 ตัวอักษร', zh: '联系方式请少于 80 个字。' },
+  kind: { en: 'Choose a scheduled ferry or a speedboat.', th: 'เลือกว่าเป็นเรือข้ามฟากตามรอบ หรือเรือเร็ว', zh: '请选择班次渡轮或快艇。' },
+  minutes: { en: 'Crossing time must be whole minutes, 1 to 240. Leave it empty if you would rather not say.', th: 'เวลาเดินทางต้องเป็นนาทีเต็ม 1 ถึง 240 ถ้ายังไม่อยากระบุให้เว้นว่าง', zh: '航程须为 1 到 240 的整数分钟。不想填写可留空。' },
+  wholeboat: { en: 'The whole-boat price must be whole baht, 1 to 200,000. Leave it empty if you do not hire the boat out whole.', th: 'ราคาเหมาลำต้องเป็นบาทเต็ม 1 ถึง 200,000 ถ้าไม่รับเหมาลำให้เว้นว่าง', zh: '包船价格须为 1 到 200,000 的整数泰铢。不提供包船请留空。' },
 };
+
+/** Does this boat take a whole-boat booking? Only if its owner priced one. */
+export const hiresWhole = (boat: Pick<RegisteredBoat, 'wholeBoatThb'>): boolean =>
+  boat.wholeBoatThb !== null && boat.wholeBoatThb > 0;
 
 /**
  * How a registered boat is paid: always cash, PromptPay when it gave a
@@ -197,9 +291,18 @@ export function registeredCrossings(
     toPierId: direction === 'out' ? boat.toPierId : boat.fromPierId,
     area: from.area,
     departures: { kind: 'stated', sailings: sailings(times) },
-    crossingMinutes: null,
+    /*
+      The owner's own figure, in the owner's own voice - which is what this
+      whole file exists to collect. Null while they have not said: the page
+      shows no crossing time rather than one we made up.
+    */
+    crossingMinutes: boat.minutesEach === null ? null : stated(boat.minutesEach),
     seats: stated(boat.seats),
-    fare: stated({ adultThb: boat.fareThb, childThb: null, wholeBoatThb: null, excludes: null }),
+    /*
+      `wholeBoatThb` has been on the fare all along; until now no boat had
+      said one. A boat not hired out whole leaves it null, as before.
+    */
+    fare: stated({ adultThb: boat.fareThb, childThb: null, wholeBoatThb: boat.wholeBoatThb, excludes: null }),
     source,
   });
 

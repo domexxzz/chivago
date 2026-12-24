@@ -27,6 +27,7 @@ import { useAsync } from '../state/store.tsx';
 import { color, gutter, shadow } from '../theme/index.ts';
 import { t } from '../i18n/locale.ts';
 import { BoatForm } from './boat/BoatForm.tsx';
+import { CharterInbox } from './boat/CharterInbox.tsx';
 import { DeskBookings } from './boat/DeskBookings.tsx';
 import { DeskChats, DeskThread } from './boat/Threads.tsx';
 
@@ -109,6 +110,12 @@ export function BoatDeskScreen({ onBack, onToast }: {
             <DeskBookings takesPromptPay={boat.promptPay !== null} onToast={onToast} />
           </View>
         ) : null}
+
+        {/*
+          Only a checked boat can be asked for whole, so only a checked boat
+          has an inbox. It shows itself when there is something in it.
+        */}
+        {boat?.status === 'verified' ? <CharterInbox onToast={onToast} /> : null}
 
         {/*
           Any registered boat, not only a checked one: a boat sent back to the

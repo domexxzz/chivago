@@ -18,6 +18,9 @@ const BOAT: RegisteredBoat = {
   fareThb: 60,
   promptPay: '0812345678',
   contact: 'LINE @sichangboat',
+  kind: 'ferry',
+  minutesEach: null,
+  wholeBoatThb: null,
   status: 'verified',
   refusedBecause: null,
   createdAt: '2026-12-20T01:00:00.000Z',
@@ -39,7 +42,38 @@ describe('what a boat says when it registers', () => {
       name: 'เรือสีชังทัวร์', fromPierId: 'pier-ko-loy', toPierId: 'pier-tha-lang',
       timesOut: ['08:00', '10:30'], timesBack: ['09:15', '16:00'], seats: 40, fareThb: 60,
       promptPay: '0812345678', contact: 'LINE @sichangboat',
+      /* A form that says nothing about these is a scheduled ferry that has
+         not named a crossing time and is not hired out whole. */
+      kind: 'ferry', minutesEach: null, wholeBoatThb: null,
     });
+  });
+
+  test('a speedboat that hires out whole says all three, and the form keeps them', () => {
+    const read = readBoatInput({ ...GOOD, kind: 'speedboat', minutesEach: '15', wholeBoatThb: '1800' });
+    assert.deepEqual(read.problems, []);
+    assert.equal(read.boat?.kind, 'speedboat');
+    assert.equal(read.boat?.minutesEach, 15);
+    assert.equal(read.boat?.wholeBoatThb, 1800);
+  });
+
+  /*
+    Blank is a fact - "I have not said" - and nonsense is a problem. Storing a
+    mistyped box as "not said" would lose the owner's correction silently.
+  */
+  test('A BLANK CROSSING TIME IS NOT SAID; A MISTYPED ONE IS A PROBLEM', () => {
+    assert.equal(readBoatInput({ ...GOOD, minutesEach: '' }).boat?.minutesEach, null);
+    assert.ok(readBoatInput({ ...GOOD, minutesEach: 'ยี่สิบ' }).problems.includes('minutes'));
+    assert.ok(readBoatInput({ ...GOOD, minutesEach: 1400 }).problems.includes('minutes'), 'a clock time is not a duration');
+  });
+
+  test('a whole-boat price left empty means the boat is not hired out whole', () => {
+    const read = readBoatInput({ ...GOOD, wholeBoatThb: '' });
+    assert.deepEqual(read.problems, []);
+    assert.equal(read.boat?.wholeBoatThb, null);
+  });
+
+  test('a kind nobody offers is refused rather than quietly read as a ferry', () => {
+    assert.ok(readBoatInput({ ...GOOD, kind: 'submarine' }).problems.includes('kind'));
   });
 
   test('every problem is named at once, so the form is not sent back five times', () => {
