@@ -131,6 +131,8 @@ import {
 import { adminPage } from './admin.ts';
 import { adventureCmsPage } from './adventure-cms.ts';
 import { seasonCmsPage } from './season-cms.ts';
+import { BoatDeskRefused, boatsWaiting, decideBoat } from '../boat-desk-service.ts';
+import { boatChecksPage } from './boat-checks.ts';
 import {
   AdventureCmsError, addAdventureChapter, addAdventureNode, adventureContentDetail,
   cloneAdventureToDraft, createAdventureContent, listAdventureContent, setAdventureContentStatus,
@@ -2540,6 +2542,54 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     db.prepare('UPDATE local_shop_review_reports SET status=?,decided_at=?,decided_by=? WHERE id=?').run(decision === 'hide' ? 'resolved' : 'dismissed', new Date().toISOString(), session.reviewer ?? session.hostName, c.req.param('id'));
     if (decision === 'hide') db.prepare('UPDATE local_shop_reviews SET hidden_at=? WHERE id=?').run(new Date().toISOString(), report.review_id);
     return c.redirect('/console/shop-reviews', 303);
+  });
+
+  /*
+    BOATS WAITING FOR A CHECK (console/boat-checks.ts).
+
+    `boatsWaiting` and `decideBoat` have had tests since the boats were asked
+    for, and the only door to them was `/internal/boats` behind one shared
+    environment secret. This is the same two calls, behind the roles this
+    console already keeps, so the check can be done by the person who walks
+    the pier rather than by whoever holds a terminal.
+  */
+  app.get('/boat-checks', (c) => {
+    const session = requireModerator(c);
+    if (!session) return c.html(messagePage(localeFor(c), 'moderatorsOnly', 'moderatorsOnlyBlurb'), 403);
+    return c.html(boatChecksPage({
+      boats: boatsWaiting(db), locale: localeFor(c), csrf: csrfFor(session),
+    }));
+  });
+
+  app.post('/boat-checks/:id/decide', async (c) => {
+    const session = requireModerator(c);
+    if (!session) return c.html(messagePage(localeFor(c), 'moderatorsOnly', 'moderatorsOnlyBlurb'), 403);
+    const form = await c.req.parseBody();
+    if (!csrfValid(session, form.csrf)) return c.html(messagePage(localeFor(c), 'sessionExpired', 'signInAgain'), 403);
+    const decision = String(form.decision);
+    if (decision !== 'verify' && decision !== 'refuse') return c.text('Invalid decision', 400);
+    try {
+      /*
+        `updatedAt` is the version this moderator read, not null: a boat the
+        owner changed after the page was drawn is refused rather than approved
+        on the strength of what is no longer there.
+      */
+      decideBoat(
+        db, c.req.param('id'), decision,
+        typeof form.because === 'string' ? form.because : null,
+        new Date(),
+        typeof form.updatedAt === 'string' ? form.updatedAt : null,
+      );
+    } catch (err) {
+      /*
+        The service's own sentence - "the boat changed since you looked", "say
+        why, so the owner can fix it" - is the answer. A generic page here
+        would send a moderator back to a form with nothing to go on.
+      */
+      if (err instanceof BoatDeskRefused) return c.text(err.message, err.status as 400 | 404 | 409);
+      throw err;
+    }
+    return c.redirect('/console/boat-checks', 303);
   });
 
   // Guide profiles and license documents are moderator-only until approved.
