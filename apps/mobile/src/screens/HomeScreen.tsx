@@ -96,7 +96,7 @@ export { DOOR_MIN } from './home/doors.tsx';
 
 export function HomeScreen({
   onOpenMap, onOpenQuests, onOpenWallet, onOpenMarket, onOpenFair, onOpenCampus, onOpenBuildings, onOpenQuest,
-  onOpenImpact, onOpenConcierge, onOpenSafety, onOpenParty, onOpenProfile, onOpenPlace, onOpenStays, onOpenSummon, onOpenCommunity,
+  onOpenImpact, onOpenConcierge, onOpenSafety, onOpenParty, onOpenProfile, onOpenPlace, onOpenStays, onOpenBoats, onOpenSummon, onOpenCommunity,
   onOpenDebrisReport, onToast, now = new Date(),
 }: {
   onOpenMap: () => void;
@@ -118,6 +118,8 @@ export function HomeScreen({
    * and the owner could not find it.
    */
   onOpenStays?: () => void;
+  /** Boats to the island: settled before where you sleep, and it had no door. */
+  onOpenBoats?: () => void;
   /**
    * The summoning (docs/68): a charm from a verified quest or a day checked
    * in, spent on a creature. Reached from the game tab as well; this is the
@@ -249,6 +251,7 @@ export function HomeScreen({
         onOpenSafety={onOpenSafety}
         onOpenParty={onOpenParty}
         onOpenStays={onOpenStays}
+        onOpenBoats={onOpenBoats}
         onOpenSummon={onOpenSummon}
         onOpenCommunity={onOpenCommunity}
         onOpenMarket={onOpenMarket ?? onOpenWallet}

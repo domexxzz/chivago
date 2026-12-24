@@ -367,6 +367,13 @@ export const tint = {
 export const doorTint = {
   map: { fill: '#C8F0FA', ink: '#0077B6' },
   stays: { fill: '#FFE2D4', ink: '#B95429' },
+  /*
+    Periwinkle, which is the one family nothing else in this set uses: the
+    map already holds the pale cyan a boat would otherwise want, and taking
+    it would make the two doors beside each other read as one. Deliberately
+    not the brand blue either - that belongs to the map on this screen.
+  */
+  boat: { fill: '#D7E3FA', ink: '#27447E' },
   quests: { fill: '#FFD6AF', ink: '#B34C00' },
   wallet: { fill: '#FFD5CF', ink: '#AE433C' },
   deals: { fill: '#FFF0AD', ink: '#916000' },

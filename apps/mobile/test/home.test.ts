@@ -586,6 +586,49 @@ describe('the summoning is reachable from Home', () => {
 });
 
 /**
+ * Getting to the island, from Home.
+ *
+ * Asked for on 25 December: a boat door beside the stays door. The reason it
+ * belongs on the surface is the one docs/61 already recorded about Stays - a
+ * screen nobody can find is a screen nobody uses - and getting here is the
+ * thing a traveller settles BEFORE where they sleep.
+ *
+ * Two tests again, and the second is the one that breaks quietly: a door
+ * drawn for a caller that passes no handler eats the tap and says nothing.
+ */
+describe('the boats are reachable from Home', () => {
+  test('THE DOOR IS THERE, BESIDE THE STAYS DOOR, AND IT OPENS THE BOATS', async () => {
+    const s = server(routes()); restore = s.restore;
+    let opened = 0;
+    const ui = await mountScreen(h(HomeScreen, {
+      ...props, onOpenStays: noop, onOpenBoats: () => { opened += 1; },
+    }));
+
+    const labels = ui.labels();
+    assert.ok(labels.includes('Boats to the island'), 'Home has no door to the boats');
+    /*
+      Beside stays, not at the end of the row: the two are the same errand,
+      and the owner asked for it there. Position is part of the request.
+    */
+    const stays = labels.findIndex((l) => /stay|Stays|ask/i.test(l));
+    const boats = labels.indexOf('Boats to the island');
+    assert.ok(boats > stays, `the boat door landed at ${boats}, stays at ${stays}`);
+
+    await ui.press('Boats to the island');
+    assert.equal(opened, 1, 'the door did not open the boats');
+    ui.unmount();
+  });
+
+  test('with nowhere to go, the door is not drawn at all', async () => {
+    const s = server(routes()); restore = s.restore;
+    const ui = await mountScreen(h(HomeScreen, props));
+
+    assert.ok(!ui.labels().includes('Boats to the island'), 'a door was drawn with nothing behind it');
+    ui.unmount();
+  });
+});
+
+/**
  * The door row, on a phone.
  *
  * Eight doors in one row would be too narrow at 375px. Below `DOOR_MIN` the

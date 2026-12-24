@@ -8,7 +8,7 @@ import React from 'react';
 import { Image, Pressable, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 import { type Localised, strings } from '@chivago/core';
 import {
-  Map as MapIcon, PartyPopper, Shell as ShellIcon, Sparkles, Ticket, Umbrella, Users, Wallet,
+  Map as MapIcon, PartyPopper, Shell as ShellIcon, Ship, Sparkles, Ticket, Umbrella, Users, Wallet,
   type LucideIcon,
 } from 'lucide-react-native';
 import { doorTint } from '@chivago/tokens';
@@ -42,11 +42,13 @@ import menuCommunityArt from '../../../assets/menu-community-v1.png';
 
 export function Doors({
   onOpenMap, onOpenQuests, onOpenWallet, onOpenConcierge, onOpenImpact, onOpenSafety, onOpenParty,
-  onOpenStays, onOpenMarket, onOpenSummon, onOpenCommunity, keptClear,
+  onOpenStays, onOpenMarket, onOpenSummon, onOpenCommunity, onOpenBoats, keptClear,
 }: {
   onOpenMap: () => void; onOpenQuests: () => void; onOpenWallet: () => void; onOpenConcierge: () => void;
   onOpenImpact: () => void; onOpenSafety: () => void; onOpenParty: () => void; onOpenStays?: () => void;
   onOpenMarket: () => void; onOpenSummon?: () => void; onOpenCommunity?: () => void;
+  /** Boats to the island. Optional like the two above: no door without one. */
+  onOpenBoats?: () => void;
   /** Measures the row for the floating Chivar Bot to keep off. See `keep-clear-bands.ts`. */
   keptClear?: KeptClear;
 }) {
@@ -75,6 +77,34 @@ export function Doors({
   const doors: Door[] = [
     { art: menuMapArt, icon: MapIcon, fill: doorTint.map.fill, ink: doorTint.map.ink, name: strings.tabs.map, onPress: onOpenMap },
     { art: menuStaysArt, icon: Umbrella, fill: doorTint.stays.fill, ink: doorTint.stays.ink, name: strings.ask.context, onPress: onOpenStays ?? onOpenConcierge },
+    /*
+      THE BOAT, BESIDE THE STAYS DOOR, at the owner's request (25 December).
+
+      It belongs here rather than three taps down a tab for the reason
+      docs/61 already recorded about Stays: a screen nobody can find is a
+      screen nobody uses, and getting to the island is the thing a traveller
+      settles BEFORE where they sleep. Next to stays because the two are the
+      same errand - how I get there and where I stay.
+
+      NO DRAWING YET, so it falls back to a glyph on its tinted disc, which
+      is what `fill` and `ink` are kept on every door for. When a boat
+      drawing is made it drops in beside the others as `art` and nothing
+      else here changes.
+
+      Rendered only where it has somewhere to go, like the two doors below:
+      a screen test written before this prop shows the row it knew rather
+      than a door that does nothing.
+    */
+    ...(onOpenBoats
+      ? [{
+        icon: Ship,
+        fill: doorTint.boat.fill,
+        ink: doorTint.boat.ink,
+        name: { en: 'Boats', th: 'จองเรือ', zh: '订船票' },
+        accessibilityName: { en: 'Boats to the island', th: 'จองเรือไปเกาะ', zh: '订前往岛上的船票' },
+        onPress: onOpenBoats,
+      }]
+      : []),
     { art: menuQuestsArt, icon: Sparkles, fill: doorTint.quests.fill, ink: doorTint.quests.ink, name: strings.tabs.quests, onPress: onOpenQuests },
     { art: menuWalletArt, icon: Wallet, fill: doorTint.wallet.fill, ink: doorTint.wallet.ink, name: strings.tabs.wallet, onPress: onOpenWallet },
     { art: menuDealsArt, icon: Ticket, fill: doorTint.deals.fill, ink: doorTint.deals.ink, name: { en: 'Deals', th: 'สิทธิพิเศษ', zh: '优惠' }, onPress: onOpenMarket },
