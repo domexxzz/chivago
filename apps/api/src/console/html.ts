@@ -91,6 +91,12 @@ interface LayoutOptions {
       only, like the queue next to it.
     */
     | 'scrapBuyers' | 'questCoupons'
+    /*
+      Boats waiting for somebody to stand beside them (boat-checks.ts). Beside
+      guide approvals because it is the same job: a business said what it is,
+      and a moderator goes and looks before travellers can pay it.
+    */
+    | 'boatChecks'
     | 'admin' | 'debris';
   pendingCount?: number;
   /** Shows the Reviews tab. Moderators only - see place-review-service.ts. */
@@ -301,6 +307,7 @@ export function layout(options: LayoutOptions, body: Raw | string): string {
              <a href="/console/history" class="${activeNav === 'history' ? 'on' : ''}">${tr('history')}</a>
              ${canModerate ? `<a href="/console/reviews" class="${activeNav === 'moderation' ? 'on' : ''}">${tr('moderation')}</a>` : ''}
              ${canModerate ? `<a href="/console/guides" class="${activeNav === 'guides' ? 'on' : ''}">${locale === 'en' ? 'Guide approvals' : 'อนุมัติไกด์'}</a>` : ''}
+             ${canModerate ? `<a href="/console/boat-checks" class="${activeNav === 'boatChecks' ? 'on' : ''}">${locale === 'en' ? 'Boat checks' : locale === 'zh' ? '船只核实' : 'ตรวจเรือ'}</a>` : ''}
              ${canModerate ? `<a href="/console/review" class="${activeNav === 'reviewDeclared' ? 'on' : ''}">${tr('reviewDeclared')}</a>` : ''}
              ${canModerate ? `<a href="/console/organisations" class="${activeNav === 'organisations' ? 'on' : ''}">${tr('organisations')}</a>` : ''}
              ${canModerate ? `<a href="/console/applications" class="${activeNav === 'applications' ? 'on' : ''}">${tr('applications')}</a>` : ''}
