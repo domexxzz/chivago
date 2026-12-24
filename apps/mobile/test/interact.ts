@@ -12,7 +12,7 @@
  * still lets a test decide what the server said.
  */
 
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
+import { act, create, type ReactTestInstance, type ReactTestRenderer, type TestRendererOptions } from 'react-test-renderer';
 import type { ReactElement } from 'react';
 
 export interface Mounted {
@@ -74,10 +74,10 @@ const textOf = (node: ReactTestInstance): string => {
   return parts.join(' ').replace(/\s+/g, ' ').trim();
 };
 
-export function mount(element: ReactElement): Mounted {
+export function mount(element: ReactElement, options?: TestRendererOptions): Mounted {
   let renderer!: ReactTestRenderer;
   act(() => {
-    renderer = create(element);
+    renderer = create(element, options);
   });
 
   const withLabel = (label: string | RegExp): ReactTestInstance | undefined =>
@@ -203,8 +203,8 @@ export async function settle(): Promise<void> {
 }
 
 /** Mount, then wait for whatever it fetches on mount. */
-export async function mountScreen(element: ReactElement): Promise<Mounted> {
-  const ui = mount(element);
+export async function mountScreen(element: ReactElement, options?: TestRendererOptions): Promise<Mounted> {
+  const ui = mount(element, options);
   await settle();
   return ui;
 }

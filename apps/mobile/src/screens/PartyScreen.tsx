@@ -18,7 +18,7 @@
  */
 
 import React from 'react';
-import { Image, Pressable, ScrollView, TextInput, View, type ImageSourcePropType } from 'react-native';
+import { Image, Pressable, ScrollView, TextInput, View, type ImageSourcePropType, type ScrollViewInstance } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import QRCode from 'react-native-qrcode-svg';
 import { Camera, Check, ChevronRight, Share2, Users } from 'lucide-react-native';
@@ -57,6 +57,7 @@ export function PartyScreen({
 }) {
   const party = useAsync(() => api.party(), []);
   const data = party.data;
+  const page = React.useRef<ScrollViewInstance>(null);
   const currentQuest = useAsync<{ partyQuest: PartyQuestInstance | null; progress: PartyQuestProgressSummary | null }>(
     async () => {
       if (!data?.party) return { ok: true, data: { partyQuest: null, progress: null } };
@@ -76,7 +77,7 @@ export function PartyScreen({
   React.useEffect(() => { if (inParty && initialInviteCode) onInviteCodeConsumed?.(); }, [inParty, initialInviteCode, onInviteCodeConsumed]);
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={{ width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: CLIPS_DOOR_CLEAR }} showsVerticalScrollIndicator={false}>
+    <ScrollView ref={page} style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={{ width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: CLIPS_DOOR_CLEAR }} showsVerticalScrollIndicator={false}>
       <PushHeader context={t({ en: 'Travelling with', th: 'ไปกับใคร', zh: '与谁同行' })} onBack={onBack} />
 
       {party.error ? <ErrorState message={party.error} onRetry={party.reload} /> : null}
@@ -86,7 +87,7 @@ export function PartyScreen({
         data.party === null
           ? (
             <>
-              <Alone onChanged={() => { setIncomingCode(''); party.reload(); }} onToast={onToast} initialCode={incomingCode} />
+              <Alone onChanged={() => { setIncomingCode(''); party.reload(); }} onToast={onToast} initialCode={incomingCode} onDeadCode={onInviteCodeConsumed} />
               <FindDoor onFind={onFind} />
             </>
           )
@@ -115,7 +116,8 @@ export function PartyScreen({
               <DoesNot items={data.doesNot} />
               <Leave
                 owner={data.party.createdBy === data.summary.members.find((member) => member.you)?.userId}
-                onChanged={party.reload}
+                // This button is at the far end, and a code that waited is at the top of what comes next.
+                onChanged={() => { page.current?.scrollTo({ y: 0, animated: false }); party.reload(); }}
                 onToast={onToast}
               />
             </>
@@ -134,8 +136,8 @@ export function PartyScreen({
 // ---------------------------------------------------------------------------
 
 function Alone({
-  onChanged, onToast, initialCode,
-}: { onChanged: () => void; onToast: (msg: string) => void; initialCode?: string }) {
+  onChanged, onToast, initialCode, onDeadCode,
+}: { onChanged: () => void; onToast: (msg: string) => void; initialCode?: string; onDeadCode?: () => void }) {
   const requireAccount = useRequireAccount();
   const [code, setCode] = React.useState('');
   const [busy, setBusy] = React.useState(false);
@@ -170,7 +172,12 @@ function Alone({
     setBusy(false);
     // The server writes four different sentences for four different problems;
     // passing its own words through is more use than "could not join".
-    if (!res.ok) { onToast(res.error); return; }
+    if (!res.ok) {
+      onToast(res.error);
+      // The one they were sent, and it will never work again: not to greet them with on their next visit.
+      if (code === initialCode && ['PARTY_UNKNOWN', 'PARTY_DISBANDED'].includes(res.code)) onDeadCode?.();
+      return;
+    }
     setCode('');
     onToast(t({
       en: `You are travelling with ${res.data.party.name}.`,
@@ -179,6 +186,65 @@ function Alone({
     }));
     onChanged();
   };
+
+  // Whoever was sent a code came to join, not to start their own.
+  const invited = Boolean(initialCode);
+  const [heading, help] = invited
+    ? [
+      t({ en: 'A FRIEND INVITED YOU TO A PARTY', th: 'เพื่อนชวนคุณเข้าปาร์ตี้', zh: '朋友邀请你加入队伍' }),
+      t({ en: 'The code is filled in. Press Join to travel together.', th: 'กรอกรหัสให้แล้ว กด “เข้าร่วม” เพื่อเดินทางด้วยกัน', zh: '代码已填好，点“加入”即可结伴同行。' }),
+    ]
+    : [
+      t({ en: 'JOIN WITH A CODE', th: 'เข้าร่วมด้วยรหัส', zh: '使用代码加入' }),
+      t({ en: 'Have a code? Enter it here, or tap the invite link a friend sent you.', th: 'มีรหัสอยู่แล้ว? กรอกได้ที่นี่ หรือกดลิงก์เชิญที่เพื่อนส่งมา', zh: '已有代码？请在此输入，或点开朋友发来的邀请链接。' }),
+    ];
+  const place = invited
+    ? { marginBottom: 12, borderWidth: layout.ruleStrong, borderColor: color.brand }
+    : { marginTop: 12, borderWidth: 1, borderColor: '#DCEFF5' };
+  const joining = (
+    <View style={[shadow.card, { marginHorizontal: gutter, padding: 17, borderRadius: 20, backgroundColor: color.surface }, place]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Image source={qrJoinIcon} resizeMode="contain" style={{ width: 52, height: 52 }} /><View style={{ flex: 1 }}><Label size={10} tracking={0.14} colour={color.brand}>{heading}</Label><Body size={13} colour={color.neutral700} style={{ marginTop: 4 }}>{help}</Body></View></View>
+
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 11 }}>
+        <TextInput
+          value={code}
+          onChangeText={setCode}
+          onSubmitEditing={join}
+          returnKeyType="go"
+          autoCapitalize="characters"
+          autoCorrect={false}
+          maxLength={8}
+          placeholder="K7M2QP"
+          placeholderTextColor={color.neutral500}
+          accessibilityLabel={t({ en: 'Group code', th: 'รหัสกลุ่ม', zh: '队伍代码' })}
+          style={{
+            // minWidth 0 lets the field yield width to a longer button label
+            // (Thai's "เข้าร่วม" against English's "Join"); without it flex:1
+            // holds its content width and the button overflows the row.
+            flex: 1, minWidth: 0, minHeight: 48, paddingHorizontal: 14,
+            borderWidth: 1, borderColor: '#BFDCE7', borderRadius: 14, backgroundColor: '#F7FBFC',
+            color: color.text, fontSize: 18, letterSpacing: 3,
+          }}
+        />
+        <Pressable
+          onPress={join}
+          disabled={busy || code.trim().length === 0}
+          accessibilityRole="button"
+          accessibilityLabel={t({ en: 'Join that group', th: 'เข้าร่วมกลุ่มนั้น', zh: '加入该队伍' })}
+          style={{
+            minWidth: 76, minHeight: 48, flexShrink: 0, paddingHorizontal: 12,
+            alignItems: 'center', justifyContent: 'center',
+            borderRadius: 14,
+            backgroundColor: code.trim().length === 0 ? color.neutral300 : color.cta,
+          }}
+        >
+          <Heading size={14} colour={code.trim().length === 0 ? color.neutral600 : onFill.cta}>
+            {t({ en: 'Join', th: 'เข้าร่วม', zh: '加入' })}
+          </Heading>
+        </Pressable>
+      </View>
+    </View>
+  );
 
   return (
     <>
@@ -197,6 +263,8 @@ function Alone({
         </Heading>
         <Body size={13} colour="#E3F8FF" style={{ marginTop: 7 }}>{t({ en: 'You are travelling on your own. Share a live map, chat and plan real places together.', th: 'ตอนนี้คุณเดินทางคนเดียว ชวนเพื่อนมาแชร์แผนที่สด แชท และวางแผนสถานที่จริงด้วยกันได้', zh: '你正在独自旅行。邀请朋友共享实时地图、聊天并一起规划真实地点。' })}</Body>
       </View>
+
+      {invited ? joining : null}
 
       <View style={[shadow.card, { marginHorizontal: gutter, padding: 17, borderRadius: 20, backgroundColor: color.surface, borderWidth: 1, borderColor: '#DCEFF5' }]}>
         <Label size={10} tracking={0.14} colour={color.brand}>{t({ en: 'CREATE PARTY', th: 'สร้างปาร์ตี้', zh: '创建队伍' })}</Label>
@@ -222,48 +290,7 @@ function Alone({
         )}
       </View>
 
-      <View style={[shadow.card, { marginHorizontal: gutter, marginTop: 12, padding: 17, borderRadius: 20, backgroundColor: color.surface, borderWidth: 1, borderColor: '#DCEFF5' }]}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Image source={qrJoinIcon} resizeMode="contain" style={{ width: 52, height: 52 }} /><View style={{ flex: 1 }}><Label size={10} tracking={0.14} colour={color.brand}>{t({ en: 'JOIN WITH A CODE', th: 'เข้าร่วมด้วยรหัส', zh: '使用代码加入' })}</Label><Body size={13} colour={color.neutral700} style={{ marginTop: 4 }}>{t({ en: 'Have a code? Enter it here, or tap the invite link a friend sent you.', th: 'มีรหัสอยู่แล้ว? กรอกได้ที่นี่ หรือกดลิงก์เชิญที่เพื่อนส่งมา', zh: '已有代码？请在此输入，或点开朋友发来的邀请链接。' })}</Body></View></View>
-
-        <View style={{ flexDirection: 'row', gap: 8, marginTop: 11 }}>
-          <TextInput
-            value={code}
-            onChangeText={setCode}
-            onSubmitEditing={join}
-            returnKeyType="go"
-            autoCapitalize="characters"
-            autoCorrect={false}
-            maxLength={8}
-            placeholder="K7M2QP"
-            placeholderTextColor={color.neutral500}
-            accessibilityLabel={t({ en: 'Group code', th: 'รหัสกลุ่ม', zh: '队伍代码' })}
-            style={{
-              // minWidth 0 lets the field yield width to a longer button label
-              // (Thai's "เข้าร่วม" against English's "Join"); without it flex:1
-              // holds its content width and the button overflows the row.
-              flex: 1, minWidth: 0, minHeight: 48, paddingHorizontal: 14,
-              borderWidth: 1, borderColor: '#BFDCE7', borderRadius: 14, backgroundColor: '#F7FBFC',
-              color: color.text, fontSize: 18, letterSpacing: 3,
-            }}
-          />
-          <Pressable
-            onPress={join}
-            disabled={busy || code.trim().length === 0}
-            accessibilityRole="button"
-            accessibilityLabel={t({ en: 'Join that group', th: 'เข้าร่วมกลุ่มนั้น', zh: '加入该队伍' })}
-            style={{
-              minWidth: 76, minHeight: 48, flexShrink: 0, paddingHorizontal: 12,
-              alignItems: 'center', justifyContent: 'center',
-              borderRadius: 14,
-              backgroundColor: code.trim().length === 0 ? color.neutral300 : color.cta,
-            }}
-          >
-            <Heading size={14} colour={code.trim().length === 0 ? color.neutral600 : onFill.cta}>
-              {t({ en: 'Join', th: 'เข้าร่วม', zh: '加入' })}
-            </Heading>
-          </Pressable>
-        </View>
-      </View>
+      {invited ? null : joining}
     </>
   );
 }
@@ -293,9 +320,9 @@ function AlreadyInOne({ name, code }: { name: string; code: string }) {
     <View accessibilityRole="alert" style={{ marginHorizontal: gutter, marginTop: gutter, padding: 14, borderRadius: 16, backgroundColor: color.brandSoft }}>
       <Heading size={14} colour={color.brandDeep}>{t({ en: `You are already in “${name}”`, th: `คุณอยู่ในปาร์ตี้ “${name}” อยู่แล้ว`, zh: `你已经在“${name}”队伍中` })}</Heading>
       <Body size={13} colour={color.text} style={{ marginTop: 4 }}>{t({
-        en: `If the invitation ${code} is for another party, leave this one first. The code will be waiting on this page.`,
-        th: `ถ้าคำเชิญ ${code} เป็นของปาร์ตี้อื่น ให้ออกจากปาร์ตี้นี้ก่อน รหัสจะรออยู่ในหน้านี้`,
-        zh: `如果邀请 ${code} 来自其他队伍，请先离开当前队伍，代码会保留在本页。`,
+        en: `If the invitation ${code} is for another party, leave this one first. Then press Join on this page, or tap the link again.`,
+        th: `ถ้าคำเชิญ ${code} เป็นของปาร์ตี้อื่น ให้ออกจากปาร์ตี้นี้ก่อน แล้วกด “เข้าร่วม” ในหน้านี้ หรือกดลิงก์เชิญอีกครั้ง`,
+        zh: `如果邀请 ${code} 来自其他队伍，请先离开当前队伍，然后在本页点“加入”，或再次点开邀请链接。`,
       })}</Body>
     </View>
   );

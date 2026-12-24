@@ -43,7 +43,7 @@ function answerHere(): { way: Way; value: string; ours: boolean } | null {
   const way = found[1] as Way;
   const kept = storage();
   const mark = new URLSearchParams(window.location.search).get(MARK);
-  // With nowhere to keep a mark there is none to compare, and the server's half decides alone.
+  // With nowhere to keep a mark there is none to compare, and refusing would close both ways in to such a browser.
   return { way, value: found[2]!, ours: !kept || (Boolean(mark) && mark === kept.getItem(slotOf(way))) };
 }
 

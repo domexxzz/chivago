@@ -122,6 +122,24 @@ describe('travelling on your own', () => {
     }
   });
 
+  test('a code that will never work again is not held for their next visit', async () => {
+    for (const [refusal, typed, dropped] of [
+      ['PARTY_UNKNOWN', null, 1], ['PARTY_DISBANDED', null, 1],
+      // There may be room by then, and a code of their own says nothing about the one they were sent.
+      ['PARTY_FULL', null, 0], ['PARTY_UNKNOWN', 'H4X9TR', 0],
+    ] as const) {
+      let consumed = 0;
+      const s = server({ 'GET /party': solo, 'POST /party/join': refuses(refusal, 'a raw server sentence') });
+      const ui = await mountScreen(h(PartyScreen, { ...props, initialInviteCode: 'K7M2QP', onInviteCodeConsumed: () => { consumed += 1; } }));
+      if (typed) await ui.type(typed, 'Group code');
+      await ui.press('Join that group');
+      assert.equal(consumed, dropped, `${refusal} ${typed ?? 'as sent'}`);
+      assert.match(ui.text(), /A FRIEND INVITED YOU TO A PARTY/, 'the card moved while they were reading why');
+      ui.unmount();
+      s.restore();
+    }
+  });
+
   test('an invite link can prefill the join code without submitting it', async () => {
     let consumed = 0;
     const s = server({ 'GET /party': solo }); restore = s.restore;
@@ -137,6 +155,18 @@ describe('travelling on your own', () => {
     assert.equal(consumed, 0, 'they may still have to sign in, and would arrive without the code');
     assert.equal(s.calls.filter((call) => call.path === '/party/join').length, 0);
     ui.unmount();
+  });
+
+  test('somebody who was invited is shown the way in first, not how to start their own', async () => {
+    const s = server({ 'GET /party': solo }); restore = s.restore;
+    const cards = async (more: object) => {
+      const ui = await mountScreen(h(PartyScreen, { ...props, ...more }));
+      const said = ui.text();
+      ui.unmount();
+      return said.match(/A FRIEND INVITED YOU TO A PARTY|JOIN WITH A CODE|CREATE PARTY/g);
+    };
+    assert.deepEqual(await cards({ initialInviteCode: 'H4X9TR' }), ['A FRIEND INVITED YOU TO A PARTY', 'CREATE PARTY']);
+    assert.deepEqual(await cards({}), ['CREATE PARTY', 'JOIN WITH A CODE']);
   });
 
   test('an empty code never reaches the server', async () => {
@@ -408,7 +438,28 @@ describe('opening an invitation while already in a party', () => {
     const ui = await mountScreen(h(PartyScreen, { ...props, initialInviteCode: 'H4X9TR', onInviteCodeConsumed: () => { consumed += 1; } }));
     assert.match(ui.text(), /You are already in “Songkran trip”/);
     assert.match(ui.text(), /H4X9TR/);
+    // The code is on this page only, so the way back to it has to be said too.
+    assert.match(ui.text(), /or tap the link again/);
     assert.equal(consumed, 1);
+    ui.unmount();
+  });
+
+  test('leaving the old party shows the code that waited, not the far end of the page', async () => {
+    let inside = true;
+    const s = server({
+      'GET /party': () => (inside ? together([member({ userId: 'u2', you: true })]) : solo),
+      'POST /party/leave': () => { inside = false; return { left: 1 }; },
+    });
+    restore = s.restore;
+    // Scrolled down to the button. Of all that is drawn, only the page itself listens to the wheel.
+    const page = { scrollTop: 900, scrollLeft: 0 };
+    const ui = await mountScreen(h(PartyScreen, { ...props, initialInviteCode: 'H4X9TR' }), {
+      createNodeMock: (drawn) => ((drawn.props as { onWheel?: unknown }).onWheel ? page : null),
+    });
+    await ui.pressText(/^Leave this group$/);
+    await settle();
+    assert.match(ui.text(), /A FRIEND INVITED YOU TO A PARTY/);
+    assert.equal(page.scrollTop, 0);
     ui.unmount();
   });
 
