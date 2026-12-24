@@ -5047,6 +5047,80 @@ export function migrate(db: DB): string[] {
     db.exec("CREATE INDEX IF NOT EXISTS idx_vouchers_quest ON vouchers(source_ref) WHERE source_kind = 'quest'");
   }
 
+  /*
+    WHAT SORT OF BOAT, HOW LONG IT TAKES, AND WHAT THE WHOLE BOAT COSTS.
+    ------------------------------------------------------------------
+    A traveller choosing between 45 minutes at 60 baht and 15 minutes at
+    several hundred is choosing between two different things, and one list of
+    sailing times hid that. `kind` splits the list; `minutes_each` is the
+    crossing time in the owner's own voice; `whole_boat_thb` is what they will
+    honour for the whole boat, or NULL for the many boats not hired out whole.
+
+    `kind` defaults to 'ferry' because every boat registered before today is a
+    scheduled crossing. Reading them as anything else would move them in the
+    traveller's list without their owner touching the form.
+  */
+  if (hasTable(db, 'boats')) {
+    if (addColumn(db, 'boats', 'kind', "TEXT NOT NULL DEFAULT 'ferry' CHECK (kind IN ('ferry','speedboat'))")) {
+      applied.push('boats.kind');
+    }
+    if (addColumn(db, 'boats', 'minutes_each', 'INTEGER CHECK (minutes_each IS NULL OR (minutes_each >= 1 AND minutes_each <= 240))')) {
+      applied.push('boats.minutes_each');
+    }
+    if (addColumn(db, 'boats', 'whole_boat_thb', 'INTEGER CHECK (whole_boat_thb IS NULL OR whole_boat_thb >= 1)')) {
+      applied.push('boats.whole_boat_thb');
+    }
+  }
+
+  /*
+    ASKING FOR THE WHOLE BOAT.
+    -------------------------
+    A seat hold is a claim on one place aboard. Hiring the whole boat is a
+    different act: the traveller ASKS, naming a day, a departure and how many
+    are coming, and the owner answers. It gets its own table rather than a
+    third `resource_kind` on `seat_holds` because its life is not a hold's -
+    a hold is open or cancelled, and this one waits for an answer that may be
+    no, with the reason the owner gave.
+
+    `quoted_thb` is copied from the boat when the request is made, so the sum
+    cannot move between the asking and the answering. If the owner reprices
+    the boat afterwards, outstanding requests still say what was asked for.
+
+    TWO INDEXES CARRY RULES THE CODE MUST NOT BE TRUSTED WITH:
+
+    - `idx_charter_one_open` - one live request per traveller, boat and
+      sailing. This is what makes a double-tapped button one request.
+    - `idx_charter_one_accepted` - a boat can be hired out once for a given
+      sailing. Two owners' taps racing each other end with one accepted and
+      the other refused by the database, not by whoever ran last.
+  */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS charter_requests (
+      id              TEXT PRIMARY KEY,
+      boat_id         TEXT NOT NULL REFERENCES boats(id) ON DELETE CASCADE,
+      user_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      -- The island's date and the stated departure, as everywhere else here.
+      depart_date     TEXT NOT NULL,
+      depart_time     TEXT NOT NULL,
+      people          INTEGER NOT NULL CHECK (people > 0),
+      quoted_thb      INTEGER NOT NULL CHECK (quoted_thb >= 0),
+      note            TEXT,
+      status          TEXT NOT NULL DEFAULT 'asked'
+                        CHECK (status IN ('asked', 'accepted', 'declined', 'withdrawn')),
+      asked_at        TEXT NOT NULL,
+      decided_at      TEXT,
+      decided_because TEXT,
+      CHECK ((status = 'asked' AND decided_at IS NULL)
+          OR (status <> 'asked' AND decided_at IS NOT NULL))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_charter_one_open
+      ON charter_requests(boat_id, user_id, depart_date, depart_time) WHERE status = 'asked';
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_charter_one_accepted
+      ON charter_requests(boat_id, depart_date, depart_time) WHERE status = 'accepted';
+    CREATE INDEX IF NOT EXISTS idx_charter_boat ON charter_requests(boat_id, status);
+    CREATE INDEX IF NOT EXISTS idx_charter_user ON charter_requests(user_id, asked_at);
+  `);
+
   return applied;
 }
 

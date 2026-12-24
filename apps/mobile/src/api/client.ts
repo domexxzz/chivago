@@ -9,7 +9,7 @@
 import { strings } from '@chivago/core';
 import type { DrawnItem, Lang, LocalPickTapKind, QueueLevel, QueueReading } from '@chivago/core';
 import type {
-  BoatChatMessage, BoatDeskBooking, BoatDeskChat, BoatPay, BoatPier, CrossingToday, RegisteredBoat, SeatHold,
+  BoatChatMessage, BoatDeskBooking, BoatDeskChat, BoatKind, BoatPay, BoatPier, CrossingToday, RegisteredBoat, SeatHold,
   TravellerBoatChat, TripBundleView,
 } from '@chivago/core';
 import type { DebrisAccess, DebrisAmount, DebrisKind, DebrisReportView } from '@chivago/core';
@@ -1418,6 +1418,19 @@ export const api = {
     post<{ booking: BoatDeskBooking; alreadyConfirmed: boolean }>('/boat-desk/tickets', { ticket, method }),
 
   /*
+    Asking for the whole boat. The traveller's calls name the boat; the
+    owner's never do - the server resolves their own boat, so nobody answers
+    another boat's post.
+  */
+  askForBoat: (boatId: string, ask: { departDate: string; departTime: string; people: number; note?: string }) =>
+    post<CharterRequest>(`/boats/${encodeURIComponent(boatId)}/charter`, ask),
+  myCharterAsks: () => get<{ requests: CharterRequest[] }>('/boats/charter'),
+  withdrawCharterAsk: (id: string) => del<CharterRequest>(`/boats/charter/${encodeURIComponent(id)}`),
+  charterInbox: () => get<{ requests: CharterRequest[] }>('/boat-desk/charter'),
+  decideCharterAsk: (id: string, accept: boolean, because?: string) =>
+    post<CharterRequest>(`/boat-desk/charter/${encodeURIComponent(id)}`, { accept, because }),
+
+  /*
     Talking to a boat (apps/api/src/boat-chat-service.ts). The traveller's
     calls name the boat; the desk's name the traveller and always mean the
     caller's own boat. Only the traveller opens a thread.
@@ -1760,6 +1773,33 @@ export interface BoatForm {
   fareThb: number | string;
   promptPay: string;
   contact: string;
+  kind: BoatKind;
+  /* Both empty-able: blank is "I have not said", which the server keeps as null. */
+  minutesEach: number | string;
+  wholeBoatThb: number | string;
+}
+
+/**
+ * Asking for the whole boat, and the owner's answer.
+ *
+ * `quotedThb` is the price as it stood when the ask was made, carried on the
+ * request so it cannot move between the asking and the answering.
+ */
+export interface CharterRequest {
+  id: string;
+  boatId: string;
+  boatName: string;
+  departDate: string;
+  departTime: string;
+  people: number;
+  quotedThb: number;
+  note: string | null;
+  status: 'asked' | 'accepted' | 'declined' | 'withdrawn';
+  askedAt: string;
+  decidedAt: string | null;
+  decidedBecause: string | null;
+  /** Only on the owner's own inbox. */
+  askedBy?: string;
 }
 
 /** The boat at the other end of a traveller's thread. `open`: it takes new messages. */

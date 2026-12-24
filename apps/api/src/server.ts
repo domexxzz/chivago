@@ -109,6 +109,9 @@ import {
   BoatDeskRefused, boatBookings, boatDesk, boatsWaiting, confirmBooking, decideBoat, saveBoat,
 } from './boat-desk-service.ts';
 import {
+  CharterRefused, askForBoat, askedBy, charterInbox, decideAsk, withdrawAsk,
+} from './boat-charter-service.ts';
+import {
   BoatChatRefused, deskChats, deskThread, replyFromBoat, sendToBoat, travellerChats, travellerThread,
 } from './boat-chat-service.ts';
 import { askTrip, bundlesFor, tieTrip, untie, type BundleRefusal, type TripBoatAsk } from './trip-bundle-service.ts';
@@ -2589,6 +2592,46 @@ const boatChatFailure = (c: Context, err: unknown) => {
   }
   return boatDeskFailure(c, err);
 };
+
+/*
+  ASKING FOR THE WHOLE BOAT (boat-charter-service.ts).
+
+  The traveller's calls name the boat; the owner's never do - they resolve the
+  caller's own boat, so nobody answers another boat's post.
+*/
+const charterFailure = (c: Context, err: unknown) => {
+  if (err instanceof CharterRefused) return fail(c, err.code, err.message, err.status);
+  throw err;
+};
+
+app.post('/boats/:boatId/charter', async (c) => {
+  const body = await c.req.json<Record<string, unknown>>().catch(() => ({}));
+  try {
+    return ok(c, askForBoat(db, userId(c), c.req.param('boatId'), body));
+  } catch (err) { return charterFailure(c, err); }
+});
+
+app.get('/boats/charter', (c) => ok(c, { requests: askedBy(db, userId(c)) }));
+
+app.delete('/boats/charter/:id', (c) => {
+  try {
+    return ok(c, withdrawAsk(db, userId(c), c.req.param('id')));
+  } catch (err) { return charterFailure(c, err); }
+});
+
+app.get('/boat-desk/charter', (c) => {
+  try {
+    return ok(c, { requests: charterInbox(db, userId(c)) });
+  } catch (err) { return charterFailure(c, err); }
+});
+
+app.post('/boat-desk/charter/:id', async (c) => {
+  const body = await c.req.json<{ accept?: unknown; because?: unknown }>().catch(() => ({} as { accept?: unknown; because?: unknown }));
+  if (typeof body.accept !== 'boolean') return fail(c, 'BAD_REQUEST', 'accept must be true or false', 400);
+  try {
+    return ok(c, decideAsk(db, userId(c), c.req.param('id'), { accept: body.accept, because: body.because }));
+  } catch (err) { return charterFailure(c, err); }
+});
 
 app.get('/boats/chats', (c) => {
   try { return ok(c, { chats: travellerChats(db, userId(c)) }); } catch (err) { return boatChatFailure(c, err); }

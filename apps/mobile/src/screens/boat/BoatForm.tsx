@@ -9,8 +9,8 @@
 import React from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import {
-  BOAT_INPUT_PROBLEM, pierName, readBoatInput,
-  type BoatInputProblem, type BoatPier, type RegisteredBoat,
+  BOAT_INPUT_PROBLEM, BOAT_KINDS, pierName, readBoatInput,
+  type BoatInputProblem, type BoatKind, type BoatPier, type RegisteredBoat,
 } from '@chivago/core';
 import type { BoatForm as BoatFormValues } from '../../api/client.ts';
 import { Body, Label } from '../../components/Type.tsx';
@@ -28,6 +28,10 @@ const initial = (boat: RegisteredBoat | null, piers: BoatPier[], suggestedName: 
   fareThb: boat ? String(boat.fareThb) : '',
   promptPay: boat?.promptPay ?? '',
   contact: boat?.contact ?? '',
+  kind: boat?.kind ?? 'ferry',
+  /* Blank, not 0: an owner who has not said is not an owner who said none. */
+  minutesEach: boat?.minutesEach == null ? '' : String(boat.minutesEach),
+  wholeBoatThb: boat?.wholeBoatThb == null ? '' : String(boat.wholeBoatThb),
 });
 
 /** What the form sends: numbers as numbers, so "30" and 30 read the same. */
@@ -35,6 +39,11 @@ const toSend = (v: BoatFormValues): BoatFormValues => ({
   ...v,
   seats: Number(String(v.seats).trim() || NaN),
   fareThb: Number(String(v.fareThb).trim() || NaN),
+  /* These two stay as the owner typed them, blank included: the reader tells
+     "left empty" from "typed something that is not a number", and turning
+     blank into NaN here would throw that difference away. */
+  minutesEach: String(v.minutesEach).trim(),
+  wholeBoatThb: String(v.wholeBoatThb).trim(),
 });
 
 export function BoatForm({ boat, piers, suggestedName, busy, onSave }: {
@@ -66,6 +75,12 @@ export function BoatForm({ boat, piers, suggestedName, busy, onSave }: {
     <View style={{ gap: 14, marginTop: 12 }}>
       <Field label={{ en: 'Boat name', th: 'ชื่อเรือ', zh: '船名' }} value={v.name} onChange={set('name')} />
       {wrong('name')}
+
+      <View>
+        <Label size={11} tracking={0.08}>{t({ en: 'What sort of boat', th: 'ประเภทเรือ', zh: '船的类型' })}</Label>
+        <Kinds value={v.kind} onChange={(k) => { setV((old) => ({ ...old, kind: k })); setProblems([]); }} />
+        {wrong('kind')}
+      </View>
 
       <View>
         <Label size={11} tracking={0.08}>{t({ en: 'Leaves from', th: 'ออกจากท่า', zh: '出发码头' })}</Label>
@@ -107,6 +122,28 @@ export function BoatForm({ boat, piers, suggestedName, busy, onSave }: {
         value={v.promptPay} onChange={set('promptPay')} numeric
       />
       {wrong('promptpay')}
+
+      <Field
+        label={{ en: 'How long the crossing takes (minutes, optional)', th: 'เวลาเดินทางต่อเที่ยว (นาที, ไม่บังคับ)', zh: '单程航行时间（分钟，可选）' }}
+        hint={{
+          en: 'Only if you know it. Travellers see your own figure, not a guess of ours.',
+          th: 'ใส่เฉพาะที่รู้จริง นักท่องเที่ยวจะเห็นตัวเลขของคุณ ไม่ใช่ตัวเลขที่เราเดา',
+          zh: '知道才填。旅客看到的是您的数字，不是我们的猜测。',
+        }}
+        value={String(v.minutesEach)} onChange={set('minutesEach')} numeric
+      />
+      {wrong('minutes')}
+
+      <Field
+        label={{ en: 'Whole boat for hire (฿ per sailing, optional)', th: 'ราคาเหมาลำ (บาทต่อเที่ยว, ไม่บังคับ)', zh: '包船价格（每班泰铢，可选）' }}
+        hint={{
+          en: 'Leave empty if you do not hire the boat out whole. If you fill it in, travellers can ask for a day and time, and you answer yes or no - nothing is booked until you do.',
+          th: 'ถ้าไม่รับเหมาลำให้เว้นว่าง ถ้าใส่ไว้ นักท่องเที่ยวจะขอวันและเวลาได้ แล้วคุณเป็นคนตอบรับหรือปฏิเสธ ยังไม่ถือว่าจองจนกว่าคุณจะตอบ',
+          zh: '不提供包船请留空。填写后，旅客可以申请日期和时间，由您答复是否接受；您答复前都不算成交。',
+        }}
+        value={String(v.wholeBoatThb)} onChange={set('wholeBoatThb')} numeric
+      />
+      {wrong('wholeboat')}
 
       <Field
         label={{ en: 'How travellers reach you (optional)', th: 'ช่องทางติดต่อ (ไม่บังคับ)', zh: '联系方式（可选）' }}
@@ -154,6 +191,44 @@ function Field({ label, hint, value, onChange, numeric }: {
         }}
       />
       {hint ? <Body size={13} colour={color.neutral600} style={{ marginTop: 4 }}>{t(hint)}</Body> : null}
+    </View>
+  );
+}
+
+/**
+ * Ferry or speedboat.
+ *
+ * Two buttons rather than a text box: the traveller's page lists the two
+ * under separate headings, and a third spelling of "speedboat" would quietly
+ * fall out of both.
+ */
+const KIND_WORDS: Record<BoatKind, { en: string; th: string; zh: string }> = {
+  ferry: { en: 'Scheduled ferry', th: 'เรือข้ามฟากตามรอบ', zh: '班次渡轮' },
+  speedboat: { en: 'Speedboat', th: 'เรือเร็ว', zh: '快艇' },
+};
+
+function Kinds({ value, onChange }: { value: BoatKind; onChange: (kind: BoatKind) => void }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
+      {BOAT_KINDS.map((kind) => {
+        const on = kind === value;
+        return (
+          <Pressable
+            key={kind}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={t(KIND_WORDS[kind])}
+            onPress={() => onChange(kind)}
+            style={{
+              minHeight: 44, borderRadius: 22, paddingHorizontal: 14, justifyContent: 'center',
+              backgroundColor: on ? color.brandSoft : color.bg,
+              borderWidth: 1, borderColor: on ? color.brand : color.neutral300,
+            }}
+          >
+            <Body size={14} colour={on ? color.brandDeep : color.neutral800}>{t(KIND_WORDS[kind])}</Body>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }

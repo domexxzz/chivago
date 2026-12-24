@@ -186,6 +186,12 @@ export const TRAVELLER_TABLES = [
   // with seats already held would also be showing an operator a passenger
   // list for a sailing nobody is coming to.
   'seat_holds',
+  // Asking to hire the whole boat is the same intention, said louder: the
+  // traveller's own ask, and the owner's answer to it. A demo opening with a
+  // boat already hired out would be showing an owner an arrangement they
+  // never made, for a day nobody asked about. Before `boats`, which it
+  // points at.
+  'charter_requests',
   // What a traveller and a boat said to each other goes with both of them.
   'boat_messages',
   // A boat registered from the app belongs to the account that registered

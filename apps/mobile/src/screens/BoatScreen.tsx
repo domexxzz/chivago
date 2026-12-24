@@ -19,12 +19,13 @@ import React from 'react';
 import { Linking, Pressable, ScrollView, View } from 'react-native';
 import { Anchor, ArrowRight, Ship, Clock, MapPin, MessageCircle, Phone, Ticket, Users } from 'lucide-react-native';
 import {
-  SEATS_PER_HOLD_MAX, islandDateKey, registeredBoatIdOf,
+  SEATS_PER_HOLD_MAX, islandDateKey, registeredBoatIdOf, statedSailings,
   type Bilingual, type BoatPay, type BoatPier, type CrossingToday, type SeatHold,
   pierName, saySeat,
 } from '@chivago/core';
 import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { BackDoor } from '../components/BackDoor.tsx';
+import { CharterAsk } from './boat/CharterAsk.tsx';
 import { BoatTicket, PayChoice } from './boat/BoatTicket.tsx';
 import { SeatPicker } from './boat/SeatPicker.tsx';
 import { TravellerChats, TravellerThread } from './boat/Threads.tsx';
@@ -183,6 +184,7 @@ export function BoatScreen({ onBack, onToast, onOpenTrips, onOpenBack }: {
               onPay={(next) => setPay((p) => ({ ...p, [today.crossing.id]: next }))}
               onAsk={(n) => { void ask(today, n); }}
               onChat={(boat) => setChatWith(boat)}
+              onToast={onToast}
             />
           ))
         )}
@@ -312,10 +314,11 @@ function Direction({ from, to }: { from: BoatPier | undefined; to: BoatPier | un
   );
 }
 
-function Crossing({ today, piers, busy, seats, onSeats, picks, onPicks, pay, onPay, onAsk, onChat }: {
+function Crossing({ today, piers, busy, seats, onSeats, picks, onPicks, pay, onPay, onAsk, onChat, onToast }: {
   today: CrossingToday; piers: BoatPier[]; busy: boolean; seats: number;
   onSeats: (n: number) => void; picks: string[]; onPicks: (ids: string[]) => void; pay: BoatPay; onPay: (pay: BoatPay) => void; onAsk: (n: number) => void;
   onChat: (boat: { id: string; name: string }) => void;
+  onToast: (message: string) => void;
 }) {
   /* Only a registered boat has somebody to answer; the catalogue's crossings have nobody. */
   const boatId = today.boat ? registeredBoatIdOf(today.crossing.id)?.boatId ?? null : null;
@@ -391,6 +394,24 @@ function Crossing({ today, piers, busy, seats, onSeats, picks, onPicks, pay, onP
       */}
       {today.boat && today.seatsLeft !== null ? (
         <Body size={13} colour={color.neutral700} style={{ marginTop: 6 }}>{t(today.says.holding)}</Body>
+      ) : null}
+
+      {/*
+        Hiring the whole boat, where its owner priced one. Below the seats on
+        purpose: most people want a seat, and a charter is the other question.
+        An older server sends no `id`, and a boat not for hire sends no price,
+        so this shows itself only where there is really something to ask for.
+      */}
+      {today.boat?.id && today.boat.wholeBoatThb ? (
+        <View style={{ marginTop: 12 }}>
+          <CharterAsk
+            boatId={today.boat.id}
+            boatName={today.boat.name}
+            wholeBoatThb={today.boat.wholeBoatThb}
+            sailings={statedSailings(today.crossing).map((s) => s.at)}
+            onToast={onToast}
+          />
+        </View>
       ) : null}
 
       {canAsk ? (

@@ -391,7 +391,19 @@ export interface CrossingToday {
    * ways it takes payment. Null for the surveyed catalogue, which is paid at
    * the pier and never confirmed in the app.
    */
-  boat: { name: string; pays: BoatPay[]; contact: string | null } | null;
+  boat: {
+    name: string;
+    pays: BoatPay[];
+    contact: string | null;
+    /*
+      `id` is what a whole-boat request names, and `wholeBoatThb` is whether
+      there is one to ask for. Both absent from an older server, so the page
+      asks nothing of a boat that has not said.
+    */
+    id?: string;
+    kind?: 'ferry' | 'speedboat';
+    wholeBoatThb?: number | null;
+  } | null;
 }
 
 /** A traveller's held seats on one sailing. */

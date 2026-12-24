@@ -48,6 +48,9 @@ export interface BoatRow {
   fare_thb: number;
   promptpay: string | null;
   contact: string | null;
+  kind: RegisteredBoat['kind'];
+  minutes_each: number | null;
+  whole_boat_thb: number | null;
   status: RegisteredBoat['status'];
   refused_because: string | null;
   created_at: string;
@@ -75,6 +78,10 @@ const toBoat = (r: BoatRow): RegisteredBoat => ({
   fareThb: r.fare_thb,
   promptPay: r.promptpay,
   contact: r.contact,
+  /* A row written before the column existed reads as the ferry it is. */
+  kind: r.kind ?? 'ferry',
+  minutesEach: r.minutes_each ?? null,
+  wholeBoatThb: r.whole_boat_thb ?? null,
   status: r.status,
   refusedBecause: r.refused_because,
   createdAt: r.created_at,
@@ -131,10 +138,11 @@ export function saveBoat(db: DB, userId: string, raw: Record<string, unknown>, n
       const id = randomUUID();
       db.prepare(`INSERT INTO boats
         (id, owner_user_id, name, from_pier_id, to_pier_id, times_out, times_back, seats, fare_thb,
-         promptpay, contact, status, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`)
+         promptpay, contact, kind, minutes_each, whole_boat_thb, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`)
         .run(id, userId, input.name, input.fromPierId, input.toPierId, JSON.stringify(input.timesOut),
-          JSON.stringify(input.timesBack), input.seats, input.fareThb, input.promptPay, input.contact, at, at);
+          JSON.stringify(input.timesBack), input.seats, input.fareThb, input.promptPay, input.contact,
+          input.kind, input.minutesEach, input.wholeBoatThb, at, at);
       return toBoat(boatRowOf(db, userId)!);
     }
 
@@ -145,17 +153,26 @@ export function saveBoat(db: DB, userId: string, raw: Record<string, unknown>, n
       || existing.promptpay !== input.promptPay
       || existing.contact !== input.contact
       || existing.from_pier_id !== input.fromPierId
-      || existing.to_pier_id !== input.toPierId;
+      || existing.to_pier_id !== input.toPierId
+      /*
+        The team stood at the pier and saw a boat. Turning a checked ferry
+        into a speedboat, or back, is a different boat from the one they saw,
+        so it goes round again. The fare and the whole-boat price do not: they
+        are the owner's to change, and a price was never what was checked.
+      */
+      || (existing.kind ?? 'ferry') !== input.kind;
     const status = existing.status === 'verified' && !checkedChanged ? 'verified' : 'pending';
 
     db.prepare(`UPDATE boats SET name = ?, from_pier_id = ?, to_pier_id = ?, times_out = ?, times_back = ?,
-        seats = ?, fare_thb = ?, promptpay = ?, contact = ?, status = ?,
+        seats = ?, fare_thb = ?, promptpay = ?, contact = ?,
+        kind = ?, minutes_each = ?, whole_boat_thb = ?, status = ?,
         refused_because = CASE WHEN ? = 'pending' THEN NULL ELSE refused_because END,
         verified_at = CASE WHEN ? = 'verified' THEN verified_at ELSE NULL END,
         updated_at = ?
       WHERE id = ?`)
       .run(input.name, input.fromPierId, input.toPierId, JSON.stringify(input.timesOut), JSON.stringify(input.timesBack),
-        input.seats, input.fareThb, input.promptPay, input.contact, status, status, status, at, existing.id);
+        input.seats, input.fareThb, input.promptPay, input.contact,
+        input.kind, input.minutesEach, input.wholeBoatThb, status, status, status, at, existing.id);
     return toBoat(boatRowOf(db, userId)!);
   });
 }
