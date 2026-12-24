@@ -108,6 +108,8 @@ draft → submitted → published และผู้เผยแพร่ **ต�
 (`packages/core/src/areas.ts:202-210`) `host-quest.ts:24-25` ก็เขียนตรง ๆ ว่า
 *"ONLY A UNIVERSITY. The island pilot publishes five verified quests and nothing else, on purpose"*
 
+(ข้อนี้จริงตอนเตรียมวันลงพื้นที่ ตั้งแต่ 24 ธ.ค. 2026 เกาะสีชังเขียนกิจกรรมที่มีวันที่เองได้แล้ว)
+
 **ทางที่เหลือ หนึ่งทาง** เพิ่มหกเควสใน `packages/core/src/seed.ts` และเพิ่มรหัสใน
 `ACTIVE_QUEST_CODES` (`seed.ts:1342`) เพราะ `repo.ts:306` กรองรายการที่เผยแพร่ด้วย
 `q.code IN (...)` ตรงตามรายการนั้น — รหัสที่ไม่อยู่ในรายการ **มองไม่เห็นในแอป**

@@ -27,7 +27,7 @@ test('seed-db prunes what the seed dropped, not what a host wrote', () => {
     setHostCampus(db, 'h-fac', 'rmutt');
     const hour = 3_600_000;
     const q = createHostQuest(db, 'h-fac', null, {
-      area: 'rmutt', nameEn: 'Walk', nameTh: 'เดินเล่น', whereEn: 'Park', whereTh: 'สวน', minutes: 60, rewardPoints: 10,
+      area: 'rmutt', nameEn: 'Walk', nameTh: 'เดินเล่น', whereEn: 'Park', whereTh: 'สวน', aboutEn: '', aboutTh: '', minutes: 60, rewardPoints: 10,
       rewardCurrency: 'trip', lat: 14.0334, lng: 100.7251, radiusM: 100, seats: 3,
       startsAt: new Date(Date.now() + hour).toISOString(), endsAt: new Date(Date.now() + 2 * hour).toISOString(),
     });

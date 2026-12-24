@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { POOL, POOL_VERSION, itemKey, type SpiritRarity } from '@chivago/core';
+import { POOL, POOL_VERSION, isHostQuestArea, itemKey, type AreaKey, type SpiritRarity } from '@chivago/core';
 import { row, rows, transact, type DB } from './db.ts';
+import { canWriteActivities, setHostCampus } from './host-quest-service.ts';
 import { applyMovement, ensureWallet } from './wallet-service.ts';
 import { invalidatePlaceList } from './place-list-cache.ts';
 
@@ -22,6 +23,9 @@ export interface AdminPost {
   /** Where its photo or video can be looked at. Null for words alone, and for a hidden post, whose bytes are not served. */
   mediaUrl: string | null;
 }
+
+/** A host that could be given an area to write activities for, and the one it has. */
+export interface AdminWriter { id: string; name: string; area: AreaKey | null }
 
 const like = (q: string): string => `%${q.trim().replace(/[\\%_]/g, '\\$&')}%`;
 
@@ -127,6 +131,24 @@ export function setPostHidden(db: DB, actor: string, postId: string, hidden: boo
   const changed = db.prepare('UPDATE community_posts SET hidden_at=? WHERE id=?').run(hidden ? now.toISOString() : null, postId);
   if (Number(changed.changes) !== 1) throw new InvalidAdminAction('unknown post');
   audit(db, actor, hidden ? 'post.hide' : 'post.restore', 'post', postId, {}, now);
+}
+
+type WriterRow = { id: string; name: string; type: string; role: string | null; campus: string | null };
+
+export const adminWriters = (db: DB): AdminWriter[] =>
+  rows<WriterRow>(db.prepare('SELECT id, name, type, role, campus FROM hosts ORDER BY campus IS NULL, name').all())
+    .filter(canWriteActivities)
+    .map((h) => ({ id: h.id, name: h.name, area: isHostQuestArea(h.campus) ? h.campus : null }));
+
+/** Let a host write activities for an area, or, with null, stop it. */
+export function setWritesFor(db: DB, actor: string, hostId: string, area: unknown, now = new Date()): void {
+  const host = row<WriterRow>(db.prepare('SELECT id, name, type, role, campus FROM hosts WHERE id = ?').get(hostId));
+  if (!host || !canWriteActivities(host)) throw new InvalidAdminAction('this host cannot write activities');
+  if (area !== null && !isHostQuestArea(area)) throw new InvalidAdminAction('hosts do not write for that area');
+  transact(db, () => {
+    setHostCampus(db, hostId, area);
+    audit(db, actor, 'host.writes-for', 'host', hostId, { area }, now);
+  });
 }
 
 export const grantableItems = () => POOL.map((item) => ({

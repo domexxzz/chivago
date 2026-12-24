@@ -3251,7 +3251,7 @@ export function migrate(db: DB): string[] {
   }
 
   /*
-    Activities a campus host writes (host-quest-service.ts). A draft lives here
+    Activities a host writes (host-quest-service.ts). A draft lives here
     and nowhere else; the row in `quests` is made when a reviewer from another
     host approves it, with the same id.
   */
@@ -3292,11 +3292,23 @@ export function migrate(db: DB): string[] {
   }
 
   /*
-    Which campus a host may write activities for. NULL, which is every host
-    until the operator says otherwise (POST /internal/host-campus): a hotel on
-    an island is a host too, and it does not run a university's programme.
+    Which area a host may write activities for. NULL, which is every host
+    until the team says otherwise (the ADMIN page, or POST
+    /internal/host-campus): a hotel is a host too, and it does not run a
+    university's programme or an island's. Named when only a campus could be
+    one; Ko Sichang is in it too now.
   */
   if (hasTable(db, 'hosts') && addColumn(db, 'hosts', 'campus', 'TEXT')) applied.push('hosts.campus');
+
+  /*
+    What happens at a host's activity and what to bring. A name and a meeting
+    point were all a visitor could read. Nullable: it is the organiser's to
+    say, and the ones already written said nothing.
+  */
+  if (addColumn(db, 'host_quests', 'about_en', 'TEXT')) {
+    addColumn(db, 'host_quests', 'about_th', 'TEXT');
+    applied.push('host_quests.about');
+  }
 
   /*
     A self-declared faculty and year (student-service.ts). One row a person,

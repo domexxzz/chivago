@@ -39,6 +39,14 @@ describe('the activity page', () => {
     ui.unmount();
   });
 
+  test('says what happens and where to meet, in the organiser’s own words', async () => {
+    const { ui } = await open({ ...quest(), about: { en: 'Bring gloves. Water is provided.', th: 'นำถุงมือมาด้วย' } });
+    assert.match(ui.text(), /Bring gloves\. Water is provided\./);
+    assert.match(ui.text(), /Meet at /);
+    assert.match(ui.text(), /About this activity/);
+    ui.unmount();
+  });
+
   for (const [what, change, words] of [
     ['full', { taken: 20 }, /Every place is taken/],
     ['closed', { closed: true }, /Closed by the organiser/],
@@ -77,7 +85,7 @@ describe('the activity page', () => {
 
   test('a quest without dates has no such panel', async () => {
     const { ui } = await open(fx.quest({ id: 'hq-1' }));
-    assert.doesNotMatch(ui.text(), /When and how many/);
+    assert.doesNotMatch(ui.text(), /About this activity/);
     ui.unmount();
   });
 });
@@ -98,6 +106,7 @@ describe('the row in the list', () => {
     const q = fx.quest({ event: { startsAt: '2026-12-04T02:00:00.000Z', endsAt: '2026-12-04T05:00:00.000Z', seats: 5, taken: 1, closed: false } });
     const ui = mount(h(QuestRow, { quest: q, progress: null, onPress: noop }));
     assert.match(ui.text(), /09:00–12:00/);
+    assert.match(ui.labels().join(), /09:00–12:00/, 'a screen reader hears it too');
     ui.unmount();
   });
 });

@@ -125,8 +125,8 @@ import { flaggedModerators, moderatorWatch } from '../moderator-watch.ts';
 import { mediaBytes } from '../media-store.ts';
 import { isModerationReasonKey } from '@chivago/core';
 import {
-  InvalidAdminAction, adminCounts, adminPlaces, adminPosts, adminUsers, editAdminUser,
-  grantToUser, grantableItems, saveAdminPlace, setPlaceHidden, setPostHidden,
+  InvalidAdminAction, adminCounts, adminPlaces, adminPosts, adminUsers, adminWriters, editAdminUser,
+  grantToUser, grantableItems, saveAdminPlace, setPlaceHidden, setPostHidden, setWritesFor,
 } from '../admin-service.ts';
 import { adminPage } from './admin.ts';
 import { adventureCmsPage } from './adventure-cms.ts';
@@ -727,7 +727,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     return c.html(adminPage({
       locale: localeFor(c), hostName: session.hostName, reviewer: session.reviewer,
       csrf: csrfFor(session), query, users: adminUsers(db, query), places: adminPlaces(db, query),
-      posts: adminPosts(db, query), items: grantableItems(), counts: adminCounts(db),
+      posts: adminPosts(db, query), writers: adminWriters(db), items: grantableItems(), counts: adminCounts(db),
       notice: c.req.query('notice') ?? null,
     }));
   });
@@ -767,6 +767,16 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     try {
       setPlaceHidden(db, session.hostId, c.req.param('id'), String(form.hidden) === '1');
       return c.redirect('/console/admin?notice=place-visibility-saved', 303);
+    } catch (err) { return adminFailure(c, err); }
+  });
+
+  app.post('/admin/hosts/:id/writes-for', async (c) => {
+    const session = requireAdmin(c); if (!session) return c.text('Not found', 404);
+    const form = await c.req.parseBody();
+    if (!csrfValid(session, form.csrf)) return c.text('Session expired', 403);
+    try {
+      setWritesFor(db, session.hostId, c.req.param('id'), String(form.area ?? '') || null);
+      return c.redirect('/console/admin?notice=activity-writer-saved#activities', 303);
     } catch (err) { return adminFailure(c, err); }
   });
 

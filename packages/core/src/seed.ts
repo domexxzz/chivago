@@ -1338,11 +1338,10 @@ export const SEED_QUESTS: Quest[] = [
     pilot quests sit on four distinct pins touching three segments, and
     `complete: []` in the quest state machine means one person finishes one
     quest once - so no amount of walking turns one quest into six shorelines.
-    The console route that would let the island write its own is closed here
-    on purpose: `isHostQuestArea()` admits only an area with
-    `university: true`, and `koh-sichang` does not set it. Six seeded quests
-    is the only way left, and without them the field day of 18-20 December
-    2026 returns an empty table however well it is walked.
+    When these were written the console did not let the island write its own
+    (it does since 24 December 2026, `isHostQuestArea()`), so six seeded
+    quests were the only way, and without them the field day of 18-20
+    December 2026 returned an empty table however well it was walked.
 
     Walking order, north to south: segments 36, 37, 32, 31, 30, 29, all on
     Tham Phang, 3,090 m end to end.

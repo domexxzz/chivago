@@ -300,7 +300,7 @@ export function QuestDetailScreen({
           {quest.coupon && stage !== 'complete' ? <QuestCouponPromise coupon={quest.coupon} /> : null}
           {pilotBrief ? <PilotBriefPanel brief={pilotBrief} /> : null}
           {quest.event ? (
-            <QuestEventPanel event={quest.event} stage={stage} busy={busy} onLeave={() => { void leave(); }} />
+            <QuestEventPanel event={quest.event} about={quest.about} where={quest.where} stage={stage} busy={busy} onLeave={() => { void leave(); }} />
           ) : null}
           <Timeline
             stage={stage}

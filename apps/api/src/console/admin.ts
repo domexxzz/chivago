@@ -1,17 +1,18 @@
-import type { Localised } from '@chivago/core';
-import type { AdminPlace, AdminPost, AdminUser } from '../admin-service.ts';
-import { html, layout } from './html.ts';
-import { formatDateTime, formatNumber, type Locale } from './i18n.ts';
+import { AREAS, isHostQuestArea, type Localised } from '@chivago/core';
+import type { AdminPlace, AdminPost, AdminUser, AdminWriter } from '../admin-service.ts';
+import { html, layout, raw } from './html.ts';
+import { formatDateTime, formatNumber, t, type Locale } from './i18n.ts';
 
 type Copy = {
   title: string; subtitle: string; users: string; places: string; posts: string; grants: string;
   search: string; save: string; disable: string; enable: string; hide: string; restore: string; look: string;
   addPlace: string; grant: string; audit: string;
+  writers: string; writersNote: string; notYet: string;
 };
 const COPY: Record<Locale, Copy> = {
-  en: { title: 'Administration', subtitle: 'Manage people, places, community posts and inventory.', users: 'Users', places: 'Places', posts: 'Community posts', grants: 'Rewards & inventory', search: 'Search', save: 'Save', disable: 'Disable', enable: 'Enable', hide: 'Hide', restore: 'Restore', look: 'Open photo or video', addPlace: 'Add or update a place', grant: 'Grant to user', audit: 'Every change is written to the admin audit log.' },
-  th: { title: 'ระบบผู้ดูแล', subtitle: 'จัดการผู้ใช้ สถานที่ โพสต์คอมมูนิตี้ และไอเทม', users: 'ผู้ใช้', places: 'สถานที่', posts: 'โพสต์คอมมูนิตี้', grants: 'รางวัลและไอเทม', search: 'ค้นหา', save: 'บันทึก', disable: 'ระงับ', enable: 'เปิดใช้งาน', hide: 'ซ่อน', restore: 'นำกลับ', look: 'เปิดดูรูปหรือวิดีโอ', addPlace: 'เพิ่มหรือแก้ไขสถานที่', grant: 'เพิ่มของให้ผู้ใช้', audit: 'ทุกการเปลี่ยนแปลงจะถูกบันทึกใน Admin Audit Log' },
-  zh: { title: '管理系统', subtitle: '管理用户、地点、社区帖子与物品。', users: '用户', places: '地点', posts: '社区帖子', grants: '奖励与物品', search: '搜索', save: '保存', disable: '停用', enable: '启用', hide: '隐藏', restore: '恢复', look: '查看照片或视频', addPlace: '新增或更新地点', grant: '发放给用户', audit: '所有变更都会写入管理员审计日志。' },
+  en: { title: 'Administration', subtitle: 'Manage people, places, community posts and inventory.', users: 'Users', places: 'Places', posts: 'Community posts', grants: 'Rewards & inventory', search: 'Search', save: 'Save', disable: 'Disable', enable: 'Enable', hide: 'Hide', restore: 'Restore', look: 'Open photo or video', addPlace: 'Add or update a place', grant: 'Grant to user', audit: 'Every change is written to the admin audit log.', writers: 'Who may write activities', writersNote: 'The host you choose writes dated activities on the Write activities page. An administrator, or a reviewer from another host, approves each one before anybody sees it.', notYet: 'Not opened' },
+  th: { title: 'ระบบผู้ดูแล', subtitle: 'จัดการผู้ใช้ สถานที่ โพสต์คอมมูนิตี้ และไอเทม', users: 'ผู้ใช้', places: 'สถานที่', posts: 'โพสต์คอมมูนิตี้', grants: 'รางวัลและไอเทม', search: 'ค้นหา', save: 'บันทึก', disable: 'ระงับ', enable: 'เปิดใช้งาน', hide: 'ซ่อน', restore: 'นำกลับ', look: 'เปิดดูรูปหรือวิดีโอ', addPlace: 'เพิ่มหรือแก้ไขสถานที่', grant: 'เพิ่มของให้ผู้ใช้', audit: 'ทุกการเปลี่ยนแปลงจะถูกบันทึกใน Admin Audit Log', writers: 'ใครลงกิจกรรมได้', writersNote: 'หน่วยงานที่เลือกจะลงกิจกรรมที่มีวันที่ได้ในหน้า “สร้างกิจกรรม” ทุกรายการต้องให้ผู้ดูแลระบบหรือผู้อนุมัติจากหน่วยงานอื่นอนุมัติก่อน คนทั่วไปจึงจะเห็น', notYet: 'ยังไม่เปิดสิทธิ์' },
+  zh: { title: '管理系统', subtitle: '管理用户、地点、社区帖子与物品。', users: '用户', places: '地点', posts: '社区帖子', grants: '奖励与物品', search: '搜索', save: '保存', disable: '停用', enable: '启用', hide: '隐藏', restore: '恢复', look: '查看照片或视频', addPlace: '新增或更新地点', grant: '发放给用户', audit: '所有变更都会写入管理员审计日志。', writers: '谁可以发布活动', writersNote: '所选单位可在“创建活动”页面填写有日期的活动。每项活动须由管理员或其他单位的审核人批准后才会公开。', notYet: '未开放' },
 };
 
 const loc = (v: Localised, locale: Locale): string => v[locale] || v.en;
@@ -19,7 +20,7 @@ const hidden = (csrf: string) => html`<input type="hidden" name="csrf" value="${
 
 export function adminPage(input: {
   locale: Locale; hostName: string; reviewer: string | null; csrf: string; query: string;
-  users: AdminUser[]; places: AdminPlace[]; posts: AdminPost[];
+  users: AdminUser[]; places: AdminPlace[]; posts: AdminPost[]; writers: AdminWriter[];
   items: { key: string; kind: string; rarity: string; name: Localised }[];
   counts: { users: number; places: number; posts: number; grants: number };
   notice?: string | null;
@@ -67,6 +68,19 @@ export function adminPage(input: {
         </form>
       </details>
       ${input.places.map((p) => html`<div class="row"><div style="flex:1"><strong>${p.nameTh}</strong> · ${p.nameEn}<div class="muted">${p.id} · ${p.layer} · ${p.lat}, ${p.lng}</div></div><form method="post" action="/console/admin/places/${encodeURIComponent(p.id)}/visibility">${hidden(input.csrf)}<input type="hidden" name="hidden" value="${p.hiddenAt ? '0' : '1'}"><button class="btn ${p.hiddenAt ? '' : 'danger'}" type="submit">${p.hiddenAt ? c.restore : c.hide}</button></form></div>`)}
+    </section>
+
+    <section id="activities" style="margin-top:48px"><h2>${c.writers}</h2>
+      <p class="note">${c.writersNote} <a href="/console/quest-desk">${t('questDesk', input.locale)} →</a></p>
+      ${input.writers.map((h) => html`<form method="post" action="/console/admin/hosts/${encodeURIComponent(h.id)}/writes-for" class="row">
+        ${hidden(input.csrf)}
+        <div style="flex:1"><strong>${h.name}</strong><div class="muted">${h.id}</div></div>
+        <select name="area" aria-label="${c.writers}: ${h.name}">
+          <option value="">${c.notYet}</option>
+          ${AREAS.filter((a) => isHostQuestArea(a.key)).map((a) => html`<option value="${a.key}"${raw(a.key === h.area ? ' selected' : '')}>${loc(a.name, input.locale)}</option>`)}
+        </select>
+        <button class="btn btn-secondary" type="submit">${c.save}</button>
+      </form>`)}
     </section>
 
     <section id="posts" style="margin-top:48px"><h2>${c.posts}</h2>

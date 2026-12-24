@@ -1,5 +1,5 @@
 /**
- * Activities a campus host writes, and the second person who publishes them.
+ * Activities a host writes, and the second person who publishes them.
  *
  * `packages/core/src/host-quest.ts` holds the rules; this holds the rows. Two
  * tables on purpose. `host_quests` is the writer's page - drafts, what was sent
@@ -60,6 +60,7 @@ export interface HostQuest extends HostQuestInput {
 interface HostQuestRow {
   id: string; host_id: string; host_name: string; area: string; status: string;
   name_en: string; name_th: string; where_en: string; where_th: string;
+  about_en: string | null; about_th: string | null;
   minutes: number; reward_points: number; reward_currency: string;
   lat: number; lng: number; radius_m: number; seats: number;
   starts_at: string; ends_at: string;
@@ -82,6 +83,8 @@ const toHostQuest = (r: HostQuestRow): HostQuest => ({
   nameTh: r.name_th,
   whereEn: r.where_en,
   whereTh: r.where_th,
+  aboutEn: r.about_en ?? '',
+  aboutTh: r.about_th ?? '',
   minutes: r.minutes,
   rewardPoints: r.reward_points,
   rewardCurrency: r.reward_currency,
@@ -106,13 +109,21 @@ export function hostQuestById(db: DB, id: string): HostQuest | null {
   return r ? toHostQuest(r) : null;
 }
 
-/** The campus this host may write for, or null. */
+/** The area this host may write for, or null. The column is named for the campuses that came first. */
 export function campusOf(db: DB, hostId: string): AreaKey | null {
   const r = row<{ campus: string | null }>(db.prepare('SELECT campus FROM hosts WHERE id = ?').get(hostId));
   return isHostQuestArea(r?.campus) ? r!.campus as AreaKey : null;
 }
 
-/** Tie a host to a campus, or untie it. The operator's act, never the host's. */
+/**
+ * Who can be given an area at all. An operator-type account sells, it does not
+ * run a programme; and an administrator approves work but does not verify it,
+ * so an activity of theirs could never be finished.
+ */
+export const canWriteActivities = (host: { type: string; role: string | null }): boolean =>
+  host.type !== 'operator' && host.type !== 'admin' && host.role !== 'admin';
+
+/** Tie a host to an area, or untie it. The team's act, never the host's. */
 export function setHostCampus(db: DB, hostId: string, campus: AreaKey | null): boolean {
   return Number(db.prepare('UPDATE hosts SET campus = ? WHERE id = ?').run(campus, hostId).changes) > 0;
 }
@@ -140,10 +151,12 @@ const clean = (input: HostQuestInput): HostQuestInput => ({
   nameTh: input.nameTh.trim(),
   whereEn: input.whereEn.trim(),
   whereTh: input.whereTh.trim(),
+  aboutEn: input.aboutEn.trim(),
+  aboutTh: input.aboutTh.trim(),
 });
 
 const values = (q: HostQuestInput) => [
-  q.area, q.nameEn, q.nameTh, q.whereEn, q.whereTh, q.minutes, q.rewardPoints, q.rewardCurrency,
+  q.area, q.nameEn, q.nameTh, q.whereEn, q.whereTh, q.aboutEn || null, q.aboutTh || null, q.minutes, q.rewardPoints, q.rewardCurrency,
   q.lat, q.lng, q.radiusM, q.seats,
   // Stored as UTC so that dates compare as text.
   new Date(q.startsAt).toISOString(), new Date(q.endsAt).toISOString(),
@@ -153,10 +166,10 @@ function checked(db: DB, hostId: string, input: HostQuestInput, now: Date): Host
   const q = clean(input);
   const campus = campusOf(db, hostId);
   if (campus === null) {
-    refuse('This host has not been opened to write campus activities. Ask the ChivarGo team.', 'หน่วยงานนี้ยังไม่ได้รับสิทธิ์เขียนกิจกรรมของวิทยาเขต ติดต่อทีม ChivarGo');
+    refuse('This host has not been opened to write activities. Ask the ChivarGo team.', 'หน่วยงานนี้ยังไม่ได้รับสิทธิ์ลงกิจกรรม ติดต่อทีม ChivarGo');
   }
   const problems = hostQuestProblems(q, now);
-  if (q.area !== campus) problems.unshift({ en: 'This host writes for another campus.', th: 'หน่วยงานนี้มีสิทธิ์กับวิทยาเขตอื่น' });
+  if (q.area !== campus) problems.unshift({ en: 'This host writes for another area.', th: 'หน่วยงานนี้มีสิทธิ์กับพื้นที่อื่น' });
   if (problems.length > 0) throw new HostQuestRefused(problems);
   return q;
 }
@@ -174,9 +187,9 @@ export function createHostQuest(
   const id = `hq-${randomUUID()}`;
   db.prepare(
     `INSERT INTO host_quests (id, host_id, status, written_by, created_at, updated_at,
-       area, name_en, name_th, where_en, where_th, minutes, reward_points, reward_currency,
+       area, name_en, name_th, where_en, where_th, about_en, about_th, minutes, reward_points, reward_currency,
        lat, lng, radius_m, seats, starts_at, ends_at)
-     VALUES (?, ?, 'draft', ?, ?, ?, ?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+     VALUES (?, ?, 'draft', ?, ?, ?, ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).run(id, hostId, writtenBy, now.toISOString(), now.toISOString(), ...values(q));
   return hostQuestById(db, id)!;
 }
@@ -188,7 +201,7 @@ export function editHostQuest(
   const q = checked(db, hostId, input, now);
   const done = db.prepare(
     `UPDATE host_quests SET updated_at = ?, area = ?, name_en = ?, name_th = ?, where_en = ?, where_th = ?,
-       minutes = ?, reward_points = ?, reward_currency = ?, lat = ?, lng = ?, radius_m = ?, seats = ?,
+       about_en = ?, about_th = ?, minutes = ?, reward_points = ?, reward_currency = ?, lat = ?, lng = ?, radius_m = ?, seats = ?,
        starts_at = ?, ends_at = ?
      WHERE id = ? AND host_id = ? AND status IN ('draft', 'returned')`,
   ).run(now.toISOString(), ...values(q), id, hostId);

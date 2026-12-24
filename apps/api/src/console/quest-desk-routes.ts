@@ -1,7 +1,7 @@
 /** The routes behind `quest-desk.ts`. Mounted by `routes.ts`, behind its session check. */
 
 import type { Context, Hono } from 'hono';
-import { areaByKey, inArea, type Area, type Bilingual, type HostQuestInput } from '@chivago/core';
+import { HOST_QUEST_ABOUT_MAX, areaByKey, inArea, type Area, type Bilingual, type HostQuestInput } from '@chivago/core';
 import { row, rows, type DB } from '../db.ts';
 import type { HostSession } from '../host-auth.ts';
 import {
@@ -26,7 +26,7 @@ const DESK = '/console/quest-desk';
 
 interface PlaceRow { id: string; name_en: string; name_th: string; lat: number; lng: number }
 
-function campusPlaces(db: DB, area: Area): DeskPlace[] {
+function areaPlaces(db: DB, area: Area): DeskPlace[] {
   const found = rows<PlaceRow>(
     db.prepare('SELECT id, name_en, name_th, lat, lng FROM places WHERE admin_hidden_at IS NULL ORDER BY name_en').all(),
   );
@@ -37,7 +37,8 @@ function campusPlaces(db: DB, area: Area): DeskPlace[] {
 }
 
 function readForm(body: Record<string, unknown>): QuestForm {
-  const text = (key: keyof QuestForm): string => String(body[key] ?? '').slice(0, 200);
+  // Past every box's own limit, so that too much is refused in words and never cut.
+  const text = (key: keyof QuestForm): string => String(body[key] ?? '').replaceAll('\r\n', '\n').slice(0, HOST_QUEST_ABOUT_MAX + 100);
   return Object.fromEntries(
     (Object.keys(EMPTY_QUEST_FORM) as (keyof QuestForm)[]).map((key) => [key, text(key)]),
   ) as unknown as QuestForm;
@@ -53,6 +54,7 @@ function toInput(db: DB, form: QuestForm): HostQuestInput {
   return {
     area: form.area,
     nameEn: form.nameEn, nameTh: form.nameTh, whereEn: form.whereEn, whereTh: form.whereTh,
+    aboutEn: form.aboutEn, aboutTh: form.aboutTh,
     minutes: number(form.minutes), rewardPoints: number(form.rewardPoints), rewardCurrency: form.rewardCurrency,
     lat: place?.lat ?? number(form.lat), lng: place?.lng ?? number(form.lng),
     radiusM: number(form.radiusM), seats: number(form.seats),
@@ -69,15 +71,16 @@ export function mountQuestDesk(app: Hono, deps: Deps): void {
       ? wanted : null;
     const problems = shown.problems ?? [];
     const key = campusOf(db, session.hostId);
-    const campus = key === null ? null : areaByKey(key);
+    const area = key === null ? null : areaByKey(key);
     return c.html(questDeskPage({
       locale: localeFor(c), hostName: session.hostName, canModerate: canModerate(session), csrf: csrfFor(session),
       own: hostQuestsOf(db, session.hostId),
       toReview: canModerate(session) ? hostQuestsToReview(db, session.hostId) : [],
       editing,
       form: shown.form ?? (editing ? formOf(editing) : { ...EMPTY_QUEST_FORM, area: key ?? '' }),
-      campus, places: campus ? campusPlaces(db, campus) : [], problems,
-      faculties: participationByFaculty(db, session.hostId),
+      area, places: area ? areaPlaces(db, area) : [], problems, canAdmin: session.role === 'admin',
+      // A question only a university has. One whose right was taken back still ran what it ran.
+      faculties: area && !area.university ? null : participationByFaculty(db, session.hostId),
     }), problems.length > 0 ? 400 : 200);
   };
 

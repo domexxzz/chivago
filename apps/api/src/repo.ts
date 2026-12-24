@@ -16,7 +16,7 @@ import type {
   ShieldService,
   WellnessProfile,
 } from '@chivago/core';
-import { ACTIVE_QUEST_CODES, computeHealthyScore, EMPTY_PROFILE, isBookingLink, RETIRED_CODE_PREFIX } from '@chivago/core';
+import { ACTIVE_QUEST_CODES, computeHealthyScore, EMPTY_PROFILE, isBookingLink, questIsOn, RETIRED_CODE_PREFIX } from '@chivago/core';
 import type { AirStation } from '@chivago/core';
 import { row, rows, type DB } from './db.ts';
 import { awardStands } from './ledger-sql.ts';
@@ -246,6 +246,7 @@ interface QuestRow {
   lat: number; lng: number;
   geofence_radius_m: number; host_id: string; host_name: string; host_type: string;
   hq_status: string | null; starts_at: string | null; ends_at: string | null; seats: number | null; taken: number | null;
+  about_en: string | null; about_th: string | null;
 }
 
 const toQuest = (r: QuestRow): Quest => ({
@@ -262,6 +263,7 @@ const toQuest = (r: QuestRow): Quest => ({
   lat: r.lat,
   lng: r.lng,
   geofenceRadiusM: r.geofence_radius_m,
+  ...(r.about_en && r.about_th ? { about: { en: r.about_en, th: r.about_th } } : {}),
   ...(r.hq_status !== null ? {
     event: {
       startsAt: r.starts_at!, endsAt: r.ends_at!, seats: r.seats!, taken: r.taken!, closed: r.hq_status === 'closed',
@@ -274,7 +276,7 @@ const QUEST_SELECT = `
          q.reward_exp, q.reward_currency,
          q.kind, q.lat, q.lng, q.geofence_radius_m,
          h.id AS host_id, h.name AS host_name, h.type AS host_type,
-         hq.status AS hq_status, hq.starts_at, hq.ends_at, hq.seats,
+         hq.status AS hq_status, hq.starts_at, hq.ends_at, hq.seats, hq.about_en, hq.about_th,
          (SELECT COUNT(*) FROM quest_progress qp WHERE hq.id IS NOT NULL AND qp.quest_id = hq.id) AS taken
   FROM quests q JOIN hosts h ON h.id = q.host_id LEFT JOIN host_quests hq ON hq.id = q.id`;
 
@@ -321,7 +323,7 @@ function publishedWhere(db: DB): string {
 /**
  * Every published quest, seeded and written alike.
  *
- * A campus host's activity is published by its own approval, not by the seed's
+ * A host's activity is published by its own approval, not by the seed's
  * list, so it is asked a different question: is it on, and is it not over. It
  * stays on the list of whoever is in it, because that is how they get back to
  * it to send their proof. `everyHostQuest` is the console's: a report names an
@@ -337,13 +339,10 @@ export function listQuests(
     OR (hq.status IN ('published', 'closed')
         AND EXISTS (SELECT 1 FROM quest_progress mine WHERE mine.quest_id = q.id AND mine.user_id = ?))
   )`;
-  const args = [(opts.now ?? new Date()).toISOString(), opts.userId ?? ''];
-  const questRows = filter
-    ? rows<QuestRow>(
-        db.prepare(`${QUEST_SELECT} WHERE ${where} AND q.kind = ? ORDER BY q.reward_points DESC`).all(...args, filter),
-      )
-    : rows<QuestRow>(db.prepare(`${QUEST_SELECT} WHERE ${where} ORDER BY q.reward_points DESC`).all(...args));
-  return questRows.map(toQuest);
+  const now = opts.now ?? new Date();
+  const args = [now.toISOString(), opts.userId ?? ''];
+  const quests = rows<QuestRow>(db.prepare(`${QUEST_SELECT} WHERE ${where} ORDER BY q.reward_points DESC`).all(...args)).map(toQuest);
+  return filter ? quests.filter((q) => questIsOn(q, filter, now)) : quests;
 }
 
 export function getQuest(db: DB, questId: string): Quest | null {

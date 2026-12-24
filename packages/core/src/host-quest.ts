@@ -1,5 +1,6 @@
 /**
- * An activity a campus host writes for itself.
+ * An activity a host writes for itself: a university's own staff, or the
+ * people running things on Ko Sichang.
  *
  * Until 26 November 2026 a quest reached the database only from this
  * repository's seed, so a university's own staff could approve work but could
@@ -21,8 +22,11 @@
  *   published activity can be closed; its name, place and reward cannot change
  *   under the people already in it.
  *
- *   ONLY A UNIVERSITY. The island pilot publishes five verified quests and
- *   nothing else, on purpose (`ACTIVE_QUEST_CODES`).
+ *   ONLY WHERE SOMEBODY RUNS THINGS. A university, and since 24 December 2026
+ *   the pilot island. Until then the island published the seed's quests and
+ *   nothing else, so its page could never say what is on this Saturday; the
+ *   owner opened it. The seed's five stay the pilot's five: a dated activity
+ *   stands beside them and is not counted as one.
  */
 
 import { areaByKey, isAreaKey, type AreaKey } from './areas.ts';
@@ -46,10 +50,14 @@ export const HOST_QUEST_RADIUS_M = { min: 50, max: 300, usual: 120 } as const;
 export const HOST_QUEST_MINUTES = { min: 10, max: 480 } as const;
 /** An activity is an occasion, not a season. */
 export const HOST_QUEST_MAX_SPAN_DAYS = 14;
+/** What happens and what to bring, on a phone. */
+export const HOST_QUEST_ABOUT_MAX = 300;
 /** Arriving early is ordinary; arriving the day before is not arriving. */
 export const HOST_QUEST_EARLY_MIN = 30;
 
 const DAY_MS = 86_400_000;
+/** Thailand has one clock and no summer time. */
+const THAILAND_MS = 7 * 3_600_000;
 
 export interface HostQuestInput {
   area: string;
@@ -57,6 +65,9 @@ export interface HostQuestInput {
   nameTh: string;
   whereEn: string;
   whereTh: string;
+  /** What happens, in the organiser's words. Both languages, or both empty. */
+  aboutEn: string;
+  aboutTh: string;
   minutes: number;
   rewardPoints: number;
   rewardCurrency: string;
@@ -70,7 +81,7 @@ export interface HostQuestInput {
 }
 
 export const isHostQuestArea = (v: unknown): v is AreaKey =>
-  isAreaKey(v) && areaByKey(v).university === true;
+  isAreaKey(v) && (v === 'koh-sichang' || areaByKey(v).university === true);
 
 const whole = (n: number, min: number, max: number): boolean =>
   Number.isInteger(n) && n >= min && n <= max;
@@ -82,6 +93,11 @@ function wordProblems(q: HostQuestInput): Bilingual[] {
   if (short(q.nameTh)) out.push({ en: 'Thai name: 3 to 80 characters.', th: 'ชื่อภาษาไทย: 3 ถึง 80 ตัวอักษร', zh: '泰文名称：3 至 80 个字符。' });
   if (short(q.whereEn)) out.push({ en: 'English meeting point: 3 to 80 characters.', th: 'จุดนัดพบภาษาอังกฤษ: 3 ถึง 80 ตัวอักษร', zh: '英文集合点：3 至 80 个字符。' });
   if (short(q.whereTh)) out.push({ en: 'Thai meeting point: 3 to 80 characters.', th: 'จุดนัดพบภาษาไทย: 3 ถึง 80 ตัวอักษร', zh: '泰文集合点：3 至 80 个字符。' });
+  if (q.aboutEn.trim() || q.aboutTh.trim()) {
+    const wrong = (value: string) => value.trim().length < 3 || value.trim().length > HOST_QUEST_ABOUT_MAX;
+    if (wrong(q.aboutEn)) out.push({ en: `English description: 3 to ${HOST_QUEST_ABOUT_MAX} characters, or leave both empty.`, th: `รายละเอียดภาษาอังกฤษ: 3 ถึง ${HOST_QUEST_ABOUT_MAX} ตัวอักษร หรือเว้นว่างทั้งสองภาษา`, zh: `英文说明：3 至 ${HOST_QUEST_ABOUT_MAX} 个字符，或两种语言都留空。` });
+    if (wrong(q.aboutTh)) out.push({ en: `Thai description: 3 to ${HOST_QUEST_ABOUT_MAX} characters, or leave both empty.`, th: `รายละเอียดภาษาไทย: 3 ถึง ${HOST_QUEST_ABOUT_MAX} ตัวอักษร หรือเว้นว่างทั้งสองภาษา`, zh: `泰文说明：3 至 ${HOST_QUEST_ABOUT_MAX} 个字符，或两种语言都留空。` });
+  }
   return out;
 }
 
@@ -106,10 +122,10 @@ function numberProblems(q: HostQuestInput): Bilingual[] {
 }
 
 function placeProblems(q: HostQuestInput): Bilingual[] {
-  if (!isHostQuestArea(q.area)) return [{ en: 'Choose a university.', th: 'เลือกมหาวิทยาลัย', zh: '请选择大学。' }];
+  if (!isHostQuestArea(q.area)) return [{ en: 'Choose a university or Koh Sichang.', th: 'เลือกมหาวิทยาลัยหรือเกาะสีชัง', zh: '请选择大学或锡昌岛。' }];
   const b = areaByKey(q.area).bbox;
   const inside = q.lat >= b.minLat && q.lat <= b.maxLat && q.lng >= b.minLng && q.lng <= b.maxLng;
-  return inside ? [] : [{ en: 'The meeting point is outside this campus.', th: 'จุดนัดพบอยู่นอกวิทยาเขตนี้', zh: '集合点不在该校区内。' }];
+  return inside ? [] : [{ en: 'The meeting point is outside this area.', th: 'จุดนัดพบอยู่นอกพื้นที่นี้', zh: '集合点不在该区域内。' }];
 }
 
 function timeProblems(q: HostQuestInput, now: Date): Bilingual[] {
@@ -155,3 +171,32 @@ export function questEventArrivable(e: Pick<QuestEvent, 'startsAt' | 'endsAt'>, 
   const t = now.getTime();
   return t >= Date.parse(e.startsAt) - HOST_QUEST_EARLY_MIN * 60_000 && t < Date.parse(e.endsAt);
 }
+
+/** Midnight in Thailand, so many days from the day it is there now. */
+const thaiMidnight = (now: Date, days: number): number =>
+  (Math.floor((now.getTime() + THAILAND_MS) / DAY_MS) + days) * DAY_MS - THAILAND_MS;
+
+/** Whether any of it falls today, or on the Saturday and Sunday coming (or the ones it is now). */
+function questEventOn(e: Pick<QuestEvent, 'startsAt' | 'endsAt'>, when: Quest['kind'], now: Date): boolean {
+  const weekday = new Date(now.getTime() + THAILAND_MS).getUTCDay();
+  const saturday = weekday === 0 ? -1 : 6 - weekday;
+  const [first, days] = when === 'today' ? [0, 1] : [saturday, 2];
+  return Date.parse(e.startsAt) < thaiMidnight(now, first + days) && Date.parse(e.endsAt) > thaiMidnight(now, first);
+}
+
+/**
+ * Whether a quest belongs under "Today" or "Weekend".
+ *
+ * One with dates is asked for its dates: it is approved days ahead, and a list
+ * that called next Saturday's clean-up today's would send somebody to an empty
+ * beach. Every other quest is where the seed put it.
+ */
+export const questIsOn = (q: Pick<Quest, 'kind' | 'event'>, when: Quest['kind'], now: Date): boolean =>
+  (q.event ? questEventOn(q.event, when, now) : q.kind === when);
+
+/** The dated ones of a list, soonest first. */
+export const soonestFirst = <Q extends Pick<Quest, 'event'>>(quests: readonly Q[]): Q[] =>
+  quests
+    .flatMap((quest) => (quest.event ? [{ quest, starts: Date.parse(quest.event.startsAt) }] : []))
+    .sort((a, b) => a.starts - b.starts)
+    .map(({ quest }) => quest);

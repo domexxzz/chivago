@@ -79,6 +79,13 @@ describe('the trip planner', () => {
     assert.ok(plan.dropped[0]!.reason.th.length > 8, 'the reason must reach a Thai reader too');
   });
 
+  test('an activity with a date of its own is never put in the day', () => {
+    const event = { startsAt: '2026-12-26T02:00:00.000Z', endsAt: '2026-12-26T05:00:00.000Z', seats: 20, taken: 0, closed: false };
+    const day = (q: Quest) => planDay({ profile: profile(), places: scored(), quests: [q] }).items.some((i) => i.questId);
+    assert.equal(day(quest()), true);
+    assert.equal(day(quest({ event })), false);
+  });
+
   test('a quest is only offered where the traveller already is', () => {
     // The point of the quest layer is that doing good is convenient. A quest
     // 12 km off the route is a chore, not a nudge.

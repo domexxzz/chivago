@@ -15,13 +15,13 @@ const post = (path: string, body: unknown, headers: Record<string, string> = { '
 const future = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
 const activity = () => ({
   area: 'rmutt', nameEn: 'Walk', nameTh: 'เดินเล่น', whereEn: 'Park', whereTh: 'สวน', minutes: 60, rewardPoints: 10,
-  rewardCurrency: 'trip', lat: 14.0334, lng: 100.7251, radiusM: 100, seats: 3, startsAt: future(1), endsAt: future(2),
+  aboutEn: '', aboutTh: '', rewardCurrency: 'trip', lat: 14.0334, lng: 100.7251, radiusM: 100, seats: 3, startsAt: future(1), endsAt: future(2),
 });
 let deviceKey = '';
 const rider = (path: string) => post(path, {}, { 'x-chivago-device-key': deviceKey });
 
 before(async () => {
-  for (const [id, type] of [['h-fac', 'community'], ['h-dean', 'community'], ['h-op', 'operator']] as const) {
+  for (const [id, type] of [['h-fac', 'community'], ['h-dean', 'community'], ['h-op', 'operator'], ['h-admin', 'admin']] as const) {
     db.prepare('INSERT INTO hosts (id,name,type,created_at) VALUES (?,?,?,?)').run(id, id, type, new Date().toISOString());
   }
   const made = await (await post('/devices', { label: 'phone' }, {})).json() as { data: { deviceKey: string } };
@@ -35,12 +35,19 @@ describe('opening a campus to a host', () => {
     assert.equal(campusOf(db, 'h-fac'), null);
   });
 
-  test('only a real host, only a university, and not an operator', async () => {
+  test('only a real host, only where hosts write, and neither an operator nor an admin', async () => {
     assert.equal((await post('/internal/host-campus', { hostId: 'h-nope', campus: 'rmutt' })).status, 404);
-    for (const campus of ['koh-sichang', 'moon', undefined, 7]) {
+    for (const campus of ['samui', 'moon', undefined, 7]) {
       assert.equal((await post('/internal/host-campus', { hostId: 'h-fac', campus })).status, 400, String(campus));
     }
-    assert.equal((await post('/internal/host-campus', { hostId: 'h-op', campus: 'rmutt' })).status, 400);
+    for (const hostId of ['h-op', 'h-admin']) {
+      assert.equal((await post('/internal/host-campus', { hostId, campus: 'rmutt' })).status, 400, hostId);
+    }
+  });
+
+  test('Ko Sichang is one of the places', async () => {
+    assert.equal((await post('/internal/host-campus', { hostId: 'h-fac', campus: 'koh-sichang' })).status, 200);
+    assert.equal(campusOf(db, 'h-fac'), 'koh-sichang');
   });
 
   test('opens, and closes again', async () => {
