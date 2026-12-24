@@ -24,6 +24,13 @@ describe('API error localization', () => {
     }
   });
 
+  test('too many wrong party codes says how long to wait, in every language', () => {
+    for (const [locale, wait] of [['en', /ten minutes/], ['th', /10 นาที/], ['zh', /10 分钟/]] as const) {
+      __setLocaleForTests(locale);
+      assert.match(apiErrorMessage('PARTY_TOO_MANY_TRIES'), wait);
+    }
+  });
+
   test('the registry contains no accidental duplicate keys', () => {
     assert.equal(new Set(translatedApiErrorCodes).size, translatedApiErrorCodes.length);
   });

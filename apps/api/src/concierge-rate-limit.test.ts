@@ -9,6 +9,14 @@ test('concierge rate limit refuses the excess call, resets by time and bounds id
   assert.equal(limiter.take('u1', 2), false);
   assert.equal(limiter.take('u1', 1_000), true);
 
+  // Asking uses nothing: the one call left after the reset is still there.
+  assert.equal(limiter.spent('u1', 1_001), false);
+  assert.equal(limiter.spent('u1', 1_001), false);
+  assert.equal(limiter.take('u1', 1_001), true);
+  assert.equal(limiter.spent('u1', 1_001), true);
+  assert.equal(limiter.spent('u1', 2_000), false);
+  assert.equal(limiter.spent('nobody yet', 1_001), false);
+
   limiter.take('u2', 1_001);
   limiter.take('u3', 1_001);
   limiter.take('u4', 1_001);

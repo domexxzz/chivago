@@ -111,6 +111,7 @@ describe('travelling on your own', () => {
     for (const [code, why] of [
       ['PARTY_UNKNOWN', JOIN_REFUSAL.unknown], ['PARTY_FULL', JOIN_REFUSAL.full],
       ['PARTY_ALREADY_IN', JOIN_REFUSAL['already-in']], ['PARTY_DISBANDED', JOIN_REFUSAL.disbanded],
+      ['PARTY_TOO_MANY_TRIES', { th: 'ใส่รหัสผิดหลายครั้งเกินไป รอ 10 นาที แล้วใช้รหัสล่าสุดจากเพื่อน' }],
     ] as const) {
       const said: string[] = [];
       const s = server({ 'GET /party': solo, 'POST /party/join': refuses(code, 'a raw server sentence') });
@@ -127,6 +128,8 @@ describe('travelling on your own', () => {
       ['PARTY_UNKNOWN', null, 1], ['PARTY_DISBANDED', null, 1],
       // There may be room by then, and a code of their own says nothing about the one they were sent.
       ['PARTY_FULL', null, 0], ['PARTY_UNKNOWN', 'H4X9TR', 0],
+      // Nobody looked at the code: it may well be the right one once the wait is over.
+      ['PARTY_TOO_MANY_TRIES', null, 0],
     ] as const) {
       let consumed = 0;
       const s = server({ 'GET /party': solo, 'POST /party/join': refuses(refusal, 'a raw server sentence') });

@@ -357,6 +357,11 @@ const EXACT: Readonly<Record<string, Localised>> = {
   PARTY_FULL: JOIN_REFUSAL.full,
   PARTY_ALREADY_IN: JOIN_REFUSAL['already-in'],
   PARTY_DISBANDED: JOIN_REFUSAL.disbanded,
+  PARTY_TOO_MANY_TRIES: message(
+    'Too many wrong codes. Wait ten minutes, then use the newest one.',
+    'ใส่รหัสผิดหลายครั้งเกินไป รอ 10 นาที แล้วใช้รหัสล่าสุดจากเพื่อน',
+    '代码输错次数过多。请等 10 分钟，再使用朋友发来的最新代码。',
+  ),
   OWNER_TRANSFER_REQUIRED: message(
     'Hand the party to somebody else before you leave.',
     'ส่งต่อหัวหน้ากลุ่มให้คนอื่นก่อนออกจากกลุ่ม',
