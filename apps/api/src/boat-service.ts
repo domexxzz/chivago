@@ -114,12 +114,16 @@ export function crossingsOnDay(
   const boats = verifiedBoats(db);
   return crossingsIn(key, withRegistered(catalogue, boats)).map((crossing) => {
     const boat = registeredBoatOf(crossing.id, boats);
+    /* Everything stated for the day, against what is still ahead of `now`. */
+    const whole = sailingsOnDay(crossing, date);
+    const ahead = sailingsOnDay(crossing, date, now);
     return {
       crossing,
-      sailings: sailingsOnDay(crossing, date, now).map((s) => ({
+      sailings: ahead.map((s) => ({
         ...s,
         seatsLeft: seatsLeft(crossing, seatsTaken(db, crossing.id, date, s.at)),
       })),
+      gone: whole.length - ahead.length,
       bookability: bookability(crossing),
       ...(sayFare(crossing) ? { fare: sayFare(crossing)! } : {}),
       operator: operatorOf(crossing),
