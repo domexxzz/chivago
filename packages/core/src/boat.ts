@@ -498,7 +498,16 @@ export interface CrossingOnDay {
   fare?: Bilingual;
   operator?: { name: BoatOperator['name']; contact: string } | null;
   /** The boat that registered this crossing, when one did. */
-  boat: { name: string; contact: string | null; id?: string; kind?: 'ferry' | 'speedboat' } | null;
+  /*
+    `pays` is how this boat takes money, and it is here because the search
+    results hold seats themselves now. A hold on a registered boat has to
+    name a way to pay, and offering one the boat does not take is a refusal
+    the traveller cannot act on.
+  */
+  boat: {
+    name: string; contact: string | null; pays: BoatPay[];
+    id?: string; kind?: 'ferry' | 'speedboat';
+  } | null;
 }
 
 /** A traveller's held seats on one sailing. */

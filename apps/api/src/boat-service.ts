@@ -124,7 +124,7 @@ export function crossingsOnDay(
       ...(sayFare(crossing) ? { fare: sayFare(crossing)! } : {}),
       operator: operatorOf(crossing),
       boat: boat
-        ? { name: boat.name, contact: boat.contact, id: boat.id, kind: boat.kind }
+        ? { name: boat.name, contact: boat.contact, pays: paysOf(boat), id: boat.id, kind: boat.kind }
         : null,
     };
   });

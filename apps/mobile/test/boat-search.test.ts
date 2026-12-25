@@ -42,7 +42,7 @@ const day = (sailings: unknown[], over: Record<string, unknown> = {}) => ({
     sailings,
     bookability: 'request-only',
     operator: null,
-    boat: { name: 'ชิวามารีน', contact: '0812345678', id: 'b-1', kind: 'ferry' },
+    boat: { name: 'ชิวามารีน', contact: '0812345678', pays: ['cash'], id: 'b-1', kind: 'ferry' },
   }],
 });
 
@@ -190,7 +190,7 @@ describe('finding a boat on another day', () => {
 
   test('searching does not promise a booking', async () => {
     const { ui } = await search(day([sailing()]));
-    assert.match(ui.text(), /Searching holds nothing/, 'the screen let searching look like booking');
+    assert.match(ui.text(), /does not pay for them/, 'the screen let asking look like paying');
     ui.unmount();
   });
 
@@ -219,6 +219,152 @@ describe('finding a boat on another day', () => {
     const { ui, calls } = await search(day([sailing()]));
     assert.equal(calls.filter((c) => c.path.includes('/boats/day')).length, 1);
     assert.doesNotMatch(ui.text(), /Coming back/, 'a one-way search drew a return leg');
+    ui.unmount();
+  });
+});
+
+/**
+ * Taking a sailing straight from the search results.
+ *
+ * Asked for on 25 December, after the search itself. The thing these guard
+ * is the gap between "asked for seats" and "paid for a ticket": the app
+ * takes no money, so the button asks and the server's own sentence is what
+ * tells the traveller where to pay. A screen that wrote its own line here
+ * could promise a paid seat the whole stack cannot sell.
+ */
+describe('taking a sailing from the search results', () => {
+  const held = (over: Record<string, unknown> = {}) => ({
+    hold: {
+      id: 'h-1', crossingId: 'x-sichang', departDate: '2026-12-26', departTime: '09:00',
+      seats: 2, counted: false,
+    },
+    because: null,
+    says: { en: 'Seats asked for. Pay the boat at the pier.', th: 'ขอที่นั่งแล้ว จ่ายให้เรือที่ท่า', zh: '已申请座位，请在码头付给船家。' },
+    ...over,
+  });
+
+  test('THE HOLD CARRIES THE DAY, THE SAILING AND EVERYONE GOING', async () => {
+    const s = server({
+      'GET /areas/koh-sichang/boats/day': day([sailing({ at: '09:00', seatsLeft: 20 })]),
+      'POST /boats/x-sichang/holds': held(),
+    });
+    restore = s.restore;
+    const ui = await mountScreen(h(BoatSearch, { areaKey: 'koh-sichang', onBack: noop, onToast: noop }));
+
+    await ui.press('Children +');
+    await ui.press('Find sailings');
+    await settle();
+    await ui.press(/Take this sailing/);
+    await settle();
+
+    const asked = s.calls.find((c) => c.method === 'POST' && c.path.includes('/holds'));
+    assert.ok(asked, 'pressing the sailing never asked for seats');
+    assert.equal(asked.body.departTime, '09:00', 'the hold was for a different sailing');
+    assert.equal(asked.body.departDate, '2026-12-26', 'the hold was for a different day');
+    assert.equal(asked.body.seats, 2, 'the child was not counted as a seat');
+    ui.unmount();
+  });
+
+  /*
+    The button says how many seats it is asking for, because the number comes
+    from a counter further up the page that the traveller may have forgotten.
+  */
+  test('the button says how many seats it will ask for', async () => {
+    const { ui } = await search(day([sailing({ seatsLeft: 20 })]));
+    assert.match(ui.text(), /Take this sailing · 1 seat/, 'the button hides what it will do');
+    ui.unmount();
+  });
+
+  test("THE SERVER'S OWN SENTENCE IS WHAT THE TRAVELLER READS", async () => {
+    const s = server({
+      'GET /areas/koh-sichang/boats/day': day([sailing({ at: '09:00', seatsLeft: 20 })]),
+      'POST /boats/x-sichang/holds': held(),
+    });
+    restore = s.restore;
+    const ui = await mountScreen(h(BoatSearch, { areaKey: 'koh-sichang', onBack: noop, onToast: noop }));
+    await ui.press('Find sailings');
+    await settle();
+    await ui.press(/Take this sailing/);
+    await settle();
+
+    assert.match(ui.text(), /Pay the boat at the pier/, "the server's words were replaced");
+    assert.match(ui.text(), /You have asked for seats on this sailing/, 'the sailing does not show as asked for');
+    ui.unmount();
+  });
+
+  /*
+    A refusal that is not a failure. "You already hold seats on that sailing"
+    comes back with `hold: null` and a sentence, and the sentence is the
+    useful part - it must land on the page, not vanish into a toast.
+  */
+  test('A REFUSAL WITH A REASON IS SHOWN, AND THE SAILING IS NOT MARKED TAKEN', async () => {
+    const s = server({
+      'GET /areas/koh-sichang/boats/day': day([sailing({ at: '09:00', seatsLeft: 20 })]),
+      'POST /boats/x-sichang/holds': held({
+        hold: null,
+        because: 'already-held',
+        says: { en: 'You already hold seats on that sailing.', th: 'คุณถือที่นั่งของรอบนั้นอยู่แล้ว', zh: '您已持有该班次的座位。' },
+      }),
+    });
+    restore = s.restore;
+    const ui = await mountScreen(h(BoatSearch, { areaKey: 'koh-sichang', onBack: noop, onToast: noop }));
+    await ui.press('Find sailings');
+    await settle();
+    await ui.press(/Take this sailing/);
+    await settle();
+
+    assert.match(ui.text(), /You already hold seats on that sailing/, 'the reason was swallowed');
+    assert.doesNotMatch(
+      ui.text(), /You have asked for seats on this sailing/,
+      'a refused sailing was marked as taken',
+    );
+    ui.unmount();
+  });
+
+  /*
+    A button that can only ever be refused is worse than no button: it reads
+    as "try again" to somebody who should be looking at the next sailing.
+  */
+  test('A FULL SAILING OFFERS NO BUTTON AT ALL', async () => {
+    const { ui } = await search(day([sailing({ at: '09:00', seatsLeft: 0 })]));
+    assert.match(ui.text(), /Full/, 'a full sailing did not say so');
+    assert.doesNotMatch(ui.text(), /Take this sailing/, 'a full sailing offered a button');
+    ui.unmount();
+  });
+
+  test('a boat that has not counted its seats can still be asked', async () => {
+    const { ui } = await search(day([sailing({ seatsLeft: null })]));
+    assert.match(ui.text(), /Take this sailing/, 'an uncounted boat could not be asked at all');
+    ui.unmount();
+  });
+
+  /*
+    The counts on screen were read BEFORE these seats were taken. Leaving
+    them shows a figure no longer true of any sailing on the page.
+  */
+  test('THE DAY IS READ AGAIN ONCE SEATS ARE ACTUALLY TAKEN', async () => {
+    const s = server({
+      'GET /areas/koh-sichang/boats/day': day([sailing({ at: '09:00', seatsLeft: 20 })]),
+      'POST /boats/x-sichang/holds': held(),
+    });
+    restore = s.restore;
+    const ui = await mountScreen(h(BoatSearch, { areaKey: 'koh-sichang', onBack: noop, onToast: noop }));
+    await ui.press('Find sailings');
+    await settle();
+    const before = s.calls.filter((c) => c.path.includes('/boats/day')).length;
+
+    await ui.press(/Take this sailing/);
+    await settle();
+
+    const after = s.calls.filter((c) => c.path.includes('/boats/day')).length;
+    assert.equal(after, before + 1, 'the seat counts on screen were left stale after a hold');
+    ui.unmount();
+  });
+
+  test('the screen says asking is not paying', async () => {
+    const { ui } = await search(day([sailing({ seatsLeft: 20 })]));
+    assert.match(ui.text(), /does not pay for them/, 'the screen let asking look like paying');
+    assert.match(ui.text(), /ChivarGo never takes the money/, 'the screen did not say who takes the money');
     ui.unmount();
   });
 });
