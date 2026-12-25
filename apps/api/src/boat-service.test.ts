@@ -4,7 +4,8 @@ import { test, describe, beforeEach } from 'node:test';
 import { BOAT_CROSSINGS, type BoatCrossing, type BoatSailing } from '@chivago/core';
 import { openTestDb, type DB } from './db-node.ts';
 import {
-  SEATS_PER_HOLD_MAX, cancelHold, crossingsForArea, holdSeats, holdsFor, seatsTaken,
+  SEATS_PER_HOLD_MAX, cancelHold, crossingsForArea, crossingsOnDay, holdSeats, holdsFor,
+  seatsTaken,
 } from './boat-service.ts';
 
 /**
@@ -321,5 +322,73 @@ describe('a hold belongs to the person who made it', () => {
     holdSeats(db, ask(), [counted(40)]);
     db.prepare('DELETE FROM users WHERE id = ?').run('rider-a');
     assert.deepEqual(holdsFor(db, 'rider-a'), [], 'a hold outlived the account that made it');
+  });
+});
+
+/**
+ * A named day, which is what somebody booking ahead is actually asking about.
+ *
+ * `crossingsForArea` answers "what is the next boat". This answers "what
+ * sails on the 15th", and the difference that matters is that seats are
+ * counted PER SAILING. One figure for the crossing would print the 07:00's
+ * remaining seats against the 16:00, which is how a traveller ends up at a
+ * pier being told the boat they were shown as half empty is full.
+ */
+describe('what sails on one named day', () => {
+  /** The Saturday after TODAY, so nothing is dropped for having sailed. */
+  const LATER = '2026-12-26';
+
+  test("EVERY SAILING THAT DAY, EARLIEST FIRST, WITH THE DAY'S OWN SEAT COUNT", () => {
+    const [found] = crossingsOnDay(db, 'koh-sichang', LATER, noon, [counted(40)]);
+    assert.deepEqual(found?.sailings.map((s) => s.at), ['07:30', '16:00']);
+    assert.deepEqual(found?.sailings.map((s) => s.seatsLeft), [40, 40]);
+  });
+
+  /*
+    THE TEST THIS WHOLE ENDPOINT EXISTS FOR. Hold seats on one sailing and
+    the OTHER sailing that day must be untouched.
+  */
+  test('SEATS ARE COUNTED PER SAILING, NOT ONCE FOR THE CROSSING', () => {
+    holdSeats(db, ask({ departDate: LATER, departTime: '16:00', seats: 3 }), [counted(40)]);
+
+    const [found] = crossingsOnDay(db, 'koh-sichang', LATER, noon, [counted(40)]);
+    const byTime = Object.fromEntries((found?.sailings ?? []).map((s) => [s.at, s.seatsLeft]));
+    assert.equal(byTime['16:00'], 37, 'the held seats were not taken off their own sailing');
+    assert.equal(byTime['07:30'], 40, "the morning boat lost seats held on the afternoon's");
+  });
+
+  test('a day other than today also keeps them apart from TODAY\'s holds', () => {
+    holdSeats(db, ask({ departDate: TODAY, departTime: '16:00', seats: 2 }), [counted(40)]);
+
+    const [later] = crossingsOnDay(db, 'koh-sichang', LATER, noon, [counted(40)]);
+    assert.equal(
+      later?.sailings.find((s) => s.at === '16:00')?.seatsLeft, 40,
+      "next Saturday's boat lost seats somebody held for today",
+    );
+  });
+
+  /*
+    Null is not zero. A crossing whose operator never stated a capacity is
+    still askable, and a 0 on that line would read as "full" to a traveller
+    who would in fact be welcome aboard.
+  */
+  test('A CROSSING NOBODY COUNTED SAYS NULL, NEVER ZERO', () => {
+    const [found] = crossingsOnDay(db, 'koh-sichang', LATER, noon, [crossing()]);
+    assert.deepEqual(found?.sailings.map((s) => s.seatsLeft), [null, null]);
+    assert.equal(found?.bookability, 'request-only', 'an uncounted boat stopped being askable');
+  });
+
+  test('asking for today still drops the boats that have gone', () => {
+    const [today] = crossingsOnDay(db, 'koh-sichang', TODAY, noon, [counted(40)]);
+    assert.deepEqual(today?.sailings.map((s) => s.at), ['16:00'], 'noon offered the 07:30');
+  });
+
+  test('a crossing with no published timetable comes back with no sailings, not missing', () => {
+    const silent = crossing({
+      departures: { kind: 'unpublished', asOf: TODAY, source: 'test' },
+    });
+    const [found] = crossingsOnDay(db, 'koh-sichang', LATER, noon, [silent]);
+    assert.ok(found, 'the crossing vanished rather than saying it has no timetable');
+    assert.deepEqual(found?.sailings, []);
   });
 });

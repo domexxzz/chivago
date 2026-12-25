@@ -68,6 +68,31 @@ const EXACT: Readonly<Record<string, Localised>> = {
     'มีคนเพิ่งเลือกที่นั่งนี้ไป เลือกใหม่อีกครั้ง',
     '您选的座位刚被他人选走，请重新选择。',
   ),
+  /*
+    The three the boat search can be refused with. Each says what to do next,
+    because "no boats" is the answer a traveller would otherwise read into an
+    empty page - and two of these are not that at all.
+  */
+  BAD_DATE: message(
+    'That is not a date. Pick a day from the list.',
+    'วันที่ไม่ถูกต้อง เลือกวันจากรายการได้เลย',
+    '日期格式有误，请从列表中选择日期。',
+  ),
+  DAY_GONE: message(
+    'That day has already passed. Pick today or later.',
+    'วันนั้นผ่านไปแล้ว เลือกวันนี้หรือวันถัดไป',
+    '该日期已过，请选择今天或之后的日期。',
+  ),
+  /*
+    NOT `TOO_FAR`, which this file already spends on being too far from a
+    place to check in. One code cannot mean two things: a traveller asking
+    for a date next year would have been told to walk closer to it.
+  */
+  DAY_TOO_FAR: message(
+    'Nobody has stated sailings that far ahead yet. Try a nearer day.',
+    'ยังไม่มีใครแจ้งรอบเรือไกลถึงวันนั้น ลองเลือกวันที่ใกล้กว่านี้',
+    '尚无人公布该日期的班次，请选择较近的日期。',
+  ),
   NOT_AN_OPERATOR: message('Sign in as a business to open this.', 'เข้าสู่ระบบด้วยบัญชีธุรกิจเพื่อเปิดหน้านี้', '请使用商家账户登录后打开。'),
   // A staff account reaching the console the way an operator does. It is not
   // a failure so much as the wrong door, so the line names the right one.

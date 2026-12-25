@@ -26,6 +26,7 @@ import {
 import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { BackDoor } from '../components/BackDoor.tsx';
 import { CharterAsk } from './boat/CharterAsk.tsx';
+import { BoatSearch } from './boat/BoatSearch.tsx';
 import { BoatTicket, PayChoice } from './boat/BoatTicket.tsx';
 import { SeatPicker } from './boat/SeatPicker.tsx';
 import { TravellerChats, TravellerThread } from './boat/Threads.tsx';
@@ -95,6 +96,8 @@ export function BoatScreen({ onBack, onToast, onOpenTrips, onOpenBack }: {
    * the crossing they were looking at is still where they left it.
    */
   const [chatWith, setChatWith] = React.useState<{ id: string; name: string } | null>(null);
+  /** Whether the search for another day is open, in place of this page. */
+  const [searching, setSearching] = React.useState(false);
 
   const title = t({ en: 'Boats', th: 'เรือ', zh: '船班' });
   const crossings = boats.data?.crossings ?? [];
@@ -145,12 +148,36 @@ export function BoatScreen({ onBack, onToast, onOpenTrips, onOpenBack }: {
     );
   }
 
+  /*
+    Searching opens IN PLACE, the way the chat above does, so Back returns to
+    the crossing the traveller was looking at. A page of its own would lose
+    it, and "what sails on Tuesday" is usually asked while standing in front
+    of today's answer.
+  */
+  if (searching) {
+    return (
+      <ScrollView style={{ flex: 1, backgroundColor: color.bg }} keyboardShouldPersistTaps="handled">
+        <PushHeader context={title} onBack={onBack} />
+        <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: CLIPS_DOOR_CLEAR, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
+          <BoatSearch areaKey={area.key} onBack={() => setSearching(false)} onToast={onToast} />
+        </View>
+      </ScrollView>
+    );
+  }
+
   return (
     <ScrollView style={{ flex: 1, backgroundColor: color.bg }}>
       <PushHeader context={title} onBack={onBack} />
       <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: CLIPS_DOOR_CLEAR, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
         <Heading size={26} tracking={-0.4}>{t(area.name)}</Heading>
         <BackDoor areaKey={area.key} onOpen={onOpenBack} />
+        <View style={{ marginTop: 10 }}>
+          <Button
+            label="Find a boat on another day" thai="ค้นหาเที่ยวเรือวันอื่น" chinese="查找其他日期的船班"
+            variant="secondary"
+            onPress={() => setSearching(true)}
+          />
+        </View>
 
         {boats.loading ? (
           <Body size={14} colour={color.neutral700} style={{ marginTop: 10 }}>
