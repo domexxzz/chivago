@@ -4,7 +4,7 @@ import { beforeEach, describe, test } from 'node:test';
 import { statedSailings } from '@chivago/core';
 import { openTestDb, type DB } from './db-node.ts';
 import { boatById, decideBoat, saveBoat } from './boat-desk-service.ts';
-import { crossingsForArea, holdSeats } from './boat-service.ts';
+import { crossingsForArea, crossingsOnDay, holdSeats } from './boat-service.ts';
 import {
   CHARTER_ASKS_A_DAY, CHARTER_OPEN_ASKS, CharterRefused,
   askForBoat, askedBy, cancelHire, charterInbox, decideAsk, withdrawAsk,
@@ -621,5 +621,21 @@ describe('each side is told when the other has moved', () => {
     decideAsk(db, 'owner-1', hired.id, { accept: true }, NOW);
     withdrawAsk(db, b, hired.id, NOW);
     assert.equal(pushes('owner-1').at(-1)?.kind, 'charter_called_off');
+  });
+});
+
+describe('the search by date and a boat hired out whole', () => {
+  test('a hired sailing is not offered, and the rest of that boat still is', () => {
+    const boat = hireableBoat();
+    account('u-1', 'traveller');
+    const day = '2026-12-24';
+    const times = (id: string) => crossingsOnDay(db, 'koh-sichang', day, NOW)
+      .find((c) => c.crossing.id === id)?.sailings.map((s) => s.at);
+    assert.deepEqual(times(`boat-${boat.id}-out`), ['10:00', '14:00']);
+
+    decideAsk(db, 'owner-1', ask('u-1', boat.id, { departDate: day }).id, { accept: true }, NOW);
+
+    assert.deepEqual(times(`boat-${boat.id}-out`), ['14:00'], 'seats were offered on a sailing somebody hired');
+    assert.deepEqual(times(`boat-${boat.id}-back`), ['12:00']);
   });
 });

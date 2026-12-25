@@ -47,6 +47,7 @@ module.exports = [
   '/checkins',
   '/claim',
   '/community',
+  '/changchang',
   '/companions',
   '/concierge',
   '/config',

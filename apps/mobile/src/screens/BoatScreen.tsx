@@ -175,6 +175,12 @@ export function BoatScreen({ onBack, onToast, onOpenTrips, onOpenBack }: {
       <View style={{ paddingHorizontal: gutter, paddingTop: 16, paddingBottom: CLIPS_DOOR_CLEAR, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
         <Heading size={26} tracking={-0.4}>{t(area.name)}</Heading>
         <BackDoor areaKey={area.key} onOpen={onOpenBack} />
+        <MyHires
+          hires={hires.data?.requests ?? []}
+          onChanged={() => { hires.reload(); boats.reload(); }}
+          onChat={setChatWith}
+          onToast={onToast}
+        />
         <View style={{ marginTop: 10 }}>
           <Button
             label="Find a boat on another day" thai="ค้นหาเที่ยวเรือวันอื่น" chinese="查找其他日期的船班"

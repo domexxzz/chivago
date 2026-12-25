@@ -257,6 +257,7 @@ import { FFMPEG, transcoderAvailable } from './transcode.ts';
 import {
   collectionFor, fashionFor, forge, historyFor, pull, summonState, verifySummon,
 } from './summon-service.ts';
+import { changChangFor } from './changchang-service.ts';
 import {
   assistConfig, ffmpegPrepare, requestAssist, type AssistDeps,
 } from './assist-service.ts';
@@ -4937,6 +4938,9 @@ app.post('/invites/:id/decide', async (c) => {
     throw err;
   }
 });
+
+/** The reader's own ChangChang: its stage and its shelf, worked out from their Koh Sichang ledger rows. */
+app.get('/changchang', (c) => ok(c, changChangFor(db, userId(c))));
 
 app.get('/companions', (c) => {
   const evidence = habitatEvidenceFor(db, userId(c));

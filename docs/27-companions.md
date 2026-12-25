@@ -90,3 +90,26 @@ inside. A test asserts an egg name never begins with its layer key.
 - **Five habitats, five species.** More places on the island would want more,
   and the mapping is one-per-layer rather than one-per-place.
 - **Native Thai review** of the species copy and the next-step lines.
+
+## The traveller's own ChangChang (25 December 2026)
+
+ChangChang is not a companion: it is a made character, so it has no scientific
+name and does not belong in the list above. A traveller also has one of their
+own, opened by tapping the guide on Home while the area is Koh Sichang. It uses
+the same rule, that evidence is the only thing that grows it, and counts Koh
+Sichang alone. `packages/core/src/changchang.ts` holds the ladder.
+
+| Stage | What it takes |
+| --- | --- |
+| Egg | everybody starts here |
+| Hatched | one measured walk between two places, or check-ins on two days |
+| Grown | one quest a host approved |
+| Knows the island | approved quests in four habitats: beach (any stretch of shoreline counts), palace, shops, pier |
+| Guardian | that, and eight approved quests in all |
+
+Four habitats and not five, because the fifth on the island is the hospital and
+no quest should send anybody there. Nothing is stored: `GET /changchang` reads
+the ledger, so an approval taken back takes its stage and its item with it.
+
+One model exists, of ChangChang grown. The egg is drawn, and a hatched one is
+that model standing smaller, until somebody makes a younger one.

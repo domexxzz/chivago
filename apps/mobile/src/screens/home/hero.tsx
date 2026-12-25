@@ -28,10 +28,10 @@
 
 import { Image, Pressable, Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { type Area, greetingFor } from '@chivago/core';
+import { type Area, type AreaKey, greeterFor, greetingFor } from '@chivago/core';
 import { areaWords } from '../../i18n/area-words.ts';
 import { GreeterMark } from '../../components/GreeterMark.tsx';
-import { Mic, ScanLine, Search } from 'lucide-react-native';
+import { ChevronRight, Mic, ScanLine, Search } from 'lucide-react-native';
 import { color, gutter, onFill, platformShadow } from '../../theme/index.ts';
 import { Body, Heading } from '../../components/Type.tsx';
 import { t } from '../../i18n/locale.ts';
@@ -61,9 +61,11 @@ const SHADE = 0.3;
 const SHADE_FADE = 48;
 
 export function Hero({
-  now, area, onOpenConcierge, lifted = true,
+  now, area, onOpenConcierge, onOpenChangChang, lifted = true,
 }: {
   now: Date; area: Area; onOpenConcierge: () => void;
+  /** Opens the traveller's own ChangChang. Without it the guide is only a picture. */
+  onOpenChangChang?: () => void;
   /** Whether anything below pulls itself up over the hero's bottom edge. */
   lifted?: boolean;
 }) {
@@ -100,7 +102,7 @@ export function Hero({
             {t(areaWords(area).homeTagline)}
           </Body>
         </View>
-        <GreeterMark area={area.key} />
+        <GuideDoor area={area.key} onOpen={onOpenChangChang} />
       </View>
       <Pressable onPress={onOpenConcierge} accessibilityRole="button" accessibilityLabel={t({ en: 'Ask where to go', th: 'ถามว่าไปไหนดี', zh: '问问去哪儿好' })}
         style={{ marginTop: SEARCH_GAP, minHeight: SEARCH_HEIGHT, maxWidth: 720, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 29, ...platformShadow('0 8px 20px rgba(0, 59, 82, 0.22)', { shadowColor: color.text, shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.22, shadowRadius: 20, elevation: 7 }), borderWidth: 1, borderColor: 'rgba(255,255,255,0.72)' }}>
@@ -110,6 +112,30 @@ export function Hero({
         <Mic size={21} color={color.brand} />
       </Pressable>
     </View>
+  );
+}
+
+/**
+ * The guide, and the way in to the traveller's own ChangChang.
+ *
+ * The words are on it because a character nobody says is a door is not one.
+ * Areas without a greeter draw nothing, as `GreeterMark` already does.
+ */
+function GuideDoor({ area, onOpen }: { area: AreaKey; onOpen?: () => void }) {
+  if (!onOpen || !greeterFor(area)) return <GreeterMark area={area} />;
+  return (
+    <Pressable
+      onPress={onOpen}
+      accessibilityRole="button"
+      accessibilityLabel={t({ en: 'My pet. Open your ChangChang', th: 'ห้องชังชังของคุณ', zh: '我的昌昌，打开房间' })}
+      style={({ pressed }) => ({ alignItems: 'center', opacity: pressed ? 0.85 : 1 })}
+    >
+      <GreeterMark area={area} />
+      <View style={{ marginTop: -14, flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 30, paddingLeft: 12, paddingRight: 8, borderRadius: 15, backgroundColor: color.surface }}>
+        <Heading size={14} colour={color.brandDeep}>{t({ en: 'My pet', th: 'ห้องชังชัง', zh: '我的昌昌' })}</Heading>
+        <ChevronRight size={15} color={color.brandDeep} strokeWidth={2.4} />
+      </View>
+    </Pressable>
   );
 }
 
