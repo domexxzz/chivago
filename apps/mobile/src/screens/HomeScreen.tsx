@@ -27,7 +27,7 @@
  *                                    ahead (docs/65): on a campus, food first
  *   2. Taking part                   what to join with the people who live here
  *   3. The row of doors
- *   4. Where to go                   three places
+ *   4. Where to go                   the place that has waited longest, then three
  *   5. How to get here               the bus
  *
  * TAKING PART CAME ON 24 DECEMBER, AND THE BOAT WENT (docs/86 §12). The
@@ -260,7 +260,7 @@ export function HomeScreen({
       />
       <RiseRows>
       <Shore onOpenDebrisReport={onOpenDebrisReport} />
-      <Places places={here} onOpenMap={onOpenMap} onOpenPlace={onOpenPlace ?? onOpenMap} />
+      <Places places={here} now={now} mayInvite={!area.university && (weather.kind === 'quiet' || weather.kind === 'stale')} onOpenMap={onOpenMap} onOpenPlace={onOpenPlace ?? onOpenMap} />
       {/*
         How to get here. Somebody who is not here yet needs it before
         anything about what to do once they are. It draws nothing at all in an

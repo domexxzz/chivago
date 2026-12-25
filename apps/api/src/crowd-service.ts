@@ -11,6 +11,7 @@
 import { CROWD_WINDOW_MINUTES, islandDateKey, type AirHistory, type AirHistoryDay, type LiveCrowd } from '@chivago/core';
 import { rows, type DB } from './db.ts';
 import { gridKey } from './air.ts';
+import { notReversed } from './ledger-sql.ts';
 
 /**
  * Distinct travellers with a geofenced check-in at each place inside the
@@ -36,6 +37,25 @@ export function checkinsLastHour(db: DB, placeIds: readonly string[], now = new 
     windowMinutes: CROWD_WINDOW_MINUTES,
     countedAt,
   }]));
+}
+
+/** Exported so a test can hold the plan: this must read the check-ins, not the whole ledger. */
+export const LAST_CHECKINS_SQL = `
+  SELECT substr(l.source_ref, 9, instr(substr(l.source_ref, 9), ':') - 1) AS place_id,
+         MAX(l.occurred_at) AS last_at
+    FROM ledger l
+   WHERE l.kind = 'checkin' AND l.occurred_at <= ? AND ${notReversed('l')}
+   GROUP BY place_id`;
+
+/**
+ * When anybody last checked in at each place. A place with no entry never has.
+ *
+ * Every check-in ever made is read, so the caller keeps the answer for a
+ * minute (place-list-cache.ts) instead of asking per request.
+ */
+export function lastCheckins(db: DB, now: Date): Map<string, string> {
+  const found = rows<{ place_id: string; last_at: string }>(db.prepare(LAST_CHECKINS_SQL).all(now.toISOString()));
+  return new Map(found.map((r) => [r.place_id, r.last_at]));
 }
 
 /**

@@ -189,6 +189,11 @@ export interface LiveCrowd {
   windowMinutes: number;
   /** ISO 8601. When the count was taken. */
   countedAt: string;
+  /**
+   * Whole island days since anybody checked in here; null when nobody ever has.
+   * Absent from an older server, which is not the same as never.
+   */
+  daysSinceCheckin?: number | null;
 }
 
 /** One island day of air readings, as recorded by this server. */
@@ -212,6 +217,8 @@ export interface ScoredPlace extends Place {
   breakdown: ScoreBreakdown;
   /** Present on every place; zero when nobody has. Absent only on old snapshots. */
   crowd?: LiveCrowd;
+  /** What to know before going, in a few words: "Cliff edge, keep back". Sent by the server; absent from old snapshots. */
+  safetyLabel?: Localised;
   /**
    * Traveller ratings, kept OUT of the Healthy Score on purpose.
    *

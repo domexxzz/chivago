@@ -51,6 +51,7 @@ export * from './spirits.ts';
 export * from './draw-pool.ts';
 export * from './board.ts';
 export * from './crowd.ts';
+export * from './waiting-place.ts';
 export * from './monsters.ts';
 export * from './low-carbon.ts';
 export * from './statement-export.ts';

@@ -16,13 +16,13 @@ import type {
   ShieldService,
   WellnessProfile,
 } from '@chivago/core';
-import { ACTIVE_QUEST_CODES, computeHealthyScore, EMPTY_PROFILE, isBookingLink, questIsOn, RETIRED_CODE_PREFIX } from '@chivago/core';
+import { ACTIVE_QUEST_CODES, computeHealthyScore, daysSinceCheckin, EMPTY_PROFILE, isBookingLink, questIsOn, RETIRED_CODE_PREFIX } from '@chivago/core';
 import type { AirStation } from '@chivago/core';
 import { row, rows, type DB } from './db.ts';
 import { awardStands } from './ledger-sql.ts';
 import { getAir, type AirReading } from './air.ts';
 import { cachedPlaceList } from './place-list-cache.ts';
-import { checkinsLastHour } from './crowd-service.ts';
+import { checkinsLastHour, lastCheckins } from './crowd-service.ts';
 import { summariesFor } from './place-review-service.ts';
 import { communityTreesPlanted, treeImpactForUser } from './tree-impact-service.ts';
 
@@ -152,6 +152,8 @@ export interface PlaceListOptions {
 interface PlaceBase {
   place: ReturnType<typeof toPlace>;
   air: AirReading;
+  /** When anybody last checked in here, or null. A minute old at most, and it is told in days. */
+  lastCheckinAt: string | null;
 }
 
 /**
@@ -161,11 +163,16 @@ interface PlaceBase {
 function placeListBase(db: DB, now: number, air: typeof getAir): Promise<PlaceBase[]> {
   return cachedPlaceList(db, now, async () => {
     const placeRows = rows<PlaceRow>(db.prepare('SELECT * FROM places WHERE admin_hidden_at IS NULL').all());
+    const last = lastCheckins(db, new Date(now));
     // Air lookups run concurrently; the air cache keeps this to one upstream
     // call per ~1.1 km grid cell, so a full island read is a couple of requests.
     return Promise.all(placeRows.map(async (r) => {
       const place = toPlace(r);
-      return { place, air: await air(db, place.lat, place.lng, place.metrics.aqi, undefined, place.airStation) };
+      return {
+        place,
+        air: await air(db, place.lat, place.lng, place.metrics.aqi, undefined, place.airStation),
+        lastCheckinAt: last.get(place.id) ?? null,
+      };
     }));
   });
 }
@@ -180,7 +187,8 @@ export async function listScoredPlaces(
   bbox?: Bbox,
   opts: PlaceListOptions = {},
 ): Promise<ScoredPlace[]> {
-  const all = await placeListBase(db, opts.now ?? Date.now(), opts.air ?? getAir);
+  const now = opts.now ?? Date.now();
+  const all = await placeListBase(db, now, opts.air ?? getAir);
   const base = bbox ? all.filter((b) => inBbox(bbox)(b.place)) : all;
 
   // Read on every request: these are personal or live.
@@ -191,7 +199,8 @@ export async function listScoredPlaces(
   // And one for who is there now, from the ledger.
   const crowds = checkinsLastHour(db, base.map((b) => b.place.id));
 
-  return base.map(({ place, air }) => {
+  return base.map(({ place, air, lastCheckinAt }) => {
+    const crowd = crowds.get(place.id)!;
     const metrics = { ...place.metrics, aqi: air.aqi };
     const breakdown = computeHealthyScore(metrics, {
       profile,
@@ -219,7 +228,9 @@ export async function listScoredPlaces(
           source: 'Seeded survey estimate - no live density feed',
         },
       },
-      crowd: crowds.get(place.id)!,
+      // The hour is counted live, so somebody who has just checked in is not
+      // told for the rest of the minute that nobody has.
+      crowd: { ...crowd, daysSinceCheckin: crowd.checkinsLastHour > 0 ? 0 : daysSinceCheckin(lastCheckinAt, new Date(now)) },
       healthyScore: breakdown.total,
       breakdown,
       reviews: reviews.get(place.id)!,
