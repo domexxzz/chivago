@@ -305,11 +305,16 @@ export const sailsOn = (s: BoatSailing, at: Date): boolean =>
  * caller might render. Nothing in this function reads `BoatSighting`: a
  * passenger's report of this morning's boat is not a promise about this
  * afternoon's.
+ *
+ * `hired` are today's sailings somebody hired the whole boat for. They still
+ * sail, but nobody else can board, so the next one is the one after.
  */
-export function nextSailing(c: BoatCrossing, now: Date = new Date()): BoatSailing | null {
+export function nextSailing(
+  c: BoatCrossing, now: Date = new Date(), hired: readonly string[] = [],
+): BoatSailing | null {
   const minutes = islandMinutesNow(now);
   return statedSailings(c)
-    .filter((s) => sailsOn(s, now) && minutesOfDay(s.at) >= minutes)
+    .filter((s) => sailsOn(s, now) && minutesOfDay(s.at) >= minutes && !hired.includes(s.at))
     .sort((a, b) => minutesOfDay(a.at) - minutesOfDay(b.at))[0] ?? null;
 }
 
@@ -582,7 +587,9 @@ export const sayWho = (who: SaidBy): Bilingual => WHO[who];
  * holds here: *"a confident number is exactly when a reader stops asking
  * where it came from."*
  */
-export function sayDepartures(c: BoatCrossing, now: Date = new Date()): Bilingual {
+export function sayDepartures(
+  c: BoatCrossing, now: Date = new Date(), hired: readonly string[] = [],
+): Bilingual {
   if (c.departures.kind === 'unpublished') {
     return {
       en: 'Nobody who runs this crossing has published a timetable. Ask at the pier.',
@@ -590,7 +597,7 @@ export function sayDepartures(c: BoatCrossing, now: Date = new Date()): Bilingua
       zh: '经营这条航线的人都没有公布班次。请在码头询问。',
     };
   }
-  const next = nextSailing(c, now);
+  const next = nextSailing(c, now, hired);
   if (next === null) {
     const stated = statedSailings(c);
     if (stated.length === 0) {

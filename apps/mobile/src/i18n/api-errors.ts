@@ -106,6 +106,7 @@ const EXACT: Readonly<Record<string, Localised>> = {
   BOAT_CHANGED: message('The boat changed since you looked. Read the list again.', 'ข้อมูลเรือเปลี่ยนหลังจากที่ดู โหลดรายการใหม่ก่อน', '船只信息在您查看后已更改，请重新读取列表。'),
   BOOKING_CANCELLED: message('That booking was cancelled.', 'การจองนี้ถูกยกเลิกแล้ว', '该预订已取消。'),
   INVALID_BOAT: message('Some of the boat details need fixing.', 'ข้อมูลเรือบางช่องต้องแก้ไข', '部分船只信息需要修改。'),
+  BOAT_HAS_HIRE: message('You said yes to a hire on that sailing. Call it off first, then change the boat.', 'คุณรับเหมารอบนั้นไว้แล้ว ยกเลิกงานนั้นก่อน แล้วค่อยแก้ข้อมูลเรือ', '您已接受该班次的包船，请先取消，再修改船只信息。'),
   NO_BOAT: message('Register your boat first.', 'ลงทะเบียนเรือก่อน', '请先登记您的船。'),
   INVALID_MESSAGE: message('Write a message first, up to 1000 characters.', 'พิมพ์ข้อความก่อน ยาวได้ไม่เกิน 1000 ตัวอักษร', '请先输入消息，最多 1000 个字符。'),
   BOAT_NOT_CHECKED: message(
@@ -124,6 +125,77 @@ const EXACT: Readonly<Record<string, Localised>> = {
     'You already have seats on this sailing.',
     'คุณจองที่นั่งรอบนี้ไว้แล้ว',
     '你已预订此班次的座位。',
+  ),
+  /*
+    Hiring a whole boat (boat-charter-service.ts). A sailing goes one way: as
+    seats or as somebody's own boat. The first of these answers somebody who
+    wanted a seat, the rest answer somebody who wanted the boat, or its owner.
+  */
+  SAILING_HIRED: message(
+    'Somebody has hired the whole boat for this sailing. Pick another sailing.',
+    'รอบนี้มีคนเหมาลำไปแล้ว เลือกรอบอื่น',
+    '该班次已被包船，请选择其他班次。',
+  ),
+  CHARTER_TAKEN: message(
+    'This boat is already hired out for that sailing. Pick another time.',
+    'เรือลำนี้มีคนเหมารอบนี้ไปแล้ว เลือกรอบอื่น',
+    '这艘船的该班次已被包下，请选择其他时间。',
+  ),
+  CHARTER_SEATS_BOOKED: message(
+    'Somebody already has seats on this sailing, so the whole boat is not free. Pick another time.',
+    'มีคนจองที่นั่งรอบนี้แล้ว จึงเหมาทั้งลำไม่ได้ เลือกรอบอื่น',
+    '已有人预订该班次的座位，无法包船，请选择其他时间。',
+  ),
+  CHARTER_OWN_SEATS: message(
+    'You hold seats on this sailing. Give them back first, then ask for the whole boat.',
+    'คุณจองที่นั่งรอบนี้ไว้ คืนที่นั่งก่อนแล้วค่อยขอเหมาลำ',
+    '您已预订该班次的座位，请先退回座位再申请包船。',
+  ),
+  CHARTER_ALREADY_ASKED: message(
+    'You have already asked for this boat on this sailing.',
+    'คุณส่งคำขอเหมาลำรอบนี้ไปแล้ว',
+    '您已申请过该班次的包船。',
+  ),
+  CHARTER_TOO_MANY_ASKS: message(
+    'You have asked several boats already. Wait for an answer, then try again.',
+    'คุณส่งคำขอเหมาลำไปหลายรายการแล้ว รอคำตอบก่อนแล้วค่อยส่งใหม่',
+    '您已提交多个包船申请，请等待答复后再试。',
+  ),
+  CHARTER_PRICE_CHANGED: message(
+    'The boat has just changed its price. Look at the new one before you ask.',
+    'เรือเพิ่งเปลี่ยนราคา ดูราคาใหม่ก่อนส่งคำขอ',
+    '船家刚刚更改了价格，请先查看新价格再申请。',
+  ),
+  CHARTER_NOT_A_SAILING: message(
+    'This boat does not leave at that time. Pick one of its sailings.',
+    'เรือลำนี้ไม่ได้ออกเวลานั้น เลือกจากรอบที่มี',
+    '这艘船在该时间没有班次，请从现有班次中选择。',
+  ),
+  CHARTER_BAD_DAY: message('Pick a day for the trip.', 'เลือกวันเดินทางก่อน', '请选择出行日期。'),
+  CHARTER_TOO_FAR_AHEAD: message(
+    'That day is too far ahead. Pick a day within six months.',
+    'วันนั้นไกลเกินไป เลือกวันภายใน 6 เดือน',
+    '日期太远，请选择六个月内的日期。',
+  ),
+  CHARTER_BAD_PEOPLE: message('Say how many people are coming.', 'ใส่จำนวนคนที่จะไป', '请填写同行人数。'),
+  CHARTER_TOO_MANY_PEOPLE: message('That is more people than this boat takes.', 'จำนวนคนเกินที่เรือลำนี้รับได้', '人数超过这艘船的载客量。'),
+  CHARTER_NOTE_TOO_LONG: message(
+    'That is too long. Keep it under 400 letters.',
+    'ข้อความยาวเกินไป ใส่ได้ไม่เกิน 400 ตัวอักษร',
+    '内容过长，请控制在 400 个字符以内。',
+  ),
+  CHARTER_NOT_FOR_HIRE: message('This boat is not hired out whole.', 'เรือลำนี้ไม่รับเหมาลำ', '这艘船不提供包船。'),
+  CHARTER_NO_BOAT: message('This boat is no longer in ChivarGo.', 'เรือลำนี้ไม่อยู่ใน ChivarGo แล้ว', '这艘船已不在 ChivarGo。'),
+  CHARTER_NO_REQUEST: message('That boat request is not here any more.', 'ไม่พบคำขอเหมาลำนี้แล้ว', '找不到该包船申请。'),
+  CHARTER_ANSWERED: message(
+    'This request has already changed. Read it again.',
+    'คำขอนี้มีการเปลี่ยนแปลงแล้ว ดูอีกครั้ง',
+    '该申请已有变更，请重新查看。',
+  ),
+  CHARTER_NEEDS_REASON: message(
+    'Write why first. They planned a day around your yes.',
+    'เขียนเหตุผลก่อน เพราะลูกค้าวางแผนวันไว้แล้ว',
+    '请先写明原因，对方已按您的答复安排行程。',
   ),
   /*
     Tying a held seat to a question about a bed (CHV-31). Four codes rather

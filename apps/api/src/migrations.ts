@@ -5086,6 +5086,12 @@ export function migrate(db: DB): string[] {
     cannot move between the asking and the answering. If the owner reprices
     the boat afterwards, outstanding requests still say what was asked for.
 
+    `direction` is which way the boat goes. A boat may leave both piers at the
+    same hour, and "ten o'clock" alone does not say which pier to stand on.
+
+    A yes that is called off is `cancelled`, never `declined`: somebody had
+    already planned a day around it, and `cancelled_by` says who undid it.
+
     TWO INDEXES CARRY RULES THE CODE MUST NOT BE TRUSTED WITH:
 
     - `idx_charter_one_open` - one live request per traveller, boat and
@@ -5093,12 +5099,26 @@ export function migrate(db: DB): string[] {
     - `idx_charter_one_accepted` - a boat can be hired out once for a given
       sailing. Two owners' taps racing each other end with one accepted and
       the other refused by the database, not by whoever ran last.
+
+    The first shape of this table (version 55) had no direction and could not
+    call a hire off. It is set aside, the table is made again, and its rows are
+    carried over below. Each step leaves something the next run can pick up.
   */
+  if (hasTable(db, 'charter_requests') && !hasColumn(db, 'charter_requests', 'direction')) {
+    db.exec(`
+      DROP INDEX IF EXISTS idx_charter_one_open;
+      DROP INDEX IF EXISTS idx_charter_one_accepted;
+      DROP INDEX IF EXISTS idx_charter_boat;
+      DROP INDEX IF EXISTS idx_charter_user;
+      ALTER TABLE charter_requests RENAME TO charter_requests_undirected;
+    `);
+  }
   db.exec(`
     CREATE TABLE IF NOT EXISTS charter_requests (
       id              TEXT PRIMARY KEY,
       boat_id         TEXT NOT NULL REFERENCES boats(id) ON DELETE CASCADE,
       user_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      direction       TEXT NOT NULL CHECK (direction IN ('out', 'back')),
       -- The island's date and the stated departure, as everywhere else here.
       depart_date     TEXT NOT NULL,
       depart_time     TEXT NOT NULL,
@@ -5106,20 +5126,38 @@ export function migrate(db: DB): string[] {
       quoted_thb      INTEGER NOT NULL CHECK (quoted_thb >= 0),
       note            TEXT,
       status          TEXT NOT NULL DEFAULT 'asked'
-                        CHECK (status IN ('asked', 'accepted', 'declined', 'withdrawn')),
+                        CHECK (status IN ('asked', 'accepted', 'declined', 'withdrawn', 'cancelled')),
       asked_at        TEXT NOT NULL,
       decided_at      TEXT,
       decided_because TEXT,
+      cancelled_by    TEXT CHECK (cancelled_by IN ('traveller', 'owner')),
       CHECK ((status = 'asked' AND decided_at IS NULL)
-          OR (status <> 'asked' AND decided_at IS NOT NULL))
+          OR (status <> 'asked' AND decided_at IS NOT NULL)),
+      CHECK ((status = 'cancelled') = (cancelled_by IS NOT NULL))
     );
     CREATE UNIQUE INDEX IF NOT EXISTS idx_charter_one_open
-      ON charter_requests(boat_id, user_id, depart_date, depart_time) WHERE status = 'asked';
+      ON charter_requests(boat_id, user_id, direction, depart_date, depart_time) WHERE status = 'asked';
     CREATE UNIQUE INDEX IF NOT EXISTS idx_charter_one_accepted
-      ON charter_requests(boat_id, depart_date, depart_time) WHERE status = 'accepted';
+      ON charter_requests(boat_id, direction, depart_date, depart_time) WHERE status = 'accepted';
     CREATE INDEX IF NOT EXISTS idx_charter_boat ON charter_requests(boat_id, status);
     CREATE INDEX IF NOT EXISTS idx_charter_user ON charter_requests(user_id, asked_at);
   `);
+  if (hasTable(db, 'charter_requests_undirected')) {
+    /* A time the boat only sails back on was an ask for the way back. */
+    db.exec(`
+      INSERT OR IGNORE INTO charter_requests
+        (id, boat_id, user_id, direction, depart_date, depart_time, people, quoted_thb, note,
+         status, asked_at, decided_at, decided_because)
+        SELECT c.id, c.boat_id, c.user_id,
+               CASE WHEN b.times_out NOT LIKE '%"' || c.depart_time || '"%'
+                     AND b.times_back LIKE '%"' || c.depart_time || '"%' THEN 'back' ELSE 'out' END,
+               c.depart_date, c.depart_time, c.people, c.quoted_thb, c.note,
+               c.status, c.asked_at, c.decided_at, c.decided_because
+        FROM charter_requests_undirected c JOIN boats b ON b.id = c.boat_id;
+      DROP TABLE charter_requests_undirected;
+    `);
+    applied.push('charter_requests.direction');
+  }
 
   return applied;
 }

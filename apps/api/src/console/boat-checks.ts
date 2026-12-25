@@ -21,8 +21,9 @@
  * null, which would quietly defeat it.
  */
 
-import type { RegisteredBoat } from '@chivago/core';
+import { BOAT_KIND_WORDS, BOAT_PIERS, pierName, type RegisteredBoat } from '@chivago/core';
 import { esc, html, layout, type Raw } from './html.ts';
+import { formatDateTime } from './i18n.ts';
 
 type Locale = 'th' | 'en' | 'zh';
 
@@ -43,6 +44,10 @@ const WORDS = {
   promptpay: { th: 'พร้อมเพย์', en: 'PromptPay', zh: 'PromptPay' },
   cashOnly: { th: 'รับแต่เงินสด', en: 'cash only', zh: '仅收现金' },
   contact: { th: 'ติดต่อ', en: 'contact', zh: '联系方式' },
+  minutes: { th: 'นาทีต่อเที่ยว', en: 'minutes a crossing', zh: '分钟（单程）' },
+  noMinutes: { th: 'ไม่ได้บอกเวลาเดินทาง', en: 'gave no crossing time', zh: '未填写航行时间' },
+  whole: { th: 'เหมาลำเที่ยวละ', en: 'whole boat', zh: '包船每班' },
+  notWhole: { th: 'ไม่รับเหมาลำ', en: 'not hired out whole', zh: '不提供包船' },
   registered: { th: 'ลงทะเบียนเมื่อ', en: 'registered', zh: '登记于' },
   verify: { th: 'ตรวจแล้ว ผ่าน', en: 'Checked - approve', zh: '已核实 — 通过' },
   refuse: { th: 'ส่งกลับให้แก้', en: 'Send it back', zh: '退回修改' },
@@ -55,21 +60,34 @@ const WORDS = {
 
 const say = (key: keyof typeof WORDS, locale: Locale) => WORDS[key][locale] ?? WORDS[key].en;
 
+/** A pier's name, or its id for one no longer in the list - never a blank. */
+const pier = (id: string, locale: Locale): string => {
+  const found = BOAT_PIERS.find((p) => p.id === id);
+  return found ? pierName(found)[locale] : id;
+};
+
+/** "Ko Loy pier → Tha Lang pier · 10:00, 14:00", one line for each way it sails. */
+function ways(boat: RegisteredBoat, locale: Locale): string[] {
+  const from = pier(boat.fromPierId, locale);
+  const to = pier(boat.toPierId, locale);
+  return [
+    { route: `${from} → ${to}`, times: boat.timesOut },
+    { route: `${to} → ${from}`, times: boat.timesBack },
+  ].filter((w) => w.times.length > 0).map((w) => `${w.route} · ${w.times.join(', ')}`);
+}
 
 function boatCard(boat: RegisteredBoat, locale: Locale, csrf: string): Raw {
-  const times = [...boat.timesOut, ...boat.timesBack].join(', ');
   /*
     Everything the owner typed, shown together: the person walking the pier is
     checking this list against a boat, and a field left off the page is a
-    field nobody checks. The boat's kind and its whole-boat price are not here
-    because this branch's `RegisteredBoat` has neither - they arrive with the
-    charter work, and this page gains those two lines when it lands.
+    field nobody checks.
   */
   const facts = [
-    `${boat.fromPierId} → ${boat.toPierId}`,
-    times,
+    BOAT_KIND_WORDS[boat.kind][locale],
+    boat.minutesEach === null ? say('noMinutes', locale) : `${boat.minutesEach} ${say('minutes', locale)}`,
     `${boat.seats} ${say('seats', locale)}`,
     `${say('fare', locale)} ฿${boat.fareThb}`,
+    boat.wholeBoatThb === null ? say('notWhole', locale) : `${say('whole', locale)} ฿${boat.wholeBoatThb}`,
     boat.promptPay ? `${say('promptpay', locale)} ${boat.promptPay}` : say('cashOnly', locale),
     boat.contact ? `${say('contact', locale)} ${boat.contact}` : '',
   ].filter(Boolean);
@@ -77,8 +95,9 @@ function boatCard(boat: RegisteredBoat, locale: Locale, csrf: string): Raw {
   return html`
     <article style="background:white;border-radius:16px;padding:16px;margin:12px 0">
       <strong>${boat.name}</strong>
+      ${ways(boat, locale).map((way) => html`<p>${way}</p>`)}
       <p>${facts.join(' · ')}</p>
-      <p style="color:#5b6b7a">${say('registered', locale)} ${boat.createdAt}</p>
+      <p style="color:#5b6b7a">${say('registered', locale)} ${formatDateTime(boat.createdAt, locale)}</p>
       <form method="post" action="/console/boat-checks/${esc(encodeURIComponent(boat.id))}/decide">
         <input type="hidden" name="csrf" value="${csrf}">
         <!--

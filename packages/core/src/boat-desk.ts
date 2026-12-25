@@ -35,6 +35,21 @@ export type BoatPay = 'cash' | 'promptpay';
  */
 export type BoatKind = 'ferry' | 'speedboat';
 export const BOAT_KINDS: readonly BoatKind[] = ['ferry', 'speedboat'];
+export const BOAT_KIND_WORDS: Record<BoatKind, Bilingual> = {
+  ferry: { en: 'Scheduled ferry', th: 'เรือข้ามฟากตามรอบ', zh: '班次渡轮' },
+  speedboat: { en: 'Speedboat', th: 'เรือเร็ว', zh: '快艇' },
+};
+
+/** What sort of boat it is and how long it takes, in the owner's voice. No time when they gave none. */
+export function sayBoatKind(kind: BoatKind, minutes: number | null): Bilingual {
+  const word = BOAT_KIND_WORDS[kind];
+  if (minutes === null) return word;
+  return {
+    en: `${word.en} · about ${minutes} minutes, says the boat's owner`,
+    th: `${word.th} · ประมาณ ${minutes} นาที ตามที่เจ้าของเรือบอก`,
+    zh: `${word.zh} · 约 ${minutes} 分钟（船主提供）`,
+  };
+}
 export type BoatStatus = 'pending' | 'verified' | 'refused';
 
 /** A boat as its owner registered it. */

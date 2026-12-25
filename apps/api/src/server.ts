@@ -112,7 +112,7 @@ import {
   BoatDeskRefused, boatBookings, boatDesk, boatsWaiting, confirmBooking, decideBoat, saveBoat,
 } from './boat-desk-service.ts';
 import {
-  CharterRefused, askForBoat, askedBy, charterInbox, decideAsk, withdrawAsk,
+  CharterRefused, askForBoat, askedBy, cancelHire, charterInbox, decideAsk, withdrawAsk,
 } from './boat-charter-service.ts';
 import {
   BoatChatRefused, deskChats, deskThread, replyFromBoat, sendToBoat, travellerChats, travellerThread,
@@ -2507,6 +2507,7 @@ function holdRefused(c: Context, because: HoldRefusal) {
     case 'past': return fail(c, 'BAD_REQUEST', 'departDate must be today or later, and departTime HH:MM', 400);
     case 'bad-party': return fail(c, 'BAD_REQUEST', `seats must be a whole number from 1 to ${SEATS_PER_HOLD_MAX}`, 400);
     case 'full': return fail(c, 'SAILING_FULL', 'That sailing is full', 409);
+    case 'hired': return fail(c, 'SAILING_HIRED', 'Somebody hired the whole boat for that sailing', 409);
     case 'already-held': return fail(c, 'ALREADY_HELD', 'You already hold seats on that sailing', 409);
     case 'bad-pay': return fail(c, 'BAD_PAY', 'This boat does not take that way of paying', 400);
     case 'bad-seats': return fail(c, 'BAD_REQUEST', 'seatIds must be different seats on this boat, no more than the party', 400);
@@ -2642,7 +2643,7 @@ const charterFailure = (c: Context, err: unknown) => {
 };
 
 app.post('/boats/:boatId/charter', async (c) => {
-  const body = await c.req.json<Record<string, unknown>>().catch(() => ({}));
+  const body = await c.req.json<Record<string, unknown> | null>().catch(() => null) ?? {};
   try {
     return ok(c, askForBoat(db, userId(c), c.req.param('boatId'), body));
   } catch (err) { return charterFailure(c, err); }
@@ -2663,10 +2664,18 @@ app.get('/boat-desk/charter', (c) => {
 });
 
 app.post('/boat-desk/charter/:id', async (c) => {
-  const body = await c.req.json<{ accept?: unknown; because?: unknown }>().catch(() => ({} as { accept?: unknown; because?: unknown }));
+  const body: { accept?: unknown; because?: unknown } = await c.req.json().catch(() => null) ?? {};
   if (typeof body.accept !== 'boolean') return fail(c, 'BAD_REQUEST', 'accept must be true or false', 400);
   try {
     return ok(c, decideAsk(db, userId(c), c.req.param('id'), { accept: body.accept, because: body.because }));
+  } catch (err) { return charterFailure(c, err); }
+});
+
+/** Call off a hire this boat already said yes to. The traveller reads why. */
+app.post('/boat-desk/charter/:id/cancel', async (c) => {
+  const body: { because?: unknown } = await c.req.json().catch(() => null) ?? {};
+  try {
+    return ok(c, cancelHire(db, userId(c), c.req.param('id'), body.because));
   } catch (err) { return charterFailure(c, err); }
 });
 

@@ -1434,13 +1434,20 @@ export const api = {
     owner's never do - the server resolves their own boat, so nobody answers
     another boat's post.
   */
-  askForBoat: (boatId: string, ask: { departDate: string; departTime: string; people: number; note?: string }) =>
-    post<CharterRequest>(`/boats/${encodeURIComponent(boatId)}/charter`, ask),
+  askForBoat: (boatId: string, ask: {
+    direction: CharterDirection; departDate: string; departTime: string; people: number;
+    /** The price on the screen. The server refuses if it has changed since. */
+    expectedThb: number;
+    note?: string;
+  }) => post<CharterRequest>(`/boats/${encodeURIComponent(boatId)}/charter`, ask),
   myCharterAsks: () => get<{ requests: CharterRequest[] }>('/boats/charter'),
   withdrawCharterAsk: (id: string) => del<CharterRequest>(`/boats/charter/${encodeURIComponent(id)}`),
   charterInbox: () => get<{ requests: CharterRequest[] }>('/boat-desk/charter'),
   decideCharterAsk: (id: string, accept: boolean, because?: string) =>
     post<CharterRequest>(`/boat-desk/charter/${encodeURIComponent(id)}`, { accept, because }),
+  /** Call off a hire this boat already said yes to. */
+  cancelHire: (id: string, because: string) =>
+    post<CharterRequest>(`/boat-desk/charter/${encodeURIComponent(id)}/cancel`, { because }),
 
   /*
     Talking to a boat (apps/api/src/boat-chat-service.ts). The traveller's
@@ -1789,29 +1796,6 @@ export interface BoatForm {
   /* Both empty-able: blank is "I have not said", which the server keeps as null. */
   minutesEach: number | string;
   wholeBoatThb: number | string;
-}
-
-/**
- * Asking for the whole boat, and the owner's answer.
- *
- * `quotedThb` is the price as it stood when the ask was made, carried on the
- * request so it cannot move between the asking and the answering.
- */
-export interface CharterRequest {
-  id: string;
-  boatId: string;
-  boatName: string;
-  departDate: string;
-  departTime: string;
-  people: number;
-  quotedThb: number;
-  note: string | null;
-  status: 'asked' | 'accepted' | 'declined' | 'withdrawn';
-  askedAt: string;
-  decidedAt: string | null;
-  decidedBecause: string | null;
-  /** Only on the owner's own inbox. */
-  askedBy?: string;
 }
 
 /** The boat at the other end of a traveller's thread. `open`: it takes new messages. */

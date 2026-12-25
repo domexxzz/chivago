@@ -9,7 +9,7 @@
 import React from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import {
-  BOAT_INPUT_PROBLEM, BOAT_KINDS, pierName, readBoatInput,
+  BOAT_INPUT_PROBLEM, BOAT_KINDS, BOAT_KIND_WORDS, pierName, readBoatInput,
   type BoatInputProblem, type BoatKind, type BoatPier, type RegisteredBoat,
 } from '@chivago/core';
 import type { BoatForm as BoatFormValues } from '../../api/client.ts';
@@ -202,11 +202,6 @@ function Field({ label, hint, value, onChange, numeric }: {
  * under separate headings, and a third spelling of "speedboat" would quietly
  * fall out of both.
  */
-const KIND_WORDS: Record<BoatKind, { en: string; th: string; zh: string }> = {
-  ferry: { en: 'Scheduled ferry', th: 'เรือข้ามฟากตามรอบ', zh: '班次渡轮' },
-  speedboat: { en: 'Speedboat', th: 'เรือเร็ว', zh: '快艇' },
-};
-
 function Kinds({ value, onChange }: { value: BoatKind; onChange: (kind: BoatKind) => void }) {
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
@@ -217,7 +212,7 @@ function Kinds({ value, onChange }: { value: BoatKind; onChange: (kind: BoatKind
             key={kind}
             accessibilityRole="radio"
             accessibilityState={{ selected: on }}
-            accessibilityLabel={t(KIND_WORDS[kind])}
+            accessibilityLabel={t(BOAT_KIND_WORDS[kind])}
             onPress={() => onChange(kind)}
             style={{
               minHeight: 44, borderRadius: 22, paddingHorizontal: 14, justifyContent: 'center',
@@ -225,7 +220,7 @@ function Kinds({ value, onChange }: { value: BoatKind; onChange: (kind: BoatKind
               borderWidth: 1, borderColor: on ? color.brand : color.neutral300,
             }}
           >
-            <Body size={14} colour={on ? color.brandDeep : color.neutral800}>{t(KIND_WORDS[kind])}</Body>
+            <Body size={14} colour={on ? color.brandDeep : color.neutral800}>{t(BOAT_KIND_WORDS[kind])}</Body>
           </Pressable>
         );
       })}

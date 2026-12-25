@@ -19,7 +19,7 @@ import React from 'react';
 import { Linking, Pressable, ScrollView, View } from 'react-native';
 import { Anchor, ArrowRight, Ship, Clock, MapPin, MessageCircle, Phone, Ticket, Users } from 'lucide-react-native';
 import {
-  SEATS_PER_HOLD_MAX, islandDateKey, registeredBoatIdOf, statedSailings,
+  SEATS_PER_HOLD_MAX, islandDateKey, registeredBoatIdOf, sayBoatKind,
   type Bilingual, type BoatPay, type BoatPier, type CrossingToday, type SeatHold,
   pierName, saySeat,
 } from '@chivago/core';
@@ -28,6 +28,7 @@ import { BackDoor } from '../components/BackDoor.tsx';
 import { CharterAsk } from './boat/CharterAsk.tsx';
 import { BoatSearch } from './boat/BoatSearch.tsx';
 import { BoatTicket, PayChoice } from './boat/BoatTicket.tsx';
+import { MyHires } from './boat/MyHires.tsx';
 import { SeatPicker } from './boat/SeatPicker.tsx';
 import { TravellerChats, TravellerThread } from './boat/Threads.tsx';
 import { api } from '../api/client.ts';
@@ -64,6 +65,7 @@ export function BoatScreen({ onBack, onToast, onOpenTrips, onOpenBack }: {
   const area = useArea();
   const boats = useAsync(() => api.boats(area.key), [area.key]);
   const holds = useAsync(() => api.boatHolds(), []);
+  const hires = useAsync(() => api.myCharterAsks(), []);
   const [working, setWorking] = React.useState<string | null>(null);
   /*
     A party PER CROSSING, not one for the screen. Two crossings on a page are
@@ -127,6 +129,8 @@ export function BoatScreen({ onBack, onToast, onOpenTrips, onOpenBack }: {
         setPicks((p) => ({ ...p, [sailingKey(today)]: [] }));
         boats.reload();
       }
+      // Somebody hired that sailing while the page was open. Show the one after it.
+      if (res.code === 'SAILING_HIRED') boats.reload();
     }
   };
 
@@ -211,6 +215,8 @@ export function BoatScreen({ onBack, onToast, onOpenTrips, onOpenBack }: {
               onPay={(next) => setPay((p) => ({ ...p, [today.crossing.id]: next }))}
               onAsk={(n) => { void ask(today, n); }}
               onChat={(boat) => setChatWith(boat)}
+              onHired={hires.reload}
+              onStale={boats.reload}
               onToast={onToast}
             />
           ))
@@ -341,10 +347,14 @@ function Direction({ from, to }: { from: BoatPier | undefined; to: BoatPier | un
   );
 }
 
-function Crossing({ today, piers, busy, seats, onSeats, picks, onPicks, pay, onPay, onAsk, onChat, onToast }: {
+function Crossing({ today, piers, busy, seats, onSeats, picks, onPicks, pay, onPay, onAsk, onChat, onHired, onStale, onToast }: {
   today: CrossingToday; piers: BoatPier[]; busy: boolean; seats: number;
   onSeats: (n: number) => void; picks: string[]; onPicks: (ids: string[]) => void; pay: BoatPay; onPay: (pay: BoatPay) => void; onAsk: (n: number) => void;
   onChat: (boat: { id: string; name: string }) => void;
+  /** A whole-boat ask was sent. */
+  onHired: () => void;
+  /** The boat has changed since this page was read. */
+  onStale: () => void;
   onToast: (message: string) => void;
 }) {
   /* Only a registered boat has somebody to answer; the catalogue's crossings have nobody. */
@@ -383,6 +393,11 @@ function Crossing({ today, piers, busy, seats, onSeats, picks, onPicks, pay, onP
         from={piers.find((p) => p.id === today.crossing.fromPierId)}
         to={piers.find((p) => p.id === today.crossing.toPierId)}
       />
+      {today.boat?.kind ? (
+        <Body size={14} colour={color.neutral700} style={{ marginBottom: 10 }}>
+          {t(sayBoatKind(today.boat.kind, today.crossing.crossingMinutes?.value ?? null))}
+        </Body>
+      ) : null}
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Clock size={18} color={color.brand} strokeWidth={2.2} />
@@ -432,10 +447,10 @@ function Crossing({ today, piers, busy, seats, onSeats, picks, onPicks, pay, onP
       {today.boat?.id && today.boat.wholeBoatThb ? (
         <View style={{ marginTop: 12 }}>
           <CharterAsk
-            boatId={today.boat.id}
-            boatName={today.boat.name}
+            crossing={today.crossing}
             wholeBoatThb={today.boat.wholeBoatThb}
-            sailings={statedSailings(today.crossing).map((s) => s.at)}
+            onSent={onHired}
+            onStale={onStale}
             onToast={onToast}
           />
         </View>
