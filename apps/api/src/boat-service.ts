@@ -28,9 +28,10 @@ import {
   BOAT_CROSSINGS, SEATS_PER_HOLD_MAX, bookability, canHold, crossingsIn, hasSeatPlan, isSailingTime, operatorOf,
   readSeatPick, sayFare,
   islandDateKey, nextSailing, paysOf, registeredBoatIdOf, registeredCrossings, sailsOn, sayBookability,
-  hiresWhole, sayDepartures, sayRegisteredBooking, seatsLeft, statedSailings, ticketCodeFrom,
+  hiresWhole, sailingsOnDay, sayDepartures, sayRegisteredBooking, seatsLeft, statedSailings,
+  ticketCodeFrom,
   type AreaKey, type Bilingual, type BoatCrossing, type BoatPay, type BoatSailing,
-  type CrossingToday, type RegisteredBoat, type SeatHold,
+  type CrossingOnDay, type CrossingToday, type RegisteredBoat, type SeatHold,
 } from '@chivago/core';
 import { boatById, verifiedBoats } from './boat-desk-service.ts';
 
@@ -87,6 +88,44 @@ export function crossingsForArea(
           /* What a whole-boat request needs to name, and whether there is one. */
           id: boat.id, kind: boat.kind, wholeBoatThb: hiresWhole(boat) ? boat.wholeBoatThb : null,
         }
+        : null,
+    };
+  });
+}
+
+/** How far ahead the search will look. Past this, nobody has stated anything. */
+export const BOAT_DAYS_AHEAD = 120;
+
+/**
+ * Every crossing in an area with its departures on ONE named day.
+ *
+ * The counterpart of `crossingsForArea` for a traveller planning rather than
+ * leaving: it answers "what sails on the 15th", where that one answers "what
+ * is the next boat". Seats are counted per SAILING here, which is the whole
+ * point - one figure for the crossing would be the 07:00's seats printed
+ * against the 16:00.
+ *
+ * `now` is passed through so that asking for TODAY still drops the boats that
+ * have gone. Asking for any other day does not.
+ */
+export function crossingsOnDay(
+  db: DB, key: AreaKey, date: string, now: Date = new Date(),
+  catalogue: BoatCatalogue = BOAT_CROSSINGS,
+): CrossingOnDay[] {
+  const boats = verifiedBoats(db);
+  return crossingsIn(key, withRegistered(catalogue, boats)).map((crossing) => {
+    const boat = registeredBoatOf(crossing.id, boats);
+    return {
+      crossing,
+      sailings: sailingsOnDay(crossing, date, now).map((s) => ({
+        ...s,
+        seatsLeft: seatsLeft(crossing, seatsTaken(db, crossing.id, date, s.at)),
+      })),
+      bookability: bookability(crossing),
+      ...(sayFare(crossing) ? { fare: sayFare(crossing)! } : {}),
+      operator: operatorOf(crossing),
+      boat: boat
+        ? { name: boat.name, contact: boat.contact, id: boat.id, kind: boat.kind }
         : null,
     };
   });

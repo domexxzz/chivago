@@ -318,6 +318,69 @@ export function nextSailing(
     .sort((a, b) => minutesOfDay(a.at) - minutesOfDay(b.at))[0] ?? null;
 }
 
+// ---------------------------------------------------------------------------
+// A named day's departures
+// ---------------------------------------------------------------------------
+
+/**
+ * One departure on a named day, and when it reaches the other pier.
+ *
+ * `arrives` is null whenever nobody who runs the crossing has said how long
+ * it takes. The design for the search screen printed "45 นาที" against every
+ * sailing, but that figure came from a blog, and a crossing time nobody
+ * stated is not one this app may print beside a departure: somebody planning
+ * a connection off it would be planning off a guess.
+ */
+export interface SailingOnDay {
+  at: string;
+  /** `HH:MM` at the far pier, or null when the crossing time is not stated. */
+  arrives: string | null;
+  minutes: number | null;
+  note: Bilingual | null;
+}
+
+/**
+ * Island noon on a date key, which is only ever asked what weekday it is.
+ *
+ * 05:00Z is noon on the island (UTC+7), so the answer is the same whatever
+ * the reading machine's clock is set to. Parsing `YYYY-MM-DD` bare gives UTC
+ * midnight, which happens to land on the right day too - but only because
+ * the island is EAST of UTC, where midnight Z is already 07:00 the same
+ * morning. That is luck, not a reason, and it would quietly invert for a
+ * timezone west of UTC. Noon leaves half a day of margin either way.
+ */
+const islandNoon = (dateKey: string): Date => new Date(`${dateKey}T05:00:00Z`);
+
+/** `HH:MM` that many minutes later, wrapping past midnight. */
+function laterBy(hhmm: string, minutes: number): string {
+  const total = ((minutesOfDay(hhmm) + minutes) % (24 * 60) + 24 * 60) % (24 * 60);
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/**
+ * Every stated departure on one day, earliest first.
+ *
+ * Pass `now` to drop the ones that have already gone. That is wanted for
+ * today and WRONG for any other day: a 07:00 next Tuesday has not sailed
+ * just because it is half past eight this morning. So the cut is applied
+ * only when the day asked for is the island's today.
+ */
+export function sailingsOnDay(c: BoatCrossing, dateKey: string, now?: Date): SailingOnDay[] {
+  const day = islandNoon(dateKey);
+  if (Number.isNaN(day.getTime())) return [];
+  const minutes = c.crossingMinutes?.value ?? null;
+  const gone = now && islandDateKey(now) === dateKey ? islandMinutesNow(now) : -1;
+  return statedSailings(c)
+    .filter((s) => sailsOn(s, day) && minutesOfDay(s.at) >= gone)
+    .sort((a, b) => minutesOfDay(a.at) - minutesOfDay(b.at))
+    .map((s) => ({
+      at: s.at,
+      arrives: minutes === null ? null : laterBy(s.at, minutes),
+      minutes,
+      note: s.note,
+    }));
+}
+
 /** The most recent passenger report for a crossing today, in whole minutes ago. */
 export function lastSeenMinAgo(
   sightings: BoatSighting[], crossingId: string, now: Date = new Date(),
@@ -409,6 +472,38 @@ export interface CrossingToday {
     kind?: 'ferry' | 'speedboat';
     wholeBoatThb?: number | null;
   } | null;
+}
+
+/** One sailing on a chosen day, with what is left on that sailing. */
+export interface DaySailing extends SailingOnDay {
+  /**
+   * Seats free on THIS sailing, or null when nobody has counted them.
+   *
+   * Null is not zero and must never be drawn as a number. A crossing whose
+   * operator has stated no capacity is still askable - `bookability` says
+   * `request-only` - and printing "0 ที่นั่ง" on it would turn "we do not
+   * know" into "the boat is full", which is the one mistake that sends a
+   * traveller to a different pier for no reason.
+   */
+  seatsLeft: number | null;
+}
+
+/**
+ * A crossing and its departures on one named day: what the search screen lists.
+ *
+ * Deliberately NOT `CrossingToday` with a list bolted on. `CrossingToday` is
+ * about now - the next boat, the seats on it, the words for holding it - and
+ * a day being planned for is a different question with different answers.
+ */
+export interface CrossingOnDay {
+  crossing: BoatCrossing;
+  sailings: DaySailing[];
+  bookability: Bookability;
+  /** Absent when nobody has stated a fare. */
+  fare?: Bilingual;
+  operator?: { name: BoatOperator['name']; contact: string } | null;
+  /** The boat that registered this crossing, when one did. */
+  boat: { name: string; contact: string | null; id?: string; kind?: 'ferry' | 'speedboat' } | null;
 }
 
 /** A traveller's held seats on one sailing. */

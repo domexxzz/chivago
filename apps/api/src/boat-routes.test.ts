@@ -151,3 +151,70 @@ describe('a hold is the traveller’s own', () => {
     assert.equal(res.status, 401);
   });
 });
+
+/**
+ * The search endpoint's guards, which only exist over the wire.
+ *
+ * The date arrives as a query string, so every way a date can be wrong is a
+ * route concern rather than a service one. The two refusals that matter are
+ * the ones that would otherwise be indistinguishable from "no boats": a
+ * typo, and a day that has already passed. Both come back as a refusal with
+ * a reason, never as an empty list.
+ */
+describe('what sails on a day, over HTTP', () => {
+  const day = (offsetDays: number): string => {
+    const d = new Date(Date.now() + offsetDays * 86_400_000);
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(d);
+  };
+
+  let me = '';
+  before(async () => { me = await register('day-searcher'); });
+
+  test('a real area and a real day answer with that day and its crossings', async () => {
+    const res = await json(await send(
+      'GET', `/areas/koh-sichang/boats/day?date=${day(3)}`, undefined, asMe(me),
+    ));
+    assert.ok(res.ok, `the search was refused: ${res.code}`);
+    assert.equal(res.data.date, day(3), 'the answer was about a different day');
+    assert.ok(Array.isArray(res.data.crossings), 'no crossings came back');
+    assert.ok(Array.isArray(res.data.piers), 'the piers are needed to name the route');
+    for (const c of res.data.crossings) {
+      assert.ok(Array.isArray(c.sailings), 'a crossing came back without its sailings');
+    }
+  });
+
+  test('A DAY THAT HAS PASSED IS REFUSED, NOT ANSWERED EMPTY', async () => {
+    const res = await json(await send(
+      'GET', `/areas/koh-sichang/boats/day?date=${day(-1)}`, undefined, asMe(me),
+    ));
+    assert.equal(res.ok, false, 'yesterday was searchable');
+    assert.equal(res.code, 'DAY_GONE');
+  });
+
+  test('A DATE THAT IS NOT A DATE IS REFUSED, NOT ANSWERED EMPTY', async () => {
+    for (const bad of ['tomorrow', '', '2026-13-45', '26-12-19']) {
+      const res = await json(await send(
+        'GET', `/areas/koh-sichang/boats/day?date=${encodeURIComponent(bad)}`, undefined, asMe(me),
+      ));
+      assert.equal(res.ok, false, `"${bad}" was accepted as a date`);
+      assert.equal(res.code, 'BAD_DATE', `"${bad}" was refused for the wrong reason`);
+    }
+  });
+
+  test('a day further off than anyone has stated says so rather than looking empty', async () => {
+    const res = await json(await send(
+      'GET', `/areas/koh-sichang/boats/day?date=${day(400)}`, undefined, asMe(me),
+    ));
+    assert.equal(res.ok, false, 'a date next year came back as an ordinary empty day');
+    assert.equal(res.code, 'DAY_TOO_FAR');
+  });
+
+  test('an area that does not exist is still a 404', async () => {
+    const res = await send(
+      'GET', `/areas/atlantis/boats/day?date=${day(1)}`, undefined, asMe(me),
+    );
+    assert.equal(res.status, 404);
+  });
+});
