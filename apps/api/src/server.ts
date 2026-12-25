@@ -104,7 +104,10 @@ import { debrisReader, fenceOff, publicConfig } from './fence.ts';
 import { boardFeed, type BoardEntry } from '@chivago/core';
 import { monstersInArea } from './monster-service.ts';
 import { reportSighting, routesForArea } from './transit-service.ts';
-import { SEATS_PER_HOLD_MAX, cancelHold, crossingsForArea, holdSeats, holdsFor, type HoldRefusal } from './boat-service.ts';
+import {
+  BOAT_DAYS_AHEAD, SEATS_PER_HOLD_MAX, cancelHold, crossingsForArea, crossingsOnDay,
+  holdSeats, holdsFor, type HoldRefusal,
+} from './boat-service.ts';
 import {
   BoatDeskRefused, boatBookings, boatDesk, boatsWaiting, confirmBooking, decideBoat, saveBoat,
 } from './boat-desk-service.ts';
@@ -2455,6 +2458,40 @@ app.get('/areas/:key/boats', (c) => {
   if (!isAreaKey(key)) return fail(c, 'NOT_FOUND', 'No such area', 404);
   const crossings = crossingsForArea(db, key);
   return ok(c, { crossings, piers: piersIn(key) }, { total: crossings.length });
+});
+
+/**
+ * What sails on ONE named day, for the traveller planning a trip.
+ *
+ * The sibling of the route above, for the other question. That one answers
+ * "what is the next boat"; this one answers "what sails on the 15th", which
+ * is what somebody booking ahead actually asks.
+ *
+ * A date in the past is refused rather than answered with an empty list,
+ * because those two look identical on a screen and only one of them is the
+ * traveller's own typo. The ceiling is the same kind of honesty: past
+ * `BOAT_DAYS_AHEAD` no operator has stated anything, and a far-off date
+ * would come back empty in a way that reads as "no boats" rather than
+ * "nobody has said yet".
+ */
+app.get('/areas/:key/boats/day', (c) => {
+  const key = c.req.param('key');
+  if (!isAreaKey(key)) return fail(c, 'NOT_FOUND', 'No such area', 404);
+
+  const date = c.req.query('date') ?? '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(new Date(`${date}T05:00:00Z`).getTime())) {
+    return fail(c, 'BAD_DATE', 'A date reads YYYY-MM-DD', 400);
+  }
+
+  const now = new Date();
+  const today = islandDay(now);
+  if (date < today) return fail(c, 'DAY_GONE', 'That day has passed', 400);
+
+  const last = islandDay(new Date(now.getTime() + BOAT_DAYS_AHEAD * 86_400_000));
+  if (date > last) return fail(c, 'DAY_TOO_FAR', `Nobody has stated sailings past ${last}`, 400);
+
+  const crossings = crossingsOnDay(db, key, date, now);
+  return ok(c, { date, crossings, piers: piersIn(key) }, { total: crossings.length });
 });
 
 /** This traveller's own held seats, newest first. */

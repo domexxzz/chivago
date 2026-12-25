@@ -4,7 +4,8 @@ import { test, describe } from 'node:test';
 import {
   BOAT_CROSSINGS, BOAT_OPERATORS, BOAT_PIERS, bookability, canHold, crossingsIn,
   isFromTheOperator, isSailingTime, lastSeenMinAgo, nextSailing, piersIn, sailsOn,
-  operatorOf, sayBookability, sayDepartures, sayFare, sayWho, seatsLeft, statedSailings,
+  operatorOf, sailingsOnDay, sayBookability, sayDepartures, sayFare, sayWho, seatsLeft,
+  statedSailings,
   type BoatCrossing, type BoatSailing, type BoatSighting,
   pierName,
 } from './boat.ts';
@@ -440,5 +441,92 @@ describe('what a boat can carry, and whether it is allowed to', () => {
     assert.notEqual(partial.licence.mayCarryCargo, false,
       'not knowing is not the same as not being allowed');
     assert.equal(partial.licence.mayCarryCargo, null);
+  });
+});
+
+/**
+ * A named day's departures, which is what the search screen asks for.
+ *
+ * The screen the owner asked for on 25 December picks a DATE first and then
+ * lists that day's sailings. Everything `nextSailing` is careful about still
+ * holds - only stated times, never a passenger's report - and one more thing
+ * holds on top: a day that is not today has no "already gone".
+ */
+describe("a chosen day's departures", () => {
+  const timetable = crossing({
+    departures: {
+      kind: 'stated',
+      sailings: [
+        sailing({ at: '16:00' }),
+        sailing({ at: '07:00' }),
+        sailing({ at: '11:30', days: ['sat'] }),
+      ],
+    },
+  });
+
+  test('EVERY SAILING THAT DAY, EARLIEST FIRST', () => {
+    const sat = sailingsOnDay(timetable, '2026-12-19');
+    assert.deepEqual(sat.map((s) => s.at), ['07:00', '11:30', '16:00']);
+  });
+
+  test('A SAILING THAT RUNS ON SATURDAYS DOES NOT RUN ON THE MONDAY', () => {
+    const mon = sailingsOnDay(timetable, '2026-12-21');
+    assert.deepEqual(mon.map((s) => s.at), ['07:00', '16:00'], 'the Saturday boat sailed on a Monday');
+  });
+
+  /*
+    The half of this that breaks quietly. Dropping what has gone is right for
+    today and wrong for every other day, and the wrong version still looks
+    fine all morning - it only empties the page for somebody booking ahead in
+    the evening, which is when most people book.
+  */
+  test('TODAY DROPS WHAT HAS ALREADY SAILED; ANOTHER DAY KEEPS IT', () => {
+    const today = sailingsOnDay(timetable, '2026-12-19', noon);
+    assert.deepEqual(today.map((s) => s.at), ['16:00'], 'noon still offered the morning boat');
+
+    const nextSat = sailingsOnDay(timetable, '2026-12-26', noon);
+    assert.deepEqual(
+      nextSat.map((s) => s.at), ['07:00', '11:30', '16:00'],
+      "a later Saturday lost sailings to this Saturday's clock",
+    );
+  });
+
+  test('THE ARRIVAL TIME IS SAID ONLY WHERE SOMEBODY STATED THE CROSSING TIME', () => {
+    const silent = sailingsOnDay(timetable, '2026-12-19');
+    assert.deepEqual(
+      silent.map((s) => [s.arrives, s.minutes]), [[null, null], [null, null], [null, null]],
+      'an arrival time was printed that nobody stated',
+    );
+
+    const stated = sailingsOnDay(
+      crossing({
+        departures: { kind: 'stated', sailings: [sailing({ at: '09:00' })] },
+        crossingMinutes: { value: 45, saidBy: 'operator', readOn: '2026-12-19', source: 'test' },
+      }),
+      '2026-12-19',
+    );
+    assert.deepEqual(stated.map((s) => [s.at, s.arrives, s.minutes]), [['09:00', '09:45', 45]]);
+  });
+
+  test('a late crossing that lands after midnight wraps rather than reading 24:40', () => {
+    const late = sailingsOnDay(
+      crossing({
+        departures: { kind: 'stated', sailings: [sailing({ at: '23:50' })] },
+        crossingMinutes: { value: 50, saidBy: 'operator', readOn: '2026-12-19', source: 'test' },
+      }),
+      '2026-12-19',
+    );
+    assert.equal(late[0]?.arrives, '00:40');
+  });
+
+  test('a crossing nobody published a timetable for offers nothing', () => {
+    const none = crossing({
+      departures: { kind: 'unpublished', asOf: '2026-12-19', source: 'test' },
+    });
+    assert.deepEqual(sailingsOnDay(none, '2026-12-19'), []);
+  });
+
+  test('a date that is not a date offers nothing rather than throwing', () => {
+    assert.deepEqual(sailingsOnDay(timetable, 'tomorrow'), []);
   });
 });

@@ -9,8 +9,9 @@
 import { strings } from '@chivago/core';
 import type { DrawnItem, Lang, LocalPickTapKind, QueueLevel, QueueReading } from '@chivago/core';
 import type {
-  BoatChatMessage, BoatDeskBooking, BoatDeskChat, BoatKind, BoatPay, BoatPier, CharterDirection, CharterRequest,
-  CrossingToday, RegisteredBoat, SeatHold, TravellerBoatChat, TripBundleView,
+  BoatChatMessage, BoatDeskBooking, BoatDeskChat, BoatKind, BoatPay, BoatPier, CrossingOnDay,
+  CrossingToday, RegisteredBoat, SeatHold,
+  TravellerBoatChat, TripBundleView,
 } from '@chivago/core';
 import type { DebrisAccess, DebrisAmount, DebrisKind, DebrisReportView } from '@chivago/core';
 import { Platform } from 'react-native';
@@ -1390,6 +1391,17 @@ export const api = {
   */
   boats: (areaKey: string) =>
     get<{ crossings: CrossingToday[]; piers: BoatPier[] }>(`/areas/${areaKey}/boats`),
+  /**
+   * What sails on ONE named day. The search screen's question.
+   *
+   * `boats` above answers "what is the next boat"; this answers "what sails
+   * on the 15th". A bad or past date comes back as a REFUSAL with a reason,
+   * never an empty day, so the screen can tell a typo from a quiet Tuesday.
+   */
+  boatsOnDay: (areaKey: string, date: string) =>
+    get<{ date: string; crossings: CrossingOnDay[]; piers: BoatPier[] }>(
+      `/areas/${areaKey}/boats/day?date=${encodeURIComponent(date)}`,
+    ),
   /** This traveller's own held seats, newest first. */
   boatHolds: () => get<{ holds: SeatHold[] }>('/boats/holds'),
   holdSeats: (
