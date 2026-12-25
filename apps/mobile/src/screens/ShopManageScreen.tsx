@@ -651,6 +651,14 @@ export function ShopManageScreen({ initialShopId, initialBusinessType, initialBu
         compact={false}
         interactive
         fullScreenControls
+        /*
+          THE PHOTOGRAPH, NOT THE DRAWING. An operator does not know their
+          shop as a coordinate or as a line on a street plan; they know it as
+          the building, the roof, the yard beside it. On the imagery they
+          find it and point at it. Off the web this prop falls through to the
+          flat SVG island, which is already top-down.
+        */
+        satellite2D
         onPickCoordinate={setPickedCoordinates}
         selectedCoordinate={pickedCoordinates}
       />

@@ -619,6 +619,14 @@ export function SamuiMap(props: SamuiMapProps) {
           here={props.here ?? null}
           way={props.way ?? null}
           alternates={props.alternates}
+          /*
+            An operator marking their own shop. On the photograph they can
+            find their own roof, which is the reason the picker asks for
+            this map by name rather than taking whichever one the platform
+            resolves to.
+          */
+          onPickCoordinate={props.onPickCoordinate}
+          selectedCoordinate={props.selectedCoordinate ?? null}
           height={height}
           /*
             The same two the island map is given, and for the same reasons:

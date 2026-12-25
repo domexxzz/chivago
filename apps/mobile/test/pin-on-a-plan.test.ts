@@ -91,11 +91,64 @@ describe('what the map effect does with it', () => {
   });
 });
 
+describe('the photograph, which is what an operator actually points at', () => {
+  const flat = code(read('../src/components/FlatSatelliteMap.tsx'));
+  const chooser = code(read('../src/components/SamuiMap.tsx'));
+
+  test('the satellite map takes the pin', () => {
+    assert.match(flat, /const picking = Boolean\(latest\.current\.onPickCoordinate\)/);
+    assert.match(flat, /latest\.current\.onPickCoordinate\?\.\(point\)/);
+  });
+
+  test('taps on the zoom buttons and the credit are not ground', () => {
+    /*
+      Without this, pressing (+) to look closer at the roof ALSO moves the
+      pin to whatever sits under the button - the one fault that makes a
+      picker feel broken rather than imprecise.
+    */
+    assert.match(flat, /closest\('\.maplibregl-ctrl, \.maplibregl-marker, \.maplibregl-popup'\)\) return;/);
+  });
+
+  test('it still allows rotation normally, and not while taking a pin', () => {
+    /*
+      Turning the sheet to face the way you walk is right when you are
+      reading it and wrong when you are aiming at it. Both halves are
+      checked: a `dragRotate: false` that forgot the reading case would be
+      just as wrong, and would pass a one-sided test.
+    */
+    assert.match(flat, /dragRotate: !picking,/);
+    assert.doesNotMatch(flat, /dragRotate: (true|false),/);
+  });
+
+  test('one pin, moved - not a trail of every place they nearly chose', () => {
+    assert.match(flat, /pin\.setLngLat\(\[point\.lng, point\.lat\]\); return;/);
+  });
+
+  test('re-opening the picker keeps the pin that was already placed', () => {
+    assert.match(flat, /const already = latest\.current\.selectedCoordinate;\s*if \(already\) standAt\(already\);/);
+  });
+
+  test('the map chooser hands the pin to it', () => {
+    assert.match(chooser, /onPickCoordinate=\{props\.onPickCoordinate\}/);
+    assert.match(chooser, /selectedCoordinate=\{props\.selectedCoordinate \?\? null\}/);
+  });
+});
+
 describe('who asks for one', () => {
   const shop = code(read('../src/screens/ShopManageScreen.tsx'));
 
   test('the shop desk is the screen that takes a pin', () => {
     assert.match(shop, /onPickCoordinate=\{setPickedCoordinates\}/);
+  });
+
+  test('it asks for the photograph by name, not whichever map resolves', () => {
+    /*
+      `satellite2D` is checked before every platform branch in SamuiMap, so
+      asking for it is what makes the picker the imagery rather than the
+      drawing. Off the web it falls through to the flat SVG island, which is
+      already top-down - hence the TerrainMap rules above still matter.
+    */
+    assert.match(shop, /satellite2D\s*$/m);
   });
 
   test('the pin it hands back is the one it writes into the form', () => {
