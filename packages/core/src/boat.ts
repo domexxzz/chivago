@@ -492,7 +492,15 @@ export interface DaySailing extends SailingOnDay {
  */
 export interface CrossingOnDay {
   crossing: BoatCrossing;
+  /** What is still ahead. A sailing that has departed is not in here. */
   sailings: DaySailing[];
+  /*
+    How many of this day's sailings have already gone. It exists so an empty
+    day can say WHICH empty it is: nobody has stated a sailing, or today's
+    boats have all left and tomorrow is the question. Those read the same on
+    screen otherwise, and they send the traveller to different places.
+  */
+  gone: number;
   bookability: Bookability;
   /** Absent when nobody has stated a fare. */
   fare?: Bilingual;

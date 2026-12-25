@@ -28,11 +28,11 @@ import React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import {
   islandDateKey, pierName,
-  type Bilingual, type BoatPay, type BoatPier, type CrossingOnDay,
+  type Bilingual, type BoatPay, type BoatPier, type CrossingOnDay, type SeatHold,
 } from '@chivago/core';
 import { api } from '../../api/client.ts';
 import { Body, Heading, Label } from '../../components/Type.tsx';
-import { PayChoice } from './BoatTicket.tsx';
+import { BoatTicket, PayChoice } from './BoatTicket.tsx';
 import { Button } from '../../components/Button.tsx';
 import { color, radius, shadow } from '../../theme/index.ts';
 import { t } from '../../i18n/locale.ts';
@@ -64,6 +64,8 @@ export function BoatSearch({ areaKey, onBack, onToast }: {
 
   const [out, setOut] = React.useState<Found | null>(null);
   const [back, setBack] = React.useState<Found | null>(null);
+  /** The sailing being confirmed. Nothing is held until this screen says so. */
+  const [chosen, setChosen] = React.useState<{ found: Found; on: CrossingOnDay; at: string } | null>(null);
   const [busy, setBusy] = React.useState(false);
 
   const people = adults + kids;
@@ -98,6 +100,36 @@ export function BoatSearch({ areaKey, onBack, onToast }: {
     */
     return { day: res.data.date, refused: null, crossings: res.data.crossings, piers: res.data.piers };
   };
+
+  /*
+    Step three. Choosing a sailing no longer holds it: what it costs and how
+    it gets paid for were decided on a strip of a row the traveller had
+    already scrolled past, and the total was never shown at all. The choice
+    opens this instead, and the hold is taken here, after the money has been
+    read.
+  */
+  if (chosen) {
+    return (
+      <Confirm
+        found={chosen.found}
+        on={chosen.on}
+        at={chosen.at}
+        adults={adults}
+        kids={kids}
+        onToast={onToast}
+        onBack={() => {
+          /*
+            The seat counts behind this screen were read before these seats
+            were taken, so the day is read again on the way out rather than
+            guessed at by subtracting locally.
+          */
+          const day = chosen.found.day;
+          setChosen(null);
+          void lookUp(day).then((f) => { if (f.day === out?.day) setOut(f); else setBack(f); });
+        }}
+      />
+    );
+  }
 
   return (
     <View style={{ gap: 14, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
@@ -153,14 +185,21 @@ export function BoatSearch({ areaKey, onBack, onToast }: {
 
       {out ? (
         <Results
-          found={out} people={people} kids={kids} onToast={onToast}
-          onHeld={() => { void lookUp(out.day).then(setOut); }}
+          found={out} people={people} kids={kids}
+          onChoose={(on, at) => setChosen({ found: out, on, at })}
+          onNextDay={() => {
+            /* Move the chip too, so the form agrees with what is on screen. */
+            const next = dayAfter(out.day);
+            setDate(next);
+            setBusy(true);
+            void lookUp(next).then(setOut).finally(() => setBusy(false));
+          }}
         />
       ) : null}
       {back ? (
         <Results
-          found={back} people={people} kids={kids} onToast={onToast} returning
-          onHeld={() => { void lookUp(back.day).then(setBack); }}
+          found={back} people={people} kids={kids} returning
+          onChoose={(on, at) => setChosen({ found: back, on, at })}
         />
       ) : null}
 
@@ -173,6 +212,16 @@ export function BoatSearch({ areaKey, onBack, onToast }: {
   );
 }
 
+/**
+ * The island day after this one.
+ *
+ * Noon UTC+5 keeps the arithmetic away from both midnights, the same margin
+ * `sailingsOnDay` takes in core.
+ */
+function dayAfter(dateKey: string): string {
+  return islandDateKey(new Date(new Date(`${dateKey}T05:00:00Z`).getTime() + 86_400_000));
+}
+
 interface Found {
   day: string;
   /** The server's reason, when it refused. Never shown as an empty day. */
@@ -181,13 +230,14 @@ interface Found {
   piers: BoatPier[];
 }
 
-function Results({ found, people, kids, onHeld, onToast, returning }: {
+function Results({ found, people, kids, onChoose, onNextDay, returning }: {
   found: Found;
   people: number;
   kids: number;
-  /** Read this day again once seats have been taken off it. */
-  onHeld: () => void;
-  onToast: (message: string) => void;
+  /** Carry a chosen sailing to the confirm step. */
+  onChoose: (on: CrossingOnDay, at: string) => void;
+  /** Move the search to the next day, when today's boats have all gone. */
+  onNextDay?: () => void;
   returning?: boolean;
 }) {
   const heading = returning
@@ -204,6 +254,8 @@ function Results({ found, people, kids, onHeld, onToast, returning }: {
   }
 
   const sailing = found.crossings.filter((c) => c.sailings.length > 0);
+  /* Departures this day had that are now behind us, across every crossing. */
+  const gone = found.crossings.reduce((n, c) => n + c.gone, 0);
 
   return (
     <View style={{ gap: 10 }}>
@@ -219,81 +271,100 @@ function Results({ found, people, kids, onHeld, onToast, returning }: {
       </View>
 
       {sailing.length === 0 ? (
-        <View style={{ borderRadius: 18, padding: 14, backgroundColor: color.neutral100, ...shadow.sm }}>
-          <Body size={14} colour={color.neutral800}>
-            {t({
-              en: 'No operator has stated a sailing on this day. That is what is known, not that no boat runs - ask at the pier.',
-              th: 'ยังไม่มีผู้ประกอบการแจ้งรอบเรือของวันนี้ ไม่ได้แปลว่าไม่มีเรือ แต่แปลว่ายังไม่มีใครแจ้ง สอบถามที่ท่าเรือได้',
-              zh: '当天尚无船家公布班次。这表示无人公布，而非没有船；可到码头询问。',
-            })}
-          </Body>
+        <View style={{ borderRadius: 18, padding: 14, gap: 10, backgroundColor: color.neutral100, ...shadow.sm }}>
+          {/*
+            Two different empty days, and they send the traveller to different
+            places. "The boats have gone" means come back tomorrow; "nobody
+            has stated one" means ask at the pier. Saying the second when the
+            first is true - which is what this screen did after 18:00 - reads
+            as "there is no ferry to Ko Sichang", which is false.
+          */}
+          {gone > 0 ? (
+            <>
+              <Body size={14} colour={color.neutral800}>
+                {t({
+                  en: `Today's boats have all left - ${gone} sailings, the last one gone.`,
+                  th: `เรือของวันนี้ออกครบแล้ว ทั้งหมด ${gone} รอบ`,
+                  zh: `今天的船都已开出，共 ${gone} 班。`,
+                })}
+              </Body>
+              {onNextDay ? (
+                <Button
+                  label="Look at tomorrow" thai="ดูเที่ยวเรือพรุ่งนี้" chinese="查看明天的船班"
+                  variant="secondary"
+                  onPress={onNextDay}
+                />
+              ) : null}
+            </>
+          ) : (
+            <Body size={14} colour={color.neutral800}>
+              {t({
+                en: 'No operator has stated a sailing on this day. That is what is known, not that no boat runs - ask at the pier.',
+                th: 'ยังไม่มีผู้ประกอบการแจ้งรอบเรือของวันนี้ ไม่ได้แปลว่าไม่มีเรือ แต่แปลว่ายังไม่มีใครแจ้ง สอบถามที่ท่าเรือได้',
+                zh: '当天尚无船家公布班次。这表示无人公布，而非没有船；可到码头询问。',
+              })}
+            </Body>
+          )}
         </View>
       ) : null}
 
       {sailing.map((c) => (
         <Route
           key={c.crossing.id} found={found} on={c}
-          kids={kids} people={people} onHeld={onHeld} onToast={onToast}
+          kids={kids} people={people} onChoose={(at) => onChoose(c, at)}
         />
       ))}
     </View>
   );
 }
 
-function Route({ found, on, kids, people, onHeld, onToast }: {
+function Route({ found, on, kids, people, onChoose }: {
   found: Found;
   on: CrossingOnDay;
   kids: number;
   /** Adults and children together: what a hold actually counts. */
   people: number;
-  /** Read the day again, once seats have actually been taken off it. */
-  onHeld: () => void;
-  onToast: (message: string) => void;
+  /** Hand this sailing to the confirm step. Nothing is held from here. */
+  onChoose: (at: string) => void;
 }) {
   const from = found.piers.find((p) => p.id === on.crossing.fromPierId);
   const to = found.piers.find((p) => p.id === on.crossing.toPierId);
   const fare = on.crossing.fare?.value ?? null;
-
-  /** How this traveller will pay, when the boat takes more than one way. */
-  const [pay, setPay] = React.useState<BoatPay>(on.boat?.pays[0] ?? 'cash');
-  /** The sailing a request is in flight for, so only its own button spins. */
-  const [working, setWorking] = React.useState<string | null>(null);
   /*
-    The server's last word, PER SAILING and kept on the page rather than
-    flashed in a toast. Most of what comes back here is not a failure - "you
-    already hold seats on that sailing" is the server telling the traveller
-    something true - so it reads as a line under the sailing it is about.
-  */
-  const [said, setSaid] = React.useState<Record<string, Bilingual>>({});
-  /** Sailings this traveller now holds seats on, so the button stops offering. */
-  const [held, setHeld] = React.useState<string[]>([]);
+    Facts that belong to the CROSSING, not to the sailing: how long it takes,
+    what it costs, whether seats are counted. They used to be reprinted under
+    every departure, so a day with twelve sailings said "45 minutes" twelve
+    times and the times themselves - the only thing that differed - were
+    buried. They are stated once up here now.
 
-  const askFor = async (at: string) => {
-    setWorking(at);
-    const res = await api.holdSeats(
-      on.crossing.id, found.day, at, people,
-      /* A boat that registered itself must be told how it will be paid. */
-      on.boat ? pay : undefined,
-    );
-    setWorking(null);
-    if (!res.ok) { onToast(res.serverMessage ?? res.error); return; }
-    /*
-      `says` arrives whether or not a hold was made, and is the sentence that
-      carries "pay at the pier". A refusal has `hold: null` and still says
-      why, so both are shown the same way.
-    */
-    setSaid((s) => ({ ...s, [at]: res.data.says }));
-    if (res.data.hold) {
-      setHeld((h) => [...h, at]);
-      /*
-        The seat counts on screen were read before these seats were taken.
-        Leaving them would show a figure that is no longer true of any
-        sailing on the page, so the day is read again rather than guessed at
-        by subtracting locally.
-      */
-      onHeld();
+    The duration is only lifted when every sailing agrees on it. The type
+    allows them to differ, and a single figure over a list that disagrees
+    would be a lie told for tidiness.
+  */
+  const everyMinute = on.sailings.map((s) => s.minutes);
+  const sharedMinutes = everyMinute.length > 0 && everyMinute.every((m) => m === everyMinute[0])
+    ? everyMinute[0]
+    : null;
+  const uncounted = on.sailings.length > 0 && on.sailings.every((s) => s.seatsLeft === null);
+
+  const facts: string[] = [];
+  if (sharedMinutes !== null) {
+    facts.push(t({
+      en: `${sharedMinutes} minutes`, th: `ใช้เวลา ${sharedMinutes} นาที`, zh: `约 ${sharedMinutes} 分钟`,
+    }));
+  }
+  if (fare) {
+    facts.push(t({
+      en: `฿${fare.adultThb} per adult`,
+      th: `ผู้ใหญ่ ${fare.adultThb} บาท`,
+      zh: `成人 ฿${fare.adultThb}`,
+    }));
+    if (kids > 0 && fare.childThb !== null) {
+      facts.push(t({
+        en: `฿${fare.childThb} per child`, th: `เด็ก ${fare.childThb} บาท`, zh: `儿童 ฿${fare.childThb}`,
+      }));
     }
-  };
+  }
 
   return (
     <View style={{ borderRadius: 18, padding: 14, gap: 10, backgroundColor: color.neutral100, ...shadow.sm }}>
@@ -304,125 +375,94 @@ function Route({ found, on, kids, people, onHeld, onToast }: {
         {on.boat?.name ? (
           <Body size={13} colour={color.neutral700}>{on.boat.name}</Body>
         ) : null}
+        {facts.length > 0 ? (
+          <Body size={13} colour={color.neutral800}>{facts.join(' · ')}</Body>
+        ) : null}
       </View>
+
+      {/*
+        The things nobody has stated. They are warnings, not details, so they
+        sit apart from the facts line rather than being punctuated into it.
+      */}
+      {sharedMinutes === null && on.sailings.length > 0 ? (
+        <Body size={13} colour={color.neutral700}>
+          {t({
+            en: 'Nobody has stated how long the crossing takes.',
+            th: 'ยังไม่มีใครแจ้งว่าข้ามฟากใช้เวลาเท่าไร',
+            zh: '尚无人公布航程需时多久。',
+          })}
+        </Body>
+      ) : null}
+      {!fare ? (
+        <Body size={13} colour={color.neutral700}>
+          {t({
+            en: 'No fare has been stated for this crossing.',
+            th: 'ยังไม่มีใครแจ้งค่าโดยสารของเส้นทางนี้',
+            zh: '本航线尚未公布票价。',
+          })}
+        </Body>
+      ) : null}
+      {kids > 0 && fare && fare.childThb === null ? (
+        <Body size={13} colour={color.neutral700}>
+          {t({
+            en: 'No child fare has been stated - ask the boat at the pier.',
+            th: 'ยังไม่ได้แจ้งราคาเด็ก สอบถามกับเรือที่ท่าได้',
+            zh: '尚未公布儿童票价，请在码头向船家询问。',
+          })}
+        </Body>
+      ) : null}
+      {uncounted ? (
+        <Body size={13} colour={color.neutral700}>
+          {t({
+            en: 'Seats are not counted on this boat - ask at the pier.',
+            th: 'เรือลำนี้ยังไม่ได้แจ้งจำนวนที่นั่ง สอบถามที่ท่าเรือได้',
+            zh: '本船未公布座位数，请到码头询问。',
+          })}
+        </Body>
+      ) : null}
 
       {on.sailings.map((s) => (
         <View
           key={s.at}
           style={{
             borderRadius: radius.sm, borderWidth: 1, borderColor: color.neutral300,
-            backgroundColor: color.bg, padding: 12, gap: 4,
+            backgroundColor: color.bg, paddingVertical: 10, paddingHorizontal: 12, gap: 6,
           }}
         >
-          <Heading size={18} colour={color.neutral900}>
-            {s.arrives ? `${s.at} → ${s.arrives}` : s.at}
-          </Heading>
-
-          {s.minutes === null ? (
-            <Body size={13} colour={color.neutral700}>
-              {t({
-                en: 'Nobody has stated how long the crossing takes.',
-                th: 'ยังไม่มีใครแจ้งว่าข้ามฟากใช้เวลาเท่าไร',
-                zh: '尚无人公布航程需时多久。',
-              })}
-            </Body>
-          ) : (
-            <Body size={13} colour={color.neutral700}>
-              {t({
-                en: `${s.minutes} minutes`, th: `ใช้เวลา ${s.minutes} นาที`, zh: `约 ${s.minutes} 分钟`,
-              })}
-            </Body>
-          )}
-
-          <Seats left={s.seatsLeft} />
-
-          {fare ? (
-            <Body size={13} colour={color.neutral800}>
-              {t({
-                en: `฿${fare.adultThb} per adult`,
-                th: `ผู้ใหญ่ท่านละ ${fare.adultThb} บาท`,
-                zh: `成人每位 ฿${fare.adultThb}`,
-              })}
-            </Body>
-          ) : (
-            <Body size={13} colour={color.neutral700}>
-              {t({
-                en: 'No fare has been stated for this crossing.',
-                th: 'ยังไม่มีใครแจ้งค่าโดยสารของเส้นทางนี้',
-                zh: '本航线尚未公布票价。',
-              })}
-            </Body>
-          )}
-
           {/*
-            The child line only appears when there IS a child aboard, and it
-            says the fare is unstated rather than applying the adult one.
+            One line per departure: the time, what is left, and the way to take
+            it. `flexWrap` lets the button drop under the time on a narrow
+            phone rather than squeezing the clock.
           */}
-          {kids > 0 && fare && fare.childThb === null ? (
-            <Body size={13} colour={color.neutral700}>
-              {t({
-                en: 'No child fare has been stated - ask the boat at the pier.',
-                th: 'ยังไม่ได้แจ้งราคาเด็ก สอบถามกับเรือที่ท่าได้',
-                zh: '尚未公布儿童票价，请在码头向船家询问。',
-              })}
-            </Body>
-          ) : null}
-          {kids > 0 && fare && fare.childThb !== null ? (
-            <Body size={13} colour={color.neutral800}>
-              {t({
-                en: `฿${fare.childThb} per child`,
-                th: `เด็กท่านละ ${fare.childThb} บาท`,
-                zh: `儿童每位 ฿${fare.childThb}`,
-              })}
-            </Body>
-          ) : null}
+          <View
+            style={{
+              flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
+              justifyContent: 'space-between', gap: 8,
+            }}
+          >
+            <View style={{ gap: 2 }}>
+              <Heading size={18} colour={color.neutral900}>
+                {s.arrives ? `${s.at} → ${s.arrives}` : s.at}
+              </Heading>
+              {/* Only what this one sailing says. The boat-wide note is above. */}
+              {uncounted ? null : <Seats left={s.seatsLeft} />}
+            </View>
+
+            {s.seatsLeft === 0 ? null : (
+              <Button
+                label="Take this" thai="เลือกเที่ยวนี้" chinese="选择本班次"
+                height={40}
+                icon={null}
+                style={{ flexGrow: 0, paddingHorizontal: 18 }}
+                accessibilityLabel={`Take the ${s.at} sailing for ${people} ${people === 1 ? 'seat' : 'seats'}`}
+                onPress={() => onChoose(s.at)}
+              />
+            )}
+          </View>
 
           {s.note ? <Body size={13} colour={color.neutral700}>{t(s.note)}</Body> : null}
-
-          {/*
-            A sailing with no seats left offers no button at all. A button
-            that can only ever be refused is worse than no button: it reads
-            as "try again" to somebody who should be looking at the 10:00.
-          */}
-          {s.seatsLeft === 0 ? null : held.includes(s.at) ? (
-            <Body size={13} colour={color.brandDeep}>
-              {t({
-                en: 'You have asked for seats on this sailing.',
-                th: 'คุณขอที่นั่งของรอบนี้ไว้แล้ว',
-                zh: '您已申请本班次的座位。',
-              })}
-            </Body>
-          ) : (
-            <Button
-              label={`Take this sailing · ${people} ${people === 1 ? 'seat' : 'seats'}`}
-              thai={`เลือกเที่ยวนี้ · ${people} ที่นั่ง`}
-              chinese={`选择本班次 · ${people} 个座位`}
-              busy={working === s.at}
-              onPress={() => { void askFor(s.at); }}
-            />
-          )}
-
-          {/*
-            The server's own sentence, under the sailing it is about. It is
-            where "pay the boat at the pier" is written, so the screen renders
-            it rather than composing its own version.
-          */}
-          {said[s.at] ? (
-            <Body size={13} colour={color.neutral800}>{t(said[s.at]!)}</Body>
-          ) : null}
         </View>
       ))}
-
-      {/* Only when this boat takes more than one way; PayChoice draws nothing otherwise. */}
-      {on.boat ? <PayChoice pays={on.boat.pays} value={pay} onChange={setPay} /> : null}
-
-      <Body size={13} colour={color.neutral700}>
-        {t({
-          en: 'Asking holds seats; it does not pay for them. ChivarGo never takes the money - you pay the boat.',
-          th: 'การขอที่นั่งเป็นการกันที่ไว้ ยังไม่ใช่การจ่ายเงิน ChivarGo ไม่ได้รับเงิน คุณจ่ายให้เรือเอง',
-          zh: '申请只是保留座位，并非付款。ChivarGo 不经手款项，您直接付给船家。',
-        })}
-      </Body>
     </View>
   );
 }
@@ -592,5 +632,168 @@ function Step({ label, sign, disabled, onPress }: {
     >
       <Heading size={18} colour={color.neutral900}>{sign}</Heading>
     </Pressable>
+  );
+}
+
+/**
+ * Step three: what this comes to, and how the boat gets paid.
+ *
+ * Drawn from the mockup of 25 December, with one deliberate departure. The
+ * mockup offers "ชำระออนไลน์ (บัตรเครดิต/เดบิต)" and a PromptPay QR beside
+ * it, and ChivarGo has neither: there is no payment gateway, the app takes
+ * no money, and the project's own rules forbid opening one without a
+ * configured gateway. So the money section says how the traveller will pay
+ * THE BOAT - cash at the pier, or PromptPay to the boat's own number, which
+ * is what the rest of this app already does. The QR here is the boarding
+ * ticket the seller scans, not a receipt for a payment nobody took.
+ */
+function Confirm({ found, on, at, adults, kids, onBack, onToast }: {
+  found: Found;
+  on: CrossingOnDay;
+  at: string;
+  adults: number;
+  kids: number;
+  onBack: () => void;
+  onToast: (message: string) => void;
+}) {
+  const people = adults + kids;
+  const from = found.piers.find((p) => p.id === on.crossing.fromPierId);
+  const to = found.piers.find((p) => p.id === on.crossing.toPierId);
+  const fare = on.crossing.fare?.value ?? null;
+  const sail = on.sailings.find((s) => s.at === at) ?? null;
+
+  const [pay, setPay] = React.useState<BoatPay>(on.boat?.pays[0] ?? 'cash');
+  const [busy, setBusy] = React.useState(false);
+  const [said, setSaid] = React.useState<Bilingual | null>(null);
+  const [hold, setHold] = React.useState<SeatHold | null>(null);
+
+  /*
+    A total is only shown when every head aboard has a stated price. A child
+    with no stated fare makes the sum unknowable, and adding the adult fare
+    for them, or quietly leaving them out, would both put a number on this
+    screen that the traveller could be asked to pay against.
+  */
+  const childUnpriced = kids > 0 && (!fare || fare.childThb === null);
+  const total = fare && !childUnpriced
+    ? fare.adultThb * adults + (fare.childThb ?? 0) * kids
+    : null;
+
+  const confirm = async () => {
+    setBusy(true);
+    const res = await api.holdSeats(
+      on.crossing.id, found.day, at, people,
+      /* A boat that registered itself must be told how it will be paid. */
+      on.boat ? pay : undefined,
+    );
+    setBusy(false);
+    if (!res.ok) { onToast(res.serverMessage ?? res.error); return; }
+    setSaid(res.data.says);
+    if (res.data.hold) setHold(res.data.hold);
+  };
+
+  const row = (label: Bilingual, value: string) => (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+      <Body size={13} colour={color.neutral700}>{t(label)}</Body>
+      <Body size={13} colour={color.neutral900}>{value}</Body>
+    </View>
+  );
+
+  return (
+    <View style={{ gap: 14, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
+      <Heading size={22} colour={color.neutral900}>
+        {t({ en: 'Confirm your seats', th: 'ยืนยันการจอง', zh: '确认订座' })}
+      </Heading>
+
+      <View style={{ borderRadius: 18, padding: 14, gap: 8, backgroundColor: color.neutral100, ...shadow.sm }}>
+        <Label>{t({ en: 'Your trip', th: 'สรุปการเดินทาง', zh: '行程摘要' })}</Label>
+        {row(
+          { en: 'Route', th: 'เส้นทาง', zh: '航线' },
+          from && to ? `${t(pierName(from))} → ${t(pierName(to))}` : on.crossing.id,
+        )}
+        {row({ en: 'Date', th: 'วันเดินทาง', zh: '出行日期' }, found.day)}
+        {row(
+          { en: 'Time', th: 'เวลาเรือ', zh: '船班时间' },
+          sail?.arrives ? `${at} → ${sail.arrives}` : at,
+        )}
+        {sail?.minutes !== null && sail?.minutes !== undefined
+          ? row(
+              { en: 'Crossing', th: 'ใช้เวลา', zh: '航程' },
+              t({ en: `${sail.minutes} minutes`, th: `${sail.minutes} นาที`, zh: `${sail.minutes} 分钟` }),
+            )
+          : null}
+        {row(
+          { en: 'Adults', th: 'ผู้ใหญ่', zh: '成人' },
+          t({ en: `${adults}`, th: `${adults} คน`, zh: `${adults} 人` }),
+        )}
+        {kids > 0
+          ? row({ en: 'Children', th: 'เด็ก', zh: '儿童' }, t({ en: `${kids}`, th: `${kids} คน`, zh: `${kids} 人` }))
+          : null}
+      </View>
+
+      <View style={{ borderRadius: 18, padding: 14, gap: 10, backgroundColor: color.neutral100, ...shadow.sm }}>
+        <Label>{t({ en: 'What it costs', th: 'ค่าโดยสาร', zh: '票价' })}</Label>
+        {total !== null ? (
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+            <Body size={14} colour={color.neutral800}>
+              {t({ en: 'Total', th: 'ราคารวม', zh: '合计' })}
+            </Body>
+            <Heading size={22} colour={color.brandDeep}>
+              {t({ en: `฿${total}`, th: `${total} บาท`, zh: `฿${total}` })}
+            </Heading>
+          </View>
+        ) : (
+          <Body size={13} colour={color.neutral700}>
+            {childUnpriced && fare
+              ? t({
+                  en: 'No child fare has been stated, so the total cannot be worked out here - ask the boat at the pier.',
+                  th: 'ยังไม่ได้แจ้งราคาเด็ก จึงคิดราคารวมให้ไม่ได้ สอบถามกับเรือที่ท่า',
+                  zh: '尚未公布儿童票价，无法在此计算合计，请在码头向船家询问。',
+                })
+              : t({
+                  en: 'No fare has been stated for this crossing - ask the boat at the pier.',
+                  th: 'ยังไม่มีใครแจ้งค่าโดยสารของเส้นทางนี้ สอบถามกับเรือที่ท่า',
+                  zh: '本航线尚未公布票价，请在码头向船家询问。',
+                })}
+          </Body>
+        )}
+
+        {/* Only when this boat takes more than one way; PayChoice draws nothing otherwise. */}
+        {on.boat ? <PayChoice pays={on.boat.pays} value={pay} onChange={setPay} /> : null}
+
+        <Body size={13} colour={color.neutral700}>
+          {t({
+            en: 'ChivarGo never takes the money - you pay the boat. Confirming holds the seats; it does not pay for them.',
+            th: 'ChivarGo ไม่ได้รับเงิน คุณจ่ายให้เรือเอง การยืนยันเป็นการกันที่นั่งไว้ ยังไม่ใช่การจ่ายเงิน',
+            zh: 'ChivarGo 不经手款项，您直接付给船家。确认只是保留座位，并非付款。',
+          })}
+        </Body>
+      </View>
+
+      {/*
+        The server's own sentence. It is where "pay at the pier" is written,
+        and a refusal arrives the same way with no hold beside it, so both
+        are rendered here rather than rephrased.
+      */}
+      {said ? (
+        <View style={{ borderRadius: 18, padding: 14, backgroundColor: color.brandSoft }}>
+          <Body size={14} colour={color.brandDeep}>{t(said)}</Body>
+        </View>
+      ) : null}
+
+      {/* The boarding ticket and its QR, once seats are actually held. */}
+      {hold ? <BoatTicket held={hold} /> : (
+        <Button
+          label="Confirm these seats" thai="ยืนยันการจอง" chinese="确认订座"
+          busy={busy}
+          onPress={() => { void confirm(); }}
+        />
+      )}
+
+      <Button
+        label="Back to the sailings" thai="กลับไปเลือกเที่ยวเรือ" chinese="返回选择船班"
+        variant="secondary"
+        onPress={onBack}
+      />
+    </View>
   );
 }
