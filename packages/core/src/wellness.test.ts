@@ -30,13 +30,13 @@ describe('Chiva Balance', () => {
     assert.ok(b.note!.th.length > 8, 'the reason must reach a Thai reader too');
   });
 
-  test('every component says whether it was measured or self-reported', () => {
-    // Four of these come from what happened and one from what someone said.
+  test('every component says whether it was measured, self-reported or estimated', () => {
+    // Three of these come from what happened, one from what someone said, and one from a seeded figure.
     // A wellbeing number that hides which is which should not be trusted.
     const b = chivaBalance(input({ moods: [mood('steady')] }));
     assert.ok(b.components.length >= 4);
     for (const c of b.components) {
-      assert.ok(c.source === 'measured' || c.source === 'self-reported');
+      assert.ok(['measured', 'self-reported', 'estimated'].includes(c.source));
       assert.ok(c.display.length > 0, `${c.key} shows no raw value`);
       assert.ok(c.label.th.length > 2);
     }
@@ -73,6 +73,12 @@ describe('Chiva Balance', () => {
       ],
     })).total!;
     assert.ok(rough < clean - 15, `${rough} vs ${clean}`);
+  });
+
+  test('how crowded the places were is an estimate, and says so', () => {
+    const quiet = chivaBalance(input()).components.find((c) => c.key === 'quiet')!;
+    assert.equal(quiet.source, 'estimated', 'a seeded number was printed as MEASURED');
+    assert.doesNotMatch(quiet.display, /\d/, 'a guess was given to a decimal place');
   });
 
   test('walking is a band, not a ladder', () => {

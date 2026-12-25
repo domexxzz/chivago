@@ -15,7 +15,9 @@
 import React from 'react';
 import { Linking, Pressable, View } from 'react-native';
 import { Phone } from 'lucide-react-native';
-import { SUPPORT_LINE, gentleStepsFor, type MoodKey, type RechargeCandidate } from '@chivago/core';
+import {
+  CROWD_WINDOW_MINUTES, SUPPORT_LINE, checkinsLine, gentleStepsFor, type MoodKey, type RechargeCandidate,
+} from '@chivago/core';
 import { color, gutter, layout, radius } from '../theme/index.ts';
 import { Body, Heading, Label } from './Type.tsx';
 import { t } from '../i18n/locale.ts';
@@ -71,22 +73,21 @@ export function GentleSteps({
         <Pressable
           onPress={() => onOpenPlace?.(recharge.id)}
           accessibilityRole="button"
-          accessibilityLabel={`${t({ en: 'Somewhere quiet', th: 'ที่เงียบๆ', zh: '安静的地方' })}: ${t(recharge.name)}`}
+          accessibilityLabel={`${t({ en: 'Fewest check-ins in the last hour', th: 'เช็กอินน้อยที่สุดในชั่วโมงที่ผ่านมา', zh: '最近一小时签到最少' })}: ${t(recharge.name)}`}
           style={{
             marginTop: 16, paddingTop: 14,
             borderTopWidth: layout.ruleHair, borderTopColor: color.neutral300,
           }}
         >
           <Label size={9} tracking={0.12} colour={color.brand}>
-            {t({ en: 'Quietest place we measured', th: 'ที่ที่เงียบที่สุดเท่าที่วัดไว้', zh: '我们测量过最安静的地方' })}
+            {t({ en: 'Fewest check-ins in the last hour', th: 'เช็กอินน้อยที่สุดในชั่วโมงที่ผ่านมา', zh: '最近一小时签到最少' })}
           </Label>
           <Heading size={14} style={{ marginTop: 3 }}>{t(recharge.name)}</Heading>
           <Body size={13} colour={color.neutral600} style={{ marginTop: 2 }}>
-            {t({
-              en: `${recharge.crowd} people seen in the last hour${recharge.aqi === null ? '' : ` · air ${recharge.aqi}`}`,
-              th: `เห็นคน ${recharge.crowd} คนในชั่วโมงที่ผ่านมา${recharge.aqi === null ? '' : ` · อากาศ ${recharge.aqi}`}`,
-              zh: `过去一小时内看到 ${recharge.crowd} 人${recharge.aqi === null ? '' : ` · 空气 ${recharge.aqi}`}`,
-            })}
+            {[
+              t(checkinsLine({ checkinsLastHour: recharge.crowd, windowMinutes: CROWD_WINDOW_MINUTES, countedAt: '' })),
+              recharge.aqi === null ? null : t({ en: `air ${recharge.aqi}`, th: `อากาศ ${recharge.aqi}`, zh: `空气 ${recharge.aqi}` }),
+            ].filter(Boolean).join(' · ')}
           </Body>
         </Pressable>
       ) : null}

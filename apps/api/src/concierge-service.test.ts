@@ -73,15 +73,59 @@ describe('hybrid concierge data integration', () => {
     db.close();
   });
 
-  test('labels crowd estimates and last-hour check-ins instead of presenting a live headcount', async () => {
+  /** That many different people: the hour counts people, not taps. */
+  const checkIn = (db: ReturnType<typeof fixtureDb>, placeId: string, people: number) => {
+    const at = new Date(Date.now() - 60_000).toISOString();
+    for (let i = 0; i < people; i += 1) {
+      const who = `${placeId}-${i}`;
+      db.prepare('INSERT INTO users(id,display_name,created_at) VALUES(?,?,?)').run(who, 'Visitor', at);
+      db.prepare(
+        `INSERT INTO ledger (id, user_id, label, occurred_at, host, amount, currency, exp, kind, source_ref)
+         VALUES (?,?,'Check-in',?, 'ChivaGo · self check-in', 20, 'trip', 20, 'checkin', ?)`,
+      ).run(`c-${who}`, who, at, `checkin:${placeId}:${who}:2026-12-26`);
+    }
+  };
+
+  test('A CROWD ANSWER IS THE CHECK-INS COUNTED, AND NEVER THE SEEDED DENSITY', async () => {
+    const db = fixtureDb();
+    // The seed calls the museum the emptiest of these. The check-ins say it is the palace.
+    for (const place of SEED_PLACES.filter((p) => p.id.startsWith('sc-'))) checkIn(db, place.id, place.id === 'sc-palace' ? 2 : 5);
+    for (const question of ['ที่ไหนคนน้อย', 'Which place is not crowded?', '哪里人少？']) {
+      const result = await ask(db, question);
+      assert.equal(result.analysis.intent, 'CROWD');
+      const said = JSON.stringify([result.reply, result.recommendations, result.evidence]);
+      assert.doesNotMatch(said, /100 m|100 ตร|100 平方米|survey|สำรวจ|调查|ค่าประเมิน|estimated density|estimateLabel/i, question);
+      assert.equal(result.reply.suggestions[0]!.placeId, 'sc-palace', 'the fewest check-ins was not offered first');
+      assert.match(result.reply.suggestions[0]!.because.th, /2 คน/);
+      assert.match(JSON.stringify(result.recommendations), /do not check in are not counted/);
+    }
+    db.close();
+  });
+
+  test('gives the model no density to repeat', async () => {
+    const db = fixtureDb();
+    let sent = '';
+    await ask(db, 'ที่ไหนคนน้อย', null, {
+      groq: groqConciergeConfig({ CHIVAGO_GROQ: 'on', GROQ_API_KEY: 'test-key', GROQ_RETRIES: '0' }),
+      fetchImpl: async (_url, init) => {
+        sent += String(init?.body);
+        return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ text: 'ดูจำนวนเช็กอินบนการ์ดครับ' }) } }] }), { status: 200 });
+      },
+    });
+    assert.ok(sent.includes('chivagoCheckinsLastHour'), 'the model was not asked, so this proves nothing');
+    assert.doesNotMatch(sent, /crowdEstimate|densityPer100m2|estimated crowd density/);
+    db.close();
+  });
+
+  test('says that check-ins are not everybody who is there', async () => {
     const db = fixtureDb();
     const result = await ask(db, 'ที่ไหนคนน้อย');
     assert.equal(result.analysis.intent, 'CROWD');
-    assert.equal(result.evidence.find((item) => item.kind === 'crowd')?.validity, 'estimated');
-    assert.ok(result.reply.suggestions.every((item) => item.crowd?.provenance === 'live-checkins-plus-estimate'));
+    assert.equal(result.evidence.find((item) => item.kind === 'crowd')?.validity, 'live');
+    assert.ok(result.reply.suggestions.every((item) => item.crowd?.provenance === 'live-checkins'));
     assert.ok(result.reply.suggestions.every((item) => item.healthyScore === undefined));
     assert.ok(result.recommendations, 'crowd comparison fell back to legacy health cards');
-    assert.match(result.reply.text, /ไม่ใช่จำนวนคนทั้งหมด/);
+    assert.match(result.reply.text, /ไม่รู้จำนวนคนที่ไม่ได้เช็กอิน/);
     db.close();
   });
 
@@ -258,7 +302,7 @@ describe('hybrid concierge data integration', () => {
     assert.equal(crowd.analysis.entities.quiet, true);
     assert.ok(crowd.recommendations);
     assert.ok(crowd.reply.suggestions.every((item) => item.healthyScore === undefined));
-    assert.equal(crowd.evidence.find((item) => item.kind === 'crowd')?.validity, 'estimated');
+    assert.equal(crowd.evidence.find((item) => item.kind === 'crowd')?.validity, 'live');
 
     const more = await ask(db, 'ขออีก 3 ที่', initial.conversationId);
     assert.equal(more.analysis.entities.showMore, true);

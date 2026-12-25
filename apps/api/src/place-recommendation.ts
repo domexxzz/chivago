@@ -8,6 +8,7 @@
  */
 
 import {
+  checkinsLine,
   type Bilingual,
   type ConversationContext,
   type PlaceRecommendation,
@@ -124,7 +125,7 @@ const adjustedWeights = (analysis: TravelAnalysis): Weights => {
 
 const lastUpdatedAt = (place: ScoredPlace): string | null => {
   const values = Object.values(place.readings ?? {})
-    .filter((reading) => reading && !/(seeded survey|place fallback)/i.test(reading.source))
+    .filter((reading) => reading && !/(seeded estimate|place fallback)/i.test(reading.source))
     .map((reading) => reading?.observedAt)
     .filter((value): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value)));
   if (values.length === 0) return null;
@@ -152,15 +153,7 @@ const reasonFor = (
   analysis: TravelAnalysis,
   distance: number | null,
 ): Bilingual => {
-  if (analysis.intent === 'CROWD' || analysis.entities.quiet) {
-    const estimate = place.metrics.crowdDensity.toFixed(1);
-    const checkins = place.crowd?.checkinsLastHour ?? 0;
-    return {
-      en: `Survey estimate ${estimate} people/100 m² · ${checkins} ChivaGo check-ins in the last hour`,
-      th: `ค่าประเมินจากการสำรวจ ${estimate} คน/100 ตร.ม. · เช็กอิน ChivaGo ${checkins} ครั้งในชั่วโมงล่าสุด`,
-      zh: `调查估算每 100 平方米 ${estimate} 人 · 最近一小时 ${checkins} 次 ChivaGo 签到`,
-    };
-  }
+  if (analysis.intent === 'CROWD' || analysis.entities.quiet) return checkinsLine(place.crowd);
   if ((analysis.entities.nearMe || analysis.entities.closest) && distance !== null) return {
     en: `${distance.toFixed(1)} km from the permitted location`,
     th: `ห่างจากตำแหน่งที่อนุญาต ${distance.toFixed(1)} กม.`,
@@ -239,10 +232,11 @@ export function recommendPlaces(input: RecommendationInput): RecommendationOutpu
     th: 'ไม่ได้รับตำแหน่ง จึงยังไม่ใช้ระยะทางในการจัดอันดับ',
     zh: '未获得位置权限，因此排序未使用距离。',
   });
-  if (analysis.entities.quiet) limitations.push({
-    en: 'Crowd density is a labelled survey estimate; last-hour check-ins are shown separately.',
-    th: 'ความหนาแน่นเป็นค่าประเมินจากการสำรวจ ส่วนเช็กอินหนึ่งชั่วโมงล่าสุดแสดงแยกต่างหาก',
-    zh: '人流密度是标注的调查估算值；最近一小时签到数会单独显示。',
+  const crowdRequested = analysis.intent === 'CROWD' || analysis.entities.quiet;
+  if (crowdRequested) limitations.push({
+    en: 'Mainly places with the fewest ChivarGo check-ins in the last hour, with a mix of place types. People who do not check in are not counted.',
+    th: 'เลือกที่ที่มีเช็กอินใน ChivarGo น้อยในชั่วโมงที่ผ่านมาเป็นหลัก และคละประเภทสถานที่ แอปไม่รู้จำนวนคนที่ไม่ได้เช็กอิน',
+    zh: '主要按最近一小时 ChivarGo 签到最少的地点推荐，并兼顾不同类型。未签到的人不计算在内。',
   });
 
   // Refining the current results (nature, quiet, family, nearest) is allowed
@@ -257,10 +251,7 @@ export function recommendPlaces(input: RecommendationInput): RecommendationOutpu
   const maxDistance = distances.length ? Math.max(...distances) : 0;
   const maxReviewCount = Math.max(0, ...eligible.map((place) => place.reviews.count));
   const maxCheckins = Math.max(0, ...eligible.map((place) => place.crowd?.checkinsLastHour ?? 0));
-  const minCrowd = Math.min(...eligible.map((place) => place.metrics.crowdDensity));
-  const maxCrowd = Math.max(...eligible.map((place) => place.metrics.crowdDensity));
   const weights = adjustedWeights(analysis);
-  const crowdRequested = analysis.intent === 'CROWD' || analysis.entities.quiet;
   const preferenceRequested = Boolean(category || analysis.entities.familyFriendly || crowdRequested || analysis.intent === 'RESTAURANT' || analysis.intent === 'ACCOMMODATION');
 
   const candidates: Candidate[] = eligible.map((place, index) => {
@@ -273,7 +264,7 @@ export function recommendPlaces(input: RecommendationInput): RecommendationOutpu
       distance,
       signals: {
         preference: crowdRequested
-          ? (maxCrowd === minCrowd ? 100 : clamp(100 * (1 - (place.metrics.crowdDensity - minCrowd) / (maxCrowd - minCrowd))))
+          ? (maxCheckins === 0 ? 100 : clamp(100 * (1 - (place.crowd?.checkinsLastHour ?? maxCheckins) / maxCheckins)))
           : preferenceRequested ? 100 : 70,
         distance: distance === null ? null : maxDistance === 0 ? 100 : clamp(100 * (1 - distance / maxDistance)),
         reviews: place.reviews.average === null ? null : clamp(place.reviews.average / 5 * 100),

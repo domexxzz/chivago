@@ -29,15 +29,21 @@ import { t } from '../i18n/locale.ts';
 import { RiseRows } from '../components/motion/RiseIn.tsx';
 import { formatInteger } from '../i18n/format.ts';
 
+/** Under the balance figure that comes from the seeded density rather than from anybody's day. */
+const NOBODY_COUNTED = {
+  en: 'Nobody counted people at these places',
+  th: 'ไม่ได้นับคนจริงในที่ที่คุณไป',
+  zh: '这些地点并未实际统计人数',
+};
+
 /**
  * The places, as the recharge chooser wants them.
  *
- * Only what was actually measured travels across: the crowd count the place
- * reported and its AQI. A place with no crowd row has not been counted rather
- * than been found empty, so it goes over as zero and loses on distance, and
- * `rechargeFrom` throws out anything whose air nobody read.
+ * Only what was actually counted travels across: the check-ins the place
+ * reported and its AQI. A place with no count has not been found empty, so it
+ * is left out, and `rechargeFrom` throws out anything whose air nobody read.
  */
-const asCandidates = (places: ScoredPlace[]): RechargeCandidate[] => places.map((p) => ({
+const asCandidates = (places: ScoredPlace[]): RechargeCandidate[] => places.filter((p) => p.crowd).map((p) => ({
   id: p.id,
   name: p.name,
   layer: p.layer,
@@ -430,12 +436,14 @@ function BalanceBlock({
                     </Heading>
                   </View>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 3 }}>
-                    <Body size={13} colour={color.neutral600}>{c.display}</Body>
+                    <Body size={13} colour={color.neutral600} style={{ flex: 1, minWidth: 0 }}>{c.source === 'estimated' ? t(NOBODY_COUNTED) : c.display}</Body>
                     {/* The provenance, always shown. */}
                     <Label size={9} tracking={0.1} colour={color.neutral500}>
                       {c.source === 'measured'
                         ? t({ en: 'MEASURED', th: 'วัดจริง', zh: '实测' })
-                        : t({ en: 'YOU TOLD US', th: 'คุณแจ้งเอง', zh: '你自述' })}
+                        : c.source === 'estimated'
+                          ? t({ en: 'ESTIMATE', th: 'ค่าประเมิน', zh: '估算' })
+                          : t({ en: 'YOU TOLD US', th: 'คุณแจ้งเอง', zh: '你自述' })}
                     </Label>
                   </View>
                 </View>

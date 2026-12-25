@@ -47,7 +47,7 @@ export const LAYER_KEYS: readonly LayerKey[] = ['Green', 'Wellness', 'Food', 'Sa
  * Normalisation into 0-100 sub-scores lives in healthy-score.ts.
  */
 export interface PlaceMetrics {
-  /** Live. People per 100 sq m, from partner wifi/telco density or manual survey. */
+  /** Typed into the seed; nobody counted it. Used inside the score only. For how busy a place is, read `crowd`. */
   crowdDensity: number;
   /** Live. US AQI 0-500. Sourced per-coordinate - see docs/05-research.md. */
   aqi: number;

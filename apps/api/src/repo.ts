@@ -204,7 +204,7 @@ export async function listScoredPlaces(
     const metrics = { ...place.metrics, aqi: air.aqi };
     const breakdown = computeHealthyScore(metrics, {
       profile,
-      // The crowd figure is the seed's survey estimate. It was scored as
+      // The crowd figure is the seed's own estimate. It was scored as
       // 'live' - the default - for the whole life of this file, which was
       // a lie the score told about itself. Labelled, the score discounts
       // it, and the live count sits beside it as its own fact.
@@ -225,7 +225,7 @@ export async function listScoredPlaces(
           value: metrics.crowdDensity,
           provenance: 'estimated',
           observedAt: new Date().toISOString(),
-          source: 'Seeded survey estimate - no live density feed',
+          source: 'Seeded estimate - nobody counted it',
         },
       },
       // The hour is counted live, so somebody who has just checked in is not

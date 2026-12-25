@@ -58,7 +58,7 @@ export interface MoodCheckin {
 }
 
 /** Where a component's number came from. Shown, never hidden. */
-export type BalanceSource = 'measured' | 'self-reported';
+export type BalanceSource = 'measured' | 'self-reported' | 'estimated';
 
 export interface BalanceComponent {
   key: 'rest' | 'movement' | 'nature' | 'air' | 'quiet';
@@ -194,10 +194,11 @@ export function chivaBalance(input: BalanceInput): ChivaBalance {
     {
       key: 'quiet',
       label: { en: 'Quiet', th: 'ความสงบ', zh: '安静程度' },
-      display: `${meanCrowd.toFixed(1)} people / 100 m²`,
+      // A seeded density, not a count of anybody. No figure is printed for it.
+      display: 'Estimated',
       subScore: Math.round(clamp(100 - (meanCrowd - 0.5) * 28, 0, 100)),
       weight: 0.15,
-      source: 'measured',
+      source: 'estimated',
     },
   ];
 

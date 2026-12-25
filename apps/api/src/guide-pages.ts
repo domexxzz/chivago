@@ -237,8 +237,8 @@ const WORDS = {
   licence: { th: 'สัญญาอนุญาต', en: 'Licence' },
   source: { th: 'แหล่งที่มา', en: 'Source' },
   liveNote: {
-    th: 'ค่าอากาศ ความหนาแน่น และสภาพปัจจุบันของสถานที่นี้ดูได้ในแอป หน้านี้แสดงเฉพาะข้อมูลที่ไม่เปลี่ยนแปลง',
-    en: 'Air quality, how busy it is and today’s conditions are in the app. This page carries only what does not change.',
+    th: 'ค่าอากาศ จำนวนเช็กอิน และสภาพปัจจุบันของสถานที่นี้ดูได้ในแอป หน้านี้แสดงเฉพาะข้อมูลที่ไม่เปลี่ยนแปลง',
+    en: 'Air quality, check-in counts and today’s conditions are in the app. This page carries only what does not change.',
   },
   otherLang: { th: 'English', en: 'ไทย' },
   home: { th: 'ChivarGo', en: 'ChivarGo' },

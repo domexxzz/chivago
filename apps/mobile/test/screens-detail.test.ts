@@ -100,6 +100,34 @@ describe('a place, and checking in to it', () => {
     } finally { net.restore(); }
   });
 
+  test('THE SEEDED CROWD IS ONLY IN THE SUM, WHERE IT SAYS NOBODY COUNTED IT', async () => {
+    const crowded = place({ metrics: { crowdDensity: 3, aqi: 42, safetyIndex: 8.1, walkability: 7.6 } });
+    for (const [locale, onPage, inSum] of [
+      ['en', /Crowding|\bHigh\b|100 m²/, /Set by the team as “High”\. Nobody counted people here\./],
+      ['th', /ความหนาแน่น|100 m²/, /ทีมตั้งไว้ว่า “มาก” ไม่ได้นับคนจริง/],
+    ] as const) {
+      __setLocaleForTests(locale);
+      const net = server({
+        'GET /places/chaweng': crowded,
+        'GET /checkins/today': [],
+        'GET /visits/self': { places: [], remainingThisYear: 10 },
+        'GET /places/chaweng/reviews': { reviews: [], mine: null, canReview: false, reported: [] },
+        'GET /places/chaweng/history': { since: null, days: [] },
+        'GET /places/chaweng/stories': { open: false, stories: [] },
+        'GET /medals': { medals: [], earned: 0, total: 0, basis: { en: 'x', th: 'x' } },
+      });
+      try {
+        const ui = await mountScreen(h(PlaceScreen, props()));
+        assert.match(ui.text(), /42 AQI/, 'the page has no readings on it, so this proves nothing');
+        assert.doesNotMatch(ui.text(), onPage);
+        await ui.press(locale === 'en' ? /How is this calculated/ : /คำนวณอย่างไร/);
+        await settle();
+        assert.match(ui.text(), inSum);
+        ui.unmount();
+      } finally { net.restore(); __setLocaleForTests('en'); }
+    }
+  });
+
   test('a place with a booking page offers it, and the button opens that page', async () => {
     __setLocaleForTests('en');
     const booking = 'https://badminton-booking-ihw1.onrender.com/';
@@ -1247,6 +1275,7 @@ describe('Chiva Balance and the mood check-in', () => {
       { key: 'rest', label: { en: 'How you have felt', th: 'ความรู้สึกของคุณ' }, display: '2 check-ins', subScore: 75, weight: 0.3, source: 'self-reported' },
       { key: 'movement', label: { en: 'Movement', th: 'การเคลื่อนไหว' }, display: '5.6 km a day', subScore: 96, weight: 0.2, source: 'measured' },
       { key: 'air', label: { en: 'Air you have breathed', th: 'อากาศ' }, display: '31 AQI average', subScore: 88, weight: 0.15, source: 'measured' },
+      { key: 'quiet', label: { en: 'Quiet', th: 'ความสงบ' }, display: 'Estimated', subScore: 91, weight: 0.15, source: 'estimated' },
     ],
     ...over,
   });
@@ -1268,6 +1297,8 @@ describe('Chiva Balance and the mood check-in', () => {
       assert.match(said, /74/, 'the balance figure');
       assert.match(said, /MEASURED/);
       assert.match(said, /YOU TOLD US/);
+      assert.match(said, /ESTIMATE/, 'a seeded figure is not marked as one');
+      assert.match(said, /Nobody counted people/);
       assert.match(said, /5\.6 km a day/, 'the raw value, not just the sub-score');
       ui.unmount();
     } finally { net.restore(); }
@@ -1833,8 +1864,8 @@ describe('a companion at home', () => {
       const ui = await mountScreen(h(CompanionHomeScreen, props()));
       const said = ui.text();
       assert.match(said, /42 AQI/, 'the air reading is not shown');
-      assert.match(said, /per 100/, 'the crowding reading is not shown');
-      assert.match(said, /Measured at/i, 'it does not say the numbers were measured');
+      assert.doesNotMatch(said, /per 100|Room to move/, 'a seeded number is shown as a reading of its home');
+      assert.match(said, /Air read at/i, 'it does not say where the reading is from');
       assert.doesNotMatch(said, /hungry|hunger|feed|sleepy|energy/i, 'a need meter crept in');
       ui.unmount();
     } finally { net.restore(); }

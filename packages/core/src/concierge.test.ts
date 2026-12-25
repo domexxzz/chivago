@@ -107,16 +107,40 @@ describe('an emergency outranks everything, in all three languages', () => {
 });
 
 describe('a recommendation carries the measurement it was made from', () => {
-  test('asking for quiet ranks by crowding, and says how crowded', () => {
-    const r = answer('somewhere quiet please', ctx());
+  /** Real counts, with the place the seed calls emptiest being the one with the most check-ins. */
+  const counted = (): Context => {
+    const base = ctx();
+    const seedSaysEmpty = [...base.places].sort((a, b) => a.metrics.crowdDensity - b.metrics.crowdDensity)[0]!;
+    return {
+      ...base,
+      places: base.places.map((p) => ({
+        ...p,
+        crowd: { checkinsLastHour: p.id === seedSaysEmpty.id ? 9 : p.id === 'chaweng' ? 0 : 2, windowMinutes: 60, countedAt: '2026-12-26T03:00:00.000Z' },
+      })),
+    };
+  };
+
+  test('asking for quiet ranks by the check-ins counted, never by the seeded density', () => {
+    const r = answer('somewhere quiet please', counted());
     assert.equal(r.intent, 'recommend');
-    const lead = r.suggestions[0]!;
-    const quietest = [...ctx().places].sort(
-      (a, b) => a.metrics.crowdDensity - b.metrics.crowdDensity,
-    )[0]!;
-    assert.equal(lead.placeId, quietest.id, 'the quietest place was not offered first');
-    assert.match(lead.because.en, /people per 100/, 'no crowding figure in the reason');
-    assert.match(lead.because.th, /คนต่อ 100/);
+    assert.equal(r.suggestions[0]!.placeId, 'chaweng', 'a made-up number decided where to send somebody');
+    assert.match(r.suggestions[0]!.because.en, /No one checked in on ChivarGo in the last hour/);
+  });
+
+  test('NOTHING THE BOT SAYS COMES FROM THE SEEDED DENSITY', () => {
+    for (const q of ['somewhere quiet', 'เงียบ ๆ หน่อย', '安静', 'where should I go', 'ไปไหนดี']) {
+      for (const context of [ctx(), counted()]) {
+        const r = answer(q, context);
+        const said = [r.text, ...r.suggestions.flatMap((s) => [s.because.en, s.because.th, s.because.zh ?? ''])].join(' | ');
+        assert.doesNotMatch(said, /per 100|ต่อ 100|每 100|Quietest|เงียบที่สุด|最安静/, `${q} -> ${said}`);
+        assert.doesNotMatch(said, /\b(Low|Medium|High)\b|ปานกลาง/, `${q} -> ${said}`);
+      }
+    }
+  });
+
+  test('a quiet answer says that a check-in count is not a head count', () => {
+    assert.match(answer('somewhere quiet', counted()).text, /do not check in are not counted/);
+    assert.match(answer('เงียบ ๆ หน่อย', counted()).text, /ไม่ได้เช็กอิน/);
   });
 
   test('asking about air ranks by AQI, and says the AQI', () => {
@@ -130,7 +154,7 @@ describe('a recommendation carries the measurement it was made from', () => {
   test('the reason answers the question that was asked', () => {
     // Somebody who asked about crowds is told about crowds. A reason that
     // ignores the question is a reason about the system, not about the person.
-    assert.match(answer('เงียบ ๆ หน่อย', ctx()).suggestions[0]!.because.th, /คนต่อ/);
+    assert.match(answer('เงียบ ๆ หน่อย', ctx()).suggestions[0]!.because.th, /เช็กอิน/);
     assert.match(answer('อากาศดี ๆ', ctx()).suggestions[0]!.because.th, /AQI/);
   });
 
