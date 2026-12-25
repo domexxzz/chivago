@@ -2,9 +2,11 @@
  * Wellness Engine, server side.
  *
  * Balance is computed here, not on the phone, for the same reason the trip
- * plan is: the inputs are the traveller's whole visit history and the air
- * that was actually measured at those places. A client would be scoring
- * whatever it last cached.
+ * plan is: the inputs are the traveller's whole visit history and the figures
+ * stored with those places. A client would be scoring whatever it last cached.
+ *
+ * The air here is `places.aqi`, the figure each place was planted with, NOT a
+ * reading from the day of the visit. Balance therefore calls it an estimate.
  */
 
 import { randomUUID } from 'node:crypto';

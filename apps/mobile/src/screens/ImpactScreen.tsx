@@ -29,13 +29,6 @@ import { t } from '../i18n/locale.ts';
 import { RiseRows } from '../components/motion/RiseIn.tsx';
 import { formatInteger } from '../i18n/format.ts';
 
-/** Under the balance figure that comes from the seeded density rather than from anybody's day. */
-const NOBODY_COUNTED = {
-  en: 'Nobody counted people at these places',
-  th: 'ไม่ได้นับคนจริงในที่ที่คุณไป',
-  zh: '这些地点并未实际统计人数',
-};
-
 /**
  * The places, as the recharge chooser wants them.
  *
@@ -364,8 +357,8 @@ function TreeImpactBlock({
 /**
  * Chiva Balance — how the trip is going, as distinct from how a place scores.
  *
- * Every component shows whether it was measured or self-reported. Four of the
- * five come from what actually happened; one is what somebody said. A
+ * Every component shows where it came from: one is counted from check-ins, one
+ * is what somebody said, and three are estimates that say why they are. A
  * wellbeing number that hides which is which should not be trusted, and this
  * one does not ask to be.
  *
@@ -414,7 +407,7 @@ function BalanceBlock({
               <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10, marginTop: 8 }}>
                 <Heading size={44} colour={color.accent}>{balance.total}</Heading>
                 <Label size={10} tracking={0.12} style={{ marginBottom: 10 }}>
-                  {`OVER ${balance.days} DAY${balance.days === 1 ? '' : 'S'}`}
+                  {t({ en: `OVER ${balance.days} DAY${balance.days === 1 ? '' : 'S'}`, th: `จาก ${balance.days} วัน`, zh: `共 ${balance.days} 天` })}
                 </Label>
               </View>
 
@@ -435,12 +428,12 @@ function BalanceBlock({
                       {c.subScore}
                     </Heading>
                   </View>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 3 }}>
-                    <Body size={13} colour={color.neutral600} style={{ flex: 1, minWidth: 0 }}>{c.source === 'estimated' ? t(NOBODY_COUNTED) : c.display}</Body>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10, marginTop: 3 }}>
+                    <Body size={13} colour={color.neutral600} style={{ flex: 1, minWidth: 0 }}>{c.detail ? t(c.detail) : c.display}</Body>
                     {/* The provenance, always shown. */}
                     <Label size={9} tracking={0.1} colour={color.neutral500}>
                       {c.source === 'measured'
-                        ? t({ en: 'MEASURED', th: 'วัดจริง', zh: '实测' })
+                        ? t({ en: 'COUNTED', th: 'นับจากเช็กอิน', zh: '按签到统计' })
                         : c.source === 'estimated'
                           ? t({ en: 'ESTIMATE', th: 'ค่าประเมิน', zh: '估算' })
                           : t({ en: 'YOU TOLD US', th: 'คุณแจ้งเอง', zh: '你自述' })}

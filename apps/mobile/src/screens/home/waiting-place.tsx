@@ -9,7 +9,7 @@
 import React from 'react';
 import { Image, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { ArrowRight, Footprints, Shield } from 'lucide-react-native';
-import { keepsHours, strings, waitLine, wayThere, type ScoredPlace } from '@chivago/core';
+import { keepsHours, safetyWords, strings, waitLine, wayThere, type ScoredPlace } from '@chivago/core';
 import { creditWord, fitsWhole, photoBackdrop, photoUri } from '../../api/photos.ts';
 import { usePhotoLaunch } from '../../components/motion/PhotoFlight.tsx';
 import { WIDE_TABS_AT } from '../../components/Shell.tsx';
@@ -31,7 +31,7 @@ export function WaitingPlace({ place, here, onOpen }: { place: ScoredPlace; here
     ? t({ en: 'Check the opening hours before you go', th: 'เช็กเวลาเปิดก่อนไป', zh: '出发前请先确认开放时间' })
     : null;
   // Its own warning, in its own words: a cliff edge or a beach with no lifeguard is said before the press, not after.
-  const care = place.safetyLabel ? t(place.safetyLabel) : null;
+  const care = place.safetyLabel ? t(safetyWords(place.safetyLabel, '')) : null;
   const go = t({ en: 'See this place', th: 'ดูที่นี่', zh: '看看这里' });
   const photo = usePhotoLaunch(`place:${place.id}`, place.photo && !fitsWhole(place.photo) ? photoUri(place.photo.url) : null, 22);
 

@@ -252,12 +252,15 @@ export function weightsForProfile(profile: WellnessProfile | null): WeightVector
 }
 
 /** A short human label naming which weighting produced a score. */
+/** What `profileApplied` says when nobody has set a profile. */
+export const BASELINE_PROFILE = 'Island baseline';
+
 export function describeProfile(profile: WellnessProfile | null): string {
-  if (!profile || profile.completedAt === null) return 'Island baseline';
+  if (!profile || profile.completedAt === null) return BASELINE_PROFILE;
   const bits: string[] = [];
   if (profile.purposes.length > 0) bits.push(profile.purposes.join(' + '));
   if (profile.activity) bits.push(profile.activity);
-  return bits.length > 0 ? `Your profile (${bits.join(', ')})` : 'Island baseline';
+  return bits.length > 0 ? `Your profile (${bits.join(', ')})` : BASELINE_PROFILE;
 }
 
 // ---------------------------------------------------------------------------

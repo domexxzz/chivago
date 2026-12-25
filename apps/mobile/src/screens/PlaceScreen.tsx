@@ -16,8 +16,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { Image, Linking, Modal, Pressable, ScrollView, Text, View, useWindowDimensions, type ViewInstance } from 'react-native';
 import { ArrowLeft, Cloud, ExternalLink, Heart, MapPin, ShieldCheck, Sun, Trees, Waves, X } from 'lucide-react-native';
 import {
-  areaByKey, areaOfPlace, courtSourceFor, crowdLabel, crowdingKindOf, findProvince, isBookingLink, newlyEarned, stallSourceFor, strings,
-  type Fix, type MedalState, type MedalsView, type ScoredPlace,
+  areaByKey, areaOfPlace, BASELINE_PROFILE, courtSourceFor, crowdLabel, crowdingKindOf, findProvince, isBookingLink, newlyEarned, placeWords, safetyWords, stallSourceFor, strings,
+  type Fix, type MedalState, type MedalsView, type ScoreComponent, type ScoredPlace,
 } from '@chivago/core';
 import { api } from '../api/client.ts';
 import type { PickedMedia } from '../api/client.ts';
@@ -336,7 +336,7 @@ export function PlaceScreen({
     <>
       <Body style={{ marginTop: 16 }}>{t(place.data.blurb)}</Body>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 16 }}>
-        {place.data.tags.map((tag) => <Tag key={tag}>{tag}</Tag>)}
+        {place.data.tags.map((tag) => <Tag key={tag}>{t(placeWords(tag))}</Tag>)}
       </View>
     </>
   ) : null;
@@ -600,6 +600,10 @@ function ScoreBlock({ place, onExplain }: { place: ScoredPlace; onExplain: () =>
 /** What the page may show as a reading. The seeded crowd figure is not one: `HereNow` has the count. */
 const readings = (place: ScoredPlace) => place.breakdown.components.filter((c) => c.key !== 'crowdDensity');
 
+/** A reading in the reader's language. The warning is words, and the score prints them in English. */
+const readingOf = (place: ScoredPlace, c: ScoreComponent): string =>
+  (c.key === 'safetyIndex' ? t(safetyWords(place.safetyLabel, c.display)) : c.display);
+
 function MetricGrid({ place }: { place: ScoredPlace }) {
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
@@ -618,7 +622,7 @@ function MetricGrid({ place }: { place: ScoredPlace }) {
           }}
         >
           <Label size={10} tracking={0.12}>{t(c.label)}</Label>
-          <Heading size={17} style={{ marginTop: 4 }}>{c.display}</Heading>
+          <Heading size={17} style={{ marginTop: 4 }}>{readingOf(place, c)}</Heading>
         </View>
       ))}
     </View>
@@ -692,7 +696,7 @@ function MobilePlaceOverview({
             <View key={component.key} style={{ minHeight: 46, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, backgroundColor: '#E8F7F2', flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' }}>{conditionIcon(component.key, color.accent700)}</View>
               <Body size={14} colour={color.neutral700} style={{ flex: 1, minWidth: 0 }}>{t(component.label)}</Body>
-              <Heading size={14} colour={color.accent700} style={{ maxWidth: '42%', textAlign: 'right' }}>{component.display}</Heading>
+              <Heading size={14} colour={color.accent700} style={{ maxWidth: '42%', textAlign: 'right' }}>{readingOf(place, component)}</Heading>
             </View>
           ))}
         </View>
@@ -703,7 +707,7 @@ function MobilePlaceOverview({
         <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 8, marginTop: 10 }}>
           {tags.map((tag, index) => {
             const Icon = index === 0 ? Sun : index === 1 ? Waves : Trees;
-            return <View key={tag} style={{ flex: 1, minWidth: 0, minHeight: 82, borderRadius: 16, backgroundColor: index === 1 ? '#DFF7F7' : '#F5F8F7', alignItems: 'center', justifyContent: 'center', padding: 8, gap: 7 }}><Icon size={25} color={index === 1 ? color.brand : color.accent700} /><Body size={13} colour={color.text} style={{ textAlign: 'center' }}>{tag}</Body></View>;
+            return <View key={tag} style={{ flex: 1, minWidth: 0, minHeight: 82, borderRadius: 16, backgroundColor: index === 1 ? '#DFF7F7' : '#F5F8F7', alignItems: 'center', justifyContent: 'center', padding: 8, gap: 7 }}><Icon size={25} color={index === 1 ? color.brand : color.accent700} /><Body size={13} colour={color.text} style={{ textAlign: 'center' }}>{t(placeWords(tag))}</Body></View>;
           })}
         </View>
       </> : null}
@@ -760,10 +764,14 @@ function BreakdownSheet({
 
           <ScrollView contentContainerStyle={{ padding: gutter }}>
             <Body size={13} colour={color.neutral700}>
-              {t({
-                en: `The Healthy Score is a weighted composite of four signals. Weighting is set by your wellness profile — ${breakdown.profileApplied}.`,
-                th: `คะแนนสุขภาวะคำนวณจากสัญญาณสี่อย่างแบบถ่วงน้ำหนัก น้ำหนักกำหนดจากโปรไฟล์สุขภาวะของคุณ — ${breakdown.profileApplied}`,
-                zh: `健康评分由四项信号加权合成，权重由你的健康偏好设定 — ${breakdown.profileApplied}。`,
+              {t(breakdown.profileApplied === BASELINE_PROFILE ? {
+                en: 'The Healthy Score is a weighted composite of four signals. You have not set a wellness profile, so the standard weights are used.',
+                th: 'คะแนนสุขภาวะคำนวณจากสัญญาณสี่อย่างแบบถ่วงน้ำหนัก คุณยังไม่ได้ตั้งโปรไฟล์สุขภาวะ จึงใช้น้ำหนักมาตรฐาน',
+                zh: '健康评分由四项信号加权合成。你尚未设置健康偏好，因此使用标准权重。',
+              } : {
+                en: 'The Healthy Score is a weighted composite of four signals. Weighting is set by your wellness profile.',
+                th: 'คะแนนสุขภาวะคำนวณจากสัญญาณสี่อย่างแบบถ่วงน้ำหนัก น้ำหนักกำหนดจากโปรไฟล์สุขภาวะของคุณ',
+                zh: '健康评分由四项信号加权合成，权重由你的健康偏好设定。',
               })}
             </Body>
 
@@ -787,8 +795,8 @@ function BreakdownSheet({
                 </View>
 
                 <View style={{ flexDirection: 'row', gap: 14, marginTop: 8, flexWrap: 'wrap' }}>
-                  {c.key === 'crowdDensity' ? null : <Label size={10} tracking={0.1}>{`Reading · ${c.display}`}</Label>}
-                  <Label size={10} tracking={0.1}>{`Weight · ${Math.round(c.weight * 100)}%`}</Label>
+                  {c.key === 'crowdDensity' ? null : <Label size={10} tracking={0.1}>{`${t({ en: 'Reading', th: 'ค่าที่ใช้', zh: '数值' })} · ${readingOf(place, c)}`}</Label>}
+                  <Label size={10} tracking={0.1}>{`${t({ en: 'Weight', th: 'น้ำหนัก', zh: '权重' })} · ${Math.round(c.weight * 100)}%`}</Label>
                   <Label size={10} tracking={0.1} colour={c.provenance === 'live' ? color.accent700 : color.neutral600}>
                     {t(strings.place.provenance[c.provenance])}
                   </Label>

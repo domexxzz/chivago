@@ -19,7 +19,7 @@
  */
 
 import type { Bilingual, ScoredPlace } from '@chivago/core';
-import { metresBetween } from '@chivago/core';
+import { metresBetween, placeWords } from '@chivago/core';
 import type { Shop } from '../../api/shops.ts';
 
 /** Where a hit sits, so the map can fly there. */
@@ -126,7 +126,8 @@ const rankPlace = (place: ScoredPlace, query: string): number | null => {
   const what = best([
     matchRank(place.layer, query),
     matchRank(place.meta, query),
-    ...place.tags.map((tag) => matchRank(tag, query)),
+    // In every language: the Thai word is the one on the place's own page.
+    ...place.tags.flatMap((tag) => everyLanguage(placeWords(tag)).map((word) => matchRank(word, query))),
   ]);
   if (what !== null) return what + 1;
   return best(everyLanguage(place.blurb).map((b) => matchRank(b, query))) === null ? null : 3;
