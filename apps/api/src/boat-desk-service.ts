@@ -20,6 +20,7 @@ import {
   BOAT_PIERS, islandDateKey, readBoatInput, registeredBoatIdOf, ticketFromScan,
   type BoatDeskBooking, type BoatInputProblem, type BoatPay, type BoatPier, type RegisteredBoat,
 } from '@chivago/core';
+import { breaksAHire, declineAsksForOldRoute } from './boat-charter-upkeep.ts';
 import { row, rows, transact, type DB } from './db.ts';
 
 /** Refused for a reason the caller should hear, not a bug. */
@@ -123,10 +124,18 @@ export function boatDesk(db: DB, userId: string): {
   return { boat: r ? toBoat(r) : null, piers: [...BOAT_PIERS], suggestedName };
 }
 
+/**
+ * A phone that has not reloaded since these fields arrived sends a form
+ * without them. Leaving a field out is not the same as emptying it, so a boat
+ * keeps what it had; an empty box is sent as '' and still clears it.
+ */
+const withWhatItHad = (raw: Record<string, unknown>, had: BoatRow | undefined): Record<string, unknown> =>
+  (had ? { kind: had.kind, minutesEach: had.minutes_each, wholeBoatThb: had.whole_boat_thb, ...raw } : raw);
+
 /** Register the boat, or save changes to it. */
 export function saveBoat(db: DB, userId: string, raw: Record<string, unknown>, now = new Date()): RegisteredBoat {
   operatorName(db, userId);
-  const { boat: input, problems } = readBoatInput(raw);
+  const { boat: input, problems } = readBoatInput(withWhatItHad(raw, boatRowOf(db, userId)));
   if (!input) {
     throw new BoatDeskRefused('INVALID_BOAT', 'Some of the boat details need fixing.', 400, problems);
   }
@@ -145,6 +154,13 @@ export function saveBoat(db: DB, userId: string, raw: Record<string, unknown>, n
           input.kind, input.minutesEach, input.wholeBoatThb, at, at);
       return toBoat(boatRowOf(db, userId)!);
     }
+
+    /* Somebody was told yes for this route, this time and this many. */
+    const from = { fromPierId: existing.from_pier_id, toPierId: existing.to_pier_id };
+    if (breaksAHire(db, existing.id, from, input, now)) {
+      throw new BoatDeskRefused('BOAT_HAS_HIRE', 'You said yes to a hire on that sailing. Call it off first, then change the boat.', 409);
+    }
+    declineAsksForOldRoute(db, existing, from, input, now);
 
     // What the team checked: who the boat is, where it sails from and to,
     // where its money goes, and where travellers are sent to talk to it.

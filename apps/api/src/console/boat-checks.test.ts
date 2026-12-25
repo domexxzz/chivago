@@ -97,6 +97,30 @@ describe('who may check a boat', () => {
     assert.match(body, /0812345678/, 'the PromptPay id is on the page, because it is the thing being checked');
   });
 
+  /*
+    Somebody walks the pier with this page. What the owner said about the boat
+    has to be on it in words that can be held against the boat: names and not
+    ids, which way each time goes, and what sort of boat to look for.
+  */
+  test('THE PAGE SAYS EVERYTHING THE OWNER SAID, IN WORDS', async () => {
+    saveBoat(db, 'owner-1', { ...FORM, kind: 'speedboat', minutesEach: 15, wholeBoatThb: 1800 }, NOW);
+    const body = await (await get(await signIn(KEY.mod), '/boat-checks')).text();
+
+    assert.match(body, /Speedboat/);
+    assert.match(body, /15 minutes/);
+    assert.match(body, /฿1800/);
+    assert.match(body, /Ko Loy[^<]*→[^<]*Tha Lang[^<]*10:00, 14:00/, 'the way out, with its times');
+    assert.match(body, /Tha Lang[^<]*→[^<]*Ko Loy[^<]*12:00/, 'and the way back, with its own');
+    assert.doesNotMatch(body, /pier-ko-loy|pier-tha-lang/);
+    assert.match(body, /registered 25 Dec 2026/, 'a date a person reads, not a timestamp');
+  });
+
+  test('a boat that named no whole price says it is not for hire', async () => {
+    const body = await (await get(await signIn(KEY.mod), '/boat-checks')).text();
+    assert.match(body, /Scheduled ferry/);
+    assert.match(body, /not hired out whole/);
+  });
+
   test('an admin may too: admin is above moderator here, not beside it', async () => {
     const token = await signIn(KEY.admin, 'h-admin');
     assert.equal((await get(token, '/boat-checks')).status, 200);

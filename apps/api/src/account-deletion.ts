@@ -18,6 +18,7 @@
 
 import { transact, type DB } from './db.ts';
 import { eraseStaysOf } from './accommodation-erasure.ts';
+import { tellBeforeAccountGoes } from './boat-charter-upkeep.ts';
 
 export interface Reference { table: string; column: string }
 
@@ -67,6 +68,8 @@ export const UNLINKED_AND_ERASED: readonly Reference[] = [
 export function deleteAccount(db: DB, userId: string, now = new Date()): boolean {
   return transact(db, () => {
     eraseStaysOf(db, userId, now);
+    /* A hired boat's other side is told: the rows go with the account. */
+    tellBeforeAccountGoes(db, userId, now);
     for (const { table, column } of OWN_ROWS_REMOVED) {
       db.prepare(`DELETE FROM ${table} WHERE ${column} = ?`).run(userId);
     }

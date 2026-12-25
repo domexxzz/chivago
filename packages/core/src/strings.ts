@@ -2170,6 +2170,30 @@ export const NOTIFICATIONS = {
       '打开船班页面查看。聊天不会预留座位。',
     ),
   },
+  /*
+    HIRING A WHOLE BOAT (boat-charter.ts). As with the chat: who and which
+    boat, never the note or the reason. Those are in the app.
+  */
+  charter_asked: {
+    title: t('{guest} asked to hire your whole boat', '{guest} ขอเหมาเรือของคุณ', '{guest} 想包下您的船'),
+    body: t('Open My boat to answer. They are waiting for a yes or a no.', 'เปิด "เรือของฉัน" เพื่อตอบ เขากำลังรอคำตอบอยู่', '打开"我的船"回复，对方正在等您的答复。'),
+  },
+  charter_accepted: {
+    title: t('{boat} said yes', '{boat} รับงานเหมาลำแล้ว', '{boat} 接受了您的包船'),
+    body: t('Open Boats to see the day, the time and the pier.', 'เปิดหน้าเรือเพื่อดูวัน เวลา และท่าเรือ', '打开船班页面查看日期、时间和码头。'),
+  },
+  charter_declined: {
+    title: t('{boat} cannot take this trip', '{boat} รับงานเหมาลำนี้ไม่ได้', '{boat} 无法接受这次包船'),
+    body: t('Open Boats to see why, or to ask for another time.', 'เปิดหน้าเรือเพื่อดูเหตุผล หรือขอรอบอื่น', '打开船班页面查看原因，或申请其他班次。'),
+  },
+  charter_cancelled: {
+    title: t('{boat} called off your boat hire', '{boat} ยกเลิกเหมาลำของคุณ', '{boat} 取消了您的包船'),
+    body: t('Open Boats to see why. You need another boat for that day.', 'เปิดหน้าเรือเพื่อดูเหตุผล วันนั้นต้องหาเรือลำอื่น', '打开船班页面查看原因。那天您需要另找船只。'),
+  },
+  charter_called_off: {
+    title: t('{guest} called off the boat hire', '{guest} ยกเลิกการเหมาลำ', '{guest} 取消了包船'),
+    body: t('That sailing sells seats again. Open My boat to see it.', 'รอบนั้นกลับมาขายที่นั่งได้แล้ว เปิด "เรือของฉัน" เพื่อดู', '该班次可重新售票。打开"我的船"查看。'),
+  },
 } as const;
 
 export type NotificationKind = keyof typeof NOTIFICATIONS;

@@ -112,10 +112,10 @@ export function BoatDeskScreen({ onBack, onToast }: {
         ) : null}
 
         {/*
-          Only a checked boat can be asked for whole, so only a checked boat
-          has an inbox. It shows itself when there is something in it.
+          Any registered boat: one sent back to the team still has people
+          waiting, and hires to keep. It shows itself when there is something in it.
         */}
-        {boat?.status === 'verified' ? <CharterInbox onToast={onToast} /> : null}
+        {boat ? <CharterInbox checked={boat.status === 'verified'} onToast={onToast} /> : null}
 
         {/*
           Any registered boat, not only a checked one: a boat sent back to the

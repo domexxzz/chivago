@@ -86,6 +86,7 @@ export * from './boat-seats.ts';
 export * from './boat-back.ts';
 export * from './boat-desk.ts';
 export * from './boat-chat.ts';
+export * from './boat-charter.ts';
 export * from './promptpay.ts';
 export * from './trash-trap.ts';
 export * from './trip-bundle.ts';

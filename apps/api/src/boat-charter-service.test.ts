@@ -1,10 +1,13 @@
 import { strict as assert } from 'node:assert';
 import { beforeEach, describe, test } from 'node:test';
 
+import { statedSailings } from '@chivago/core';
 import { openTestDb, type DB } from './db-node.ts';
-import { decideBoat, saveBoat } from './boat-desk-service.ts';
+import { boatById, decideBoat, saveBoat } from './boat-desk-service.ts';
+import { crossingsForArea, holdSeats } from './boat-service.ts';
 import {
-  CharterRefused, askForBoat, askedBy, charterInbox, decideAsk, withdrawAsk,
+  CHARTER_ASKS_A_DAY, CHARTER_OPEN_ASKS, CharterRefused,
+  askForBoat, askedBy, cancelHire, charterInbox, decideAsk, withdrawAsk,
 } from './boat-charter-service.ts';
 
 /**
@@ -54,7 +57,19 @@ function hireableBoat(ownerId = 'owner-1', over: Record<string, unknown> = {}) {
 }
 
 const ask = (userId: string, boatId: string, over: Record<string, unknown> = {}) =>
-  askForBoat(db, userId, boatId, { departDate: TODAY, departTime: '10:00', people: 4, ...over }, NOW);
+  askForBoat(db, userId, boatId, {
+    direction: 'out', departDate: TODAY, departTime: '10:00', people: 4, expectedThb: 1800, ...over,
+  }, NOW);
+
+/** Seats on the way out, as the boat page books them. */
+const seats = (userId: string, boatId: string, over: Record<string, unknown> = {}) => holdSeats(db, {
+  userId, crossingId: `boat-${boatId}-out`, departDate: TODAY, departTime: '10:00', seats: 2, now: NOW, ...over,
+});
+
+/** What was queued for one person's phone. */
+const pushes = (userId: string) => db.prepare(
+  'SELECT kind, params, data FROM notifications WHERE user_id = ? ORDER BY created_at, rowid',
+).all(userId) as { kind: string; params: string; data: string }[];
 
 const refusalOf = (run: () => unknown): CharterRefused => {
   try { run(); } catch (err) {
@@ -90,7 +105,7 @@ describe('which boats can be asked for', () => {
     const boat = saveBoat(db, 'owner-2', FORM, NOW); // left pending
     const traveller = account('t-1', 'traveller');
 
-    assert.equal(refusalOf(() => ask(traveller, boat.id)).code, 'NOT_VERIFIED');
+    assert.equal(refusalOf(() => ask(traveller, boat.id)).code, 'BOAT_NOT_CHECKED');
   });
 
   test('a boat that named no whole-boat price is not for hire, and says so differently', () => {
@@ -98,7 +113,7 @@ describe('which boats can be asked for', () => {
     const traveller = account('t-1', 'traveller');
 
     const refusal = refusalOf(() => ask(traveller, boat.id));
-    assert.equal(refusal.code, 'NOT_FOR_HIRE', 'not the same answer as "not checked yet"');
+    assert.equal(refusal.code, 'CHARTER_NOT_FOR_HIRE', 'not the same answer as "not checked yet"');
   });
 
   test('a boat that does not exist is a 404, not a 400', () => {
@@ -114,14 +129,14 @@ describe('what the ask has to say', () => {
     const boat = hireableBoat();
     const traveller = account('t-1', 'traveller');
 
-    assert.equal(refusalOf(() => ask(traveller, boat.id, { departTime: '03:00' })).code, 'NOT_A_SAILING');
+    assert.equal(refusalOf(() => ask(traveller, boat.id, { departTime: '03:00' })).code, 'CHARTER_NOT_A_SAILING');
   });
 
   test('a time it sails back on counts, because a whole boat can be asked for either way', () => {
     const boat = hireableBoat();
     const traveller = account('t-1', 'traveller');
 
-    assert.equal(ask(traveller, boat.id, { departTime: '12:00' }).departTime, '12:00');
+    assert.equal(ask(traveller, boat.id, { direction: 'back', departTime: '12:00' }).departTime, '12:00');
   });
 
   test('today counts: a boat asked for at eight may well sail at two', () => {
@@ -135,7 +150,7 @@ describe('what the ask has to say', () => {
     const boat = hireableBoat();
     const traveller = account('t-1', 'traveller');
 
-    assert.equal(refusalOf(() => ask(traveller, boat.id, { departDate: '2026-12-19' })).code, 'PAST_DAY');
+    assert.equal(refusalOf(() => ask(traveller, boat.id, { departDate: '2026-12-19' })).code, 'SAILING_LEFT');
   });
 
   test('MORE PEOPLE THAN THE BOAT TAKES IS REFUSED HERE, NOT AT THE PIER', () => {
@@ -143,7 +158,7 @@ describe('what the ask has to say', () => {
     const traveller = account('t-1', 'traveller');
 
     const refusal = refusalOf(() => ask(traveller, boat.id, { people: 9 }));
-    assert.equal(refusal.code, 'TOO_MANY');
+    assert.equal(refusal.code, 'CHARTER_TOO_MANY_PEOPLE');
     assert.match(refusal.message, /8/, 'and it says how many it does take');
   });
 
@@ -151,7 +166,7 @@ describe('what the ask has to say', () => {
     const boat = hireableBoat();
     const traveller = account('t-1', 'traveller');
 
-    assert.equal(refusalOf(() => ask(traveller, boat.id, { people: 0 })).code, 'BAD_PEOPLE');
+    assert.equal(refusalOf(() => ask(traveller, boat.id, { people: 0 })).code, 'CHARTER_BAD_PEOPLE');
   });
 });
 
@@ -166,7 +181,7 @@ describe('the price cannot move between the asking and the answering', () => {
 
     saveBoat(db, 'owner-1', { ...FORM, wholeBoatThb: 3500 }, NOW);
 
-    const [mine] = askedBy(db, traveller);
+    const [mine] = askedBy(db, traveller, NOW);
     assert.equal(mine.quotedThb, 1800, 'what was asked for is what was asked for');
   });
 });
@@ -183,7 +198,7 @@ describe('the owner answers', () => {
 
     assert.equal(decided.status, 'accepted');
     assert.ok(decided.decidedAt);
-    assert.equal(askedBy(db, traveller)[0].status, 'accepted');
+    assert.equal(askedBy(db, traveller, NOW)[0].status, 'accepted');
   });
 
   test('a declined ask carries the owner\'s own words', () => {
@@ -205,7 +220,7 @@ describe('the owner answers', () => {
 
     const refusal = refusalOf(() => decideAsk(db, 'owner-other', asked.id, { accept: true }, NOW));
     assert.equal(refusal.status, 404, 'the same answer as a request that does not exist');
-    assert.equal(askedBy(db, traveller)[0].status, 'asked', 'and nothing moved');
+    assert.equal(askedBy(db, traveller, NOW)[0].status, 'asked', 'and nothing moved');
   });
 
   test('the inbox holds only this owner\'s own asks, unanswered first', () => {
@@ -217,11 +232,11 @@ describe('the owner answers', () => {
     ask(b, boat.id, { departTime: '10:00' });
     decideAsk(db, 'owner-1', first.id, { accept: false }, NOW);
 
-    const inbox = charterInbox(db, 'owner-1');
+    const inbox = charterInbox(db, 'owner-1', NOW);
 
     assert.equal(inbox.length, 2);
     assert.equal(inbox[0].status, 'asked', 'the one with something to do is first');
-    assert.equal(charterInbox(db, 'owner-other').length, 0, 'and the other boat sees none of it');
+    assert.equal(charterInbox(db, 'owner-other', NOW).length, 0, 'and the other boat sees none of it');
   });
 
   test('an answered ask cannot be answered again', () => {
@@ -230,7 +245,7 @@ describe('the owner answers', () => {
     const asked = ask(traveller, boat.id);
     decideAsk(db, 'owner-1', asked.id, { accept: true }, NOW);
 
-    assert.equal(refusalOf(() => decideAsk(db, 'owner-1', asked.id, { accept: false }, NOW)).code, 'ALREADY_DECIDED');
+    assert.equal(refusalOf(() => decideAsk(db, 'owner-1', asked.id, { accept: false }, NOW)).code, 'CHARTER_ANSWERED');
   });
 });
 
@@ -255,13 +270,13 @@ describe('the traveller takes it back', () => {
     assert.equal(refusalOf(() => withdrawAsk(db, b, asked.id, NOW)).status, 404);
   });
 
-  test('an ask the owner already answered cannot be withdrawn', () => {
+  test('an ask the owner refused has nothing left to take back', () => {
     const boat = hireableBoat();
     const traveller = account('t-1', 'traveller');
     const asked = ask(traveller, boat.id);
-    decideAsk(db, 'owner-1', asked.id, { accept: true }, NOW);
+    decideAsk(db, 'owner-1', asked.id, { accept: false }, NOW);
 
-    assert.equal(refusalOf(() => withdrawAsk(db, traveller, asked.id, NOW)).code, 'ALREADY_DECIDED');
+    assert.equal(refusalOf(() => withdrawAsk(db, traveller, asked.id, NOW)).code, 'CHARTER_ANSWERED');
   });
 });
 
@@ -278,8 +293,8 @@ describe('the rules the database holds, not the code', () => {
     const traveller = account('t-1', 'traveller');
     ask(traveller, boat.id);
 
-    assert.equal(refusalOf(() => ask(traveller, boat.id)).code, 'ALREADY_ASKED');
-    assert.equal(askedBy(db, traveller).length, 1, 'one request, not two');
+    assert.equal(refusalOf(() => ask(traveller, boat.id)).code, 'CHARTER_ALREADY_ASKED');
+    assert.equal(askedBy(db, traveller, NOW).length, 1, 'one request, not two');
   });
 
   test('asking again for a DIFFERENT sailing is a different request', () => {
@@ -288,7 +303,7 @@ describe('the rules the database holds, not the code', () => {
     ask(traveller, boat.id, { departTime: '10:00' });
 
     assert.equal(ask(traveller, boat.id, { departTime: '14:00' }).status, 'asked');
-    assert.equal(askedBy(db, traveller).length, 2);
+    assert.equal(askedBy(db, traveller, NOW).length, 2);
   });
 
   /*
@@ -306,7 +321,7 @@ describe('the rules the database holds, not the code', () => {
     decideAsk(db, 'owner-1', first.id, { accept: true }, NOW);
     const refusal = refusalOf(() => decideAsk(db, 'owner-1', second.id, { accept: true }, NOW));
 
-    assert.equal(refusal.code, 'ALREADY_TAKEN');
+    assert.equal(refusal.code, 'CHARTER_TAKEN');
     assert.equal(refusal.status, 409);
   });
 
@@ -329,5 +344,282 @@ describe('the rules the database holds, not the code', () => {
     const next = ask(b, boat.id, { departDate: '2026-12-21' });
 
     assert.equal(decideAsk(db, 'owner-1', next.id, { accept: true }, NOW).status, 'accepted');
+  });
+});
+
+/* -------------------------------------------- one boat, sold one way at a time */
+
+describe('a whole boat and single seats are never sold over each other', () => {
+  test('A HIRED SAILING SELLS NO SEATS', () => {
+    const boat = hireableBoat();
+    const a = account('t-1', 'traveller');
+    const b = account('t-2', 'traveller');
+    decideAsk(db, 'owner-1', ask(a, boat.id).id, { accept: true }, NOW);
+
+    const refused = seats(b, boat.id);
+    assert.equal(refused.hold, null);
+    assert.equal(refused.because, 'hired');
+    assert.ok(seats(b, boat.id, { departTime: '14:00' }).hold, 'the next sailing is still on sale');
+    assert.ok(seats(b, boat.id, { departDate: '2026-12-21' }).hold, 'and so is the same one tomorrow');
+  });
+
+  test('A SAILING SOMEBODY BOOKED CANNOT BE HIRED OUT OVER THEM', () => {
+    const boat = hireableBoat();
+    const a = account('t-1', 'traveller');
+    const b = account('t-2', 'traveller');
+    const asked = ask(a, boat.id); // asking holds nothing, so b can still book
+    assert.ok(seats(b, boat.id).hold);
+
+    assert.equal(refusalOf(() => decideAsk(db, 'owner-1', asked.id, { accept: true }, NOW)).code, 'CHARTER_SEATS_BOOKED');
+    assert.equal(askedBy(db, a, NOW)[0].status, 'asked', 'and the ask is still there to answer');
+    assert.equal(decideAsk(db, 'owner-1', asked.id, { accept: false }, NOW).status, 'declined');
+  });
+
+  test('nobody is left waiting for a yes that cannot come', () => {
+    const boat = hireableBoat();
+    const a = account('t-1', 'traveller');
+    const b = account('t-2', 'traveller');
+    const c = account('t-3', 'traveller');
+    decideAsk(db, 'owner-1', ask(a, boat.id).id, { accept: true }, NOW);
+    assert.equal(refusalOf(() => ask(b, boat.id)).code, 'CHARTER_TAKEN');
+    assert.equal(refusalOf(() => ask(a, boat.id)).code, 'CHARTER_ALREADY_ASKED', 'it is theirs, and is told so');
+
+    seats(c, boat.id, { departTime: '14:00' });
+    assert.equal(refusalOf(() => ask(b, boat.id, { departTime: '14:00' })).code, 'CHARTER_SEATS_BOOKED');
+    assert.equal(refusalOf(() => ask(c, boat.id, { departTime: '14:00' })).code, 'CHARTER_OWN_SEATS');
+  });
+
+  test('the boat page moves past a hired sailing to one that still sells seats', () => {
+    const boat = hireableBoat();
+    const a = account('t-1', 'traveller');
+    const next = () => crossingsForArea(db, 'koh-sichang', NOW).find((x) => x.crossing.id === `boat-${boat.id}-out`)!;
+    assert.equal(next().next?.at, '10:00');
+
+    decideAsk(db, 'owner-1', ask(a, boat.id).id, { accept: true }, NOW);
+    assert.equal(next().next?.at, '14:00');
+    assert.match(next().says.departures.en, /14:00/);
+
+    decideAsk(db, 'owner-1', ask(a, boat.id, { departTime: '14:00' }).id, { accept: true }, NOW);
+    assert.equal(next().next, null);
+    assert.match(next().says.departures.en, /No more sailings/, 'not "nobody has stated any"');
+    assert.equal(statedSailings(next().crossing).length, 2, 'the timetable itself is untouched: it sails tomorrow');
+  });
+});
+
+/* ------------------------------------------------------------- which way */
+
+describe('which way the boat goes', () => {
+  const bothAtTen = { timesOut: '10:00', timesBack: '10:00' };
+
+  test('THE OWNER IS TOLD THE PIERS, NOT ONLY THE HOUR', () => {
+    const boat = hireableBoat('owner-1', bothAtTen);
+    const a = account('t-1', 'traveller');
+    ask(a, boat.id, { direction: 'back' });
+
+    const [waiting] = charterInbox(db, 'owner-1', NOW);
+    assert.equal(waiting.direction, 'back');
+    assert.equal(waiting.fromPierId, 'pier-tha-lang');
+    assert.equal(waiting.toPierId, 'pier-ko-loy');
+  });
+
+  test('the ten o\'clock out and the ten o\'clock back are two sailings', () => {
+    const boat = hireableBoat('owner-1', bothAtTen);
+    const a = account('t-1', 'traveller');
+    const b = account('t-2', 'traveller');
+    decideAsk(db, 'owner-1', ask(a, boat.id, { direction: 'back' }).id, { accept: true }, NOW);
+
+    assert.ok(seats(b, boat.id).hold, 'the way out still sells seats');
+  });
+
+  test('a time is only a sailing on the side it leaves from', () => {
+    const boat = hireableBoat();
+    const a = account('t-1', 'traveller');
+    assert.equal(refusalOf(() => ask(a, boat.id, { direction: 'back', departTime: '10:00' })).code, 'CHARTER_NOT_A_SAILING');
+    assert.equal(refusalOf(() => ask(a, boat.id, { direction: undefined })).code, 'CHARTER_NOT_A_SAILING');
+  });
+});
+
+/* --------------------------------------------------------------- the clock */
+
+describe('a boat that has gone', () => {
+  const NOON = new Date('2026-12-20T05:00:00.000Z');
+
+  test('A SAILING THAT LEFT THIS MORNING CANNOT BE ASKED FOR', () => {
+    const boat = hireableBoat();
+    const a = account('t-1', 'traveller');
+    const at = (departTime: string) => askForBoat(db, a, boat.id, {
+      direction: 'out', departDate: TODAY, departTime, people: 4, expectedThb: 1800,
+    }, NOON);
+    assert.equal(refusalOf(() => at('10:00')).code, 'SAILING_LEFT');
+    assert.equal(at('14:00').status, 'asked');
+  });
+
+  test('NOR ACCEPTED, NOR CALLED OFF, ONCE IT HAS GONE', () => {
+    const boat = hireableBoat();
+    const a = account('t-1', 'traveller');
+    const b = account('t-2', 'traveller');
+    const missed = ask(a, boat.id);
+    const hired = ask(b, boat.id);
+    decideAsk(db, 'owner-1', hired.id, { accept: true }, NOW);
+
+    assert.equal(refusalOf(() => decideAsk(db, 'owner-1', missed.id, { accept: true }, NOON)).code, 'SAILING_LEFT');
+    assert.equal(refusalOf(() => cancelHire(db, 'owner-1', hired.id, 'คลื่นแรง', NOON)).code, 'SAILING_LEFT');
+    assert.equal(refusalOf(() => withdrawAsk(db, b, hired.id, NOON)).code, 'SAILING_LEFT');
+  });
+
+  test('a day that is not on the calendar is not a day', () => {
+    const boat = hireableBoat();
+    const a = account('t-1', 'traveller');
+    assert.equal(refusalOf(() => ask(a, boat.id, { departDate: '2027-02-31' })).code, 'CHARTER_BAD_DAY');
+  });
+
+  test('yesterday\'s asks leave both lists', () => {
+    const boat = hireableBoat();
+    const a = account('t-1', 'traveller');
+    ask(a, boat.id);
+    const tomorrow = new Date('2026-12-21T01:00:00.000Z');
+    assert.equal(charterInbox(db, 'owner-1', tomorrow).length, 0);
+    assert.equal(askedBy(db, a, tomorrow).length, 0);
+  });
+});
+
+/* ------------------------------------------------------------ calling it off */
+
+describe('a yes can be called off, by either of them', () => {
+  test('THE BOAT CALLS IT OFF WITH A REASON, AND THE SAILING IS FREE AGAIN', () => {
+    const boat = hireableBoat();
+    const a = account('t-1', 'traveller');
+    const b = account('t-2', 'traveller');
+    const asked = ask(a, boat.id);
+    decideAsk(db, 'owner-1', asked.id, { accept: true }, NOW);
+
+    assert.equal(refusalOf(() => cancelHire(db, 'owner-1', asked.id, '   ', NOW)).code, 'CHARTER_NEEDS_REASON');
+    const off = cancelHire(db, 'owner-1', asked.id, 'คลื่นแรง', NOW);
+
+    assert.equal(off.status, 'cancelled');
+    assert.equal(off.cancelledBy, 'owner');
+    const [mine] = askedBy(db, a, NOW);
+    assert.equal(mine.decidedBecause, 'คลื่นแรง', 'the traveller reads why');
+    assert.ok(seats(b, boat.id).hold);
+  });
+
+  test('the traveller calls it off too, and the owner sees who did', () => {
+    const boat = hireableBoat();
+    const a = account('t-1', 'traveller');
+    const asked = ask(a, boat.id);
+    decideAsk(db, 'owner-1', asked.id, { accept: true }, NOW);
+
+    assert.equal(withdrawAsk(db, a, asked.id, NOW).status, 'cancelled');
+    assert.equal(charterInbox(db, 'owner-1', NOW)[0].cancelledBy, 'traveller');
+    assert.equal(ask(a, boat.id).status, 'asked', 'and may ask again');
+  });
+
+  test('only this boat\'s owner calls it off, and only a yes', () => {
+    const boat = hireableBoat();
+    hireableBoat('owner-other', { name: 'เรืออื่น' });
+    const a = account('t-1', 'traveller');
+    const asked = ask(a, boat.id);
+
+    assert.equal(refusalOf(() => cancelHire(db, 'owner-1', asked.id, 'x', NOW)).code, 'CHARTER_ANSWERED');
+    decideAsk(db, 'owner-1', asked.id, { accept: true }, NOW);
+    assert.equal(refusalOf(() => cancelHire(db, 'owner-other', asked.id, 'x', NOW)).status, 404);
+    assert.equal(askedBy(db, a, NOW)[0].status, 'accepted');
+  });
+});
+
+/* ------------------------------------------------------------ what was seen */
+
+describe('the price and the boat are the ones that were on the screen', () => {
+  test('A PRICE THAT MOVED WHILE THEY READ IT IS NOT AGREED TO', () => {
+    const boat = hireableBoat();
+    const a = account('t-1', 'traveller');
+    saveBoat(db, 'owner-1', { ...FORM, wholeBoatThb: 5000 }, NOW);
+
+    assert.equal(refusalOf(() => ask(a, boat.id)).code, 'CHARTER_PRICE_CHANGED');
+    assert.equal(refusalOf(() => ask(a, boat.id, { expectedThb: undefined })).code, 'CHARTER_PRICE_CHANGED');
+    assert.equal(ask(a, boat.id, { expectedThb: 5000 }).quotedThb, 5000);
+  });
+
+  test('a phone that still has the older form does not unprice the boat', () => {
+    const boat = hireableBoat();
+    const { kind: _kind, minutesEach: _minutes, wholeBoatThb: _whole, ...older } = FORM;
+    saveBoat(db, 'owner-1', { ...older, fareThb: 350 }, NOW);
+
+    const after = boatById(db, boat.id)!;
+    assert.deepEqual([after.fareThb, after.kind, after.minutesEach, after.wholeBoatThb, after.status],
+      [350, 'speedboat', 15, 1800, 'verified']);
+    saveBoat(db, 'owner-1', { ...FORM, wholeBoatThb: '' }, NOW);
+    assert.equal(boatById(db, boat.id)!.wholeBoatThb, null, 'an empty box still means not for hire');
+  });
+
+  test('a boat back with the team can say no, but not yes', () => {
+    const boat = hireableBoat();
+    const a = account('t-1', 'traveller');
+    const asked = ask(a, boat.id);
+    saveBoat(db, 'owner-1', { ...FORM, promptPay: '0899999999' }, NOW);
+
+    assert.equal(charterInbox(db, 'owner-1', NOW).length, 1, 'the ask has not gone anywhere');
+    assert.equal(refusalOf(() => decideAsk(db, 'owner-1', asked.id, { accept: true }, NOW)).code, 'BOAT_NOT_CHECKED');
+    assert.equal(decideAsk(db, 'owner-1', asked.id, { accept: false }, NOW).status, 'declined');
+  });
+
+  test('an owner does not hire their own boat', () => {
+    const boat = hireableBoat();
+    assert.equal(refusalOf(() => ask('owner-1', boat.id)).code, 'OWN_BOAT');
+  });
+});
+
+/* ------------------------------------------------------------- how many asks */
+
+describe('one traveller cannot fill a boat\'s inbox', () => {
+  const day = (n: number) => new Date(Date.UTC(2026, 11, 21 + n)).toISOString().slice(0, 10);
+
+  test(`${CHARTER_OPEN_ASKS} waiting at once`, () => {
+    const boat = hireableBoat();
+    const a = account('t-1', 'traveller');
+    const first = ask(a, boat.id, { departDate: day(0) });
+    for (let i = 1; i < CHARTER_OPEN_ASKS; i++) ask(a, boat.id, { departDate: day(i) });
+    assert.equal(refusalOf(() => ask(a, boat.id, { departDate: day(20) })).code, 'CHARTER_TOO_MANY_ASKS');
+
+    decideAsk(db, 'owner-1', first.id, { accept: false }, NOW);
+    assert.equal(ask(a, boat.id, { departDate: day(20) }).status, 'asked', 'an answer makes room');
+  });
+
+  test(`and ${CHARTER_ASKS_A_DAY} a day, however many are taken back`, () => {
+    const boat = hireableBoat();
+    const a = account('t-1', 'traveller');
+    for (let i = 0; i < CHARTER_ASKS_A_DAY; i++) withdrawAsk(db, a, ask(a, boat.id, { departDate: day(i) }).id, NOW);
+    assert.equal(refusalOf(() => ask(a, boat.id, { departDate: day(20) })).code, 'CHARTER_TOO_MANY_ASKS');
+  });
+});
+
+/* ------------------------------------------------------------ being told */
+
+describe('each side is told when the other has moved', () => {
+  test('who and which boat, never the note or the reason', () => {
+    const boat = hireableBoat();
+    const a = account('t-1', 'traveller');
+    const asked = ask(a, boat.id, { note: 'โทร 0899999999' });
+    decideAsk(db, 'owner-1', asked.id, { accept: true }, NOW);
+    cancelHire(db, 'owner-1', asked.id, 'เรือเสียที่หน้าบ้านลุง', NOW);
+
+    assert.deepEqual(pushes('owner-1').map((p) => [p.kind, JSON.parse(p.data)]), [['charter_asked', { screen: 'boatDesk' }]]);
+    assert.deepEqual(pushes(a).map((p) => p.kind), ['charter_accepted', 'charter_cancelled']);
+    assert.deepEqual(JSON.parse(pushes(a)[0].data), { screen: 'boats' });
+    assert.deepEqual(JSON.parse(pushes(a)[0].params), { boat: 'เรือเร็วสีชัง' });
+    for (const p of [...pushes('owner-1'), ...pushes(a)]) assert.doesNotMatch(p.params, /0899999999|เรือเสีย/);
+  });
+
+  test('a no reaches the traveller, and a hire called off reaches the owner', () => {
+    const boat = hireableBoat();
+    const a = account('t-1', 'traveller');
+    const b = account('t-2', 'traveller');
+    decideAsk(db, 'owner-1', ask(a, boat.id).id, { accept: false }, NOW);
+    assert.deepEqual(pushes(a).map((p) => p.kind), ['charter_declined']);
+
+    const hired = ask(b, boat.id);
+    decideAsk(db, 'owner-1', hired.id, { accept: true }, NOW);
+    withdrawAsk(db, b, hired.id, NOW);
+    assert.equal(pushes('owner-1').at(-1)?.kind, 'charter_called_off');
   });
 });

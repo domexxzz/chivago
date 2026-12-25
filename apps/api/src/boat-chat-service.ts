@@ -18,6 +18,7 @@ import {
   type BoatChatMessage, type BoatChatProblem, type BoatChatSide, type BoatDeskBooking,
   type BoatDeskChat, type TravellerBoatChat,
 } from '@chivago/core';
+import { hasLiveHire } from './boat-charter-upkeep.ts';
 import { row, rows, transact, type DB } from './db.ts';
 import { BOOKING_SELECT, crossingIdsOf, myBoat, toBooking, type BookingRow } from './boat-desk-service.ts';
 import { enqueue } from './notification-service.ts';
@@ -155,8 +156,10 @@ export function sendToBoat(db: DB, travellerId: string, boatId: string, raw: unk
     sent back to the team changed its name or its PromptPay, and until the
     team has looked again it is not the boat the traveller started talking to.
     The boat can still answer (`replyFromBoat`), so nobody is left hanging.
+    Somebody that boat already said yes to is not starting anything: they have
+    a sailing to ask about, and this is the only way to ask.
   */
-  if (boat.status !== 'verified') {
+  if (boat.status !== 'verified' && !hasLiveHire(db, boatId, travellerId, now)) {
     throw new BoatChatRefused('BOAT_NOT_CHECKED', 'This boat is waiting for the ChivarGo team to check it.', 409);
   }
   const body = readBody(raw);
