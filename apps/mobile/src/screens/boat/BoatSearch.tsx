@@ -26,9 +26,13 @@
 
 import React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { islandDateKey, pierName, type CrossingOnDay, type BoatPier } from '@chivago/core';
+import {
+  islandDateKey, pierName,
+  type Bilingual, type BoatPay, type BoatPier, type CrossingOnDay,
+} from '@chivago/core';
 import { api } from '../../api/client.ts';
 import { Body, Heading, Label } from '../../components/Type.tsx';
+import { PayChoice } from './BoatTicket.tsx';
 import { Button } from '../../components/Button.tsx';
 import { color, radius, shadow } from '../../theme/index.ts';
 import { t } from '../../i18n/locale.ts';
@@ -87,7 +91,12 @@ export function BoatSearch({ areaKey, onBack, onToast }: {
       passed" is not the same screen as "nothing sails that day".
     */
     if (!res.ok) return { day, refused: res.serverMessage ?? res.error, crossings: [], piers: [] };
-    return { day, refused: null, crossings: res.data.crossings, piers: res.data.piers };
+    /*
+      The day the SERVER answered about, not the one asked for. They are the
+      same today, but a hold is filed against this date, and the authority on
+      what day these sailings belong to is the answer, not the question.
+    */
+    return { day: res.data.date, refused: null, crossings: res.data.crossings, piers: res.data.piers };
   };
 
   return (
@@ -142,9 +151,17 @@ export function BoatSearch({ areaKey, onBack, onToast }: {
         />
       </View>
 
-      {out ? <Results found={out} people={people} kids={kids} onToast={onToast} /> : null}
+      {out ? (
+        <Results
+          found={out} people={people} kids={kids} onToast={onToast}
+          onHeld={() => { void lookUp(out.day).then(setOut); }}
+        />
+      ) : null}
       {back ? (
-        <Results found={back} people={people} kids={kids} onToast={onToast} returning />
+        <Results
+          found={back} people={people} kids={kids} onToast={onToast} returning
+          onHeld={() => { void lookUp(back.day).then(setBack); }}
+        />
       ) : null}
 
       <Button
@@ -164,10 +181,12 @@ interface Found {
   piers: BoatPier[];
 }
 
-function Results({ found, people, kids, onToast, returning }: {
+function Results({ found, people, kids, onHeld, onToast, returning }: {
   found: Found;
   people: number;
   kids: number;
+  /** Read this day again once seats have been taken off it. */
+  onHeld: () => void;
   onToast: (message: string) => void;
   returning?: boolean;
 }) {
@@ -212,21 +231,69 @@ function Results({ found, people, kids, onToast, returning }: {
       ) : null}
 
       {sailing.map((c) => (
-        <Route key={c.crossing.id} found={found} on={c} kids={kids} onToast={onToast} />
+        <Route
+          key={c.crossing.id} found={found} on={c}
+          kids={kids} people={people} onHeld={onHeld} onToast={onToast}
+        />
       ))}
     </View>
   );
 }
 
-function Route({ found, on, kids, onToast }: {
+function Route({ found, on, kids, people, onHeld, onToast }: {
   found: Found;
   on: CrossingOnDay;
   kids: number;
+  /** Adults and children together: what a hold actually counts. */
+  people: number;
+  /** Read the day again, once seats have actually been taken off it. */
+  onHeld: () => void;
   onToast: (message: string) => void;
 }) {
   const from = found.piers.find((p) => p.id === on.crossing.fromPierId);
   const to = found.piers.find((p) => p.id === on.crossing.toPierId);
   const fare = on.crossing.fare?.value ?? null;
+
+  /** How this traveller will pay, when the boat takes more than one way. */
+  const [pay, setPay] = React.useState<BoatPay>(on.boat?.pays[0] ?? 'cash');
+  /** The sailing a request is in flight for, so only its own button spins. */
+  const [working, setWorking] = React.useState<string | null>(null);
+  /*
+    The server's last word, PER SAILING and kept on the page rather than
+    flashed in a toast. Most of what comes back here is not a failure - "you
+    already hold seats on that sailing" is the server telling the traveller
+    something true - so it reads as a line under the sailing it is about.
+  */
+  const [said, setSaid] = React.useState<Record<string, Bilingual>>({});
+  /** Sailings this traveller now holds seats on, so the button stops offering. */
+  const [held, setHeld] = React.useState<string[]>([]);
+
+  const askFor = async (at: string) => {
+    setWorking(at);
+    const res = await api.holdSeats(
+      on.crossing.id, found.day, at, people,
+      /* A boat that registered itself must be told how it will be paid. */
+      on.boat ? pay : undefined,
+    );
+    setWorking(null);
+    if (!res.ok) { onToast(res.serverMessage ?? res.error); return; }
+    /*
+      `says` arrives whether or not a hold was made, and is the sentence that
+      carries "pay at the pier". A refusal has `hold: null` and still says
+      why, so both are shown the same way.
+    */
+    setSaid((s) => ({ ...s, [at]: res.data.says }));
+    if (res.data.hold) {
+      setHeld((h) => [...h, at]);
+      /*
+        The seat counts on screen were read before these seats were taken.
+        Leaving them would show a figure that is no longer true of any
+        sailing on the page, so the day is read again rather than guessed at
+        by subtracting locally.
+      */
+      onHeld();
+    }
+  };
 
   return (
     <View style={{ borderRadius: 18, padding: 14, gap: 10, backgroundColor: color.neutral100, ...shadow.sm }}>
@@ -311,14 +378,49 @@ function Route({ found, on, kids, onToast }: {
           ) : null}
 
           {s.note ? <Body size={13} colour={color.neutral700}>{t(s.note)}</Body> : null}
+
+          {/*
+            A sailing with no seats left offers no button at all. A button
+            that can only ever be refused is worse than no button: it reads
+            as "try again" to somebody who should be looking at the 10:00.
+          */}
+          {s.seatsLeft === 0 ? null : held.includes(s.at) ? (
+            <Body size={13} colour={color.brandDeep}>
+              {t({
+                en: 'You have asked for seats on this sailing.',
+                th: 'คุณขอที่นั่งของรอบนี้ไว้แล้ว',
+                zh: '您已申请本班次的座位。',
+              })}
+            </Body>
+          ) : (
+            <Button
+              label={`Take this sailing · ${people} ${people === 1 ? 'seat' : 'seats'}`}
+              thai={`เลือกเที่ยวนี้ · ${people} ที่นั่ง`}
+              chinese={`选择本班次 · ${people} 个座位`}
+              busy={working === s.at}
+              onPress={() => { void askFor(s.at); }}
+            />
+          )}
+
+          {/*
+            The server's own sentence, under the sailing it is about. It is
+            where "pay the boat at the pier" is written, so the screen renders
+            it rather than composing its own version.
+          */}
+          {said[s.at] ? (
+            <Body size={13} colour={color.neutral800}>{t(said[s.at]!)}</Body>
+          ) : null}
         </View>
       ))}
 
+      {/* Only when this boat takes more than one way; PayChoice draws nothing otherwise. */}
+      {on.boat ? <PayChoice pays={on.boat.pays} value={pay} onChange={setPay} /> : null}
+
       <Body size={13} colour={color.neutral700}>
         {t({
-          en: 'Searching holds nothing. Open this crossing on the boats page to ask for seats.',
-          th: 'การค้นหายังไม่ใช่การจอง ไปที่หน้าเรือเพื่อขอที่นั่งของรอบที่ต้องการ',
-          zh: '查找不等于预订。请到船班页面申请座位。',
+          en: 'Asking holds seats; it does not pay for them. ChivarGo never takes the money - you pay the boat.',
+          th: 'การขอที่นั่งเป็นการกันที่ไว้ ยังไม่ใช่การจ่ายเงิน ChivarGo ไม่ได้รับเงิน คุณจ่ายให้เรือเอง',
+          zh: '申请只是保留座位，并非付款。ChivarGo 不经手款项，您直接付给船家。',
         })}
       </Body>
     </View>
