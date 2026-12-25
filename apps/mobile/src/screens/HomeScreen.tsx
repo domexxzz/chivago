@@ -97,7 +97,7 @@ export { DOOR_MIN } from './home/doors.tsx';
 export function HomeScreen({
   onOpenMap, onOpenQuests, onOpenWallet, onOpenMarket, onOpenFair, onOpenCampus, onOpenBuildings, onOpenQuest,
   onOpenImpact, onOpenConcierge, onOpenSafety, onOpenParty, onOpenProfile, onOpenPlace, onOpenStays, onOpenBoats, onOpenSummon, onOpenCommunity,
-  onOpenDebrisReport, onToast, now = new Date(),
+  onOpenDebrisReport, onOpenChangChang, onToast, now = new Date(),
 }: {
   onOpenMap: () => void;
   onOpenQuests: () => void;
@@ -138,6 +138,7 @@ export function HomeScreen({
   onOpenBuildings?: () => void;
   /** Photographing washed-up rubbish. The card draws itself only where somebody reads the reports. */
   onOpenDebrisReport?: () => void;
+  onOpenChangChang?: () => void; // their own pet, from the guide in the hero
   /** A one-line acknowledgement, for actions that finish without leaving the screen. */
   onToast?: (message: string) => void;
   /** Injected so the greeting is testable rather than whatever the clock says. */
@@ -222,7 +223,7 @@ export function HomeScreen({
         is what the move bought.
       */}
       <WeatherBand state={weather} onOpen={openSky} />
-      <Hero now={now} area={area} onOpenConcierge={onOpenConcierge} lifted={lifted} />
+      <Hero now={now} area={area} onOpenConcierge={onOpenConcierge} onOpenChangChang={onOpenChangChang} lifted={lifted} />
       {/*
         Order ahead, first thing under the header, in an area with a food court
         that takes orders ahead (docs/65): at noon on a campus, food is what a

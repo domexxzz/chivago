@@ -60,6 +60,8 @@ export type ScreenKey =
   | 'debrisReport'
   /** Boats and piers (CHV-30). Reached from Local Picks, only where a pier has been surveyed. */
   | 'boats'
+  /** The traveller's own ChangChang. Reached from the guide standing in Home's hero. */
+  | 'changChang'
   /** When to leave here for the boat back. Reached from the boats page and from Local Picks' boat row. */
   | 'boatBack'
   /**
@@ -148,6 +150,8 @@ const OWNING_TAB: Record<ScreenKey, TabKey> = {
   fair: 'home', campus: 'home', buildings: 'home',
   // The debris report is a card on Home too.
   debrisReport: 'home',
+  // Opened by tapping ChangChang in Home's hero.
+  changChang: 'home',
   // Opened from the "how to get here" part of Home, so Home stays lit.
   boats: 'home', boatBack: 'home',
   // Pushed from the boats page, which Home owns, so Home keeps the tab lit

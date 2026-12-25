@@ -26,6 +26,10 @@
  * THIS PLACE. `made` records who, and when. It is art, it says it is art, and
  * no screen should ever present it as the island's wildlife.
  *
+ * THE EGG IS SOMEBODY ELSE. A traveller also has a ChangChang of their own,
+ * which grows and has a shelf: `changchang.ts`. The guide here still is not
+ * earned and has no stage; it is grown for everybody from the first visit.
+ *
  * A REGISTRY, not a requirement. `greeterFor` returns null for every area
  * without one, and every surface that shows a greeter must render fine
  * without it - the same rule `MascotPortrait` follows for the sixty-seven

@@ -57,6 +57,7 @@ import { PassportScreen } from './src/screens/PassportScreen.tsx';
 import { MascotsScreen } from './src/screens/MascotsScreen.tsx';
 import { MascotRoomScreen } from './src/screens/MascotRoom.tsx';
 import { FashionScreen } from './src/screens/FashionScreen.tsx';
+import { ChangChangRoomScreen } from './src/screens/changchang/ChangChangRoomScreen.tsx';
 import { SummonScreen } from './src/screens/SummonScreen.tsx';
 import { AccountScreen } from './src/screens/AccountScreen.tsx';
 import { LoginScreen } from './src/screens/LoginScreen.tsx';
@@ -908,6 +909,7 @@ export default function App() {
             onOpenProfile={() => nav.push('profile')}
             onOpenPlace={(id) => nav.push('place', { placeId: id })}
             onOpenDebrisReport={() => nav.push('debrisReport')}
+            onOpenChangChang={() => nav.push('changChang')}
             onToast={toast.show}
           />
         );
@@ -1072,6 +1074,16 @@ export default function App() {
 
       case 'mascot':
         return <MascotRoomScreen code={nav.code ?? 'TH-84'} onBack={nav.pop} />;
+
+      case 'changChang':
+        return (
+          <ChangChangRoomScreen
+            onBack={nav.pop}
+            onFindQuest={() => { setMissionsInitialSection('quests'); nav.selectTab('quests'); }}
+            onOpenFashion={() => nav.push('fashion')}
+            onOpenMascots={() => nav.push('mascots')}
+          />
+        );
 
       case 'fashion':
         return <FashionScreen onBack={nav.pop} />;

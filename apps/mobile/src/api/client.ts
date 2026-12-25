@@ -13,6 +13,7 @@ import type {
   CrossingToday, RegisteredBoat, SeatHold, TravellerBoatChat, TripBundleView,
 } from '@chivago/core';
 import type { DebrisAccess, DebrisAmount, DebrisKind, DebrisReportView } from '@chivago/core';
+import type { ChangChangRoom } from '@chivago/core';
 import { Platform } from 'react-native';
 import { API_BASE } from './api-base.ts';
 import { appendPhoto } from './photo-part.ts';
@@ -1673,6 +1674,9 @@ export const api = {
       summary: { found: number; total: number; grown: number };
       speciesAsOf: string;
     }>('/companions'),
+
+  /** Your own ChangChang: its stage and its shelf. Derived from the ledger, like the companions. */
+  changChang: () => get<ChangChangRoom>('/changchang'),
 
   // -- the summoning (docs/68) --------------------------------------------
   /**

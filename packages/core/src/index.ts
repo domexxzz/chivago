@@ -78,6 +78,7 @@ export * from './road-notes.ts';
 export * from './statement.ts';
 export * from './areas.ts';
 export * from './greeters.ts';
+export * from './changchang.ts';
 export * from './greeting.ts';
 export * from './medals.ts';
 export * from './transit.ts';

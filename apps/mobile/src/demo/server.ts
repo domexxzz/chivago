@@ -20,7 +20,7 @@ import {
   outlookAhead, planDay, progressionFor, routeBiasFor, smartRoute, summarise,
   areaByKey, inArea, isAreaKey, islandDateKey, medalsView, type ExploredPlace,
   SEED_QUESTS, boardFeed, monsterState, monstersAt,
-  INVITE_DOES_NOT, pinLine, NO_WEATHER,
+  INVITE_DOES_NOT, pinLine, NO_WEATHER, SEED_PLACES, changChangRoom,
 } from '@chivago/core';
 import snapshot from './fixtures.json';
 import { createInquiryDesk, type DeskAnswer } from './inquiries.ts';
@@ -948,6 +948,16 @@ export function installDemoServer(apiBase: string, options: DemoServerOptions = 
           summary: collectionSummary(companions),
           speciesAsOf: SPECIES_AS_OF,
         });
+      }
+      if (path === '/changchang') {
+        // The demo's own check-ins on the island, through the real rules.
+        // Nothing prior is seeded, so an egg here is an honest egg.
+        const visited = SEED_PLACES.filter((p) => state.checkins.includes(p.id) && inArea(areaByKey('koh-sichang'), p));
+        const first = visited[0];
+        return answer(changChangRoom(
+          { visitDays: first ? 1 : 0, walkedLegs: 0, questsVerified: 0, habitatsVerified: [] },
+          first ? [{ id: 'first-visit', kind: 'postcard', on: islandDateKey(new Date()), what: first.name, approvedBy: null }] : [],
+        ));
       }
       if (path === '/wellness/mood') return answer(state.moods);
       if (path === '/party') return answer(partyNow());
