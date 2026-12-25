@@ -120,7 +120,7 @@ export interface TripPlan {
   /** What the planner could not fit, and why. Silence would be worse. */
   dropped: { name: Bilingual; reason: Bilingual }[];
   /**
-   * What the day was planned FROM: how many measured places, how many with
+   * What the day was planned FROM: how many places, how many with
    * live air, what was being watched, how many quests were open. One
    * sentence, so a traveller can see the inputs before arguing with the
    * output.
@@ -410,11 +410,11 @@ function basisFor(args: {
   const energyTh = { gentle: 'เบา ๆ', moderate: 'ปานกลาง', full: 'เต็มวัน' }[args.energy];
   const energyZh = { gentle: '轻松', moderate: '适中', full: '整天' }[args.energy];
   return {
-    en: `A ${args.energy} day from ${args.places.length} measured place${args.places.length === 1 ? '' : 's'} (${live} with live air, ${counted} with an hourly check-in count)`
+    en: `A ${args.energy} day from ${args.places.length} place${args.places.length === 1 ? '' : 's'} (${live} with live air, ${counted} with an hourly check-in count)`
       + `${watching.length ? `, watching ${watching.join(' and ')}` : ''}, with ${args.quests.length} quest${args.quests.length === 1 ? '' : 's'} open.`,
-    th: `วัน${energyTh} จาก ${args.places.length} สถานที่ที่วัดจริง (อากาศสด ${live} แห่ง นับเช็กอินรายชั่วโมง ${counted} แห่ง)`
+    th: `วัน${energyTh} จาก ${args.places.length} สถานที่ (อากาศสด ${live} แห่ง นับเช็กอินรายชั่วโมง ${counted} แห่ง)`
       + `${watchingTh.length ? ` ระวังเรื่อง${watchingTh.join('และ')}` : ''} มีภารกิจเปิด ${args.quests.length} รายการ`,
-    zh: `一个${energyZh}的日程，取自 ${args.places.length} 个实测地点（其中 ${live} 个有实时空气数据，${counted} 个有每小时签到统计）`
+    zh: `一个${energyZh}的日程，取自 ${args.places.length} 个地点（其中 ${live} 个有实时空气数据，${counted} 个有每小时签到统计）`
       + `${watchingZh.length ? `，关注${watchingZh.join('和')}` : ''}，有 ${args.quests.length} 个任务开放中。`,
   };
 }

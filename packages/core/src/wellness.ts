@@ -7,16 +7,18 @@
  *   Chiva Balance is a property of the TRIP  - how this traveller's days are going.
  *
  * Both are explainable, and Balance carries something the place score does not
- * need: a `source` on every component, because one of them is self-reported and
- * four are measured from what actually happened. A wellbeing number that mixes
- * the two without saying which is which is a number nobody should trust.
+ * need: a `source` on every component, because one is what somebody told us, one
+ * is counted from their check-ins, and three stand on figures nobody measured
+ * for them: an assumed distance per stop, and the air and crowding stored with
+ * the place. Until 26 December 2026 those three said MEASURED. A wellbeing
+ * number that mixes them without saying which is which should not be trusted.
  *
  * What this is NOT, and must never be presented as: a health assessment. It
  * reads mood as a travel preference - a tired traveller gets a gentler day -
  * and nothing here diagnoses anything or gives medical advice.
  */
 
-import type { Bilingual } from './types.ts';
+import type { Bilingual, Localised } from './types.ts';
 
 /**
  * Four moods, in plain travel language.
@@ -63,8 +65,10 @@ export type BalanceSource = 'measured' | 'self-reported' | 'estimated';
 export interface BalanceComponent {
   key: 'rest' | 'movement' | 'nature' | 'air' | 'quiet';
   label: Bilingual;
-  /** The raw value, formatted for a human. */
+  /** The raw value, in English. Older apps print this. */
   display: string;
+  /** The raw value in the reader's language; for an estimate, why it is one. */
+  detail: Localised;
   /** 0-100. */
   subScore: number;
   weight: number;
@@ -91,7 +95,7 @@ export interface BalanceInput {
     aqi: number;
     crowdDensity: number;
   }[];
-  /** Kilometres walked, per day of the trip. */
+  /** Kilometres walked, per day of the trip. Assumed from the stops by every caller: no phone reports it. */
   walkedKmPerDay: number[];
 }
 
@@ -163,6 +167,13 @@ export function chivaBalance(input: BalanceInput): ChivaBalance {
       display: recent.length === 0
         ? 'No check-ins yet'
         : `${recent.length} check-in${recent.length === 1 ? '' : 's'}`,
+      detail: recent.length === 0
+        ? { en: 'You have not said yet', th: 'ยังไม่ได้บอกความรู้สึก', zh: '你还没有记录感受' }
+        : {
+          en: `From the last ${recent.length === 1 ? 'time' : `${recent.length} times`} you told us`,
+          th: `จาก ${recent.length} ครั้งล่าสุดที่คุณบอก`,
+          zh: `取自你最近 ${recent.length} 次的记录`,
+        },
       subScore: restScore,
       weight: 0.3,
       source: 'self-reported',
@@ -171,14 +182,24 @@ export function chivaBalance(input: BalanceInput): ChivaBalance {
       key: 'movement',
       label: { en: 'Movement', th: 'การเคลื่อนไหว', zh: '活动量' },
       display: `${kmPerDay.toFixed(1)} km a day`,
+      detail: {
+        en: `About ${kmPerDay.toFixed(1)} km a day, worked out from your stops. Your distance is not measured.`,
+        th: `ราว ${kmPerDay.toFixed(1)} กม. ต่อวัน คิดจากจำนวนที่ที่ไป ไม่ได้วัดระยะจริง`,
+        zh: `每天约 ${kmPerDay.toFixed(1)} 公里，按到访地点数推算，并未实际测量`,
+      },
       subScore: movementSubScore(kmPerDay),
       weight: 0.2,
-      source: 'measured',
+      source: 'estimated',
     },
     {
       key: 'nature',
       label: { en: 'Time in green space', th: 'เวลาในพื้นที่สีเขียว', zh: '在绿地中的时间' },
       display: `${Math.round(natureShare * 100)}% of your stops`,
+      detail: {
+        en: `${Math.round(natureShare * 100)}% of your check-ins`,
+        th: `${Math.round(natureShare * 100)}% ของที่ที่คุณเช็กอิน`,
+        zh: `占你签到地点的 ${Math.round(natureShare * 100)}%`,
+      },
       subScore: Math.round(clamp(natureShare * 180, 0, 100)),
       weight: 0.2,
       source: 'measured',
@@ -187,15 +208,25 @@ export function chivaBalance(input: BalanceInput): ChivaBalance {
       key: 'air',
       label: { en: 'Air you have breathed', th: 'อากาศที่คุณหายใจ', zh: '你呼吸的空气' },
       display: `${Math.round(meanAqi)} AQI average`,
+      detail: {
+        en: `${Math.round(meanAqi)} AQI on average, from the figure set for each place, not the air while you were there`,
+        th: `เฉลี่ย ${Math.round(meanAqi)} AQI จากค่าที่ตั้งไว้ของแต่ละที่ ไม่ใช่ค่าตอนที่คุณไป`,
+        zh: `平均 ${Math.round(meanAqi)} AQI，取自各地点的预设值，并非你到访时的数据`,
+      },
       subScore: Math.round(clamp(100 - (meanAqi - 20) * 1.1, 0, 100)),
       weight: 0.15,
-      source: 'measured',
+      source: 'estimated',
     },
     {
       key: 'quiet',
       label: { en: 'Quiet', th: 'ความสงบ', zh: '安静程度' },
       // A seeded density, not a count of anybody. No figure is printed for it.
       display: 'Estimated',
+      detail: {
+        en: 'Nobody counted people at these places',
+        th: 'ไม่ได้นับคนจริงในที่ที่คุณไป',
+        zh: '这些地点并未实际统计人数',
+      },
       subScore: Math.round(clamp(100 - (meanCrowd - 0.5) * 28, 0, 100)),
       weight: 0.15,
       source: 'estimated',

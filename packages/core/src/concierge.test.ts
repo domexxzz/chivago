@@ -149,6 +149,8 @@ describe('a recommendation carries the measurement it was made from', () => {
     const cleanest = [...ctx().places].sort((a, b) => a.metrics.aqi - b.metrics.aqi)[0]!;
     assert.equal(lead.placeId, cleanest.id);
     assert.match(lead.because.en, /AQI/);
+    // The air is a model of an 11 km square, and sometimes an old answer from it.
+    assert.doesNotMatch([lead.because.en, lead.because.th, lead.because.zh].join(), /measured|วัด|实测/);
   });
 
   test('the reason answers the question that was asked', () => {

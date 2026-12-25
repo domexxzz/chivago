@@ -197,10 +197,10 @@ describe('the planner knows the crowd it has seen', () => {
 
   test('the plan says what it was made from', () => {
     const plan = planDay({ profile: profile({ watch: ['air', 'crowd'] }), places: withCrowd(0), quests: [quest()] });
-    assert.match(plan.basis.en, /A moderate day from 5 measured places/);
+    assert.match(plan.basis.en, /A moderate day from 5 places/);
     assert.match(plan.basis.en, /5 with an hourly check-in count/);
     assert.match(plan.basis.en, /watching air and crowds/);
     assert.match(plan.basis.en, /1 quest open/);
-    assert.match(plan.basis.th, /5 สถานที่ที่วัดจริง/);
+    assert.match(plan.basis.th, /5 สถานที่ \(/);
   });
 });

@@ -81,6 +81,35 @@ describe('Chiva Balance', () => {
     assert.doesNotMatch(quiet.display, /\d/, 'a guess was given to a decimal place');
   });
 
+  test('ONLY WHAT WAS COUNTED IS CALLED MEASURED', () => {
+    const b = chivaBalance(input());
+    const from = Object.fromEntries(b.components.map((c) => [c.key, c.source]));
+    // Distance is assumed per stop, and the air is the figure stored for the place, not the air on the day.
+    assert.deepEqual(from, { rest: 'self-reported', movement: 'estimated', nature: 'measured', air: 'estimated', quiet: 'estimated' });
+  });
+
+  test('every component explains itself in three languages, and an estimate says why it is one', () => {
+    const b = chivaBalance(input({ moods: [mood('steady')] }));
+    const said = Object.fromEntries(b.components.map((c) => [c.key, c.detail]));
+    for (const [key, words] of Object.entries(said)) {
+      assert.match(words.th, /[\u0E00-\u0E7F]/, `${key} has no Thai`);
+      assert.match(words.zh ?? '', /[\u4E00-\u9FFF]/, `${key} has no Chinese`);
+    }
+    assert.match(said['movement']!.th, /6\.0 กม\..*ไม่ได้วัด/);
+    assert.match(said['air']!.th, /30 AQI.*ไม่ใช่ค่าตอนที่คุณไป/);
+    assert.match(said['quiet']!.th, /ไม่ได้นับคนจริง/);
+  });
+
+  test('saying where a number came from does not move the number', () => {
+    const b = chivaBalance(input({
+      moods: [mood('steady')],
+      visits: [visit({ aqi: 30, crowdDensity: 1 }), visit({ layer: 'Safe', aqi: 50, crowdDensity: 2 }), visit({ layer: 'Safe', aqi: 60, crowdDensity: 3 })],
+      walkedKmPerDay: [1.4, 1.4, 1.4],
+    }));
+    assert.equal(b.total, 67);
+    assert.deepEqual(b.components.map((c) => c.subScore), [75, 65, 60, 71, 58]);
+  });
+
   test('walking is a band, not a ladder', () => {
     // A metric that rewarded distance without limit would push a tired
     // traveller to walk further, which is the opposite of the point.

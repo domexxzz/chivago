@@ -142,6 +142,14 @@ before(() => {
 });
 
 describe('a stranger with no device key can read the guide', () => {
+  test('the tags on a Thai page are Thai, and on an English page English', async () => {
+    db.prepare('UPDATE places SET tags = ? WHERE id = ?').run(JSON.stringify(['History', 'Bridge']), ON_ISLAND);
+    const list = async (lang: string) => /<ul class="tags">.*?<\/ul>/s.exec(await (await get(`/guide/${lang}/${ON_ISLAND}`)).text())![0];
+    assert.match(await list('th'), /ประวัติศาสตร์.*สะพาน/s);
+    assert.doesNotMatch(await list('th'), /History|Bridge/);
+    assert.match(await list('en'), /History.*Bridge/s);
+  });
+
   test('the index, a place, and the sitemap all answer 200', async () => {
     for (const path of ['/guide/th', '/guide/en', `/guide/th/${ON_ISLAND}`, '/guide/sitemap.xml']) {
       const response = await get(path);

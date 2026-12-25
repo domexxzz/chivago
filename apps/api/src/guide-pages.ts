@@ -33,6 +33,7 @@ import {
   areaByKey,
   inArea,
   nearestArea,
+  placeWords,
 } from '@chivago/core';
 
 /**
@@ -497,7 +498,7 @@ export function placePage(
     + `<dt>${word('coords', lang)}</dt><dd>${place.lat.toFixed(5)}, ${place.lng.toFixed(5)}</dd>`
     + (safety ? `<dt>${word('safety', lang)}</dt><dd>${esc(safety)}</dd>` : '')
     + `</dl>`
-    + (tags.length ? `<ul class="tags">${tags.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '')
+    + (tags.length ? `<ul class="tags">${tags.map((t) => `<li>${esc(pick(lang, placeWords(t).th, t))}</li>`).join('')}</ul>` : '')
     + `<a class="cta" href="/?screen=home&amp;area=${esc(GUIDE_AREA)}&amp;lang=${lang}">${word('openInApp', lang)}</a>`
     + `<p class="note">${word('liveNote', lang)}</p>`
     + `</main>` + footer(lang, path);

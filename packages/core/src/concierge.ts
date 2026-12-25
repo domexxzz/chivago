@@ -243,16 +243,16 @@ const pick = localise;
  * Why this place, in measurements.
  *
  * Ordered by what was asked for: somebody who said "quiet" is told how many
- * checked in there, not how clean the air is. A reason that ignores the question is a reason
- * about the system rather than about the person.
+ * checked in there, not how clean the air is. A reason that ignores the
+ * question is a reason about the system rather than about the person.
  */
 function reasonFor(place: ScoredPlace, filters: Filters): Bilingual {
   if (filters.quiet) return checkinsLine(place.crowd);
   if (filters.cleanAir) {
     return say(
-      `Air ${place.metrics.aqi} AQI, measured today`,
-      `อากาศ ${place.metrics.aqi} AQI วัดวันนี้`,
-      `今日实测空气质量指数 ${place.metrics.aqi} AQI`,
+      `Air ${place.metrics.aqi} AQI, an estimate for the area`,
+      `อากาศ ${place.metrics.aqi} AQI เป็นค่าประมาณของพื้นที่`,
+      `空气质量指数 ${place.metrics.aqi} AQI，为该区域估算值`,
     );
   }
   return say(

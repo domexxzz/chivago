@@ -39,6 +39,7 @@ export * from './smart-route.ts';
 export * from './wellness.ts';
 export * from './gentle.ts';
 export * from './seed.ts';
+export * from './place-words.ts';
 export * from './shore-pins.ts';
 export * from './organic-handover.ts';
 export * from './unclaimed-listing.ts';

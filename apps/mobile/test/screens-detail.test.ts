@@ -128,6 +128,34 @@ describe('a place, and checking in to it', () => {
     }
   });
 
+  test('a Thai reader reads the warning, the tags and the sum in Thai', async () => {
+    __setLocaleForTests('th');
+    const labelled = place({
+      tags: ['History', 'Bridge', 'Walking'],
+      safetyLabel: { en: 'Staffed palace grounds', th: 'อยู่ในเขตพระราชฐานที่มีเจ้าหน้าที่ดูแล' },
+    });
+    const net = server({
+      'GET /places/chaweng': { ...labelled, breakdown: { ...labelled.breakdown, profileApplied: 'Island baseline' } },
+      'GET /checkins/today': [],
+      'GET /visits/self': { places: [], remainingThisYear: 10 },
+      'GET /places/chaweng/reviews': { reviews: [], mine: null, canReview: false, reported: [] },
+      'GET /places/chaweng/history': { since: null, days: [] },
+      'GET /places/chaweng/stories': { open: false, stories: [] },
+      'GET /medals': { medals: [], earned: 0, total: 0, basis: { en: 'x', th: 'x' } },
+    });
+    try {
+      const ui = await mountScreen(h(PlaceScreen, props()));
+      assert.match(ui.text(), /อยู่ในเขตพระราชฐานที่มีเจ้าหน้าที่ดูแล/);
+      assert.match(ui.text(), /ประวัติศาสตร์.*สะพาน/);
+      await ui.press(/คำนวณอย่างไร/);
+      await settle();
+      assert.match(ui.text(), /ค่าที่ใช้ · 42 AQI/);
+      assert.match(ui.text(), /น้ำหนัก · 40%/);
+      assert.doesNotMatch(ui.text(), /Staffed|History|Bridge|Reading|Weight|Island baseline/);
+      ui.unmount();
+    } finally { net.restore(); __setLocaleForTests('en'); }
+  });
+
   test('a place with a booking page offers it, and the button opens that page', async () => {
     __setLocaleForTests('en');
     const booking = 'https://badminton-booking-ihw1.onrender.com/';
@@ -1273,9 +1301,10 @@ describe('Chiva Balance and the mood check-in', () => {
     note: null,
     components: [
       { key: 'rest', label: { en: 'How you have felt', th: 'ความรู้สึกของคุณ' }, display: '2 check-ins', subScore: 75, weight: 0.3, source: 'self-reported' },
-      { key: 'movement', label: { en: 'Movement', th: 'การเคลื่อนไหว' }, display: '5.6 km a day', subScore: 96, weight: 0.2, source: 'measured' },
-      { key: 'air', label: { en: 'Air you have breathed', th: 'อากาศ' }, display: '31 AQI average', subScore: 88, weight: 0.15, source: 'measured' },
-      { key: 'quiet', label: { en: 'Quiet', th: 'ความสงบ' }, display: 'Estimated', subScore: 91, weight: 0.15, source: 'estimated' },
+      { key: 'movement', label: { en: 'Movement', th: 'การเคลื่อนไหว' }, display: '5.6 km a day', detail: { en: 'About 5.6 km a day, not measured', th: 'ประมาณวันละ 5.6 กม. ไม่ได้วัดจริง' }, subScore: 96, weight: 0.2, source: 'estimated' },
+      { key: 'nature', label: { en: 'Time in green space', th: 'เวลาในพื้นที่สีเขียว' }, display: '33% of your stops', subScore: 60, weight: 0.2, source: 'measured' },
+      { key: 'air', label: { en: 'Air you have breathed', th: 'อากาศ' }, display: '31 AQI average', subScore: 88, weight: 0.15, source: 'estimated' },
+      { key: 'quiet', label: { en: 'Quiet', th: 'ความสงบ' }, display: 'Estimated', detail: { en: 'Nobody counted people at these places', th: 'ไม่ได้นับคนจริงในที่ที่คุณไป' }, subScore: 91, weight: 0.15, source: 'estimated' },
     ],
     ...over,
   });
@@ -1295,11 +1324,13 @@ describe('Chiva Balance and the mood check-in', () => {
       const ui = await mountScreen(h(ImpactScreen, impactProps));
       const said = ui.text();
       assert.match(said, /74/, 'the balance figure');
-      assert.match(said, /MEASURED/);
+      assert.match(said, /COUNTED/);
+      assert.doesNotMatch(said, /MEASURED/, 'nothing on this card came from an instrument');
       assert.match(said, /YOU TOLD US/);
       assert.match(said, /ESTIMATE/, 'a seeded figure is not marked as one');
       assert.match(said, /Nobody counted people/);
-      assert.match(said, /5\.6 km a day/, 'the raw value, not just the sub-score');
+      assert.match(said, /About 5\.6 km a day, not measured/, 'the raw value, and that it is a guess');
+      assert.match(said, /31 AQI average/, 'a saved answer with no detail still shows its value');
       ui.unmount();
     } finally { net.restore(); }
   });

@@ -245,7 +245,7 @@ export interface ScoreComponent {
 export interface ScoreBreakdown {
   total: number;
   components: ScoreComponent[];
-  /** Which profile weighting produced this. Shown in "How is this calculated?". */
+  /** Which profile weighting produced this, in English. "How is this calculated?" says in words whether it is the reader's own. */
   profileApplied: string;
 }
 

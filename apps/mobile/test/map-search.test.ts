@@ -35,6 +35,11 @@ const shop = (over: Partial<Shop> & { id: string }): Shop => ({
 
 const ids = (hits: ReturnType<typeof searchMap>) => hits.map((h) => h.id);
 
+test('a place is found by its tag in the language it is shown in', () => {
+  const places = [place({ id: 'crossing', tags: ['Bridge'] }), place({ id: 'other', tags: ['Beach'] })];
+  for (const query of ['สะพาน', 'bridge', '桥']) assert.deepEqual(ids(searchMap(query, { places, shops: [] })), ['crossing'], query);
+});
+
 describe('a coordinate is an answer, not a search', () => {
   test('a decimal pair is read, with or without the comma', () => {
     assert.deepEqual(parseLatLng('13.149, 100.818'), { lat: 13.149, lng: 100.818, swapped: false });

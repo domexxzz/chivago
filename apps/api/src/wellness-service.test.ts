@@ -124,8 +124,8 @@ describe('Chiva Balance, from what actually happened', () => {
     const b = balanceFor(db, 'u1', NOW);
     const rest = b.components.find((c) => c.key === 'rest')!;
     assert.equal(rest.source, 'self-reported');
-    assert.deepEqual(b.components.filter((c) => c.source === 'estimated').map((c) => c.key), ['quiet']);
-    assert.equal(b.components.filter((c) => c.source === 'measured').length, 3);
+    assert.deepEqual(b.components.filter((c) => c.source === 'estimated').map((c) => c.key), ['movement', 'air', 'quiet']);
+    assert.deepEqual(b.components.filter((c) => c.source === 'measured').map((c) => c.key), ['nature']);
   });
 
   test('one person\'s trip does not score another\'s', () => {
