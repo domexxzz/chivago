@@ -277,12 +277,25 @@ function TravelBoxDoor({ onOpen }: { onOpen: () => void }) {
 
 function VoucherInventory({ vouchers, onToast }: { vouchers: Voucher[]; onToast: ((msg: string) => void) | undefined }) {
   const [open, setOpen] = React.useState<Voucher | null>(null);
+  /*
+    Coupons the counter spent while their sheet was open. This list was
+    fetched when the backpack opened, so without this, closing the sheet on a
+    coupon that has just been taken reveals a line still calling it ready to
+    use - the stale screen the sheet was changed to stop showing.
+  */
+  const [spent, setSpent] = React.useState<Record<string, Voucher>>({});
+  const current = vouchers.map((voucher) => spent[voucher.code] ?? voucher);
   return <View style={[shadow.card, { marginHorizontal: gutter, padding: 16, borderRadius: 20, backgroundColor: color.surface, borderWidth: 1, borderColor: '#DCEFF5' }]}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}><Ticket size={23} color={color.brand} /><Heading size={17}>{t({ en: 'Discounts & coupons', th: 'ส่วนลดและคูปอง', zh: '折扣与优惠券' })}</Heading></View>
-    {vouchers.length === 0 ? <Body size={13} colour={color.neutral600} style={{ marginTop: 9 }}>{t({ en: 'No coupons in your backpack yet.', th: 'ยังไม่มีคูปองในกระเป๋า', zh: '背包里还没有优惠券。' })}</Body> : vouchers.slice(0, 6).map((voucher) => (
+    {current.length === 0 ? <Body size={13} colour={color.neutral600} style={{ marginTop: 9 }}>{t({ en: 'No coupons in your backpack yet.', th: 'ยังไม่มีคูปองในกระเป๋า', zh: '背包里还没有优惠券。' })}</Body> : current.slice(0, 6).map((voucher) => (
       <VoucherLine key={voucher.id} voucher={voucher} onOpen={() => setOpen(voucher)} />
     ))}
-    <VoucherSheet voucher={open} onClose={() => setOpen(null)} {...(onToast ? { onToast } : {})} />
+    <VoucherSheet
+      voucher={open}
+      onClose={() => setOpen(null)}
+      onUpdated={(voucher) => setSpent((was) => ({ ...was, [voucher.code]: voucher }))}
+      {...(onToast ? { onToast } : {})}
+    />
   </View>;
 }
 

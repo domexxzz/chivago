@@ -52,7 +52,19 @@ export function QuestDetailScreen({
   onToast: (msg: string) => void;
   onPointsChanged: () => void;
 }) {
-  const data = useAsync(() => api.quest(questId), [questId]);
+  /*
+    WAITING ON THE HOST.
+
+    `host_verification` is the one stage where the person holding the phone
+    has nothing left to do: the proof is in, and a host somewhere decides. So
+    the screen keeps asking while it is on that stage and stops the moment the
+    answer lands - approved, which brings the coupon with it, or rejected,
+    which brings the reason. Every other stage is waiting on the traveller,
+    and a screen waiting on its own user needs no clock.
+  */
+  const data = useAsync(() => api.quest(questId), [questId], {
+    arrived: (d) => d?.progress?.stage !== 'host_verification',
+  });
   const [busy, setBusy] = React.useState(false);
   const [photos, setPhotos] = React.useState<ProofPhoto[]>([]);
   // Proofs for this quest waiting in the outbox, so the screen can say so.

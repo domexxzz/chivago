@@ -28,7 +28,7 @@ import { motion } from '../theme/index.ts';
 import { t } from '../i18n/locale.ts';
 import type { Lang, WellnessProfile } from '@chivago/core';
 import { strings } from '@chivago/core';
-import { Share } from 'react-native';
+import { AppState, Share } from 'react-native';
 import * as Location from 'expo-location';
 import type { SosAlertRecord } from '../api/client.ts';
 import { EMPTY_PROFILE } from '@chivago/core';
@@ -275,15 +275,62 @@ export interface Async<T> {
 }
 
 /**
+ * Waiting on somebody else to act.
+ *
+ * Some screens are open while a DIFFERENT person decides something: the quest
+ * screen while the host approves the proof, the coupon while the counter
+ * scans it. The person holding the phone has nothing left to press. Before
+ * this, the screen they were staring at was the one `useAsync` fetched when it
+ * opened, and it stayed that way until they thought to pull it down - so the
+ * host approved, the coupon was spent, and the phone showed neither.
+ *
+ * `every` is four seconds, not ten. Ten is the promise; the gap between two
+ * asks is the worst case, so asking every ten would make the worst case
+ * twenty. Four leaves room for a slow answer and still lands inside it.
+ */
+export interface Watch<T> {
+  /**
+   * True once the answer has arrived. While it is false the screen keeps
+   * asking; the moment it is true the asking stops, and nothing starts it
+   * again until the screen is opened afresh.
+   */
+  arrived: (data: T | null) => boolean;
+  /** Milliseconds between asks. Tests pass a small one; screens leave it. */
+  everyMs?: number;
+}
+
+/** See `Watch`. Four seconds, to keep the worst case inside ten. */
+export const WATCH_EVERY_MS = 4_000;
+
+/*
+  Four seconds is right on a phone and wrong in a suite: six tests that each
+  wait for one tick would add half a minute to every run, so they would not
+  be written. This is the gap the tests shrink, and the only thing in this
+  file that is not the same in both. `__setLocaleForTests` is the same bargain.
+*/
+let watchEveryMs = WATCH_EVERY_MS;
+
+/** Tests only. Shrinks the gap between asks; pass nothing to put it back. */
+export function __setWatchEveryMsForTests(ms?: number): void {
+  watchEveryMs = ms ?? WATCH_EVERY_MS;
+}
+
+/**
  * Load server data with an explicit error state.
  *
  * Deliberately has no "retry silently" behaviour: on a beach with one bar, a
  * silent retry loop drains the battery and the user never learns why the screen
  * is empty. Show the error, offer the retry.
+ *
+ * `watch` is the one exception, and it is a narrow one: it re-asks only while
+ * the screen is waiting on somebody else, and a failed ask changes NOTHING on
+ * screen. That is the point - the signal dropping while you hold a coupon up
+ * to a camera must not replace the coupon with an error page.
  */
 export function useAsync<T>(
   fetcher: () => Promise<Result<T>>,
   deps: React.DependencyList = [],
+  watch?: Watch<T>,
 ): Async<T> {
   const [data, setData] = React.useState<T | null>(null);
   const [loading, setLoading] = React.useState(true);
@@ -302,6 +349,49 @@ export function useAsync<T>(
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, nonce]);
+
+  /*
+    The fetcher and the test are read through refs so that a screen writing
+    them inline - which every screen does - does not tear the interval down
+    and build it again on each render. An interval rebuilt every render never
+    fires. The effect below depends on `asking`, a boolean, so it survives
+    renders and ends the moment the answer lands.
+  */
+  const ask = React.useRef(fetcher);
+  ask.current = fetcher;
+  const everyMs = watch?.everyMs ?? watchEveryMs;
+  const asking = watch !== undefined && !loading && !watch.arrived(data);
+
+  React.useEffect(() => {
+    if (!asking) return undefined;
+    let stopped = false;
+
+    const again = async () => {
+      /*
+        Folded away. `AppState` is 'background' on a phone whose home button
+        was pressed and on a browser tab in the back, and asking from there
+        spends a battery nobody is watching. The listener below picks it up
+        again the moment they come back, so nothing is lost by stopping.
+      */
+      const state = AppState.currentState;
+      if (state === 'background' || state === 'inactive') return;
+      const res = await ask.current();
+      if (stopped || !res.ok) return;
+      setData(res.data);
+      setError(null);
+    };
+
+    const timer = setInterval(() => { void again(); }, everyMs);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void again();
+    });
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      // react-native-web hands back no subscription when there is no document.
+      sub?.remove?.();
+    };
+  }, [asking, everyMs]);
 
   return { data, loading, error, reload: () => setNonce((n) => n + 1) };
 }
