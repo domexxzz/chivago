@@ -9,9 +9,8 @@
 import { strings } from '@chivago/core';
 import type { DrawnItem, Lang, LocalPickTapKind, QueueLevel, QueueReading } from '@chivago/core';
 import type {
-  BoatChatMessage, BoatDeskBooking, BoatDeskChat, BoatKind, BoatPay, BoatPier, CrossingOnDay,
-  CrossingToday, RegisteredBoat, SeatHold,
-  TravellerBoatChat, TripBundleView,
+  BoatChatMessage, BoatDeskBooking, BoatDeskChat, BoatKind, BoatPay, BoatPier, CharterDirection, CharterRequest,
+  CrossingOnDay, CrossingToday, RegisteredBoat, SeatHold, TravellerBoatChat, TripBundleView,
 } from '@chivago/core';
 import type { DebrisAccess, DebrisAmount, DebrisKind, DebrisReportView } from '@chivago/core';
 import type { ChangChangRoom } from '@chivago/core';

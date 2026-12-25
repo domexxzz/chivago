@@ -115,9 +115,11 @@ export function crossingsOnDay(
   const boats = verifiedBoats(db);
   return crossingsIn(key, withRegistered(catalogue, boats)).map((crossing) => {
     const boat = registeredBoatOf(crossing.id, boats);
+    // A sailing hired out whole sells no seats, so it is not offered. As in `crossingsForArea`.
+    const hired = hiredTimes(db, crossing.id, date);
     return {
       crossing,
-      sailings: sailingsOnDay(crossing, date, now).map((s) => ({
+      sailings: sailingsOnDay(crossing, date, now).filter((s) => !hired.includes(s.at)).map((s) => ({
         ...s,
         seatsLeft: seatsLeft(crossing, seatsTaken(db, crossing.id, date, s.at)),
       })),
