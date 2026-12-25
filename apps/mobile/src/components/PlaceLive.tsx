@@ -2,8 +2,8 @@
  * Two things the seed could only fake, shown as what they are.
  *
  * HereNow: how many ChivarGo travellers checked in at this place in the last
- * hour, counted from the ledger. Beside the crowd estimate, not instead of
- * it - the estimate is labelled an estimate now, and this is the fact.
+ * hour, counted from the ledger. The only thing the page says about how busy
+ * the place is: the seeded density is in the score's sheet and nowhere else.
  *
  * AirHistory: the air over this place by island day, as the server recorded
  * it. Bars, min to max, with the mean marked. It starts the day recording

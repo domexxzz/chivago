@@ -49,8 +49,9 @@ export const AIR_LIMIT = { shift: 80, avoid: 120 } as const;
 /**
  * This many ChivarGo travellers checked in at a place in the last hour is a
  * crowd the planner has actually seen, and it keeps a crowd-watcher out of
- * there at midday - on top of the seeded estimate, which it now trusts
- * less. Three, because two is a couple.
+ * there at midday. Nothing else does: the seeded density used to, and it told
+ * people a beach was in its busiest hours when nobody had counted anyone.
+ * Three, because two is a couple.
  */
 export const LIVE_BUSY_CHECKINS = 3;
 
@@ -261,8 +262,7 @@ export function planDay(req: PlanRequest): TripPlan {
     const unbreathable = watchesAir && place.metrics.aqi > AIR_LIMIT.avoid;
     const badAir = watchesAir && place.metrics.aqi > AIR_LIMIT.shift;
     const seen = place.crowd?.checkinsLastHour ?? 0;
-    const liveBusy = watchesCrowd && seen >= LIVE_BUSY_CHECKINS;
-    const busy = liveBusy || (watchesCrowd && place.metrics.crowdDensity > 2.2);
+    const busy = watchesCrowd && seen >= LIVE_BUSY_CHECKINS;
     if (unbreathable || (midday && (badAir || busy))) {
       dropped.push({
         name: place.name,
@@ -270,9 +270,7 @@ export function planDay(req: PlanRequest): TripPlan {
           ? { en: `Air is ${place.metrics.aqi} AQI — unhealthy at any hour, so it is not in the plan`, th: `อากาศ ${place.metrics.aqi} AQI ไม่ดีต่อสุขภาพทุกช่วงเวลา จึงไม่จัดลงแผน`, zh: `空气为 ${place.metrics.aqi} AQI——任何时段都不利健康，因此没有排进行程` }
           : badAir
           ? { en: `Air was ${place.metrics.aqi} AQI at midday — moved out of the plan`, th: `อากาศ ${place.metrics.aqi} AQI ช่วงกลางวัน จึงไม่จัดลงแผน`, zh: `正午空气为 ${place.metrics.aqi} AQI——已移出行程` }
-          : liveBusy
-          ? { en: `${seen} travellers checked in here in the last hour — kept out of the middle of the day`, th: `มีนักเดินทางเช็กอินที่นี่ ${seen} คนในชั่วโมงที่ผ่านมา จึงไม่จัดไว้กลางวัน`, zh: `过去一小时内有 ${seen} 位旅行者在这里签到——因此没有安排在中午时段` }
-          : { en: 'Busiest hours — kept out of the middle of the day', th: 'ช่วงคนเยอะที่สุด จึงไม่จัดไว้กลางวัน', zh: '最拥挤的时段——因此没有安排在中午时段' },
+          : { en: `${seen} travellers checked in here in the last hour — kept out of the middle of the day`, th: `มีนักเดินทางเช็กอินที่นี่ ${seen} คนในชั่วโมงที่ผ่านมา จึงไม่จัดไว้กลางวัน`, zh: `过去一小时内有 ${seen} 位旅行者在这里签到——因此没有安排在中午时段` },
       });
       used.add(place.id);
       continue;
@@ -412,11 +410,11 @@ function basisFor(args: {
   const energyTh = { gentle: 'เบา ๆ', moderate: 'ปานกลาง', full: 'เต็มวัน' }[args.energy];
   const energyZh = { gentle: '轻松', moderate: '适中', full: '整天' }[args.energy];
   return {
-    en: `A ${args.energy} day from ${args.places.length} measured place${args.places.length === 1 ? '' : 's'} (${live} with live air, ${counted} with an hourly head count)`
+    en: `A ${args.energy} day from ${args.places.length} measured place${args.places.length === 1 ? '' : 's'} (${live} with live air, ${counted} with an hourly check-in count)`
       + `${watching.length ? `, watching ${watching.join(' and ')}` : ''}, with ${args.quests.length} quest${args.quests.length === 1 ? '' : 's'} open.`,
-    th: `วัน${energyTh} จาก ${args.places.length} สถานที่ที่วัดจริง (อากาศสด ${live} แห่ง นับคนรายชั่วโมง ${counted} แห่ง)`
+    th: `วัน${energyTh} จาก ${args.places.length} สถานที่ที่วัดจริง (อากาศสด ${live} แห่ง นับเช็กอินรายชั่วโมง ${counted} แห่ง)`
       + `${watchingTh.length ? ` ระวังเรื่อง${watchingTh.join('และ')}` : ''} มีภารกิจเปิด ${args.quests.length} รายการ`,
-    zh: `一个${energyZh}的日程，取自 ${args.places.length} 个实测地点（其中 ${live} 个有实时空气数据，${counted} 个有每小时人数统计）`
+    zh: `一个${energyZh}的日程，取自 ${args.places.length} 个实测地点（其中 ${live} 个有实时空气数据，${counted} 个有每小时签到统计）`
       + `${watchingZh.length ? `，关注${watchingZh.join('和')}` : ''}，有 ${args.quests.length} 个任务开放中。`,
   };
 }

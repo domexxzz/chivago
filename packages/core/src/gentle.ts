@@ -154,11 +154,11 @@ const STEPS: Record<MoodKey, GentleStep[]> = {
     },
     {
       key: 'green-space',
-      title: { en: 'Go where it is quieter', th: 'ไปที่ที่เงียบกว่านี้', zh: '去更安静的地方' },
+      title: { en: 'Go somewhere with trees', th: 'ไปที่ที่มีต้นไม้', zh: '去有树的地方' },
       detail: {
-        en: 'Somewhere with trees and fewer people. The app can name the nearest one it has actually measured.',
-        th: 'ที่ที่มีต้นไม้และคนน้อยกว่า แอปบอกที่ใกล้ที่สุดที่วัดค่าจริงไว้ได้',
-        zh: '有树、人更少的地方。应用可以说出离你最近、且确实测量过的一处。',
+        en: 'Shade, and room to be on your own. If the app knows a place with good air and few check-ins this hour, it is named below.',
+        th: 'มีร่มเงา ได้อยู่กับตัวเองบ้าง ถ้าแอปรู้จักที่ที่อากาศดีและมีเช็กอินน้อยในชั่วโมงนี้ จะบอกชื่อไว้ด้านล่าง',
+        zh: '有树荫，可以独自待一会儿。如果应用知道一处空气好、这一小时签到少的地方，会在下方写出名字。',
       },
       minutes: 20,
       outside: true,

@@ -2,7 +2,8 @@ import { strict as assert } from 'node:assert';
 import { test, describe, beforeEach } from 'node:test';
 
 import { openTestDb, type DB } from './db-node.ts';
-import { airHistoryFor, checkinsLastHour } from './crowd-service.ts';
+import { airHistoryFor, checkinsLastHour, lastCheckins, LAST_CHECKINS_SQL } from './crowd-service.ts';
+import { REVERSAL_PREFIX } from './ledger-sql.ts';
 import { gridKey } from './air.ts';
 
 /**
@@ -49,6 +50,42 @@ describe('who is there now', () => {
     // The demo reset once wrote check-ins two hours ahead of the clock.
     checkin('a', 'chaweng', new Date(NOW.getTime() + 60_000));
     assert.equal(checkinsLastHour(db, ['chaweng'], NOW).get('chaweng')!.checkinsLastHour, 0);
+  });
+});
+
+describe('when somebody last checked in', () => {
+  const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000);
+
+  test('the latest check-in by anybody, per place, and no entry where there was none', () => {
+    checkin('a', 'chaweng', daysAgo(20));
+    checkin('b', 'chaweng', daysAgo(9));
+    checkin('c', 'lamai', daysAgo(1));
+    const last = lastCheckins(db, NOW);
+    assert.equal(last.get('chaweng'), daysAgo(9).toISOString());
+    assert.equal(last.get('lamai'), daysAgo(1).toISOString());
+    assert.equal(last.has('namuang'), false);
+  });
+
+  test('one that was taken back is not a visit, and the one before it stands', () => {
+    checkin('a', 'chaweng', daysAgo(9));
+    checkin('b', 'chaweng', daysAgo(2));
+    const taken = `checkin:chaweng:user:b:${daysAgo(2).toISOString().slice(0, 10)}`;
+    db.prepare(
+      `INSERT INTO ledger (id, user_id, label, occurred_at, host, amount, kind, currency, exp, source_ref)
+       VALUES ('rev', 'b', 'Reversed', ?, 'island', -10, 'adjustment', 'trip', 0, ?)`,
+    ).run(NOW.toISOString(), `${REVERSAL_PREFIX}${taken}`);
+    assert.equal(lastCheckins(db, NOW).get('chaweng'), daysAgo(9).toISOString());
+  });
+
+  test('a row from the future is not one', () => {
+    checkin('a', 'chaweng', new Date(NOW.getTime() + 60_000));
+    assert.equal(lastCheckins(db, NOW).has('chaweng'), false);
+  });
+
+  test('it reads the check-ins by their kind and never sweeps the whole ledger', () => {
+    const plan = db.prepare(`EXPLAIN QUERY PLAN ${LAST_CHECKINS_SQL}`).all(NOW.toISOString()) as { detail: string }[];
+    assert.ok(plan.some((step) => /idx_ledger_kind_at/.test(step.detail)), JSON.stringify(plan));
+    assert.ok(!plan.some((step) => /^SCAN l\b(?!.*INDEX)/.test(step.detail)), JSON.stringify(plan));
   });
 });
 

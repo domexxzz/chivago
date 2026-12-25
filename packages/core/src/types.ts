@@ -47,7 +47,7 @@ export const LAYER_KEYS: readonly LayerKey[] = ['Green', 'Wellness', 'Food', 'Sa
  * Normalisation into 0-100 sub-scores lives in healthy-score.ts.
  */
 export interface PlaceMetrics {
-  /** Live. People per 100 sq m, from partner wifi/telco density or manual survey. */
+  /** Typed into the seed; nobody counted it. Used inside the score only. For how busy a place is, read `crowd`. */
   crowdDensity: number;
   /** Live. US AQI 0-500. Sourced per-coordinate - see docs/05-research.md. */
   aqi: number;
@@ -189,6 +189,11 @@ export interface LiveCrowd {
   windowMinutes: number;
   /** ISO 8601. When the count was taken. */
   countedAt: string;
+  /**
+   * Whole island days since anybody checked in here; null when nobody ever has.
+   * Absent from an older server, which is not the same as never.
+   */
+  daysSinceCheckin?: number | null;
 }
 
 /** One island day of air readings, as recorded by this server. */
@@ -212,6 +217,8 @@ export interface ScoredPlace extends Place {
   breakdown: ScoreBreakdown;
   /** Present on every place; zero when nobody has. Absent only on old snapshots. */
   crowd?: LiveCrowd;
+  /** What to know before going, in a few words: "Cliff edge, keep back". Sent by the server; absent from old snapshots. */
+  safetyLabel?: Localised;
   /**
    * Traveller ratings, kept OUT of the Healthy Score on purpose.
    *

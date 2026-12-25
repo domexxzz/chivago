@@ -184,6 +184,12 @@ describe('the planner knows the crowd it has seen', () => {
     if (dropped) assert.match(dropped.reason.en, /3 travellers checked in here in the last hour/);
   });
 
+  test('a place is never dropped as busy on the seeded density alone', () => {
+    const busyOnPaper = withCrowd(0).map((p) => ({ ...p, metrics: { ...p.metrics, crowdDensity: 9 } }));
+    const plan = planDay({ profile: profile({ watch: ['crowd'] }), places: busyOnPaper, quests: [] });
+    assert.deepEqual(plan.dropped, [], 'the plan called a place busy and nobody had counted anyone there');
+  });
+
   test('someone who did not ask about crowds is not moved by them', () => {
     const plan = planDay({ profile: profile(), places: withCrowd(9), quests: [] });
     assert.ok(!plan.dropped.some((d) => /travellers checked in/.test(d.reason.en)));
@@ -192,7 +198,7 @@ describe('the planner knows the crowd it has seen', () => {
   test('the plan says what it was made from', () => {
     const plan = planDay({ profile: profile({ watch: ['air', 'crowd'] }), places: withCrowd(0), quests: [quest()] });
     assert.match(plan.basis.en, /A moderate day from 5 measured places/);
-    assert.match(plan.basis.en, /5 with an hourly head count/);
+    assert.match(plan.basis.en, /5 with an hourly check-in count/);
     assert.match(plan.basis.en, /watching air and crowds/);
     assert.match(plan.basis.en, /1 quest open/);
     assert.match(plan.basis.th, /5 สถานที่ที่วัดจริง/);

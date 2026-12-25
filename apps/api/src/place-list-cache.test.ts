@@ -85,6 +85,37 @@ describe('the place list cache', () => {
     assert.equal(await getScoredPlace(db, 'u_ana', 'pier', { now: T0 + 1, air }), null);
   });
 
+  test('each place says how many days since anybody checked in, and null when nobody has', async () => {
+    db.prepare(
+      `INSERT INTO ledger (id, user_id, label, occurred_at, host, amount, currency, exp, kind, source_ref)
+       VALUES ('c0','u_ben','Check-in',?, 'ChivaGo · self check-in', 20, 'trip', 20, 'checkin', 'checkin:pier:user:u_ben:1')`,
+    ).run(new Date(T0 - 9 * 86_400_000).toISOString());
+    const days = new Map((await list()).map((p) => [p.id, p.crowd?.daysSinceCheckin]));
+    assert.equal(days.get('pier'), 9);
+    assert.equal(days.get('shrine'), null);
+  });
+
+  test('the days are part of what is kept for the minute, not a sweep on every request', async () => {
+    await list();
+    db.prepare(
+      `INSERT INTO ledger (id, user_id, label, occurred_at, host, amount, currency, exp, kind, source_ref)
+       VALUES ('c0','u_ben','Check-in',?, 'ChivaGo · self check-in', 20, 'trip', 20, 'checkin', 'checkin:pier:user:u_ben:1')`,
+    ).run(new Date(T0 - 9 * 86_400_000).toISOString());
+    const days = async (now: number) => (await list('u_ana', now)).find((p) => p.id === 'pier')!.crowd?.daysSinceCheckin;
+    assert.equal(await days(T0 + 1), null, 'every request read the whole history again');
+    assert.equal(await days(T0 + PLACE_LIST_TTL_MS), 9);
+  });
+
+  test('somebody who has just checked in is not told that nobody has', async () => {
+    assert.equal((await list()).find((p) => p.id === 'pier')!.crowd?.daysSinceCheckin, null);
+    db.prepare(
+      `INSERT INTO ledger (id, user_id, label, occurred_at, host, amount, currency, exp, kind, source_ref)
+       VALUES ('c1','u_ben','Check-in',?, 'ChivaGo · self check-in', 20, 'trip', 20, 'checkin', 'checkin:pier:user:u_ben:1')`,
+    ).run(new Date().toISOString()); // the crowd window runs on the wall clock
+    const inTheSameMinute = (await list('u_ana', T0 + 1)).find((p) => p.id === 'pier')!.crowd;
+    assert.equal(inTheSameMinute?.daysSinceCheckin, 0);
+  });
+
   test('who checked in this hour is read live, not from the cache', async () => {
     const before = (await list()).find((p) => p.id === 'pier')!.crowd;
     db.prepare(

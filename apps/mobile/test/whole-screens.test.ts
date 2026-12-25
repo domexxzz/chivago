@@ -543,6 +543,21 @@ describe('the gentle set, for a day somebody says is hard', () => {
     } finally { net.restore(); }
   });
 
+  test('the place it names is named for its check-ins, not for how many people were seen', async () => {
+    const crowd = { checkinsLastHour: 0, windowMinutes: 60, countedAt: '2026-12-26T03:00:00.000Z' };
+    const net = server(routes({ 'GET /places': [fx.place({ id: 'park', layer: 'Green', crowd, metrics: { crowdDensity: 0.2, aqi: 18, safetyIndex: 9, walkability: 8 } })] }));
+    try {
+      const ui = await mountScreen(h(ImpactScreen, { onToast: noop, refreshKey: 0 }));
+      await ui.pressText(/^Drained$/);
+      await settle();
+      const said = ui.text();
+      assert.match(said, /Fewest check-ins in the last hour/, 'no place was named, so this proves nothing');
+      assert.match(said, /No one checked in on ChivarGo in the last hour · air 18/);
+      assert.doesNotMatch([said, ...ui.labels()].join(' '), /quiet|people seen/i);
+      ui.unmount();
+    } finally { net.restore(); }
+  });
+
   test('with nothing measured nearby it names no place, rather than a guess', async () => {
     const net = server(routes({ 'GET /places': [fx.place({ id: 'smoggy', metrics: { crowdDensity: 0.1, aqi: 140, safetyIndex: 9, walkability: 8 } })] }));
     try {
@@ -551,7 +566,7 @@ describe('the gentle set, for a day somebody says is hard', () => {
       await settle();
       const said = ui.text();
       assert.match(said, /none of them scored/i, 'the set should still open');
-      assert.doesNotMatch(said, /Quietest place we measured/, 'bad air must not be offered as somewhere to breathe');
+      assert.doesNotMatch(said, /Fewest check-ins in the last hour/, 'bad air must not be offered as somewhere to breathe');
       ui.unmount();
     } finally { net.restore(); }
   });

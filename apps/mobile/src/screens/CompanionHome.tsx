@@ -27,7 +27,7 @@ import React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { ChevronLeft, ChevronRight, Lock, Sparkles } from 'lucide-react-native';
 import {
-  PET_GESTURES, crowdLabel, type Companion, type PetGesture, type ScoredPlace,
+  PET_GESTURES, type Companion, type PetGesture, type ScoredPlace,
   type PetMemory, type PetProgression,
 } from '@chivago/core';
 import { api } from '../api/client.ts';
@@ -323,10 +323,10 @@ function PetProgressCard({ data, loading, error, busy, onRetry, onGesture }: {
 /**
  * The meters, and where they come from.
  *
- * This is the part the reference would fill with hunger and sleep. Air and
- * crowding are measured, they are the same values the map and the Healthy
- * Score already use, and they carry the date they were taken - so a bar that
- * looks bad can be checked rather than believed.
+ * This is the part the reference would fill with hunger and sleep. The air is
+ * the same reading the map and the Healthy Score use, so a bar that looks bad
+ * can be checked rather than believed. How crowded it is was here too, from a
+ * number typed into the seed; it left on 26 December 2026.
  */
 function HabitatCondition({
   habitat, loading, error, onRetry,
@@ -340,11 +340,8 @@ function HabitatCondition({
   if (error) return <ErrorState message={error} onRetry={onRetry} />;
   if (!habitat) return null;
 
-  const crowd = crowdLabel(habitat.metrics.crowdDensity);
-
-  // Lower is better for both, so the bar fills toward "good".
+  // Lower is better, so the bar fills toward "good".
   const air = Math.max(0, Math.min(1, 1 - habitat.metrics.aqi / 150));
-  const room = Math.max(0, Math.min(1, 1 - habitat.metrics.crowdDensity / 5));
 
   return (
     <View
@@ -363,13 +360,6 @@ function HabitatCondition({
         value={air}
         reading={`${habitat.metrics.aqi} AQI`}
       />
-      <Meter
-        label="Room to move"
-        thai="ความพลุกพล่าน"
-        chinese="活动空间"
-        value={room}
-        reading={`${t(crowd)} · ${habitat.metrics.crowdDensity.toFixed(1)} per 100 m²`}
-      />
 
       <Label
         size={9}
@@ -378,9 +368,9 @@ function HabitatCondition({
         style={{ marginTop: 10, textTransform: 'none' }}
       >
         {t({
-          en: `Measured at ${t(habitat.name)}, not simulated. These values change whether or not you open the app.`,
-          th: `วัดจากข้อมูลที่ ${t(habitat.name)} ไม่ใช่การจำลอง ค่านี้เปลี่ยนแปลงไม่ว่าคุณจะเปิดแอปหรือไม่`,
-          zh: `数据实测于${t(habitat.name)}，并非模拟。无论你是否打开应用，这些数值都会变化。`,
+          en: `Air read at ${t(habitat.name)}. It changes whether or not you open the app.`,
+          th: `ค่าอากาศที่ ${t(habitat.name)} เปลี่ยนไปเองไม่ว่าคุณจะเปิดแอปหรือไม่`,
+          zh: `${t(habitat.name)}的空气数据。无论你是否打开应用，它都会变化。`,
         })}
       </Label>
     </View>

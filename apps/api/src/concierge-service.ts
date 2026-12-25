@@ -2,10 +2,12 @@
 
 import {
   KOH_SICHANG_EMERGENCY,
+  NOT_A_HEAD_COUNT,
   answer,
   areaByKey,
+  byFewestCheckins,
+  checkinsLine,
   classifyTravel,
-  crowdLabel,
   inArea,
   localise,
   mergeConversationContext,
@@ -177,9 +179,7 @@ const textFor = (
     }
     case 'CROWD':
       if (!places.length) return empty;
-      return lang === 'th' ? `${name} มีค่าประเมินความหนาแน่นต่ำสุดในตัวเลือกนี้ ข้อมูลเช็กอินหนึ่งชั่วโมงล่าสุดแสดงบนการ์ด และไม่ใช่จำนวนคนทั้งหมดในสถานที่`
-        : lang === 'zh' ? `${name} 在这些选项中的估算密度最低。卡片显示最近一小时的签到数，并不代表现场总人数。`
-          : `${name} has the lowest estimated density in this set. The card shows last-hour ChivaGo check-ins, not the total number of people there.`;
+      return `${name}: ${localise(checkinsLine(places[0]!.crowd), lang)} · ${localise(NOT_A_HEAD_COUNT, lang)}`;
     case 'NAVIGATION':
       if (!name) return lang === 'th' ? 'ต้องการไปสถานที่ไหนครับ เลือกหนึ่งสถานที่จากผลก่อนหน้าแล้วถามว่า “ไปยังไง” ได้เลย' : lang === 'zh' ? '你想去哪里？请先从之前的结果中选择一个地点。' : 'Which place do you want to reach? Choose one from the previous results first.';
       return lang === 'th' ? `พร้อมเปิดระบบนำทางไป ${name} เส้นทางจริงจะคำนวณโดยระบบ Routing ของ ChivaGo จากจุดเริ่มต้นที่คุณเลือก`
@@ -194,7 +194,7 @@ const textFor = (
     case 'TOURISM':
       return places.length ? (lang === 'th' ? `มีตัวเลือกที่ตรงกับสิ่งที่ถามครับ: ${list}` : lang === 'zh' ? `这些地点符合你的要求：${list}` : `These places match what you asked for: ${list}`) : empty;
     case 'GENERAL':
-      if (context.currentIntent) return lang === 'th' ? 'ผมช่วยค้นหาที่เที่ยว ร้านอาหาร ที่พัก อากาศ ความหนาแน่น วางแผนทริป และเปิดระบบนำทางจากข้อมูลจริงของ ChivaGo ได้ครับ' : lang === 'zh' ? '我可以使用 ChivaGo 的真实数据查找景点、餐厅、住宿、天气、人流、规划行程并打开导航。' : 'I can use verified ChivaGo data to find places, food, stays, weather, crowd information, plan a trip, and open navigation.';
+      if (context.currentIntent) return lang === 'th' ? 'ผมช่วยค้นหาที่เที่ยว ร้านอาหาร ที่พัก อากาศ จำนวนเช็กอิน วางแผนทริป และเปิดระบบนำทางจากข้อมูลจริงของ ChivaGo ได้ครับ' : lang === 'zh' ? '我可以使用 ChivaGo 的真实数据查找景点、餐厅、住宿、天气、签到数、规划行程并打开导航。' : 'I can use verified ChivaGo data to find places, food, stays, weather, check-in counts, plan a trip, and open navigation.';
       return lang === 'th' ? 'สวัสดีครับ อยากเที่ยวแบบไหน หรืออยากเช็กอากาศ ร้านอาหาร และสถานที่ใกล้ตัวก็บอกได้เลย' : lang === 'zh' ? '你好！想怎样旅行？也可以询问天气、餐厅或附近地点。' : 'Hello! Tell me what kind of trip you want, or ask about weather, food, and nearby places.';
     case 'SAFETY':
       return '';
@@ -202,21 +202,11 @@ const textFor = (
 };
 
 const suggestionFor = (place: ScoredPlace, location: TravelLocation | null, lang: TravelAnalysis['language']): Reply['suggestions'][number] => {
-  const estimated = crowdLabel(place.metrics.crowdDensity);
-  const because = {
-    en: `${estimated.en} (survey estimate) · ${place.crowd?.checkinsLastHour ?? 0} ChivaGo check-ins in the last hour`,
-    th: `${estimated.th} (ค่าประเมินจากการสำรวจ) · เช็กอิน ChivaGo ${place.crowd?.checkinsLastHour ?? 0} ครั้งในชั่วโมงล่าสุด`,
-    zh: `${estimated.zh ?? estimated.en}（调查估算）· 最近一小时 ${place.crowd?.checkinsLastHour ?? 0} 次 ChivaGo 签到`,
-  };
   return {
-    placeId: place.id, name: place.name, because,
+    placeId: place.id, name: place.name, because: checkinsLine(place.crowd),
     photoUrl: place.photo?.url ?? null,
     distanceKm: location ? Number(distanceKm(location, place).toFixed(1)) : null,
-    crowd: {
-      checkinsLastHour: place.crowd?.checkinsLastHour ?? 0,
-      estimateLabel: estimated,
-      provenance: 'live-checkins-plus-estimate',
-    },
+    crowd: place.crowd ? { checkinsLastHour: place.crowd.checkinsLastHour, provenance: 'live-checkins' } : null,
   };
 };
 
@@ -274,7 +264,7 @@ export async function processConcierge(
 
   const location = request.location ?? conversation.context.currentLocation;
   pool = [...pool].sort((a, b) => {
-    if (analysis.intent === 'CROWD' || analysis.entities.quiet) return a.metrics.crowdDensity - b.metrics.crowdDensity;
+    if (analysis.intent === 'CROWD' || analysis.entities.quiet) return byFewestCheckins(a.crowd, b.crowd) || b.healthyScore - a.healthyScore;
     if ((analysis.entities.nearMe || analysis.intent === 'NAVIGATION') && location) return distanceKm(location, a) - distanceKm(location, b);
     return b.healthyScore - a.healthyScore;
   });
@@ -335,7 +325,7 @@ export async function processConcierge(
   const weather = shouldReadWeather ? await getWeather(effectiveAreaKey, deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}) : null;
   const evidence: ConciergeEvidence[] = [];
   if (selected.length) evidence.push({ kind: 'places', label: 'ChivaGo places', source: 'ChivaGo database', fetchedAt: now.toISOString(), validity: 'recent' });
-  if (analysis.intent === 'CROWD' && selected.length) evidence.push({ kind: 'crowd', label: 'Crowd information', source: 'Last-hour ChivaGo check-ins + labelled survey estimate (not a live headcount)', fetchedAt: now.toISOString(), validity: 'estimated' });
+  if (analysis.intent === 'CROWD' && selected.length) evidence.push({ kind: 'crowd', label: 'Check-ins', source: 'ChivarGo check-ins in the last hour (not a head count)', fetchedAt: now.toISOString(), validity: 'live' });
   if (weather) evidence.push({
     kind: 'weather', label: 'Weather', source: weather.source, fetchedAt: weather.observedAt,
     validity: weather.observedAt === null ? 'unavailable'
@@ -383,8 +373,7 @@ export async function processConcierge(
     places: selected.map((place) => ({
       id: place.id, name: place.name, layer: place.layer,
       ...(recommendationIntent ? {} : { healthyScore: place.healthyScore }),
-      crowdEstimate: { densityPer100m2: place.metrics.crowdDensity, provenance: 'estimated survey' },
-      chivagoCheckinsLastHour: place.crowd?.checkinsLastHour ?? 0,
+      chivagoCheckinsLastHour: place.crowd?.checkinsLastHour ?? null,
       air: place.readings?.aqi ?? { value: place.metrics.aqi, provenance: 'estimated', observedAt: now.toISOString(), source: 'place fallback' },
       distanceKm: location ? Number(distanceKm(location, place).toFixed(1)) : null,
       bookingUrlAvailable: Boolean(place.bookingUrl),
@@ -414,7 +403,7 @@ export async function processConcierge(
       })),
     } : null,
     tripRecommendation,
-    appCapabilities: ['verified place search', 'current Open-Meteo conditions', 'last-hour ChivaGo check-in counts', 'estimated crowd density with label', 'trip planner', 'routing screen'],
+    appCapabilities: ['verified place search', 'current Open-Meteo conditions', 'last-hour ChivaGo check-in counts (not a head count)', 'trip planner', 'routing screen'],
     fallbackText: reply.text,
   };
 

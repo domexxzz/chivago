@@ -14,7 +14,7 @@
 
 import type { Bilingual, LayerKey, Localised, Quest, ScoredPlace } from './types.ts';
 import { type Lang, localise } from './localise.ts';
-import { crowdLabel } from './healthy-score.ts';
+import { NOT_A_HEAD_COUNT, byFewestCheckins, checkinsLine } from './crowd.ts';
 import { KOH_SICHANG_EMERGENCY } from './emergency.ts';
 
 // ---------------------------------------------------------------------------
@@ -220,8 +220,7 @@ export interface Suggestion {
   distanceKm?: number | null;
   crowd?: {
     checkinsLastHour: number;
-    estimateLabel: Bilingual;
-    provenance: 'live-checkins-plus-estimate';
+    provenance: 'live-checkins';
   } | null;
 }
 
@@ -243,19 +242,12 @@ const pick = localise;
 /**
  * Why this place, in measurements.
  *
- * Ordered by what was asked for: somebody who said "quiet" is told how busy it
- * is, not how clean the air is. A reason that ignores the question is a reason
+ * Ordered by what was asked for: somebody who said "quiet" is told how many
+ * checked in there, not how clean the air is. A reason that ignores the question is a reason
  * about the system rather than about the person.
  */
 function reasonFor(place: ScoredPlace, filters: Filters): Bilingual {
-  const crowd = crowdLabel(place.metrics.crowdDensity);
-  if (filters.quiet) {
-    return say(
-      `${crowd.en} right now · ${place.metrics.crowdDensity.toFixed(1)} people per 100 m²`,
-      `ตอนนี้${crowd.th} · ${place.metrics.crowdDensity.toFixed(1)} คนต่อ 100 ตร.ม.`,
-      `目前${crowd.zh ?? crowd.en} · 每 100 平方米 ${place.metrics.crowdDensity.toFixed(1)} 人`,
-    );
-  }
+  if (filters.quiet) return checkinsLine(place.crowd);
   if (filters.cleanAir) {
     return say(
       `Air ${place.metrics.aqi} AQI, measured today`,
@@ -264,9 +256,9 @@ function reasonFor(place: ScoredPlace, filters: Filters): Bilingual {
     );
   }
   return say(
-    `Healthy Score ${place.healthyScore} · ${crowd.en} · air ${place.metrics.aqi} AQI`,
-    `คะแนนสุขภาพ ${place.healthyScore} · ${crowd.th} · อากาศ ${place.metrics.aqi} AQI`,
-    `健康评分 ${place.healthyScore} · ${crowd.zh ?? crowd.en} · 空气 ${place.metrics.aqi} AQI`,
+    `Healthy Score ${place.healthyScore} · air ${place.metrics.aqi} AQI`,
+    `คะแนนสุขภาพ ${place.healthyScore} · อากาศ ${place.metrics.aqi} AQI`,
+    `健康评分 ${place.healthyScore} · 空气 ${place.metrics.aqi} AQI`,
   );
 }
 
@@ -281,7 +273,7 @@ function rank(places: ScoredPlace[], filters: Filters): ScoredPlace[] {
   const pool = wanted.length > 0 ? wanted : [];
 
   return [...pool].sort((a, b) => {
-    if (filters.quiet) return a.metrics.crowdDensity - b.metrics.crowdDensity;
+    if (filters.quiet) return byFewestCheckins(a.crowd, b.crowd) || b.healthyScore - a.healthyScore;
     if (filters.cleanAir) return a.metrics.aqi - b.metrics.aqi;
     return b.healthyScore - a.healthyScore;
   });
@@ -405,15 +397,18 @@ export function answerFromReading(reading: Reading, ctx: Context): Reply {
 
     const top = ranked.slice(0, 3);
     const lead = top[0]!;
-    const head = filters.quiet
-      ? say('Quietest right now', 'เงียบที่สุดตอนนี้', '目前最安静')
+    const head = filters.quiet && lead.crowd
+      ? say('Fewest check-ins this hour', 'เช็กอินน้อยที่สุดในชั่วโมงนี้', '本小时签到最少')
       : filters.cleanAir
         ? say('Cleanest air right now', 'อากาศดีที่สุดตอนนี้', '目前空气最好')
         : say('Best scoring right now', 'คะแนนดีที่สุดตอนนี้', '目前评分最高');
 
     return {
       ...base,
-      text: `${pick(head, lang)} — ${pick(lead.name, lang)}. ${pick(reasonFor(lead, filters), lang)}`,
+      text: [
+        `${pick(head, lang)} — ${pick(lead.name, lang)}. ${pick(reasonFor(lead, filters), lang)}`,
+        filters.quiet ? pick(NOT_A_HEAD_COUNT, lang) : null,
+      ].filter(Boolean).join(' · '),
       suggestions: top.map((p) => ({
         placeId: p.id,
         name: p.name,

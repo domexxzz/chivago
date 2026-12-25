@@ -16,7 +16,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Image, Linking, Modal, Pressable, ScrollView, Text, View, useWindowDimensions, type ViewInstance } from 'react-native';
 import { ArrowLeft, Cloud, ExternalLink, Heart, MapPin, ShieldCheck, Sun, Trees, Waves, X } from 'lucide-react-native';
 import {
-  areaByKey, areaOfPlace, courtSourceFor, crowdingKindOf, findProvince, isBookingLink, newlyEarned, stallSourceFor, strings,
+  areaByKey, areaOfPlace, courtSourceFor, crowdLabel, crowdingKindOf, findProvince, isBookingLink, newlyEarned, stallSourceFor, strings,
   type Fix, type MedalState, type MedalsView, type ScoredPlace,
 } from '@chivago/core';
 import { api } from '../api/client.ts';
@@ -597,10 +597,13 @@ function ScoreBlock({ place, onExplain }: { place: ScoredPlace; onExplain: () =>
   );
 }
 
+/** What the page may show as a reading. The seeded crowd figure is not one: `HereNow` has the count. */
+const readings = (place: ScoredPlace) => place.breakdown.components.filter((c) => c.key !== 'crowdDensity');
+
 function MetricGrid({ place }: { place: ScoredPlace }) {
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-      {place.breakdown.components.map((c, i) => (
+      {readings(place).map((c, i) => (
         <View
           key={c.key}
           style={{
@@ -641,7 +644,7 @@ function MobilePlaceOverview({
   onToggleSaved: () => void;
   onExplain: () => void;
 }) {
-  const conditions = place.breakdown.components.slice(0, 3);
+  const conditions = readings(place);
   const tags = place.tags.slice(0, 3);
   return (
     <View
@@ -706,6 +709,16 @@ function MobilePlaceOverview({
       </> : null}
     </View>
   );
+}
+
+/** The one place the seeded crowd figure is told, because the score does use it. */
+function crowdIsSet(place: ScoredPlace) {
+  const level = crowdLabel(place.metrics.crowdDensity);
+  return {
+    en: `Set by the team as “${level.en}”. Nobody counted people here.`,
+    th: `ทีมตั้งไว้ว่า “${level.th}” ไม่ได้นับคนจริง`,
+    zh: `由团队设定为“${level.zh}”，并未实际统计人数。`,
+  };
 }
 
 /**
@@ -774,12 +787,15 @@ function BreakdownSheet({
                 </View>
 
                 <View style={{ flexDirection: 'row', gap: 14, marginTop: 8, flexWrap: 'wrap' }}>
-                  <Label size={10} tracking={0.1}>{`Reading · ${c.display}`}</Label>
+                  {c.key === 'crowdDensity' ? null : <Label size={10} tracking={0.1}>{`Reading · ${c.display}`}</Label>}
                   <Label size={10} tracking={0.1}>{`Weight · ${Math.round(c.weight * 100)}%`}</Label>
                   <Label size={10} tracking={0.1} colour={c.provenance === 'live' ? color.accent700 : color.neutral600}>
                     {t(strings.place.provenance[c.provenance])}
                   </Label>
                 </View>
+                {c.key === 'crowdDensity' ? (
+                  <Body size={13} colour={color.neutral700} style={{ marginTop: 6 }}>{t(crowdIsSet(place))}</Body>
+                ) : null}
               </View>
             ))}
 

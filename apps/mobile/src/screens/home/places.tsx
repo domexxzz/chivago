@@ -21,11 +21,15 @@
  * that read the third would be a recommendation with no basis
  * (docs/73-a-placement-is-not-a-recommendation.md). Pinned first, then
  * nearest; with no position, the server's order, and the head says nothing.
+ *
+ * ABOVE THEM, ONE MORE: the place that has gone longest without a check-in
+ * (`waiting-place.tsx`), under a head of its own because it is chosen by a
+ * different rule. The list then leaves it out, so no place is offered twice.
  */
 
 import React from 'react';
 import { Image, Pressable, View } from 'react-native';
-import { featuredFirst, hasFeatured, nearestFirst, strings, type ScoredPlace } from '@chivago/core';
+import { featuredFirst, hasFeatured, nearestFirst, placeToCallOn, strings, type ScoredPlace } from '@chivago/core';
 import { photoUri } from '../../api/photos.ts';
 import { useHere } from '../../state/here.ts';
 import { color, gutter } from '../../theme/index.ts';
@@ -34,6 +38,7 @@ import { t } from '../../i18n/locale.ts';
 import { type Async } from './summary.ts';
 import { PlaceRow, placeKind } from './cards.tsx';
 import { SectionHead } from './sections.tsx';
+import { WaitingPlace } from './waiting-place.tsx';
 
 /** How many places Home offers. The map has the rest. */
 export const PLACES_ON_HOME = 3;
@@ -62,13 +67,20 @@ export function placesToGo(places: ScoredPlace[], here: Parameters<typeof neares
 }
 
 export function Places({
-  places, onOpenMap, onOpenPlace,
-}: { places: Async<ScoredPlace[]>; onOpenMap: () => void; onOpenPlace: (id: string) => void }) {
+  places, now, mayInvite, onOpenMap, onOpenPlace,
+}: {
+  places: Async<ScoredPlace[]>;
+  now: Date;
+  /** False on a campus, and unless the weather warnings were checked and none is out: not the day to send people somewhere with few others. */
+  mayInvite: boolean;
+  onOpenMap: () => void; onOpenPlace: (id: string) => void;
+}) {
   const served = places.data ?? [];
   // ONE position for the whole list. A row that asked for its own would take
   // a fix per place, and the list would answer the same question three times.
   const here = useHere();
-  const list = React.useMemo(() => placesToGo(served, here), [served, here]);
+  const waiting = mayInvite ? placeToCallOn(served, { now, here }) : null;
+  const list = React.useMemo(() => placesToGo(served.filter((p) => p.id !== waiting?.id), here), [served, here, waiting?.id]);
   const pinned = React.useMemo(() => hasFeatured(list), [list]);
 
   // Warm the photographs of the places offered while there is signal: the
@@ -78,6 +90,8 @@ export function Places({
   }, [list]);
 
   return (
+    <>
+    {waiting ? <WaitingPlace place={waiting} here={here} onOpen={() => onOpenPlace(waiting.id)} /> : null}
     <View style={{ paddingTop: 26 }}>
       <SectionHead
         en="Places in this area"
@@ -104,5 +118,6 @@ export function Places({
         </View>
       )}
     </View>
+    </>
   );
 }

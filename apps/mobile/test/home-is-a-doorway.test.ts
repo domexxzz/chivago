@@ -48,7 +48,7 @@ const DOORWAYS: Record<string, string> = {
   Doors: 'Map, Quests, Wallet, Impact, Safety, Party, Stays, Boats, Summon, Community, Market',
   Community: 'an activity with the people of the place, the quests page, or the tourism club\'s own page',
   Shore: 'reporting debris on the beach',
-  Places: 'a place, or the map',
+  Places: 'a place - the one longest without a check-in first - or the map',
   Bus: 'how to get here by road',
   WeatherSheet: 'the sheet the icon and the band open',
 };
