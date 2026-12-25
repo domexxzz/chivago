@@ -6,7 +6,7 @@
  * sent until the one button at the bottom says exactly what it sends.
  */
 import React from 'react';
-import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Pressable, TextInput, View } from 'react-native';
 import { BedDouble, Ship } from 'lucide-react-native';
 import {
   BOAT_PIERS, CHECK_WHERE_THE_STAY_IS, MAX_MESSAGE, PROBLEM_LABEL, SEATS_PER_HOLD_MAX, TRIP_NIGHTS_MAX,
@@ -20,10 +20,11 @@ import { Body, Heading, Label } from '../../components/Type.tsx';
 import { t } from '../../i18n/locale.ts';
 import { useAsync } from '../../state/store.tsx';
 import { color, radius } from '../../theme/index.ts';
-import { DayChips, Stepper } from '../ask/ask-sheet.tsx';
+import { DayChips } from '../ask/ask-sheet.tsx';
 import { dayChoices, dayLabel } from '../ask/days.ts';
 import { cardLines } from '../ask/listing-card.tsx';
 import { ExampleMark } from '../ask/marks.tsx';
+import { Count, TimeChips } from '../ask/pickers.tsx';
 import { PayChoice } from '../boat/BoatTicket.tsx';
 import { Choice, Part } from './parts.tsx';
 
@@ -278,45 +279,3 @@ export const holdLine = (h: SeatHold): string => [
 ].join(' · ');
 
 const stayLines = (s: ListingCard): string[] => [`${s.operatorName} · ${s.whereLabel}`, cardLines(s).price];
-
-function TimeChips({ times, value, onPick }: { times: string[]; value: string; onPick: (at: string) => void }) {
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
-      <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', gap: 8 }}>
-        {times.map((at) => {
-          const on = at === value;
-          return (
-            <Pressable
-              key={at}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: on }}
-              accessibilityLabel={t({ en: `The ${at} boat`, th: `เรือรอบ ${at}`, zh: `${at} 的船` })}
-              onPress={() => onPick(at)}
-              style={{
-                minHeight: 44, minWidth: 66, borderRadius: 22, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center',
-                backgroundColor: on ? color.brandSoft : color.bg, borderWidth: 1, borderColor: on ? color.brand : color.neutral300,
-              }}
-            >
-              <Body size={14} colour={on ? color.brandDeep : color.neutral800}>{at}</Body>
-            </Pressable>
-          );
-        })}
-      </View>
-    </ScrollView>
-  );
-}
-
-function Count({ label, value, max, onChange, fewer, more }: {
-  label: string; value: number; max: number; onChange: (n: number) => void; fewer: string; more: string;
-}) {
-  return (
-    <View style={{ marginTop: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-      <Body size={14} colour={color.text}>{label}</Body>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-        <Stepper sign="−" label={fewer} onPress={() => onChange(Math.max(1, value - 1))} disabled={value <= 1} />
-        <Heading size={20} style={{ minWidth: 28, textAlign: 'center' }}>{String(value)}</Heading>
-        <Stepper sign="+" label={more} onPress={() => onChange(Math.min(max, value + 1))} disabled={value >= max} />
-      </View>
-    </View>
-  );
-}

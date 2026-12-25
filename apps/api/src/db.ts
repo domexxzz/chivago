@@ -424,7 +424,9 @@ CREATE TABLE IF NOT EXISTS camera_incident_evidence (
 //     local_pick_shops, the team's word on which shop a card belongs to.
 // 53: quest_coupon_rewards gains what a shop agreed to (how many, at what price), a tally, and who set it and when.
 // 54: host_quests.about_en and about_th - what happens at a host's activity, in its own words.
-export const SCHEMA_VERSION = 55;
+// 55: boats.kind, minutes_each and whole_boat_thb; charter_requests - asking for the whole boat.
+// 56: charter_requests.direction (which way the boat goes) and cancelled_by - a yes can be called off.
+export const SCHEMA_VERSION = 56;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and

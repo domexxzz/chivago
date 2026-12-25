@@ -26,6 +26,9 @@ test('every static backend error code has an exact mobile translation entry', ()
     // helpers around them. A room booking has two dozen, and this scan read
     // past all of them but the one that was written inline.
     /new\s+Invalid\w+\((?:(?!;\n)[\s\S])*?,\s*'([A-Z][A-Z0-9_]+)',?\s*\)/g,
+    // `new CharterRefused('CODE', ...)` and its like: the code first, then the
+    // sentence. A route passes it on as `err.code`, which nothing above sees.
+    /new\s+(?:Boat\w*|Charter)Refused\(\s*'([A-Z][A-Z0-9_]+)'/g,
     /\brefuse\((?:(?!;\n)[\s\S])*?,\s*'([A-Z][A-Z0-9_]+)',?\s*\)/g,
     /\bcode\s*=\s*'([A-Z][A-Z0-9_]+)'/g,
     // A `fail(` that spans lines.
@@ -36,7 +39,7 @@ test('every static backend error code has an exact mobile translation entry', ()
     for (const pattern of patterns) for (const match of source.matchAll(pattern)) codes.add(match[1]);
   }
   assert.ok(codes.size > 0, 'contract scan found no backend error codes');
-  for (const written of ['SOLD_OUT', 'HOLD_EXPIRED', 'BOOKING_CLOSED', 'INVALID_BOOKING']) {
+  for (const written of ['SOLD_OUT', 'HOLD_EXPIRED', 'BOOKING_CLOSED', 'INVALID_BOOKING', 'CHARTER_TAKEN']) {
     assert.ok(codes.has(written), `contract scan no longer sees ${written}`);
   }
   const missing = [...codes].filter((code) => !new RegExp(`^\\s{2}${code}:`, 'm').test(registry));

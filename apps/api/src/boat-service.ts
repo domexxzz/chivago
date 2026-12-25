@@ -63,7 +63,8 @@ export function crossingsForArea(
 ): CrossingToday[] {
   const boats = verifiedBoats(db);
   return crossingsIn(key, withRegistered(catalogue, boats)).map((crossing) => {
-    const next = nextSailing(crossing, now);
+    const hired = hiredTimes(db, crossing.id, islandDateKey(now));
+    const next = nextSailing(crossing, now, hired);
     const taken = next === null ? 0 : seatsTaken(db, crossing.id, islandDateKey(now), next.at);
     const boat = registeredBoatOf(crossing.id, boats);
     return {
@@ -75,7 +76,7 @@ export function crossingsForArea(
         : {}),
       bookability: bookability(crossing),
       says: {
-        departures: sayDepartures(crossing, now),
+        departures: sayDepartures(crossing, now, hired),
         fare: sayFare(crossing) ?? undefined,
         holding: boat ? sayRegisteredBooking(paysOf(boat)) : sayBookability(crossing),
       },
@@ -118,6 +119,21 @@ export function seatsTaken(db: DB, crossingId: string, departDate: string, depar
   )?.n ?? 0;
 }
 
+/**
+ * The sailings of one crossing hired out whole on one day. Nobody else boards
+ * them, so they sell no seats. Only a registered boat can be hired
+ * (`boat-charter-service.ts`), so a surveyed crossing never has one.
+ */
+export function hiredTimes(db: DB, crossingId: string, departDate: string): string[] {
+  const id = registeredBoatIdOf(crossingId);
+  if (id === null) return [];
+  return rows<{ depart_time: string }>(
+    db.prepare(`SELECT depart_time FROM charter_requests
+      WHERE boat_id = ? AND direction = ? AND depart_date = ? AND status = 'accepted'`)
+      .all(id.boatId, id.direction, departDate),
+  ).map((r) => r.depart_time);
+}
+
 /** A stored pick, read back. Null in the column is nobody picked. */
 const readIds = (stored: string | null): string[] => (stored === null ? [] : JSON.parse(stored) as string[]);
 
@@ -145,6 +161,8 @@ export type HoldRefusal =
   | 'bad-party'
   /** The operator stated a capacity and it is reached. */
   | 'full'
+  /** Somebody hired the whole boat for that sailing. */
+  | 'hired'
   /** This traveller already holds seats on this sailing. */
   | 'already-held'
   /** A way to pay this boat does not take. */
@@ -224,6 +242,7 @@ export function holdSeats(
         .get(crossing.id, args.departDate, args.departTime, args.userId),
     );
     if (mine) return refuse('already-held');
+    if (hiredTimes(db, crossing.id, args.departDate).includes(args.departTime)) return refuse('hired');
 
     const taken = seatsTaken(db, crossing.id, args.departDate, args.departTime);
     if (!canHold(crossing, taken, args.seats)) return refuse('full');
