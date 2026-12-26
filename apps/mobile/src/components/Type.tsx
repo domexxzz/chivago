@@ -22,6 +22,7 @@ import { Platform, Text, View, type TextStyle, type ViewStyle } from 'react-nati
 import type { Bilingual } from '@chivago/core';
 import { color, font, label as labelStyle, thaiText, type } from '../theme/index.ts';
 import { getLocale, t, type Locale } from '../i18n/locale.ts';
+import { wholeWords } from '../i18n/thai-words.ts';
 
 /**
  * Line-height per script, as a multiple of the font size.
@@ -57,6 +58,13 @@ const scriptLeading = (size: number): TextStyle | null => {
   return factor ? { lineHeight: Math.round(size * factor) } : null;
 };
 
+/** The words among an element's children, each held on one line. Anything that is not text passes through. */
+const drawn = (children: React.ReactNode): React.ReactNode => {
+  if (typeof children === 'string') return wholeWords(children);
+  if (!Array.isArray(children)) return children;
+  return children.map((child: React.ReactNode) => (typeof child === 'string' ? wholeWords(child) : child));
+};
+
 interface HeadingProps {
   children: React.ReactNode;
   style?: TextStyle | TextStyle[];
@@ -79,7 +87,7 @@ export function Heading({ children, style, size = 26, colour = color.text, track
         style,
       ]}
     >
-      {children}
+      {drawn(children)}
     </Text>
   );
 }
@@ -105,7 +113,7 @@ interface BodyProps {
 export function Body({ children, style, size = 14, colour = color.neutral800, numberOfLines }: BodyProps) {
   return (
     <Text numberOfLines={numberOfLines} style={[{ fontFamily: font.body, fontSize: size, color: colour, lineHeight: Math.round(size * 1.6) }, scriptTypeface('400'), style]}>
-      {children}
+      {drawn(children)}
     </Text>
   );
 }
@@ -122,7 +130,7 @@ export function Thai({
   children, size = 11, colour = color.neutral700, style, always = false,
 }: { children: React.ReactNode; size?: number; colour?: string; style?: TextStyle; always?: boolean }) {
   if (!always && getLocale() !== 'th') return null;
-  return <Text style={[thaiText(size, colour), style]}>{children}</Text>;
+  return <Text style={[thaiText(size, colour), style]}>{drawn(children)}</Text>;
 }
 
 /** A compact section label; only Latin copy is uppercased and tracked. */
@@ -147,7 +155,7 @@ export function Label({
         style,
       ]}
     >
-      {children}
+      {drawn(children)}
     </Text>
   );
 }
@@ -197,7 +205,7 @@ export function AccentNumeral({
         style,
       ]}
     >
-      {children}
+      {drawn(children)}
     </Text>
   );
 }

@@ -20,6 +20,7 @@ import { Camera, Gift, ScanLine } from 'lucide-react-native';
 import { api, type CounterVoucher, type ShopReward } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
 import { t } from '../i18n/locale.ts';
+import { wholeWords } from '../i18n/thai-words.ts';
 import { CodeScanner } from './CodeScanner.tsx';
 
 const blue = '#0077B6';
@@ -208,11 +209,11 @@ export function ShopRewardsPanel({ shopId }: { shopId: string }) {
           ) : null}
         </View>
         <Text style={{ color: '#4B6478', fontSize: 13 }}>
-          {t({
+          {wholeWords(t({
             en: 'Travellers earn Trip Points by checking in, walking, reviewing and doing quests, and spend them here. Nobody can buy them, and there is no luck in it.',
             th: 'นักท่องเที่ยวได้แต้มทริปจากการเช็กอิน เดิน รีวิว และทำเควส แล้วนำมาแลกที่ร้านคุณ แต้มซื้อด้วยเงินไม่ได้ และไม่มีการสุ่ม',
             zh: '旅客通过签到、步行、评价和任务获得旅行积分，并在此兑换。积分不能购买，也没有抽奖成分。',
-          })}
+          }))}
         </Text>
         {rewards.loading && !rewards.data ? <ActivityIndicator color={blue} /> : null}
         {rewards.error ? <Text style={{ color: '#B91C1C' }}>{rewards.error}</Text> : null}

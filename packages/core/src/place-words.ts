@@ -78,6 +78,57 @@ const TAGS: readonly (readonly [en: string, th: string, zh: string])[] = [
   ['Wellness', 'สุขภาวะ', '身心健康'],
 ];
 
+/**
+ * The parts of the one line under a place, where a tag does not already say it.
+ * The map searches these. "วัด" is a temple as well as to measure, so the air
+ * is said without it, or a search for temples finds libraries.
+ */
+const LINE_PARTS: readonly (readonly [en: string, th: string, zh: string])[] = [
+  ['695 m from the stadium', 'ห่างจากสนามกีฬา 695 ม.', '距体育场 695 米'],
+  ['Air good', 'อากาศดี', '空气良好'],
+  ['Air measured 1 km away, roadside', 'ตรวจค่าอากาศริมถนน ห่าง 1 กม.', '空气监测点在 1 公里外路边'],
+  ['Air measured 1.3 km away, roadside', 'ตรวจค่าอากาศริมถนน ห่าง 1.3 กม.', '空气监测点在 1.3 公里外路边'],
+  ['Air measured 1.5 km away, roadside', 'ตรวจค่าอากาศริมถนน ห่าง 1.5 กม.', '空气监测点在 1.5 公里外路边'],
+  ['Air measured 300 m away', 'ตรวจค่าอากาศห่าง 300 ม.', '空气监测点在 300 米外'],
+  ['Air modelled', 'อากาศจากแบบจำลอง', '空气为模型估算'],
+  ['Air modelled, not measured', 'อากาศจากแบบจำลอง ไม่ได้ตรวจจริง', '空气为模型估算，非实测'],
+  ['Auditorium', 'หอประชุม', '礼堂'],
+  ['Book online', 'จองออนไลน์ได้', '可在线预订'],
+  ['Busiest at midday', 'คนเยอะสุดช่วงเที่ยง', '中午人最多'],
+  ['Cafés', 'คาเฟ่', '咖啡馆'],
+  ['Campus landmark', 'จุดสำคัญในมหาวิทยาลัย', '校园地标'],
+  ['Campus park', 'สวนในมหาวิทยาลัย', '校园公园'],
+  ['Central campus', 'กลางมหาวิทยาลัย', '校园中心'],
+  ['Convenience store', 'ร้านสะดวกซื้อ', '便利店'],
+  ['Crowded now', 'คนเยอะ', '人多'],
+  ['East side', 'ฝั่งตะวันออก', '东侧'],
+  ['Evening', 'ช่วงเย็น', '傍晚'],
+  ['Ferry pier', 'ท่าเรือเฟอร์รี', '渡轮码头'],
+  ['Ko Sichang attraction', 'ที่เที่ยวบนเกาะสีชัง', '锡昌岛景点'],
+  ['Lakeside', 'ริมทะเลสาบ', '湖畔'],
+  ['Local', 'ของท้องถิ่น', '本地'],
+  ['Official coordinates', 'พิกัดทางการ', '官方坐标'],
+  ['Palace grounds', 'เขตพระราชฐาน', '行宫园区'],
+  ['Park', 'สวนสาธารณะ', '公园'],
+  ['Pool in building 20', 'สระว่ายน้ำในอาคาร 20', '泳池在 20 号楼'],
+  ['Position from the property', 'ตำแหน่งจากที่พัก', '位置由住宿方提供'],
+  ['Quest active', 'มีภารกิจเปิดอยู่', '任务进行中'],
+  ['Quest site', 'จุดทำภารกิจ', '任务地点'],
+  ['Restoration site', 'พื้นที่ฟื้นฟู', '修复区'],
+  ['Sea and island nature', 'ธรรมชาติทะเลและเกาะ', '海洋与岛屿自然'],
+  ['Shops and food', 'ร้านค้าและอาหาร', '商店与餐饮'],
+  ['South end', 'ฝั่งใต้สุด', '南端'],
+  ['Sports', 'กีฬา', '运动'],
+  ['Sports hall', 'โรงยิม', '体育馆'],
+  ['Stadium', 'สนามกีฬา', '体育场'],
+  ['Temple and cave', 'วัดและถ้ำ', '寺庙与洞穴'],
+  ['Thailand Digital Tourism Center attraction 21351', 'ข้อมูลจาก Thailand Digital Tourism Center หมายเลข 21351', '数据来自 Thailand Digital Tourism Center，编号 21351'],
+  ['Thailand Digital Tourism Center attraction 21533', 'ข้อมูลจาก Thailand Digital Tourism Center หมายเลข 21533', '数据来自 Thailand Digital Tourism Center，编号 21533'],
+  ['Three pitches', 'สนาม 3 สนาม', '3 个球场'],
+  ['Viewpoint park', 'สวนจุดชมวิว', '观景公园'],
+  ['West side', 'ฝั่งตะวันตก', '西侧'],
+];
+
 /** The warnings the server plants with the island's own places. The rest are SAFETY_PHRASES. */
 const ISLAND_WARNINGS: readonly (readonly [en: string, th: string, zh: string])[] = [
   ['Boat access', 'เดินทางด้วยเรือ', '须乘船前往'],
@@ -92,11 +143,18 @@ const ISLAND_WARNINGS: readonly (readonly [en: string, th: string, zh: string])[
 /** A Map, so a tag that happens to be called "constructor" is not found on a prototype. */
 const WORDS: ReadonlyMap<string, Localised> = new Map([
   ...Object.values(SAFETY_PHRASES).map((p) => [p.en, p] as const),
-  ...[...TAGS, ...ISLAND_WARNINGS].map(([en, th, zh]) => [en, { en, th, zh }] as const),
+  ...[...TAGS, ...LINE_PARTS, ...ISLAND_WARNINGS].map(([en, th, zh]) => [en, { en, th, zh }] as const),
 ]);
 
 /** A stored English word or phrase, in every language it has. */
 export const placeWords = (stored: string): Localised => WORDS.get(stored) ?? { en: stored, th: stored, zh: stored };
+
+/** The one line under a place ("Ferry pier · Outdoor · Air modelled"), part by part. Empty where a place has none. */
+export function placeLine(meta: string | null | undefined): Localised {
+  const parts = (meta ?? '').split(' · ').map(placeWords);
+  const say = (lang: 'en' | 'th' | 'zh') => parts.map((part) => part[lang] ?? part.en).join(' · ');
+  return { en: say('en'), th: say('th'), zh: say('zh') };
+}
 
 /**
  * What to know before going there. The label the place carries wins; the table

@@ -174,7 +174,7 @@ describe('the control stack', () => {
     basemap: 'hybrid' as FlatBasemap, onBasemap: noop, onZoomIn: noop, onZoomOut: noop,
     onRecentre: noop, bottom: 0,
   };
-  const mount = (over: Partial<typeof base> & { onHere?: () => void; gap?: number; wide?: boolean } = {}) => {
+  const mount = (over: Partial<typeof base> & { onHere?: () => void; gap?: number; wide?: boolean; behindSearch?: boolean } = {}) => {
     let tree!: ReactTestRenderer;
     act(() => { tree = create(h(MapControls, { ...base, ...over })); });
     return tree;
@@ -240,6 +240,16 @@ describe('the control stack', () => {
     assert.match(said, /ย่อแผนที่|Zoom out/);
     assert.match(said, /ทิศเหนือ|Back to north/);
     assert.match(said, /ชั้นแผนที่|Map layers/);
+  });
+
+  test('an open search is not covered by the stack, and the stack\'s own menu still comes out on top', () => {
+    const order = (tree: ReturnType<typeof mount>) =>
+      (StyleSheet.flatten(tree.root.findAll((n) => n.props.pointerEvents === 'box-none')[0]!.props.style as never) as { zIndex: number }).zIndex;
+    assert.ok(order(mount()) > 0);
+    const searching = mount({ behindSearch: true });
+    assert.equal(order(searching), 0, 'the buttons stand on the third result and cut it short');
+    press(searching, /^(ชั้นแผนที่|Map layers)/);
+    assert.ok(order(searching) > 0);
   });
 
   test('MY LOCATION IS NOT OFFERED WITHOUT A FIX TO GO TO', () => {

@@ -36,6 +36,8 @@ const PHOTOS_SHOW: Readonly<Record<string, string>> = {
 export const photosShow = (code: string): string | null => PHOTOS_SHOW[code.toUpperCase()] ?? null;
 
 export interface QuestWalk {
+  /** The start the quest's own page offers a check-in at. Any place far enough away is a start too. */
+  fromPlaceId: string;
   toPlaceId: string;
   /** Straight-line metres between check-ins, summed. The road is longer. */
   atLeastM: number;
@@ -49,7 +51,7 @@ export interface QuestWalk {
  * 531 m, which is the last stretch and not the walk.
  */
 const WALKS: Readonly<Record<string, QuestWalk>> = {
-  'SG-13': { toPlaceId: 'sc-palace', atLeastM: 1_200 },
+  'SG-13': { fromPlaceId: 'sc-pier', toPlaceId: 'sc-palace', atLeastM: 1_200 },
 };
 
 export const questWalk = (code: string): QuestWalk | null => WALKS[code.toUpperCase()] ?? null;

@@ -19,9 +19,9 @@ import React from 'react';
 import { Animated, Image, Linking, Pressable, ScrollView, Share, TextInput, View } from 'react-native';
 import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
-import { ArrowLeft, ArrowRight, Camera, Check, Send } from 'lucide-react-native';
+import { ArrowLeft, Camera, Send } from 'lucide-react-native';
 import {
-  QUEST_STAGES, questEventState, questWalk, stageIndex, strings, weighsRubbish,
+  questEventState, questWalk, strings, weighsRubbish,
   type Bilingual, type Fix, type ProofPhoto, type Quest, type QuestProgress, type QuestStage,
 } from '@chivago/core';
 import { API_BASE, api, type FiledStatement, type Result } from '../api/client.ts';
@@ -29,6 +29,7 @@ import { useAsync } from '../state/store.tsx';
 import { enqueueProof, pendingFor } from '../state/outbox.ts';
 import { deviceOutbox } from '../state/outbox-device.ts';
 import { persistEvidencePhotos } from '../state/outbox-photo.ts';
+import { positionNow } from '../state/position.ts';
 import { locationOff, useServerConfig } from '../state/server-config.ts';
 import { color, gutter, layout, motion, onFill, radius, shadow } from '../theme/index.ts';
 import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
@@ -37,6 +38,7 @@ import { Button } from '../components/Button.tsx';
 import { OceanBackdrop } from '../components/Shell.tsx';
 import { QuestCouponEarned, QuestCouponPromise } from '../components/QuestCoupon.tsx';
 import { QuestEventPanel } from '../components/QuestEvent.tsx';
+import { QuestTimeline } from '../components/QuestTimeline.tsx';
 import { ErrorState, LoadingState } from '../components/States.tsx';
 import { t } from '../i18n/locale.ts';
 import { useRequireAccount } from '../components/GuestActionGate.tsx';
@@ -80,6 +82,17 @@ export function QuestDetailScreen({
   const progress = data.data?.progress ?? null;
   const voucher = data.data?.voucher ?? null;
   const stage: QuestStage | null = progress?.stage ?? null;
+  // A walk starts with a check-in of its own. The server keeps today's, so it
+  // is known on a page opened again; an answer that never came offers it again.
+  const walk = quest ? questWalk(quest.code) : null;
+  const [justSetOff, setJustSetOff] = React.useState(false);
+  const today = useAsync<string[]>(
+    () => (walk ? api.checkinsToday() : Promise.resolve({ ok: true, data: [] })), [walk?.fromPlaceId],
+  );
+  const start = walk && stage === 'joined' ? pilotBrief?.start ?? null : null;
+  const checkedIn = (placeId: string) => today.data?.includes(placeId) ?? false;
+  const startState = !walk || !start ? null
+    : checkedIn(walk.toPlaceId) ? 'spent' : justSetOff || checkedIn(walk.fromPlaceId) ? 'done' : 'why';
   // A quest with no dates is always open; one with them says when it is not.
   const canJoin = !quest?.event || questEventState(quest.event, new Date()) === 'open';
 
@@ -123,6 +136,18 @@ export function QuestDetailScreen({
     else onToast(res.error);
   };
 
+  /** This phone's position for a check-in, null while the fence is open. Undefined when it has none, which is then said. */
+  const hereNow = async (): Promise<Fix | null | undefined> => {
+    const here = await positionNow();
+    if (here.ok) return here.fix;
+    onToast(t(here.why === 'refused' ? {
+      en: 'Location permission is needed to check in at the site.',
+      th: 'ต้องอนุญาตให้เข้าถึงตำแหน่งเพื่อเช็กอินที่จุดนั้น',
+      zh: '需要位置权限才能在该地点签到。',
+    } : strings.checkin.noFix));
+    return undefined;
+  };
+
   /**
    * Real GPS, checked server-side against the quest geofence - unless the
    * server has opened the fence, when the app asks for no position at all.
@@ -130,42 +155,34 @@ export function QuestDetailScreen({
   const arrive = async () => {
     if (requireAccount({ en: 'Please sign in or create an account to check in to this quest.', th: 'กรุณาสมัครสมาชิกหรือเข้าสู่ระบบเพื่อเช็กอินเควสต์', zh: '请登录或注册账号，以为这个任务签到。' })) return;
     setBusy(true);
-    let fix: Fix | null = null;
-    if (!(await locationOff())) {
-      const perm = await Location.requestForegroundPermissionsAsync();
-      if (!perm.granted) {
-        setBusy(false);
-        onToast(t({
-          en: 'Location permission is needed to check in at the site.',
-          th: 'ต้องอนุญาตให้เข้าถึงตำแหน่งเพื่อเช็กอินที่จุดนั้น',
-          zh: '需要位置权限才能在该地点签到。',
-        }));
-        return;
-      }
-      // A fix can time out or fail under tree cover. Without the catch that
-      // rejection left `busy` true and the button dead until the screen was
-      // reopened - at the site, with the volunteer standing there.
-      let pos: Location.LocationObject;
-      try {
-        pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      } catch {
-        setBusy(false);
-        onToast(t(strings.checkin.noFix));
-        return;
-      }
-      fix = {
-        lat: pos.coords.latitude,
-        lng: pos.coords.longitude,
-        accuracyM: pos.coords.accuracy ?? null,
-        mocked: pos.mocked ?? false,
-      };
-    }
-    const res = await api.arriveAtQuest(questId, fix);
+    const fix = await hereNow();
+    const res = fix === undefined ? null : await api.arriveAtQuest(questId, fix);
     setBusy(false);
+    if (!res) return;
     if (!res.ok) return onToast(res.error);
     data.reload();
     // Arriving on a walk is also a check-in at the place it ends, which pays.
-    if (data.data && questWalk(data.data.quest.code)) onPointsChanged();
+    if (walk) onPointsChanged();
+  };
+
+  /** The check-in a walk is measured from. An ordinary one, at the place where the walk starts. */
+  const setOff = async () => {
+    if (!walk || !start) return;
+    if (requireAccount({ en: 'Please sign in or create an account to check in and collect points.', th: 'กรุณาสมัครสมาชิกหรือเข้าสู่ระบบเพื่อเช็กอินและรับคะแนน', zh: '请登录或注册账号，以签到并获得积分。' })) return;
+    setBusy(true);
+    const fix = await hereNow();
+    const res = fix === undefined ? null : await api.checkIn(walk.fromPlaceId, fix);
+    setBusy(false);
+    if (!res) return;
+    if (!res.ok) return onToast(res.error);
+    setJustSetOff(true);
+    // Checked in earlier today, on a page that did not know it. "Come back
+    // tomorrow", as a place says it, would read as an end to the walk.
+    if (!res.data.awarded) return onToast(t(start.done));
+    const { pointsAwarded, walk: leg } = res.data;
+    const paid = t(strings.checkin.awarded(pointsAwarded));
+    onToast(leg ? `${paid} · ${t(strings.checkin.walked(leg.points, leg.fromPlaceName))}` : paid);
+    onPointsChanged();
   };
 
   /** Camera or gallery, keeping the EXIF geotag the host review needs. */
@@ -316,8 +333,10 @@ export function QuestDetailScreen({
           {quest.event ? (
             <QuestEventPanel event={quest.event} about={quest.about} where={quest.where} stage={stage} busy={busy} onLeave={() => { void leave(); }} />
           ) : null}
-          <Timeline
+          <QuestTimeline
             stage={stage}
+            note={start && startState ? t(start[startState]) : null}
+            first={start && startState === 'why' ? { label: t(start.press), onPress: setOff, busy: busy || today.loading } : null}
             action={(stage === null && canJoin) || stage === 'joined' ? {
               label: stage === null ? t(strings.quest.ctaJoin) : t(strings.quest.ctaArrive),
               onPress: stage === null ? join : arrive,
@@ -429,87 +448,6 @@ function PilotBriefPanel({
           })}
         </Body>
       </View>
-    </View>
-  );
-}
-
-/**
- * The progress rail. Completed AND current markers fill accent; future steps
- * drop to 40% opacity, and the current label goes accent-700.
- */
-function Timeline({
-  stage,
-  action,
-}: {
-  stage: QuestStage | null;
-  action: { label: string; onPress: () => void; busy: boolean } | null;
-}) {
-  const current = stage ? stageIndex(stage) : -1;
-  return (
-    <View style={[shadow.card, { marginHorizontal: gutter, marginTop: 14, padding: 18, borderRadius: 24, backgroundColor: color.surface, borderWidth: 1, borderColor: '#DCEFF5' }]}>
-      <Heading size={17}>{t(strings.quest.progress)}</Heading>
-      <View style={{ marginTop: 14, gap: 2 }}>
-        {QUEST_STAGES.map((key, i) => {
-          const done = i < current;
-          const now = i === current;
-          const reached = i <= current;
-          const copy = strings.quest.steps[key];
-          return (
-            <View
-              key={key}
-              style={{
-                flexDirection: 'row',
-                gap: 11,
-                alignItems: 'center',
-                minHeight: 38,
-                paddingVertical: 5,
-                paddingHorizontal: 2,
-                opacity: reached ? 1 : layout.futureStepOpacity,
-              }}
-            >
-              <View
-                style={{
-                  width: 24,
-                  height: 24,
-                  borderWidth: 2,
-                  borderRadius: radius.lg,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: done ? color.brand : color.surface,
-                  borderColor: reached ? color.brand : color.neutral400,
-                }}
-              >
-                {done ? <Check size={14} color={onFill.brand} strokeWidth={3} /> : now ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color.brand }} /> : null}
-              </View>
-              <View style={{ flex: 1 }}>
-                <Body size={14} colour={now ? color.brandDeep : color.text}>{t(copy)}</Body>
-              </View>
-            </View>
-          );
-        })}
-      </View>
-      {action ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={action.label}
-          disabled={action.busy}
-          onPress={action.onPress}
-          style={({ pressed }) => ({
-            height: 50,
-            marginTop: 16,
-            borderRadius: 25,
-            backgroundColor: color.brand,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 10,
-            opacity: action.busy ? 0.55 : pressed ? 0.82 : 1,
-          })}
-        >
-          <Heading size={15} colour={onFill.brand}>{action.label}</Heading>
-          <ArrowRight size={18} color={onFill.brand} strokeWidth={2.4} />
-        </Pressable>
-      ) : null}
     </View>
   );
 }

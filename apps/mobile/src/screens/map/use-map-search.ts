@@ -84,7 +84,9 @@ export function useMapSearch({ areaKey, here, onSelectPlace, onSelectShop }: {
   const [basemap, setBasemap] = React.useState<FlatBasemap>('hybrid');
   const mapRef = React.useRef<FlatMapHandle>(null);
   React.useEffect(() => { setBasemap('hybrid'); }, [areaKey]);
+  const [searching, setSearching] = React.useState(false);
   const controls = {
+    behindSearch: searching,
     basemap,
     onBasemap: setBasemap,
     onZoomIn: () => mapRef.current?.zoomIn(),
@@ -96,9 +98,9 @@ export function useMapSearch({ areaKey, here, onSelectPlace, onSelectShop }: {
 
   /*
     `bar` is exactly `MapSearchBar`'s own props, so the screen spreads it and
-    never restates four handler names it does not otherwise mention; the same
+    never restates five handler names it does not otherwise mention; the same
     for `controls`. `focus` and `mapRef` are separate because they are not
     the bar's or the stack's: they go to the MAP.
   */
-  return { bar: { history, onSubmitted, onClearHistory, onPick }, controls, focus, mapRef };
+  return { bar: { history, onSubmitted, onClearHistory, onPick, onShowing: setSearching }, controls, focus, mapRef };
 }

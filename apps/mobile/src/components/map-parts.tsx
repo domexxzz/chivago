@@ -9,7 +9,7 @@
 
 import React from 'react';
 import { Image, Pressable, ScrollView, View } from 'react-native';
-import { isHighScore, nearestFirst, strings, wayThere, type ExploredPlace, type ScoredPlace } from '@chivago/core';
+import { isHighScore, nearestFirst, placeLine, strings, wayThere, type ExploredPlace, type ScoredPlace } from '@chivago/core';
 import { useKeepClearView } from '../state/keep-clear.ts';
 import { color, gutter, layout, onFill, radius, shadow } from '../theme/index.ts';
 import { API_BASE } from '../api/client.ts';
@@ -264,7 +264,7 @@ export function PlaceFeedRow({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${t(place.name)}, ${t(strings.place.healthyScore)} ${place.healthyScore}. ${place.meta}`}
+      accessibilityLabel={`${t(place.name)}, ${t(strings.place.healthyScore)} ${place.healthyScore}. ${t(placeLine(place.meta))}`}
       style={[
         shadow.card,
         {
@@ -288,7 +288,7 @@ export function PlaceFeedRow({
       </View>
       <View style={{ flex: 1 }}>
         <Heading size={15}>{t(place.name)}</Heading>
-        <Label size={11} tracking={0} style={{ textTransform: 'none', marginTop: 2 }}>{place.meta}</Label>
+        <Label size={11} tracking={0} style={{ textTransform: 'none', marginTop: 2 }}>{t(placeLine(place.meta))}</Label>
         <View style={{ height: 5, borderRadius: 3, backgroundColor: color.neutral200, marginTop: 8, overflow: 'hidden' }}>
           <View
             style={{
