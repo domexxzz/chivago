@@ -35,7 +35,7 @@
 import React from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { Clock, MapPin, Search, Store, X } from 'lucide-react-native';
-import type { ScoredPlace } from '@chivago/core';
+import { placeLine, type ScoredPlace } from '@chivago/core';
 import type { Shop } from '../../api/shops.ts';
 import { color, gutter, onFill, shadow } from '../../theme/index.ts';
 import { Body, Label } from '../../components/Type.tsx';
@@ -81,7 +81,7 @@ export function hitTitle(hit: MapHit): string {
 }
 
 export function hitSubtitle(hit: MapHit): string {
-  if (hit.kind === 'place') return hit.place.meta || t(hit.place.blurb).slice(0, 60);
+  if (hit.kind === 'place') return t(placeLine(hit.place.meta)) || t(hit.place.blurb).slice(0, 60);
   if (hit.kind === 'shop') {
     const what = mapShopCategory(hit.shop.category);
     return hit.shop.address ? `${what} · ${hit.shop.address}` : what;
@@ -106,10 +106,12 @@ export interface MapSearchBarProps {
   onSubmitted: (query: string) => void;
   onClearHistory: () => void;
   onPick: (hit: MapHit) => void;
+  /** Whether the list under the box is open, each time that changes. */
+  onShowing?: (showing: boolean) => void;
 }
 
 export function MapSearchBar({
-  places, shops, here, history, onSubmitted, onClearHistory, onPick,
+  places, shops, here, history, onSubmitted, onClearHistory, onPick, onShowing,
 }: MapSearchBarProps) {
   const [query, setQuery] = React.useState('');
   const [open, setOpen] = React.useState(false);
@@ -129,6 +131,12 @@ export function MapSearchBar({
     : typed
       ? (hits.length > 0 ? 'hits' : 'empty')
       : (history.length > 0 ? 'history' : null);
+
+  const isShowing = showing !== null;
+  React.useEffect(() => {
+    onShowing?.(isShowing);
+    return () => onShowing?.(false);
+  }, [isShowing, onShowing]);
 
   const take = (hit: MapHit) => {
     onSubmitted(query);

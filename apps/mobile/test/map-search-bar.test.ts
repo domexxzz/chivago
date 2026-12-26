@@ -22,6 +22,8 @@ import type { ScoredPlace } from '@chivago/core';
 import type { Shop } from '../src/api/shops.ts';
 import { MapSearchBar } from '../src/screens/map/search-bar.tsx';
 import type { MapHit } from '../src/screens/map/search.ts';
+import { PlaceFeedRow } from '../src/components/map-parts.tsx';
+import { __setLocaleForTests } from '../src/i18n/locale.ts';
 
 const noop = () => {};
 
@@ -71,6 +73,12 @@ function mount(over: Partial<Parameters<typeof MapSearchBar>[0]> = {}) {
   return tree;
 }
 
+function mountRow(shown: ScoredPlace) {
+  let tree!: ReactTestRenderer;
+  act(() => { tree = create(h(PlaceFeedRow, { place: shown, onPress: noop })); });
+  return tree;
+}
+
 /** Type into the box, the way the keyboard does. */
 function type(tree: ReactTestRenderer, value: string) {
   act(() => { tree.root.findByType(TextInput).props.onChangeText(value); });
@@ -101,6 +109,20 @@ describe('what it suggests', () => {
     assert.match(String(items(tree)[0]!.props.accessibilityLabel), /Tham Phang|หาดถ้ำพัง/);
   });
 
+  test('the line under a place is in the language the app is in, here and in the list', () => {
+    const pier = { ...place('pier', 'Tha Lang pier', 'ท่าล่าง'), meta: 'Ferry pier · Outdoor · Air modelled' };
+    __setLocaleForTests('th');
+    try {
+      const tree = mount({ places: [pier] });
+      type(tree, 'ท่าล่าง');
+      const row = mountRow(pier);
+      for (const [where, drawn] of [['search', texts(tree)], ['list', texts(row)], ['list, read aloud', String(row.root.findByType(Pressable).props.accessibilityLabel)]] as const) {
+        assert.match(drawn, /ท่าเรือเฟอร์รี · กลางแจ้ง · อากาศจากแบบจำลอง/, where);
+        assert.doesNotMatch(drawn, /Ferry|Outdoor|modelled/, where);
+      }
+    } finally { __setLocaleForTests('en'); }
+  });
+
   test('businesses are suggested beside places, and say what they are', () => {
     const tree = mount();
     type(tree, 'atsadang');
@@ -118,6 +140,18 @@ describe('what it suggests', () => {
     assert.equal(picked[0]!.kind === 'place' ? picked[0]!.place.id : null, 'tham-phang');
     assert.deepEqual(submitted, ['tham'], 'and it is remembered, so it can be run again');
     assert.equal(items(tree).length, 0);
+  });
+
+  test('it says when its list is open and when it has shut, so the map can keep clear of it', () => {
+    const open: boolean[] = [];
+    const tree = mount({ onShowing: (showing: boolean) => open.push(showing) });
+    type(tree, 'tham');
+    assert.equal(open.at(-1), true);
+    act(() => { items(tree)[0]!.props.onPress(); });
+    assert.equal(open.at(-1), false);
+    type(tree, 'tham');
+    act(() => { tree.unmount(); });
+    assert.equal(open.at(-1), false, 'a box taken off the screen left the map waiting for it');
   });
 
   test('ENTER TAKES THE BEST ANSWER, it does not merely close the list', () => {

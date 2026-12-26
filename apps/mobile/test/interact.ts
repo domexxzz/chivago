@@ -14,6 +14,7 @@
 
 import { act, create, type ReactTestInstance, type ReactTestRenderer, type TestRendererOptions } from 'react-test-renderer';
 import type { ReactElement } from 'react';
+import { seen } from './render.ts';
 
 export interface Mounted {
   root: ReactTestInstance;
@@ -71,7 +72,7 @@ const textOf = (node: ReactTestInstance): string => {
     n.children.forEach(walk);
   };
   walk(node);
-  return parts.join(' ').replace(/\s+/g, ' ').trim();
+  return seen(parts.join(' ')).replace(/\s+/g, ' ').trim();
 };
 
 export function mount(element: ReactElement, options?: TestRendererOptions): Mounted {
@@ -89,7 +90,7 @@ export function mount(element: ReactElement, options?: TestRendererOptions): Mou
   return {
     root: renderer.root,
     renderer,
-    text: () => collectText(renderer.toJSON()).join(' ').replace(/\s+/g, ' ').trim(),
+    text: () => seen(collectText(renderer.toJSON()).join(' ')).replace(/\s+/g, ' ').trim(),
     labels: () =>
       renderer.root
         .findAll((n) => typeof n.props.accessibilityLabel === 'string', { deep: true })

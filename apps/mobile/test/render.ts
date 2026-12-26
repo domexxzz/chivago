@@ -20,6 +20,9 @@ const decode = (s: string): string =>
 
 export const html = (element: ReactElement): string => renderToStaticMarkup(element);
 
+/** Text as a reader sees it: the marks that hold a Thai word on one line have no width. See i18n/thai-words.ts. */
+export const seen = (s: string): string => s.replace(/[\u200b\u2060]/g, '');
+
 /**
  * Everything the component says, as one string.
  *
@@ -27,7 +30,7 @@ export const html = (element: ReactElement): string => renderToStaticMarkup(elem
  * their words together and produce a match that is not really there.
  */
 export const text = (element: ReactElement): string =>
-  decode(html(element).replace(/<[^>]+>/g, ' '))
+  seen(decode(html(element).replace(/<[^>]+>/g, ' ')))
     .replace(/\s+/g, ' ')
     .trim();
 
