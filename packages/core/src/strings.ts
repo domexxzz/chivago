@@ -1928,12 +1928,12 @@ export const NOTIFICATIONS = {
    */
   inquiry_answered: {
     title: t('{operator} answered your question', '{operator} ตอบคำถามของคุณแล้ว', '{operator} 回复了你的咨询'),
-    // Each language names the listing in its own language: `{listing}` and
-    // `{listingTh}` are both passed, and a Thai traveller reading the English
-    // title inside a Thai notification was the first version of this.
+    // `{listing}` is said in the reader's own language: see `inEveryLanguage`.
+    // A Thai traveller reading the English title inside a Thai notification
+    // was the first version of this.
     body: t(
       'About {listing}. Nothing is booked until you agree it with them directly.',
-      'เรื่อง {listingTh} ยังไม่มีการจองจนกว่าคุณจะตกลงกับผู้ประกอบการโดยตรง',
+      'เรื่อง {listing} ยังไม่มีการจองจนกว่าคุณจะตกลงกับผู้ประกอบการโดยตรง',
       '关于 {listing}。在你与对方直接确认之前，不会产生任何预订。',
     ),
   },
@@ -1955,7 +1955,7 @@ export const NOTIFICATIONS = {
     ),
     body: t(
       'About {listing}. Confirm it happened, or say it did not.',
-      'เรื่อง {listingTh} ยืนยันว่าเกิดขึ้นจริง หรือแจ้งว่าไม่ได้เข้าพัก',
+      'เรื่อง {listing} ยืนยันว่าเกิดขึ้นจริง หรือแจ้งว่าไม่ได้เข้าพัก',
       '关于 {listing}。请确认是否属实。',
     ),
   },
@@ -1964,7 +1964,7 @@ export const NOTIFICATIONS = {
     title: t('{operator} can’t help with this one', '{operator} ไม่สามารถรับคำขอนี้ได้', '{operator} 无法处理这项请求'),
     body: t(
       'About {listing}. Nothing was reserved, so there is nothing to cancel.',
-      'เรื่อง {listingTh} ไม่มีการจองใดๆ เกิดขึ้น จึงไม่มีอะไรต้องยกเลิก',
+      'เรื่อง {listing} ไม่มีการจองใดๆ เกิดขึ้น จึงไม่มีอะไรต้องยกเลิก',
       '关于 {listing}。没有产生任何预订，因此无需取消。',
     ),
   },
@@ -1981,7 +1981,7 @@ export const NOTIFICATIONS = {
     title: t('Quest verified', 'ภารกิจผ่านการตรวจสอบ', '任务已验证'),
     body: t(
       '{host} approved {quest}. +{exp} EXP added.',
-      '{host} อนุมัติ {questTh} แล้ว ได้รับ {exp} EXP',
+      '{host} อนุมัติ {quest} แล้ว ได้รับ {exp} EXP',
       '{host} 已通过 {quest}。EXP +{exp}。',
     ),
   },
@@ -1990,7 +1990,7 @@ export const NOTIFICATIONS = {
     title: t('Quest verified: a coupon for you', 'ภารกิจผ่านแล้ว ได้คูปองจากร้าน', '任务已验证，获得店铺优惠券'),
     body: t(
       '{host} approved {quest}. Your coupon for {reward} at {shop} is in your Backpack.',
-      '{host} อนุมัติ {questTh} แล้ว คูปอง {reward} ที่ {shop} อยู่ในกระเป๋าของคุณ',
+      '{host} อนุมัติ {quest} แล้ว คูปอง {reward} ที่ {shop} อยู่ในกระเป๋าของคุณ',
       '{host} 已通过 {quest}。{shop} 的“{reward}”优惠券已放入背包。',
     ),
   },
@@ -2235,6 +2235,24 @@ export const NOTIFICATION_KINDS = Object.keys(NOTIFICATIONS) as NotificationKind
 export const isNotificationKind = (v: unknown): v is NotificationKind =>
   typeof v === 'string' && Object.hasOwn(NOTIFICATIONS, v);
 
+/** What a parameter's name ends in when it carries the words of one language. */
+const WORDS_IN: Record<Lang, string> = { en: '', th: 'Th', zh: 'Zh' };
+
+/**
+ * The parameters that name one thing in every language somebody has named it in.
+ *
+ * `inEveryLanguage('quest', name)` fills `{quest}` with the Thai name in the
+ * Thai sentence and the Chinese one in the Chinese. Eight notices that
+ * name a quest or a place passed the English alone, and told a Thai traveller
+ * about "Walk Instead of Riding". A language with no name of its own is left
+ * out, and its reader gets the English.
+ */
+export const inEveryLanguage = (key: string, words: Localised): Record<string, string> => ({
+  [key]: words.en,
+  ...(words.th ? { [key + WORDS_IN.th]: words.th } : {}),
+  ...(words.zh ? { [key + WORDS_IN.zh]: words.zh } : {}),
+});
+
 /**
  * Render a notification for one reader.
  *
@@ -2267,9 +2285,12 @@ export function renderNotification(
   };
 
   const fill = (s: string, lang: keyof Localised): string =>
-    s.replace(/\{(\w+)\}/g, (whole, name: string) =>
-      Object.hasOwn(params, name) ? resolve(params[name]!, lang) : whole,
-    );
+    s.replace(/\{(\w+)\}/g, (whole, name: string) => {
+      // The reader's own word for it, or the only one that was written down.
+      const own = name + WORDS_IN[lang];
+      const key = Object.hasOwn(params, own) ? own : name;
+      return Object.hasOwn(params, key) ? resolve(params[key]!, lang) : whole;
+    });
   /*
    * Every language the product speaks, not two of them.
    *

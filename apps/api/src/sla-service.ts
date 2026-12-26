@@ -16,7 +16,8 @@
  * waiting that they are still waiting, which is the least we owe them.
  */
 
-import { APPEAL_SLA_HOURS, PROOF_SLA_HOURS } from '@chivago/core';
+import { APPEAL_SLA_HOURS, PROOF_SLA_HOURS, inEveryLanguage } from '@chivago/core';
+import { inThree } from './chinese.ts';
 import { rows, type DB } from './db.ts';
 import { enqueue } from './notification-service.ts';
 
@@ -41,11 +42,11 @@ export function sweepOverdue(db: DB, now = new Date()): SlaSummary {
 
   const proofCutoff = new Date(now.getTime() - PROOF_SLA_HOURS * 3_600_000).toISOString();
   const overdueProofs = rows<{
-    proof_id: string; user_id: string; quest_name: string; host_name: string;
+    proof_id: string; user_id: string; name_en: string; name_th: string; host_name: string;
   }>(
     db
       .prepare(
-        `SELECT p.id AS proof_id, p.user_id, q.name_en AS quest_name, h.name AS host_name
+        `SELECT p.id AS proof_id, p.user_id, q.name_en, q.name_th, h.name AS host_name
          FROM proofs p
          JOIN quests q ON q.id = p.quest_id
          JOIN hosts h ON h.id = q.host_id
@@ -58,7 +59,7 @@ export function sweepOverdue(db: DB, now = new Date()): SlaSummary {
     const { created } = enqueue(db, {
       userId: p.user_id,
       kind: 'quest_review_delayed',
-      params: { host: p.host_name, quest: p.quest_name },
+      params: { host: p.host_name, ...inEveryLanguage('quest', inThree(p.name_en, p.name_th)) },
       data: { screen: 'wallet' },
       dedupeKey: `proof-delayed:${p.proof_id}`,
       now,
@@ -67,10 +68,10 @@ export function sweepOverdue(db: DB, now = new Date()): SlaSummary {
   }
 
   const appealCutoff = new Date(now.getTime() - APPEAL_SLA_HOURS * 3_600_000).toISOString();
-  const overdueAppeals = rows<{ appeal_id: string; author_id: string; place_name: string }>(
+  const overdueAppeals = rows<{ appeal_id: string; author_id: string; name_en: string; name_th: string }>(
     db
       .prepare(
-        `SELECT a.id AS appeal_id, a.author_id, pl.name_en AS place_name
+        `SELECT a.id AS appeal_id, a.author_id, pl.name_en, pl.name_th
          FROM review_appeals a
          JOIN place_reviews r ON r.id = a.review_id
          JOIN places pl ON pl.id = r.place_id
@@ -83,7 +84,7 @@ export function sweepOverdue(db: DB, now = new Date()): SlaSummary {
     const { created } = enqueue(db, {
       userId: a.author_id,
       kind: 'appeal_still_open',
-      params: { place: a.place_name },
+      params: inEveryLanguage('place', inThree(a.name_en, a.name_th)),
       data: { screen: 'place' },
       dedupeKey: `appeal-late:${a.appeal_id}`,
       now,

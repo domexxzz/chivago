@@ -23,6 +23,7 @@
 
 import { randomUUID } from 'node:crypto';
 import {
+  inEveryLanguage,
   MAX_MESSAGE, billable, incompleteInquiry, inquiryProblems, inquiryState, isListingKind,
   listingRefusal,
   type Booking, type Inquiry, type InquiryProblem, type InquiryView, type Listing,
@@ -352,7 +353,7 @@ export function answerInquiry(
     enqueue(db, {
       userId: i.userId,
       kind: 'inquiry_answered',
-      params: { operator: listing.operatorName, listing: listing.title.en, listingTh: listing.title.th },
+      params: { operator: listing.operatorName, ...inEveryLanguage('listing', listing.title) },
       data: { screen: 'inquiry', inquiryId: i.id },
       dedupeKey: `inquiry:${i.id}:answered`,
       now,
@@ -373,7 +374,7 @@ export function declineInquiry(
     enqueue(db, {
       userId: i.userId,
       kind: 'inquiry_declined',
-      params: { operator: listing.operatorName, listing: listing.title.en, listingTh: listing.title.th },
+      params: { operator: listing.operatorName, ...inEveryLanguage('listing', listing.title) },
       data: { screen: 'inquiry', inquiryId: i.id },
       dedupeKey: `inquiry:${i.id}:declined`,
       now,
@@ -582,7 +583,7 @@ export function recordBooking(
     enqueue(db, {
       userId: i.userId,
       kind: 'booking_recorded',
-      params: { operator: listing.operatorName, listing: listing.title.en, listingTh: listing.title.th },
+      params: { operator: listing.operatorName, ...inEveryLanguage('listing', listing.title) },
       data: { screen: 'inquiry', inquiryId: i.id },
       dedupeKey: `inquiry:${i.id}:booked`,
       now,

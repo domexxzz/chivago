@@ -22,6 +22,7 @@
 
 import { randomUUID } from 'node:crypto';
 import {
+  inEveryLanguage, type Localised,
   REVIEW_MAX_BODY, REVIEW_MIN_BODY_FOR_POINTS, REVIEW_TRIP_POINTS,
   isModerationReasonKey, isReportReasonKey,
   REPORT_LIMIT_PER_WINDOW, REPORT_MAX_NOTE, REPORT_WINDOW_MINUTES,
@@ -297,8 +298,13 @@ export const summaryFor = (db: DB, placeId: string): ReviewSummary =>
 // review would let a hotel partner bury a bad review of a rival's beach.
 // ---------------------------------------------------------------------------
 
+/** For a notice about a place that is no longer there to be named. */
+const SOME_PLACE: Localised = { en: 'a place', th: 'สถานที่แห่งหนึ่ง', zh: '某个地点' };
+
 export interface ModerationItem extends PlaceReview {
   placeName: string;
+  /** The same place, for the author: they may read neither of the desk's languages. */
+  place: Localised;
   hiddenAt: string | null;
   hiddenBy: string | null;
   hiddenReasonKey: ModerationReasonKey | null;
@@ -312,6 +318,7 @@ export interface ModerationItem extends PlaceReview {
 
 interface ModerationRow extends ReviewRow {
   place_name: string;
+  place_name_th: string;
   hidden_at: string | null;
   hidden_by: string | null;
   hidden_reason_key: string | null;
@@ -321,7 +328,7 @@ interface ModerationRow extends ReviewRow {
 const MODERATION_SELECT = `
   SELECT r.id, r.place_id, r.user_id, u.display_name, r.rating, r.body,
          r.language, r.visited_at, r.created_at, r.updated_at,
-         p.name_en AS place_name,
+         p.name_en AS place_name, p.name_th AS place_name_th,
          r.hidden_at, r.hidden_by, r.hidden_reason_key, r.hidden_reason
   FROM place_reviews r
   JOIN users u ON u.id = r.user_id
@@ -330,6 +337,7 @@ const MODERATION_SELECT = `
 const toModerationItem = (r: ModerationRow): ModerationItem => ({
   ...toReview(r),
   placeName: r.place_name,
+  place: inThree(r.place_name, r.place_name_th),
   hiddenAt: r.hidden_at,
   hiddenBy: r.hidden_by,
   hiddenReasonKey: isModerationReasonKey(r.hidden_reason_key) ? r.hidden_reason_key : null,
@@ -521,7 +529,7 @@ export function hideReview(
       kind: 'review_hidden',
       // A KEY plus its parameters, never a rendered sentence: the moderator
       // decides in Thai and the author may read only English.
-      params: { place: item.placeName, reason: args.reasonKey },
+      params: { ...inEveryLanguage('place', item.place), reason: args.reasonKey },
       data: { screen: 'place', placeId: item.placeId },
       dedupeKey: `review-hidden:${args.reviewId}:${now}`,
     });
@@ -581,7 +589,7 @@ export function restoreReview(
       enqueue(db, {
         userId: item.authorId,
         kind: 'review_restored',
-        params: { place: item.placeName },
+        params: inEveryLanguage('place', item.place),
         data: { screen: 'place', placeId: item.placeId },
         dedupeKey: `review-restored:${reviewId}:${at}`,
         now,
@@ -843,14 +851,15 @@ export function resolveReports(
   ).map((r) => r.reporter_id);
   if (reporters.length === 0) return 0;
 
-  const placeName = row<{ name_en: string }>(
+  const named = row<{ name_en: string; name_th: string }>(
     db
       .prepare(
-        `SELECT p.name_en FROM place_reviews r JOIN places p ON p.id = r.place_id
+        `SELECT p.name_en, p.name_th FROM place_reviews r JOIN places p ON p.id = r.place_id
          WHERE r.id = ?`,
       )
       .get(reviewId),
-  )?.name_en ?? 'a place';
+  );
+  const place = named ? inThree(named.name_en, named.name_th) : SOME_PLACE;
 
   const stamp = now.toISOString();
   const result = db
@@ -866,7 +875,7 @@ export function resolveReports(
     enqueue(db, {
       userId: reporterId,
       kind: 'report_reviewed',
-      params: { place: placeName, outcome },
+      params: { ...inEveryLanguage('place', place), outcome },
       data: { screen: 'place' },
       dedupeKey: `report-reviewed:${reviewId}:${reporterId}:${stamp}`,
     });
@@ -1142,7 +1151,7 @@ export function declineAppeal(
     enqueue(db, {
       userId: appeal.authorId,
       kind: 'appeal_declined',
-      params: { place: item?.placeName ?? 'a place' },
+      params: inEveryLanguage('place', item?.place ?? SOME_PLACE),
       data: { screen: 'place', placeId: item?.placeId ?? '' },
       dedupeKey: `appeal-declined:${appeal.id}`,
     });
