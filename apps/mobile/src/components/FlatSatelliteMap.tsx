@@ -138,6 +138,26 @@ export interface FlatSatelliteMapProps {
   flatMapRef?: React.Ref<FlatMapHandle>;
   /** Told when MapLibre could not start, so the screen can fall back. */
   onFail?: (reason: string) => void;
+  /**
+   * TAKING A PIN instead of showing one: an operator marking where their own
+   * shop is. Given, every tap on the ground reports a coordinate.
+   *
+   * THE PHOTOGRAPH IS WHY THIS MAP TAKES THE PIN AND THE ISLAND MAP DOES
+   * NOT. A drawing can only say "this is a road, and here is its name"; a
+   * person marking their own shop knows the building, not the coordinate,
+   * and on a drawing there is no building to know. On the imagery they find
+   * their own roof, the yard next to it, the bend in the lane - which is the
+   * difference between a pin they placed and a pin they guessed.
+   *
+   * Picking also turns rotation OFF, which this map otherwise allows on
+   * purpose (see `dragRotate`). Turning the sheet to face the way you walk
+   * is right when you are reading it and wrong when you are aiming at it:
+   * north not being up means the lane they know does not run the way they
+   * know it.
+   */
+  onPickCoordinate?: (point: { lat: number; lng: number }) => void;
+  /** Where the pin stands now, so re-opening the picker keeps the last one. */
+  selectedCoordinate?: { lat: number; lng: number } | null;
 }
 
 /**
@@ -230,6 +250,15 @@ ${MAP_MARKS_CSS}
 .cg-flat-cluster:focus-visible{outline:3px solid #15C8D8;outline-offset:2px}
 .cg-flat-here{width:18px;height:18px;border-radius:50%;background:#15C8D8;
   border:3px solid #FFFFFF;box-shadow:0 0 0 2px rgba(7,36,58,.35)}
+/*
+  The pin an operator is placing. The app's blue, ringed in white and with a
+  shadow under it, because imagery has no quiet background to sit on: over a
+  pale roof a plain blue dot is a smudge and over dark water it disappears.
+  Bigger than the here-dot, which reports a fix nobody chose; this one is
+  being aimed, so it has to be visible while the hand is over it.
+*/
+.cg-pick-pin{width:22px;height:22px;border-radius:50%;background:#0077B6;
+  border:4px solid #FFFFFF;box-shadow:0 2px 10px rgba(7,36,58,.45)}
 `;
 
 export function FlatSatelliteMap(props: FlatSatelliteMapProps) {
@@ -259,6 +288,12 @@ export function FlatSatelliteMap(props: FlatSatelliteMapProps) {
   React.useEffect(() => {
     const holderEl = holder.current;
     if (!holderEl || map.current) return undefined;
+    /*
+      Read once, at build time, like every other option passed below: the
+      picker opens as its own full-screen map, so this never changes under a
+      map that is already standing.
+    */
+    const picking = Boolean(latest.current.onPickCoordinate);
     let m: MapLibreMap;
     try {
       m = new MapLibreMap({
@@ -296,7 +331,7 @@ export function FlatSatelliteMap(props: FlatSatelliteMapProps) {
           the map to face the way you are walking is the reason people turn
           paper maps around, and it costs nothing to allow.
         */
-        dragRotate: true,
+        dragRotate: !picking,
         // Esri has no tile past 19 and the island needs none; past the
         // provider's maxzoom MapLibre stretches the last tile rather than
         // admitting there is nothing there.
@@ -360,6 +395,41 @@ export function FlatSatelliteMap(props: FlatSatelliteMapProps) {
     */
     if (!latest.current.compact && !latest.current.flatMapRef) {
       m.addControl(new NavigationControl({ showZoom: true, showCompass: true, visualizePitch: false }), 'top-right');
+    }
+
+    /*
+      THE PIN THE OPERATOR IS PLACING. One marker, moved, rather than one
+      per tap - a trail of every place they nearly chose is not a record of
+      anything, and the last tap is the answer.
+
+      Taps that land on MapLibre's own furniture are not ground: the zoom
+      buttons, the credit and any marker already standing. Without this,
+      pressing (+) to look closer at the roof also moves the pin to whatever
+      is under the button.
+    */
+    if (picking) {
+      let pin: Marker | null = null;
+      const standAt = (point: { lat: number; lng: number }) => {
+        if (!Number.isFinite(point.lat) || !Number.isFinite(point.lng)) return;
+        if (pin) { pin.setLngLat([point.lng, point.lat]); return; }
+        const el = document.createElement('div');
+        el.setAttribute('aria-hidden', 'true');
+        el.className = 'cg-pick-pin';
+        // Added with a coordinate: MapLibre reads one while adding, and
+        // addTo before setLngLat throws on the undefined it finds.
+        pin = new Marker({ element: el, anchor: 'center' }).setLngLat([point.lng, point.lat]).addTo(m);
+      };
+      m.on('click', (event) => {
+        const target = event.originalEvent.target;
+        if (target instanceof Element
+          && target.closest('.maplibregl-ctrl, .maplibregl-marker, .maplibregl-popup')) return;
+        const point = { lat: event.lngLat?.lat, lng: event.lngLat?.lng };
+        if (!Number.isFinite(point.lat) || !Number.isFinite(point.lng)) return;
+        latest.current.onPickCoordinate?.(point);
+        standAt(point);
+      });
+      const already = latest.current.selectedCoordinate;
+      if (already) standAt(already);
     }
 
     const style = document.createElement('style');
