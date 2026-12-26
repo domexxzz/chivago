@@ -2096,9 +2096,9 @@ export const NOTIFICATIONS = {
   sos_contact_alerted: {
     title: t('Emergency alert', 'แจ้งเตือนฉุกเฉิน', '紧急警报'),
     body: t(
-      '{name} triggered SOS near {where}. Tap to see their live location.',
-      '{name} กดขอความช่วยเหลือใกล้ {where} แตะเพื่อดูตำแหน่งปัจจุบัน',
-      '{name} 在 {where} 附近触发了 SOS。点按查看其实时位置。',
+      '{name} triggered SOS. Location: {where}. Tap to see it live.',
+      '{name} กดขอความช่วยเหลือ ตำแหน่ง: {where} แตะเพื่อดูตำแหน่งปัจจุบัน',
+      '{name} 触发了 SOS。位置：{where}。点按查看其实时位置。',
     ),
   },
   /**

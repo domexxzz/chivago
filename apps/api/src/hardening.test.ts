@@ -92,6 +92,33 @@ describe('an SOS with no fix is recorded as no fix', () => {
     assert.equal(res.data.lat, null);
     await app.request('/sos', { method: 'DELETE', headers: auth() });
   });
+
+  test('a queue with a broken fix in it keeps the good ones and never moves the pin by half', async () => {
+    await post('/sos', { lat: 13.161443, lng: 100.810441 });
+    const later = (s: number) => new Date(Date.now() + s * 1000).toISOString();
+    const good = { lat: 13.14909, lng: 100.818436, recordedAt: later(1) };
+    const broken = [
+      { lat: null, lng: 100.9, recordedAt: later(2) }, { lat: 'abc', lng: 100.9, recordedAt: later(3) },
+      { lat: 1e308, lng: 100.9, recordedAt: later(4) }, null, { ...good, recordedAt: 'yesterday' },
+    ];
+    const res = await json(await post('/sos/position', { fixes: [...broken, good] }));
+    assert.equal(res.ok, true);
+    assert.deepEqual([res.data.alert.lat, res.data.alert.lng], [good.lat, good.lng]);
+    assert.match(res.data.alert.where.en, /Phra Chudadhuj Palace/);
+
+    const none = await json(await post('/sos/position', { fixes: broken }));
+    assert.equal(none.code, 'LOCATION_REQUIRED');
+    const still = await json(await app.request('/sos', { headers: auth() }));
+    assert.deepEqual([still.data.lat, still.data.lng], [good.lat, good.lng]);
+    await app.request('/sos', { method: 'DELETE', headers: auth() });
+  });
+
+  test('a fix on Koh Sichang is Koh Sichang, not the campus across the water', async () => {
+    const res = await json(await post('/sos', { lat: 13.161443, lng: 100.810441 }));
+    assert.equal(res.data.locationLabel, 'Koh Sichang, 0 m from Tha Lang pier');
+    assert.match(res.data.where.th, /เกาะสีชัง/);
+    await app.request('/sos', { method: 'DELETE', headers: auth() });
+  });
 });
 
 describe('the machine verification path must name its host', () => {

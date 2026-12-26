@@ -424,10 +424,10 @@ function DispatchPanel({
       }}
     >
       <Heading size={15} colour={color.coralDeep}>
-        {strings.safety.dispatching(alert.locationLabel).en}
+        {strings.safety.dispatching(alert.where?.en ?? alert.locationLabel).en}
       </Heading>
       <Thai always size={11} style={{ marginTop: 2 }}>
-        {strings.safety.dispatching(alert.locationLabel).th}
+        {strings.safety.dispatching(alert.where?.th ?? alert.locationLabel).th}
       </Thai>
 
       {/* Whether a named human has it. Until then, say so plainly. */}

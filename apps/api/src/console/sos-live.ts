@@ -20,6 +20,7 @@
 
 import { esc } from './html.ts';
 import type { PublicAlertView } from '../sos-service.ts';
+import { whereIs } from '../sos-where.ts';
 
 const MAPS = (lat: number, lng: number) =>
   `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
@@ -29,6 +30,7 @@ export function sosLivePage(view: PublicAlertView | null): string {
   if (!view.live) return endedPage(view);
 
   const updated = view.lastPositionAt ?? view.firedAt;
+  const where = whereIs(view.lat, view.lng);
   return page(
     'Live location · ตำแหน่งปัจจุบัน',
     `
@@ -43,7 +45,8 @@ export function sosLivePage(view: PublicAlertView | null): string {
 
     <div class="card">
       <div class="kicker">Location · ตำแหน่ง</div>
-      <div class="big">${esc(view.locationLabel)}</div>
+      <div class="big">${esc(where.en)}</div>
+      <p class="th">${esc(where.th)}</p>
       ${view.lat !== null && view.lng !== null
         ? `<div class="coords">${view.lat.toFixed(5)}, ${view.lng.toFixed(5)}</div>
            <a class="btn" href="${MAPS(view.lat, view.lng)}" target="_blank" rel="noopener noreferrer">

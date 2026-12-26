@@ -646,7 +646,7 @@ export interface SosAlert {
   status: 'dispatching' | 'acknowledged' | 'resolved' | 'cancelled';
   lat: number;
   lng: number;
-  /** Reverse-geocoded, e.g. "Bophut, 400 m". */
+  /** In words, e.g. "Koh Sichang, 120 m from Tha Lang pier". */
   locationLabel: string;
   firedAt: string;
   resolvedAt: string | null;

@@ -778,6 +778,18 @@ describe('the safety shield', () => {
     } finally { net.restore(); }
   });
 
+  test('a traveller reading Thai is told where they are in Thai', async () => {
+    const net = server({ 'GET /shield': shield() });
+    const where = { en: 'Koh Sichang, 120 m from Tha Lang pier', th: 'เกาะสีชัง ห่างจาก ท่าล่าง 120 ม.' };
+    try {
+      const ui = await mountScreen(h(SafetyScreen, props({ alert: { ...alert, where } })));
+      const said = ui.text().replace(/[\u200b\u2060]/g, '');
+      assert.match(said, /Dispatching · Koh Sichang, 120 m from Tha Lang pier/);
+      assert.match(said, /กำลังส่งความช่วยเหลือ · เกาะสีชัง ห่างจาก ท่าล่าง 120 ม\./);
+      ui.unmount();
+    } finally { net.restore(); }
+  });
+
   test('it never implies ChivarGo is the ambulance', async () => {
     // The single most important sentence in the app. It must survive any
     // rewording of this screen.

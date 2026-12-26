@@ -172,10 +172,11 @@ export async function fireRung(
   if (rung === 'oncall') {
     outcome.oncallPaged = await oncall.page({
       text:
-        `SOS unacknowledged for ${minutes} min — ${alert.locationLabel}. ` +
+        `SOS unacknowledged for ${minutes} min — ${alert.where.en} · ${alert.where.th}. ` +
         `Nobody has picked it up on the ChivarGo desk.`,
       alertId: alert.id,
-      locationLabel: alert.locationLabel,
+      // Where they are now, like the coordinates and the map link under it.
+      locationLabel: alert.where.en,
       lat: alert.lat,
       lng: alert.lng,
       minutesOpen: minutes,
