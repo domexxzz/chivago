@@ -19,6 +19,7 @@ import {
   AREAS, changChangRoom, inArea, islandDateKey, keepsakeForQuest, metresBetween,
   type ChangChangKeepsake, type ChangChangRoom, type LayerKey, type Localised,
 } from '@chivago/core';
+import { inThree } from './chinese.ts';
 import { rows, type DB } from './db.ts';
 import { notReversed } from './ledger-sql.ts';
 
@@ -44,7 +45,7 @@ const SHORE_QUEST = /^q-sg-shore-/;
 interface PlaceRow { id: string; name_en: string; name_th: string; layer: string; lat: number; lng: number }
 interface QuestRow { id: string; name_en: string; name_th: string; lat: number; lng: number; host: string; occurred_at: string }
 
-const nameOf = (r: { name_en: string; name_th: string }): Localised => ({ en: r.name_en, th: r.name_th });
+const nameOf = (r: { name_en: string; name_th: string }): Localised => inThree(r.name_en, r.name_th);
 
 const islandPlaces = (db: DB): Map<string, PlaceRow> => new Map(
   rows<PlaceRow>(db.prepare('SELECT id, name_en, name_th, layer, lat, lng FROM places').all())

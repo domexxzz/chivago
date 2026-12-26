@@ -190,6 +190,7 @@ describe('the leg on foot', () => {
     const second = checkIn(db, { userId: USER, placeId: 'fisherman', ...FV, now: new Date(t0.getTime() + 100 * 60_000) })!;
     assert.ok(second.walk, 'a hundred minutes for 2.4 km is a walk');
     assert.equal(second.walk!.fromPlaceId, PLACE);
+    assert.deepEqual(second.walk!.fromPlace, { en: 'Chaweng Beach', th: 'หาดเฉวง', zh: '查汶海滩' });
     assert.equal(second.walk!.points, LOW_CARBON_TRIP_POINTS);
     assert.equal(getBalances(db, USER).trip, CHECKIN_TRIP_POINTS * 2 + LOW_CARBON_TRIP_POINTS);
     assert.equal(getBalances(db, USER).green, 0, 'a measured leg is not a host verification');

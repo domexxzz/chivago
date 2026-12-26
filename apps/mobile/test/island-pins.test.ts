@@ -10,6 +10,8 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, test } from 'node:test';
 
+import { SEED_PLACES } from '@chivago/core';
+
 import { islandPlacePins, islandQuestPins } from '../src/components/island-pins.ts';
 import { dioramaPage } from '../src/components/IslandDiorama.tsx';
 import { setLocale } from '../src/i18n/locale.ts';
@@ -39,6 +41,16 @@ describe('places on the island', () => {
   test('the landmarks are named before anything else, whatever order the API sends', () => {
     const pins = islandPlacePins([unknown, pier], 'koh-sichang');
     assert.deepEqual(pins.map((p) => p.id), ['sc-pier', 'new-place']);
+  });
+
+  test('a Chinese reader meets the palace and the beach under the names their own pages use', () => {
+    setLocale('zh');
+    const seeded = SEED_PLACES.filter((p) => ['sc-palace', 'sc-thamphang'].includes(p.id));
+    assert.equal(seeded.length, 2);
+    for (const spot of seeded) {
+      const [pin] = islandPlacePins([spot], 'koh-sichang');
+      assert.ok(spot.name.zh!.startsWith(pin!.name), `${pin!.name} on the map, ${spot.name.zh} on its page`);
+    }
   });
 
   test('an island with no drawing gets no pins', () => {

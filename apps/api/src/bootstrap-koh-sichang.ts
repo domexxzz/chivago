@@ -47,10 +47,12 @@ type AttractionSeed = {
   id: string;
   nameEn: string;
   nameTh: string;
+  nameZh: string;
   short: string;
   layer: 'Green' | 'Safe' | 'Wellness';
   descriptionEn: string;
   descriptionTh: string;
+  descriptionZh: string;
   lat: number;
   lng: number;
   tags: string[];
@@ -93,9 +95,10 @@ type AttractionSeed = {
 */
 export const KOH_SICHANG_ATTRACTIONS: readonly AttractionSeed[] = [
   {
-    id: 'sc-atsadang-bridge', nameEn: 'Atsadang Bridge', nameTh: 'สะพานอัษฎางค์', short: 'Atsadang Bridge', layer: 'Wellness',
+    id: 'sc-atsadang-bridge', nameEn: 'Atsadang Bridge', nameTh: 'สะพานอัษฎางค์', nameZh: '阿萨当桥', short: 'Atsadang Bridge', layer: 'Wellness',
     descriptionEn: 'The white wooden bridge in the Phra Chudadhuj Palace grounds, built during the reign of King Rama V.',
     descriptionTh: 'สะพานไม้สีขาวภายในพระจุฑาธุชราชฐาน สร้างขึ้นในสมัยรัชกาลที่ 5 และเป็นส่วนหนึ่งของเส้นทางชมพระราชฐานริมทะเล',
+    descriptionZh: '朱他突王宫园区内的白色木桥，建于拉玛五世时期，是沿海游览王宫路线的一部分。',
     lat: 13.1504555, lng: 100.8180568, tags: ['History', 'Bridge', 'Walking'],
     photoUrl: 'https://commons.wikimedia.org/wiki/Special:Redirect/file/Phra_Chuthathut_Palace_(II).jpg?width=1280',
     photoCredit: 'Supanut Arunoprayote', photoLicence: 'CC BY 4.0',
@@ -103,9 +106,10 @@ export const KOH_SICHANG_ATTRACTIONS: readonly AttractionSeed[] = [
     safetyEn: 'Staffed palace grounds', safetyTh: 'อยู่ในเขตพระราชฐานที่มีเจ้าหน้าที่ดูแล',
   },
   {
-    id: 'sc-wat-atsadang', nameEn: 'Wat Atsadang Nimit', nameTh: 'วัดอัษฎางคนิมิตร', short: 'Atsadang Nimit', layer: 'Wellness',
+    id: 'sc-wat-atsadang', nameEn: 'Wat Atsadang Nimit', nameTh: 'วัดอัษฎางคนิมิตร', nameZh: '阿萨当尼密寺', short: 'Atsadang Nimit', layer: 'Wellness',
     descriptionEn: 'A hilltop circular ordination hall beneath a Sri Lankan-style chedi, with Gothic arches and stained-glass windows.',
     descriptionTh: 'พระเจดีย์อุโบสถบนไหล่เขา ตัวอุโบสถอยู่ใต้เจดีย์ทรงลังกา มีซุ้มโค้งแบบโกธิคและช่องแสงประดับกระจกสี',
+    descriptionZh: '山坡上的圆形戒堂，上方是斯里兰卡式佛塔，有哥特式拱门和彩色玻璃窗。',
     lat: 13.146586, lng: 100.816643, tags: ['Temple', 'History', 'Viewpoint'],
     photoUrl: 'https://commons.wikimedia.org/wiki/Special:Redirect/file/Phra_Chedi.jpg?width=1280',
     photoCredit: 'Guido Johannes Joerg', photoLicence: 'CC BY-SA 2.5',
@@ -113,9 +117,10 @@ export const KOH_SICHANG_ATTRACTIONS: readonly AttractionSeed[] = [
     safetyEn: 'Religious site', safetyTh: 'ศาสนสถาน',
   },
   {
-    id: 'sc-chao-pho-khao-yai', nameEn: 'Chao Pho Khao Yai Shrine', nameTh: 'ศาลเจ้าพ่อเขาใหญ่', short: 'Khao Yai Shrine', layer: 'Safe',
+    id: 'sc-chao-pho-khao-yai', nameEn: 'Chao Pho Khao Yai Shrine', nameTh: 'ศาลเจ้าพ่อเขาใหญ่', nameZh: '昭坡考艾神庙', short: 'Khao Yai Shrine', layer: 'Safe',
     descriptionEn: 'A Chinese-style shrine on the northern hillside, visited by island residents and travellers paying respect.',
     descriptionTh: 'ศาลเจ้าจีนบนเนินเขาทางตอนเหนือของเกาะ เป็นสถานที่สักการะสำคัญของชาวเกาะและผู้มาเยือน',
+    descriptionZh: '位于岛北部山坡上的中式神庙，是岛民和游客前来参拜的重要场所。',
     lat: 13.1681837, lng: 100.8066588, tags: ['Shrine', 'Culture', 'Viewpoint'],
     photoUrl: 'https://commons.wikimedia.org/wiki/Special:Redirect/file/San_Jao_Phaw_Khao_Yai_Chinese_Temple_-_panoramio_%2815%29.jpg?width=1280',
     photoCredit: 'ekeidar', photoLicence: 'CC BY-SA 3.0',
@@ -123,9 +128,10 @@ export const KOH_SICHANG_ATTRACTIONS: readonly AttractionSeed[] = [
     safetyEn: 'Religious site', safetyTh: 'ศาสนสถาน',
   },
   {
-    id: 'sc-buddha-footprint', nameEn: 'Buddha Footprint Mondop', nameTh: 'มณฑปรอยพระพุทธบาท', short: 'Buddha Footprint', layer: 'Wellness',
+    id: 'sc-buddha-footprint', nameEn: 'Buddha Footprint Mondop', nameTh: 'มณฑปรอยพระพุทธบาท', nameZh: '佛足印阁', short: 'Buddha Footprint', layer: 'Wellness',
     descriptionEn: 'A hilltop mondop housing a replica Buddha footprint, reached by steps above Chao Pho Khao Yai Shrine.',
     descriptionTh: 'มณฑปบนยอดเขาประดิษฐานรอยพระพุทธบาทจำลอง เข้าถึงด้วยบันไดจากบริเวณศาลเจ้าพ่อเขาใหญ่และมองเห็นทิวทัศน์รอบเกาะ',
+    descriptionZh: '山顶的方形尖顶阁，内供佛足印复制品，从昭坡考艾神庙沿台阶上行可达。',
     lat: 13.1691171, lng: 100.8054852, tags: ['Buddhist site', 'Viewpoint', 'Walking'],
     photoUrl: 'https://commons.wikimedia.org/wiki/Special:Redirect/file/Budha_Footprint_-_panoramio.jpg?width=1280',
     photoCredit: 'ekeidar', photoLicence: 'CC BY-SA 3.0',
@@ -133,9 +139,10 @@ export const KOH_SICHANG_ATTRACTIONS: readonly AttractionSeed[] = [
     safetyEn: 'Steep stair access', safetyTh: 'ทางขึ้นเป็นบันไดสูง',
   },
   {
-    id: 'sc-wat-tham-yai-prik', nameEn: 'Wat Tham Yai Prik', nameTh: 'วัดถ้ำยายปริก', short: 'Tham Yai Prik', layer: 'Wellness',
+    id: 'sc-wat-tham-yai-prik', nameEn: 'Wat Tham Yai Prik', nameTh: 'วัดถ้ำยายปริก', nameZh: '探艾皮寺', short: 'Tham Yai Prik', layer: 'Wellness',
     descriptionEn: 'An island temple and meditation site with caves, Buddha images and elevated views over Ko Sichang.',
     descriptionTh: 'วัดและสถานปฏิบัติธรรมบนเกาะ มีถ้ำ พระพุทธรูป และพื้นที่สูงที่มองเห็นทิวทัศน์ของเกาะสีชัง',
+    descriptionZh: '岛上的寺庙与禅修场所，有洞窟和佛像，从高处可以眺望锡昌岛。',
     lat: 13.1564464, lng: 100.8075131, tags: ['Temple', 'Cave', 'Meditation'],
     photoUrl: 'https://commons.wikimedia.org/wiki/Special:Redirect/file/The_Yellow_Budha_-_panoramio_%281%29.jpg?width=1280',
     photoCredit: 'ekeidar', photoLicence: 'CC BY-SA 3.0',
@@ -143,9 +150,10 @@ export const KOH_SICHANG_ATTRACTIONS: readonly AttractionSeed[] = [
     safetyEn: 'Religious site', safetyTh: 'ศาสนสถาน',
   },
   {
-    id: 'sc-ko-kham-yai', nameEn: 'Ko Kham Yai', nameTh: 'เกาะขามใหญ่', short: 'Ko Kham Yai', layer: 'Green',
+    id: 'sc-ko-kham-yai', nameEn: 'Ko Kham Yai', nameTh: 'เกาะขามใหญ่', nameZh: '大康岛', short: 'Ko Kham Yai', layer: 'Green',
     descriptionEn: 'A small fishing-community island northeast of Ko Sichang, known for local life, fishing and coastal scenery.',
     descriptionTh: 'เกาะชุมชนประมงขนาดเล็กทางตะวันออกเฉียงเหนือของเกาะสีชัง เหมาะสำหรับสัมผัสวิถีชุมชน ตกปลา และชมทิวทัศน์ชายฝั่ง',
+    descriptionZh: '锡昌岛东北方的小渔村岛屿，可以体验当地生活、钓鱼和欣赏海岸风光。',
     lat: 13.1679437, lng: 100.8245248, tags: ['Island', 'Fishing community', 'Coast'],
     photoUrl: 'https://commons.wikimedia.org/wiki/Special:Redirect/file/Ko_Sichang_06.JPG?width=1280',
     photoCredit: 'Ruslik0', photoLicence: 'CC BY-SA 4.0',
@@ -177,9 +185,10 @@ export const KOH_SICHANG_ATTRACTIONS: readonly AttractionSeed[] = [
     the label layer names whichever fit and drops the rest.
   */
   {
-    id: 'sc-laem-chakraphong', nameEn: 'Laem Chakraphong', nameTh: 'แหลมจักรพงษ์', short: 'Laem Chakraphong', layer: 'Green',
+    id: 'sc-laem-chakraphong', nameEn: 'Laem Chakraphong', nameTh: 'แหลมจักรพงษ์', nameZh: '差卡蓬角', short: 'Laem Chakraphong', layer: 'Green',
     descriptionEn: 'The cape on the south-west shore, named for Prince Chakrabongse. The coast here faces the open gulf, with no pier and no beach service.',
     descriptionTh: 'แหลมทางชายฝั่งตะวันตกเฉียงใต้ของเกาะ ตั้งชื่อตามสมเด็จฯ เจ้าฟ้าจักรพงษ์ภูวนาถ ชายฝั่งด้านนี้หันออกอ่าวเปิด ไม่มีท่าเรือหรือบริการชายหาด',
+    descriptionZh: '位于岛西南岸的海角，以差卡蓬亲王命名。这一侧面向开阔的海湾，没有码头，也没有海滩服务。',
     lat: 13.148156, lng: 100.800261, tags: ['Cape', 'Coast', 'Viewpoint'],
     photoUrl: '', photoCredit: '', photoLicence: '', photoSource: '',
     safetyEn: 'Open coast, no lifeguard', safetyTh: 'ชายฝั่งเปิด ไม่มีไลฟ์การ์ด',
@@ -192,34 +201,38 @@ export const KOH_SICHANG_ATTRACTIONS: readonly AttractionSeed[] = [
       everyone standing in it. The formal name is kept where it belongs, in
       the sentence underneath.
     */
-    id: 'sc-chong-khao-khat', nameEn: 'Chong Khao Khat', nameTh: 'ช่องเขาขาด (ช่องอิศริยาภรณ์)', short: 'Khao Khat', layer: 'Green',
+    id: 'sc-chong-khao-khat', nameEn: 'Chong Khao Khat', nameTh: 'ช่องเขาขาด (ช่องอิศริยาภรณ์)', nameZh: '考卡山口', short: 'Khao Khat', layer: 'Green',
     descriptionEn: 'The gap through the ridge on the west coast, formally Chong Itsariyaphon, looking out over open sea towards the sunset.',
     descriptionTh: 'ช่องเขาริมฝั่งตะวันตก ชื่อทางการคือช่องอิศริยาภรณ์ มองออกไปเห็นทะเลเปิด เป็นจุดชมพระอาทิตย์ตก',
+    descriptionZh: '西海岸山脊上的缺口，正式名称为伊沙里亚蓬山口，面向开阔的大海，可观赏日落。',
     lat: 13.16246, lng: 100.80146, tags: ['Landmark', 'Viewpoint', 'Sunset', 'Walking'],
     meta: 'Viewpoint · Thailand Digital Tourism Center attraction 21533 · Official coordinates · Air modelled',
     photoUrl: null, photoCredit: null, photoLicence: null, photoSource: null,
     safetyEn: 'Cliff edge, keep back', safetyTh: 'ริมหน้าผา ควรอยู่ห่างขอบ',
   },
   {
-    id: 'sc-kuan-yin-shrine', nameEn: 'Kuan Yin Shrine', nameTh: 'ศาลเจ้าแม่กวนอิม', short: 'Kuan Yin Shrine', layer: 'Safe',
+    id: 'sc-kuan-yin-shrine', nameEn: 'Kuan Yin Shrine', nameTh: 'ศาลเจ้าแม่กวนอิม', nameZh: '观音庙', short: 'Kuan Yin Shrine', layer: 'Safe',
     descriptionEn: 'A shrine to Guanyin on the northern hillside, in the same complex as Chao Pho Khao Yai and about eighty metres from it.',
     descriptionTh: 'ศาลเจ้าแม่กวนอิมบนเนินเขาทางเหนือ อยู่ในบริเวณเดียวกับศาลเจ้าพ่อเขาใหญ่ ห่างกันราวแปดสิบเมตร',
+    descriptionZh: '位于北部山坡上的观音庙，与昭坡考艾神庙同在一处，相距约八十米。',
     lat: 13.167573, lng: 100.806236, tags: ['Shrine', 'Culture'],
     photoUrl: '', photoCredit: '', photoLicence: '', photoSource: '',
     safetyEn: 'Religious site', safetyTh: 'ศาสนสถาน',
   },
   {
-    id: 'sc-wat-chuthathit', nameEn: 'Wat Chuthathit Thammasapharam', nameTh: 'วัดจุฑาทิศธรรมสภารามวรวิหาร', short: 'Wat Chuthathit', layer: 'Wellness',
+    id: 'sc-wat-chuthathit', nameEn: 'Wat Chuthathit Thammasapharam', nameTh: 'วัดจุฑาทิศธรรมสภารามวรวิหาร', nameZh: '朱塔提寺', short: 'Wat Chuthathit', layer: 'Wellness',
     descriptionEn: 'A royal temple on the northern hillside, a short walk from the shrines above the harbour.',
     descriptionTh: 'พระอารามหลวงบนเนินเขาทางเหนือของเกาะ เดินจากบริเวณศาลเจ้าเหนือท่าเรือได้ไม่ไกล',
+    descriptionZh: '位于北部山坡上的皇家寺院，从码头上方的神庙步行不远即可到达。',
     lat: 13.16738, lng: 100.807177, tags: ['Buddhist site', 'Culture'],
     photoUrl: '', photoCredit: '', photoLicence: '', photoSource: '',
     safetyEn: 'Religious site', safetyTh: 'ศาสนสถาน',
   },
   {
-    id: 'sc-phra-lueang-chakraphong', nameEn: 'Phra Lueang at Wat Tham Chakraphong', nameTh: 'พระเหลือง–วัดถ้ำจักรพงษ์', short: 'Phra Lueang', layer: 'Wellness',
+    id: 'sc-phra-lueang-chakraphong', nameEn: 'Phra Lueang at Wat Tham Chakraphong', nameTh: 'พระเหลือง–วัดถ้ำจักรพงษ์', nameZh: '差卡蓬洞寺黄佛', short: 'Phra Lueang', layer: 'Wellness',
     descriptionEn: 'The island\'s large yellow seated Buddha above Chakraphong Cave, with a hillside temple and views towards Ko Kham Yai.',
     descriptionTh: 'พระพุทธรูปปางสมาธิองค์ใหญ่สีเหลืองเหนือถ้ำจักรพงษ์ ภายในบริเวณวัดบนเขาที่มองเห็นเกาะขามใหญ่และชุมชนด้านหน้าเกาะ',
+    descriptionZh: '差卡蓬洞上方的大型黄色坐佛，位于山坡寺院内，可以望见大康岛。',
     lat: 13.15779, lng: 100.80618, tags: ['Landmark', 'Temple', 'Cave', 'Culture'],
     meta: 'Temple and cave · Thailand Digital Tourism Center attraction 21351 · Official coordinates · Air modelled',
     photoUrl: 'https://upload.wikimedia.org/wikipedia/commons/6/64/The_Yellow_Budha_-_panoramio.jpg',

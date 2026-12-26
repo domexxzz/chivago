@@ -2,6 +2,7 @@ import type {
   AdventureArc, AdventureChapter, AdventureNode, AdventureOverview, AdventureStatus,
   AdventureVerification,
 } from '@chivago/core';
+import { inThree } from './chinese.ts';
 import { rows, type DB } from './db.ts';
 import { notReversed } from './ledger-sql.ts';
 
@@ -157,7 +158,7 @@ export function adventureOverviewFor(
       position: item.node_position,
       place: {
         id: item.place_id,
-        name: { en: item.place_name_en, th: item.place_name_th },
+        name: inThree(item.place_name_en, item.place_name_th),
         lat: item.lat,
         lng: item.lng,
         photoUrl: item.photo_url,

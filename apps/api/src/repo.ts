@@ -18,6 +18,7 @@ import type {
 } from '@chivago/core';
 import { ACTIVE_QUEST_CODES, computeHealthyScore, daysSinceCheckin, EMPTY_PROFILE, isBookingLink, questIsOn, RETIRED_CODE_PREFIX } from '@chivago/core';
 import type { AirStation } from '@chivago/core';
+import { inThree } from './chinese.ts';
 import { row, rows, type DB } from './db.ts';
 import { awardStands } from './ledger-sql.ts';
 import { getAir, type AirReading } from './air.ts';
@@ -72,7 +73,7 @@ const photoBackdrop = (value: string | null): string | undefined =>
 
 const toPlace = (r: PlaceRow): Place & { safetyLabel: { en: string; th: string } } => ({
   id: r.id,
-  name: { en: r.name_en, th: r.name_th },
+  name: inThree(r.name_en, r.name_th),
   short: r.short,
   layer: r.layer as Place['layer'],
   // Null only for a row written before the column existed. Surat Thani is the
@@ -81,7 +82,7 @@ const toPlace = (r: PlaceRow): Place & { safetyLabel: { en: string; th: string }
   lat: r.lat,
   lng: r.lng,
   meta: r.meta,
-  blurb: { en: r.blurb_en, th: r.blurb_th },
+  blurb: inThree(r.blurb_en, r.blurb_th),
   tags: JSON.parse(r.tags) as string[],
   // A photograph is only usable with its credit, so the whole record is
   // present or the whole record is null. Half of one is not shippable.
@@ -263,9 +264,9 @@ interface QuestRow {
 const toQuest = (r: QuestRow): Quest => ({
   id: r.id,
   code: r.code,
-  name: { en: r.name_en, th: r.name_th },
-  where: { en: r.where_label, th: r.where_label_th ?? r.where_label },
-  duration: { en: r.duration, th: r.duration_th ?? r.duration },
+  name: inThree(r.name_en, r.name_th),
+  where: inThree(r.where_label, r.where_label_th ?? r.where_label),
+  duration: inThree(r.duration, r.duration_th ?? r.duration),
   rewardPoints: r.reward_points,
   rewardExp: r.reward_exp ?? undefined,
   rewardCurrency: r.reward_currency as Quest['rewardCurrency'],

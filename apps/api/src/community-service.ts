@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { inThree } from './chinese.ts';
 import { row, rows, type DB } from './db.ts';
 import { blobStore, type BlobStore } from './blob-store.ts';
 import { cleanJpeg } from './jpeg-clean.ts';
@@ -308,7 +309,7 @@ export function selectPosts(
       url: `/community/media/${p.id}`,
       cover: p.has_cover ? `/community/media/${p.id}/cover` : null,
     } : null,
-    place: p.place_id ? { id: p.place_id, name: { en: p.place_en!, th: p.place_th! } } : null,
+    place: p.place_id ? { id: p.place_id, name: inThree(p.place_en!, p.place_th!) } : null,
     sound: p.sound_key,
     originalSound: originalSoundOf(p),
     music: musicOf(p),

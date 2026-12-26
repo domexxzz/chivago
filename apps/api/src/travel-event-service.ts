@@ -11,6 +11,7 @@ import {
   type TravelJournalEntry,
   type TravelJournalEntryKind,
 } from '@chivago/core';
+import { inThree } from './chinese.ts';
 import { row, rows, transact, type DB } from './db.ts';
 import { adventureOverviewFor } from './adventure-service.ts';
 import { notReversed } from './ledger-sql.ts';
@@ -610,7 +611,7 @@ export function petMemoriesFor(db: DB, userId: string): PetMemory[] {
     companionKey: found.companion_key,
     memoryType: found.memory_type,
     place: found.place_id && found.place_name_en && found.place_name_th
-      ? { id: found.place_id, name: { en: found.place_name_en, th: found.place_name_th } }
+      ? { id: found.place_id, name: inThree(found.place_name_en, found.place_name_th) }
       : null,
     occurredAt: found.occurred_at,
   }));
@@ -656,7 +657,7 @@ export function travelJournalFor(db: DB, userId: string, limit = 50, tripId?: st
     place: found.place_id && found.place_name_en && found.place_name_th
       ? {
           id: found.place_id,
-          name: { en: found.place_name_en, th: found.place_name_th },
+          name: inThree(found.place_name_en, found.place_name_th),
           photoUrl: found.photo_url,
         }
       : null,

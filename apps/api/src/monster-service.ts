@@ -26,6 +26,7 @@ import {
   type Deed, type MonsterKey,
 } from '@chivago/core';
 import type { Bilingual } from '@chivago/core';
+import { inThree } from './chinese.ts';
 import { row, rows, type DB } from './db.ts';
 import { notReversed } from './ledger-sql.ts';
 
@@ -241,7 +242,7 @@ export function monstersInArea(
       out.push({
         key: m.key,
         placeId: place.id,
-        placeName: { en: place.name_en, th: place.name_th },
+        placeName: inThree(place.name_en, place.name_th),
         because: m.because,
         ...state,
       });
