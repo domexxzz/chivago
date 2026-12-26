@@ -158,6 +158,17 @@ describe('the two everyday quests', () => {
     assert.deepEqual(said, ['Checked in · +20 Trip Points · +30 T for walking here from Shop row']);
   });
 
+  test('where they walked from is named in the language they read', async () => {
+    const walk = {
+      fromPlaceId: 'sc-shops', fromPlaceName: 'Shop row', fromPlace: { en: 'Shop row', th: 'ย่านร้านค้า', zh: '商铺街' },
+      metres: 900, minutes: 12, points: 30,
+    };
+    __setLocaleForTests('zh');
+    const { ui, said } = await setOff([], { 'POST /places/sc-pier/checkin': { awarded: true, pointsAwarded: 20, walk } });
+    await ui.press('在塔朗码头签到');
+    assert.match(said.join(), /从商铺街步行到此/);
+  });
+
   test('a pier already checked in, that the page did not know of, does not send them home until tomorrow', async () => {
     const { ui, said, refreshed } = await setOff([], {
       '/checkins/today': refuses('INTERNAL', 'no'),

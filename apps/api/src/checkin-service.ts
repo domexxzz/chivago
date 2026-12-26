@@ -20,7 +20,8 @@ import {
   AREAS, CHECKIN_RADIUS_M, CHECKIN_TRIP_POINTS, LOW_CARBON_TRIP_POINTS, inArea, islandDateKey, lowCarbonLeg,
   nearestArea,
 } from '@chivago/core';
-import type { Balances, Fix, TravelCycleResult } from '@chivago/core';
+import type { Balances, Fix, Localised, TravelCycleResult } from '@chivago/core';
+import { inThree } from './chinese.ts';
 import { row, transact, type DB } from './db.ts';
 import { distanceMetres, OutsideGeofence } from './quest-service.ts';
 import { awardCheckin, awardWalk } from './wallet-service.ts';
@@ -50,7 +51,7 @@ export interface CheckinResult {
    * there was no previous check-in, or the leg did not qualify, or it was
    * already paid.
    */
-  walk: { fromPlaceId: string; fromPlaceName: string; metres: number; minutes: number; points: number } | null;
+  walk: { fromPlaceId: string; fromPlaceName: string; fromPlace: Localised; metres: number; minutes: number; points: number } | null;
   /** Server-confirmed consequences of the verified check-in. */
   travel: TravelCycleResult;
 }
@@ -58,7 +59,7 @@ export interface CheckinResult {
 /** The most recent earlier check-in today, with its place. */
 function previousCheckinToday(
   db: DB, userId: string, dayKey: string, before: Date,
-): { placeId: string; name: string; lat: number; lng: number; at: Date } | null {
+): { placeId: string; name: string; named: Localised; lat: number; lng: number; at: Date } | null {
   const found = row<{ source_ref: string; occurred_at: string }>(
     db.prepare(
       `SELECT source_ref, occurred_at FROM ledger
@@ -68,11 +69,11 @@ function previousCheckinToday(
   );
   if (!found) return null;
   const placeId = found.source_ref.slice('checkin:'.length, found.source_ref.indexOf(':user:'));
-  const place = row<{ id: string; name_en: string; lat: number; lng: number }>(
-    db.prepare('SELECT id, name_en, lat, lng FROM places WHERE id = ?').get(placeId),
+  const place = row<{ id: string; name_en: string; name_th: string; lat: number; lng: number }>(
+    db.prepare('SELECT id, name_en, name_th, lat, lng FROM places WHERE id = ?').get(placeId),
   );
   if (!place) return null;
-  return { placeId: place.id, name: place.name_en, lat: place.lat, lng: place.lng, at: new Date(found.occurred_at) };
+  return { placeId: place.id, name: place.name_en, named: inThree(place.name_en, place.name_th), lat: place.lat, lng: place.lng, at: new Date(found.occurred_at) };
 }
 
 /**
@@ -166,7 +167,7 @@ export function checkIn(
             points: LOW_CARBON_TRIP_POINTS, dayKey, occurredAt: now.toISOString(),
           });
           if (paid.applied) {
-            walk = { fromPlaceId: prev.placeId, fromPlaceName: prev.name, metres: leg.metres, minutes: leg.minutes, points: LOW_CARBON_TRIP_POINTS };
+            walk = { fromPlaceId: prev.placeId, fromPlaceName: prev.name, fromPlace: prev.named, metres: leg.metres, minutes: leg.minutes, points: LOW_CARBON_TRIP_POINTS };
             balances = paid.balances;
             exp = paid.exp;
           }

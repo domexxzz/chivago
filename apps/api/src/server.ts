@@ -10,6 +10,7 @@
 import { randomUUID } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
+import { inThree } from './chinese.ts';
 import {
   PartyOwnershipError, PartyRefused, activePartyFor, createParty, disbandParty, joinParty, leaveParty,
   membersOf, rotatePartyCode, transferPartyOwnership,
@@ -5199,7 +5200,7 @@ app.get('/impact/trees', (c) => {
       return {
         ...line,
         sponsorName: { en: sponsor?.name_en ?? line.sponsorId, th: sponsor?.name_th ?? line.sponsorId },
-        questName: { en: quest?.name_en ?? line.questId, th: quest?.name_th ?? line.questId },
+        questName: inThree(quest?.name_en ?? line.questId, quest?.name_th ?? line.questId),
       };
     }),
   });

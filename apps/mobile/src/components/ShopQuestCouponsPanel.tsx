@@ -31,7 +31,7 @@ export function ShopQuestCouponsPanel({ lines }: { lines: ShopQuestCoupons[] }) 
       {lines.map((line) => (
         <View key={`${line.questId} ${line.rewardName}`} style={{ backgroundColor: '#F0F9FD', borderRadius: 14, padding: 12, gap: 3 }}>
           <Text style={{ color: ink, fontWeight: '700' }}>{line.rewardName}</Text>
-          <Text style={{ color: quiet, fontSize: 13 }}>{t({ en: `Quest: ${line.questName.en}`, th: `ภารกิจ: ${line.questName.th}`, zh: `任务：${line.questName.en}` })}</Text>
+          <Text style={{ color: quiet, fontSize: 13 }}>{t({ en: `Quest: ${t(line.questName)}`, th: `ภารกิจ: ${t(line.questName)}`, zh: `任务：${t(line.questName)}` })}</Text>
           <Text style={{ color: ink, fontSize: 14, fontWeight: '700' }}>
             {t({
               en: `Used ${line.used} · given ${line.issued}${line.limit === null ? '' : ` of ${line.limit}`}`,

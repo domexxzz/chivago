@@ -79,7 +79,7 @@ export interface CheckinResult {
   placeName: string;
   awarded: boolean;
   /** The leg on foot this check-in closed, paid beside it. See core low-carbon.ts. */
-  walk?: { fromPlaceId: string; fromPlaceName: string; metres: number; minutes: number; points: number } | null;
+  walk?: { fromPlaceId: string; fromPlaceName: string; fromPlace?: Bilingual; metres: number; minutes: number; points: number } | null;
   pointsAwarded: number;
   balances: Balances;
   exp: number;

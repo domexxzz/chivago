@@ -4,6 +4,7 @@ import { Image, Platform, Pressable, ScrollView, Switch, TextInput, View, type S
 import { Compass, MapPin, MessageCircle, Navigation, Radio, Route, ShieldCheck, Users, Waves } from 'lucide-react-native';
 import { inArea, type CoastalIntelligence, type CoastalSurveyZone, type PartyItineraryItem, type PartyLiveMember, type PartyMessage, type PartyPingKind, type PartyTripSummary, type ScoredPlace } from '@chivago/core';
 import { api } from '../../api/client.ts';
+import { placesNamed } from '../clips/PlaceSheet.tsx';
 import { useHere } from '../../state/here.ts';
 import { requestPartyBackgroundPermission, startPartyBackgroundLocation, stopPartyBackgroundLocation } from '../../location/party-background.ts';
 import { t } from '../../i18n/locale.ts';
@@ -204,7 +205,7 @@ function PartyItinerary({ onToast }: { onToast: (message: string) => void }) {
   const [items, setItems] = React.useState<PartyItineraryItem[]>([]); const [places, setPlaces] = React.useState<ScoredPlace[]>([]); const [query, setQuery] = React.useState('');
   const refresh = React.useCallback(async () => { const result = await api.partyItinerary(); if (result.ok) setItems(result.data.items); }, []);
   React.useEffect(() => { void refresh(); void api.places().then((result) => { if (result.ok) setPlaces(result.data); }); }, [refresh]);
-  const matches = places.filter((place) => !items.some((item) => item.placeId === place.id) && `${place.name.en} ${place.name.th}`.toLowerCase().includes(query.trim().toLowerCase())).slice(0, query ? 5 : 3);
+  const matches = placesNamed(places, query).filter((place) => !items.some((item) => item.placeId === place.id)).slice(0, query ? 5 : 3);
   const add = async (placeId: string) => { const result = await api.addPartyItinerary(placeId); if (!result.ok) onToast(result.error); else { setItems(result.data.items); setQuery(''); } };
   const remove = async (placeId: string) => { const result = await api.removePartyItinerary(placeId); if (!result.ok) onToast(result.error); else setItems(result.data.items); };
   return <View style={panel}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Route size={21} color={color.brand} /><Heading size={17}>{t({ en: 'Shared itinerary', th: 'แผนเที่ยวร่วมกัน', zh: '共享行程' })}</Heading></View>

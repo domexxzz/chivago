@@ -181,7 +181,7 @@ export function QuestDetailScreen({
     if (!res.data.awarded) return onToast(t(start.done));
     const { pointsAwarded, walk: leg } = res.data;
     const paid = t(strings.checkin.awarded(pointsAwarded));
-    onToast(leg ? `${paid} · ${t(strings.checkin.walked(leg.points, leg.fromPlaceName))}` : paid);
+    onToast(leg ? `${paid} · ${t(strings.checkin.walked(leg.points, t(leg.fromPlace) || leg.fromPlaceName))}` : paid);
     onPointsChanged();
   };
 

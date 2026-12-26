@@ -134,7 +134,7 @@ export const SICHANG_PILOT_BRIEFS: Record<string, SichangPilotBrief> = {
       why: { en: 'Press it at the pier, before you set off. Your walk is measured from there.', th: 'กดตอนอยู่ที่ท่าเรือก่อนออกเดิน แอปจะวัดการเดินจากจุดนั้น', zh: '出发前在码头点击。步行距离从那里开始计算。' },
       done: {
         en: 'Checked in at Tha Lang pier today. Reach the palace within 4 hours of that, then press the button below. If they have passed, start again tomorrow.',
-        th: 'วันนี้เช็กอินที่ท่าล่างแล้ว เดินให้ถึงพระราชวังภายใน 4 ชั่วโมงนับจากตอนนั้น แล้วกดปุ่มข้างล่าง ถ้าเกินเวลา พรุ่งนี้เริ่มใหม่ได้',
+        th: 'วันนี้เช็กอินที่ท่าล่างแล้ว เดินให้ถึงพระราชวังภายใน 4 ชั่วโมงนับจากตอนนั้น แล้วกดปุ่มข้างล่าง ถ้าเกินเวลา พรุ่งนี้เริ่มใหม่',
         zh: '今天已在塔朗码头签到。请在签到后 4 小时内到达王宫，再点下方按钮。如果已超过，请明天重新开始。',
       },
       spent: {

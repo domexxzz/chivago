@@ -6,6 +6,8 @@
  * evidence, because the shop marks it used and nobody else can.
  */
 
+import type { Localised } from './types.ts';
+
 /** Bounds on what the team may set. */
 export const QUEST_COUPON_DAYS = { min: 1, max: 365, usual: 30 } as const;
 export const QUEST_COUPON_LIMIT = { min: 1, max: 1_000 } as const;
@@ -26,7 +28,7 @@ export interface QuestCoupon {
 /** One quest's coupons at one shop. How many, never who. */
 export interface ShopQuestCoupons {
   questId: string;
-  questName: { en: string; th: string };
+  questName: Localised;
   rewardName: string;
   /** False once the team stopped it, the limit was reached or the shop hid the reward. */
   giving: boolean;

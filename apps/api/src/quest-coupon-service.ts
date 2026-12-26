@@ -28,6 +28,7 @@ import {
   QUEST_COUPON_DAYS, QUEST_COUPON_LIMIT, type Bilingual, type QuestCoupon, type ShopQuestCoupons,
 } from '@chivago/core';
 
+import { inThree } from './chinese.ts';
 import { row, rows, transact, type DB } from './db.ts';
 
 export class QuestCouponRefused extends Error {
@@ -131,7 +132,7 @@ export function questCouponsFor(db: DB): ReadonlyMap<string, QuestCoupon> {
 }
 
 const shopLine = (line: LineRow): ShopQuestCoupons => ({
-  questId: line.quest_id, questName: { en: line.quest_en, th: line.quest_th }, rewardName: line.reward_name,
+  questId: line.quest_id, questName: inThree(line.quest_en, line.quest_th), rewardName: line.reward_name,
   giving: canGive(line), limit: line.max_coupons, issued: line.issued, used: line.used,
 });
 

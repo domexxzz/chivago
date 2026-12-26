@@ -223,7 +223,7 @@ export function PlaceScreen({
       ? t(strings.checkin.awarded(res.data.pointsAwarded))
       : t(strings.checkin.already);
     // The leg that brought them here, said beside the check-in it closed.
-    const line = res.data.walk ? `${awardedLine} · ${t(strings.checkin.walked(res.data.walk.points, res.data.walk.fromPlaceName))}` : awardedLine;
+    const line = res.data.walk ? `${awardedLine} · ${t(strings.checkin.walked(res.data.walk.points, t(res.data.walk.fromPlace) || res.data.walk.fromPlaceName))}` : awardedLine;
     // And any medal this check-in finished, beside that.
     const fresh = await medalsFinishedBy(medals.data);
     onToast([line, ...fresh.map((m) => t(strings.medals.justEarned(t(m.name))))].join(' · '));

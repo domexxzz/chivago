@@ -34,8 +34,8 @@ type Spot = { id: string; name: Bilingual; lat: number; lng: number };
  */
 const SHORT: [string, { en: string; th: string; zh: string }][] = [
   ['sc-pier', { en: 'Tha Lang pier', th: 'ท่าเรือท่าล่าง', zh: '塔朗码头' }],
-  ['sc-palace', { en: 'Palace', th: 'พระจุฑาธุชราชฐาน', zh: '朱塔图宫' }],
-  ['sc-thamphang', { en: 'Tham Phang', th: 'หาดถ้ำพัง', zh: '探攀海滩' }],
+  ['sc-palace', { en: 'Palace', th: 'พระจุฑาธุชราชฐาน', zh: '朱他突王宫' }],
+  ['sc-thamphang', { en: 'Tham Phang', th: 'หาดถ้ำพัง', zh: '探蓬海滩' }],
   ['sc-chao-pho-khao-yai', { en: 'Khao Yai Shrine', th: 'ศาลเจ้าพ่อเขาใหญ่', zh: '考艾神庙' }],
   ['sc-chong-khao-khat', { en: 'Khao Khat', th: 'ช่องเขาขาด', zh: '考卡山口' }],
   ['sc-atsadang-bridge', { en: 'Atsadang Bridge', th: 'สะพานอัษฎางค์', zh: '阿萨当桥' }],

@@ -4,6 +4,7 @@ import {
   type PartyItineraryItem, type PartyLiveMember, type PartyMeetingPoint,
   type PartyMessage, type PartyPingKind, type PartyTripSummary,
 } from '@chivago/core';
+import { inThree } from './chinese.ts';
 import { row, rows, transact, type DB } from './db.ts';
 import { blobStore, type BlobStore } from './blob-store.ts';
 import { mediaBytes, mediaKey } from './media-store.ts';
@@ -218,7 +219,7 @@ export function itinerary(db: DB, userId: string): PartyItineraryItem[] {
   return rows<{ id: string; place_id: string; name_en: string; name_th: string; position: number; added_by: string; created_at: string }>(db.prepare(
     `SELECT i.id,i.place_id,p.name_en,p.name_th,i.position,i.added_by,i.created_at FROM party_itinerary i
      JOIN places p ON p.id=i.place_id WHERE i.party_id=? ORDER BY i.position,i.created_at`,
-  ).all(party.id)).map((i) => ({ id: i.id, placeId: i.place_id, placeName: { en: i.name_en, th: i.name_th, zh: i.name_en }, position: i.position, addedBy: i.added_by, createdAt: i.created_at }));
+  ).all(party.id)).map((i) => ({ id: i.id, placeId: i.place_id, placeName: inThree(i.name_en, i.name_th), position: i.position, addedBy: i.added_by, createdAt: i.created_at }));
 }
 
 export function addItineraryPlace(db: DB, userId: string, placeId: string, now = new Date()): PartyItineraryItem[] {

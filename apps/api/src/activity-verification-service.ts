@@ -1,8 +1,9 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type {
   ActivityQrType, ActivityQrVerification, AdventureEvidence,
-  AdventureVerification, AdventureVerificationPolicy, Currency, Fix,
+  AdventureVerification, AdventureVerificationPolicy, Currency, Fix, Localised,
 } from '@chivago/core';
+import { inThree } from './chinese.ts';
 import { row, rows, transact, type DB } from './db.ts';
 import { adventureOverviewFor } from './adventure-service.ts';
 import { distanceMetres } from './quest-service.ts';
@@ -487,7 +488,7 @@ export function evidenceForUser(db: DB, userId: string): AdventureEvidence[] {
 export interface HostAdventureEvidence extends AdventureEvidence {
   userDisplayName: string;
   nodeTitle: { en: string; th: string; zh: string };
-  placeName: { en: string; th: string };
+  placeName: Localised;
   photoIds: string[];
 }
 
@@ -516,7 +517,7 @@ export function pendingEvidenceForHost(db: DB, hostId: string, limit = 50): Host
     reviewedAt: item.reviewed_at, rejectionReason: item.rejection_reason, createdAt: item.created_at,
     userDisplayName: item.user_display_name,
     nodeTitle: { en: item.title_en, th: item.title_th, zh: item.title_zh },
-    placeName: { en: item.place_en, th: item.place_th },
+    placeName: inThree(item.place_en, item.place_th),
   }));
 }
 

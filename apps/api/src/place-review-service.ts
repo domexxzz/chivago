@@ -30,6 +30,7 @@ import {
   type Bilingual, type ModerationReasonKey, type PlaceReview, type ReportOutcome,
   type ReportReasonKey, type ReviewSummary,
 } from '@chivago/core';
+import { inThree } from './chinese.ts';
 import { IN_LIST, asList, row, rows, transact, type DB } from './db.ts';
 import { applyMovement } from './wallet-service.ts';
 import { enqueue } from './notification-service.ts';
@@ -1262,5 +1263,5 @@ export function reviewsInArea(db: DB, areaKey: string, limit = 60): (PlaceReview
   )
     .filter((r) => inArea(area, r))
     .slice(0, limit)
-    .map((r) => ({ ...toReview(r), placeName: { en: r.name_en, th: r.name_th } }));
+    .map((r) => ({ ...toReview(r), placeName: inThree(r.name_en, r.name_th) }));
 }

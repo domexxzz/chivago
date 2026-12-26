@@ -28,6 +28,7 @@ import {
   areaByKey, areaOfPlace, inArea, isAreaKey,
   type AreaKey, type Bilingual,
 } from '@chivago/core';
+import { inThree } from './chinese.ts';
 import { blobStore, isLegacyPath, type BlobStore } from './blob-store.ts';
 import { row, rows, transact, type DB } from './db.ts';
 import { storiesAutoApprove } from './fence.ts';
@@ -501,7 +502,7 @@ export function storiesInArea(db: DB, areaKey: string, now = new Date()): AreaSt
     ).all(now.toISOString()),
   )
     .filter((r) => inArea(area, r) && hasBytes(r))
-    .map((r) => ({ ...toStory(r), placeName: { en: r.name_en, th: r.name_th } }));
+    .map((r) => ({ ...toStory(r), placeName: inThree(r.name_en, r.name_th) }));
 }
 
 /**
@@ -534,7 +535,7 @@ export function pendingStories(db: DB, hostId: string, now = new Date()): Pendin
     ).all(now.toISOString()),
   )
     .filter((r) => canReviewStories(db, hostId, r.place_id))
-    .map((r) => ({ ...toStory(r), placeName: { en: r.name_en, th: r.name_th } }));
+    .map((r) => ({ ...toStory(r), placeName: inThree(r.name_en, r.name_th) }));
 }
 
 export interface DecidedStory extends PendingStory {
@@ -579,7 +580,7 @@ export function decidedStories(db: DB, hostId: string, now = new Date()): Decide
     .filter((r) => canReview(r.place_id) && hasBytes(r))
     .map((r) => ({
       ...toStory(r),
-      placeName: { en: r.name_en, th: r.name_th },
+      placeName: inThree(r.name_en, r.name_th),
       autoApproved: r.reviewed_by === 'auto' && r.reviewer_host === null,
     }));
 }
