@@ -36,6 +36,7 @@ describe('the quest that is a walk', () => {
   test('ends where its own pin stands', () => {
     const end = place(walk.toPlaceId);
     assert.deepEqual([quest('SG-13').lat, quest('SG-13').lng], [end.lat, end.lng]);
+    assert.ok(metresBetween(place(walk.fromPlaceId), end) >= walk.atLeastM, 'the start it offers is too near to count');
   });
 
   test('can be done from the pier it names, and from the shops beside the pier', () => {

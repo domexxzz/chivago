@@ -12,7 +12,7 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { ScoredPlace } from '@chivago/core';
+import { SEED_PLACES, type ScoredPlace } from '@chivago/core';
 import type { Shop } from '../src/api/shops.ts';
 import { MAX_HITS, matchRank, normalise, parseLatLng, searchMap } from '../src/screens/map/search.ts';
 
@@ -80,6 +80,20 @@ describe('a coordinate is an answer, not a search', () => {
     assert.equal(hits[0]!.kind, 'point');
     assert.deepEqual([hits[0]!.lat, hits[0]!.lng], [13.149, 100.818]);
   });
+});
+
+test('a place is found by its line, in the language that line is shown in', () => {
+  const places = [place({ id: 'pier', meta: 'Ferry pier · Outdoor' }), place({ id: 'other', meta: 'Beach · Outdoor' })];
+  for (const query of ['ท่าเรือเฟอร์รี', 'ferry', '渡轮']) assert.deepEqual(ids(searchMap(query, { places, shops: [] })), ['pier'], query);
+});
+
+test('a search for a temple does not find where the air was measured', () => {
+  const hits = searchMap('วัด', { places: SEED_PLACES.map((p) => ({ ...place({ id: p.id }), name: p.name, meta: p.meta })), shops: [] });
+  assert.deepEqual(hits.filter((hit) => hit.kind === 'place' && !hit.place.name.th.includes('วัด')).map((hit) => hit.id), []);
+});
+
+test('a word copied off the page is still found', () => {
+  assert.equal(normalise('จุด\u200bเช็\u2060ก\u2060อิ\u2060น'), 'จุดเช็กอิน');
 });
 
 describe('the four tiers, in the order a reader expects', () => {

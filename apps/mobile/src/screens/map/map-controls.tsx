@@ -146,10 +146,13 @@ export interface MapControlsProps {
   gap?: number;
   /** The side column is there instead of the sheet. See `MASCOT_CLEAR_PX`. */
   wide?: boolean;
+  /** The search list is open over the map. The stack goes under it, unless its own menu is open. */
+  behindSearch?: boolean;
 }
 
 export function MapControls({
   basemap, onBasemap, onZoomIn, onZoomOut, onHere, onRecentre, onPlanRoute, bottom, gap = Infinity, wide = false,
+  behindSearch = false,
 }: MapControlsProps) {
   const [open, setOpen] = React.useState(false);
   const current = BASEMAPS.find((b) => b.key === basemap) ?? BASEMAPS[0];
@@ -164,7 +167,7 @@ export function MapControls({
       pointerEvents="box-none"
       style={{
         position: 'absolute', right: 12, bottom: bottom + STACK_MARGIN_PX + mascot,
-        alignItems: 'flex-end', zIndex: 15,
+        alignItems: 'flex-end', zIndex: behindSearch && !open ? 0 : 15,
       }}
     >
       {open ? (

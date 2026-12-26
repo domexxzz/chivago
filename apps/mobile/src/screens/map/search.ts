@@ -19,7 +19,7 @@
  */
 
 import type { Bilingual, ScoredPlace } from '@chivago/core';
-import { metresBetween, placeWords } from '@chivago/core';
+import { metresBetween, placeLine, placeWords } from '@chivago/core';
 import type { Shop } from '../../api/shops.ts';
 
 /** Where a hit sits, so the map can fly there. */
@@ -40,9 +40,12 @@ export type MapHit =
  */
 export const MAX_HITS = 8;
 
-/** Lower-cased, trimmed, inner runs of space collapsed. Thai has no case; this is harmless there. */
+/**
+ * Lower-cased, trimmed, inner runs of space collapsed. Thai has no case; this is harmless there.
+ * A word copied off a page brings the marks from i18n/thai-words.ts with it, so those go too.
+ */
 export const normalise = (text: string): string =>
-  text.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+  text.replace(/[\u200b\u2060]/g, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
 
 /** Every language a bilingual field carries, so English typed into a Thai app still finds it. */
 const everyLanguage = (value: Bilingual | null | undefined): string[] =>
@@ -125,8 +128,8 @@ const rankPlace = (place: ScoredPlace, query: string): number | null => {
   if (name !== null) return name;
   const what = best([
     matchRank(place.layer, query),
-    matchRank(place.meta, query),
-    // In every language: the Thai word is the one on the place's own page.
+    // In every language: the Thai word is the one on the screen.
+    ...everyLanguage(placeLine(place.meta)).map((line) => matchRank(line, query)),
     ...place.tags.flatMap((tag) => everyLanguage(placeWords(tag)).map((word) => matchRank(word, query))),
   ]);
   if (what !== null) return what + 1;

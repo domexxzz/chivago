@@ -11,7 +11,7 @@ import { sichangPilotBrief } from '../src/data/sichang-quests.ts';
 import { __setLocaleForTests } from '../src/i18n/locale.ts';
 import { QuestDetailScreen } from '../src/screens/QuestDetail.tsx';
 import * as fx from './fixtures.ts';
-import { mountScreen, server } from './interact.ts';
+import { mountScreen, refuses, server } from './interact.ts';
 
 const noop = () => {};
 const quests = ACTIVE_QUESTS.filter((q) => !isShoreStretch(q.id));
@@ -37,7 +37,7 @@ describe('every island quest a visitor can join', () => {
     for (const { code } of quests) {
       const brief = sichangPilotBrief(code);
       assert.ok(brief, `${code} opens with no list of what to do`);
-      for (const line of [brief.summary, ...brief.requirements, ...(brief.note ? [brief.note] : [])]) {
+      for (const line of [brief.summary, ...brief.requirements, ...(brief.note ? [brief.note] : []), ...Object.values(brief.start ?? {})]) {
         assert.ok(line.en && line.th && line.zh, `${code}: "${line.en}" is missing a language`);
       }
     }
@@ -102,9 +102,103 @@ describe('the two everyday quests', () => {
     assert.equal(refreshed, 1);
   });
 
+  /** SG-13 joined and not yet arrived, with the check-ins this person has made today. */
+  const setOff = async (checkedIn: string[], answer: Record<string, unknown> = {}) => {
+    const quest = seeded('SG-13');
+    const path = `/quests/${quest.id}`;
+    const net = server({
+      '/config': { fenceOff: true },
+      '/checkins/today': checkedIn,
+      [path]: { quest, voucher: null, progress: fx.progress({ questId: quest.id, stage: 'joined' }) },
+      [`${path}/statement`]: { statement: null },
+      ...answer,
+    });
+    restore = net.restore;
+    const said: string[] = [];
+    let refreshed = 0;
+    const ui = await mountScreen(h(QuestDetailScreen, {
+      questId: quest.id, onBack: noop, onOpenWallet: noop, onToast: (m: string) => { said.push(m); }, onPointsChanged: () => { refreshed += 1; },
+    }));
+    return { ui, net, said, refreshed: () => refreshed };
+  };
+
+  test('the walk is started from its own page, at the pier', async () => {
+    const { ui, net, said, refreshed } = await setOff([], {
+      'POST /places/sc-pier/checkin': { awarded: true, pointsAwarded: 20, walk: null },
+    });
+    await ui.press('Check in at Tha Lang pier');
+    assert.ok(net.calls.some((c) => c.method === 'POST' && c.path === '/places/sc-pier/checkin'));
+    assert.deepEqual(said, ['Checked in · +20 Trip Points']);
+    assert.equal(refreshed(), 1);
+    assert.match(ui.text(), /Checked in at Tha Lang pier today/);
+    await assert.rejects(ui.press('Check in at Tha Lang pier'), /no pressable/);
+  });
+
+  test('somebody who already checked in at the pier is only asked to arrive', async () => {
+    const { ui } = await setOff(['sc-pier']);
+    assert.match(ui.text(), /Checked in at Tha Lang pier today/);
+    await assert.rejects(ui.press('Check in at Tha Lang pier'), /no pressable/);
+  });
+
+  test('somebody already checked in at the palace is told a walk cannot be measured today', async () => {
+    for (const today of [['sc-palace'], ['sc-pier', 'sc-palace']]) {
+      const { ui } = await setOff(today);
+      assert.match(ui.text(), /Already checked in at the palace today/);
+      assert.doesNotMatch(ui.text(), /Reach the palace within 4 hours of that/);
+      await assert.rejects(ui.press('Check in at Tha Lang pier'), /no pressable/);
+      assert.ok(ui.find(/I’m at the site|I'm at the site/), 'somebody who just walked there still has to arrive');
+      restore?.();
+    }
+  });
+
+  test('a walk that brought them to the pier is said beside the check-in', async () => {
+    const walk = { fromPlaceId: 'sc-shops', fromPlaceName: 'Shop row', metres: 900, minutes: 12, points: 30 };
+    const { ui, said } = await setOff([], { 'POST /places/sc-pier/checkin': { awarded: true, pointsAwarded: 20, walk } });
+    await ui.press('Check in at Tha Lang pier');
+    assert.deepEqual(said, ['Checked in · +20 Trip Points · +30 T for walking here from Shop row']);
+  });
+
+  test('a pier already checked in, that the page did not know of, does not send them home until tomorrow', async () => {
+    const { ui, said, refreshed } = await setOff([], {
+      '/checkins/today': refuses('INTERNAL', 'no'),
+      'POST /places/sc-pier/checkin': { awarded: false, pointsAwarded: 0, walk: null },
+    });
+    await ui.press('Check in at Tha Lang pier');
+    assert.match(said.join(), /^Checked in at Tha Lang pier today/);
+    assert.equal(refreshed(), 0);
+  });
+
+  test('arriving is never held back by a start that was missed', async () => {
+    const quest = seeded('SG-13');
+    const { ui, net } = await setOff([], { [`POST /quests/${quest.id}/arrive`]: fx.progress({ questId: quest.id, stage: 'arrived' }) });
+    await ui.press(/I’m at the site|I'm at the site/);
+    assert.ok(net.calls.some((c) => c.path === `/quests/${quest.id}/arrive`));
+  });
+
+  test('a start the server refuses is not shown as made', async () => {
+    const { ui, said, refreshed } = await setOff([], { 'POST /places/sc-pier/checkin': refuses('OUTSIDE_GEOFENCE', 'You are 900 m away') });
+    await ui.press('Check in at Tha Lang pier');
+    assert.deepEqual(said, ['Move closer to the activity location and try again.']);
+    assert.equal(refreshed(), 0);
+    assert.doesNotMatch(ui.text(), /Checked in at Tha Lang pier today/);
+  });
+
+  test('no other quest offers a check-in at a place', async () => {
+    const quest = seeded('SG-12');
+    const path = `/quests/${quest.id}`;
+    const net = server({
+      [path]: { quest, voucher: null, progress: fx.progress({ questId: quest.id, stage: 'joined' }) },
+      [`${path}/statement`]: { statement: null },
+    });
+    restore = net.restore;
+    const ui = await mountScreen(h(QuestDetailScreen, { questId: quest.id, onBack: noop, onOpenWallet: noop, onToast: noop, onPointsChanged: noop }));
+    assert.doesNotMatch(ui.text(), /Check in at/);
+    assert.ok(!net.calls.some((c) => c.path === '/checkins/today'));
+  });
+
   test('the walk names both buttons to press, the four hours and the daylight', async () => {
     const ui = await atTheSite('SG-13');
-    assert.match(ui.text(), /open Tha Lang pier in the app and check in/);
+    assert.match(ui.text(), /press “Check in at Tha Lang pier” on this page as you set off/);
     assert.match(ui.text(), /within 4 hours of that check-in, then press “I’m at the site”/);
     assert.match(ui.text(), /daylight/);
   });

@@ -7,6 +7,11 @@ export interface SichangPilotBrief {
   summary: Bilingual;
   requirements: Bilingual[];
   note?: Bilingual;
+  /**
+   * On a quest that is a walk: the check-in it starts with, offered on the quest's own page.
+   * `spent` is for somebody already checked in where it ends, which a place takes once a day.
+   */
+  start?: { press: Bilingual; why: Bilingual; done: Bilingual; spent: Bilingual };
 }
 
 /**
@@ -115,7 +120,7 @@ export const SICHANG_PILOT_BRIEFS: Record<string, SichangPilotBrief> = {
       zh: '从塔朗码头步行约 2 公里到朱他突王宫，不乘车。',
     },
     requirements: [
-      { en: 'As you set off, open Tha Lang pier in the app and check in there', th: 'ตอนออกเดิน เปิดหน้าท่าล่างในแอปแล้วกดเช็กอิน', zh: '出发时在应用中打开塔朗码头页面并签到' },
+      { en: 'Join, then press “Check in at Tha Lang pier” on this page as you set off', th: 'เข้าร่วมแล้ว กด “เช็กอินที่ท่าล่าง” ในหน้านี้ตอนออกเดิน', zh: '加入任务后，出发时点本页的“在塔朗码头签到”' },
       { en: 'Walk to the palace within 4 hours of that check-in, then press “I’m at the site” here, which also checks you in there', th: 'เดินถึงพระราชวังภายใน 4 ชั่วโมงหลังเช็กอิน แล้วกด “ฉันถึงพื้นที่แล้ว” ในหน้านี้ ซึ่งนับเป็นการเช็กอินที่นั่นด้วย', zh: '签到后 4 小时内步行到王宫，然后在本页点“我已到达现场”，同时完成王宫签到' },
       { en: 'Photograph the place, and send it once you have been there 10 minutes', th: 'ถ่ายรูปสถานที่ แล้วส่งได้หลังไปถึง 10 นาที', zh: '拍一张现场照片，到达 10 分钟后即可提交' },
     ],
@@ -123,6 +128,20 @@ export const SICHANG_PILOT_BRIEFS: Record<string, SichangPilotBrief> = {
       en: 'Go in daylight, out of the midday heat. Carry water and keep to the edge of the road. Nobody has surveyed its street lights yet. A place takes one check-in a day, so if you checked in at the pier earlier, the 4 hours run from then.',
       th: 'เดินตอนที่ยังมีแสงและเลี่ยงแดดเที่ยง พกน้ำและเดินชิดขอบถนน ไฟถนนช่วงนี้ยังไม่มีใครสำรวจ แต่ละที่เช็กอินได้วันละครั้ง ถ้าเช็กอินท่าล่างไว้ก่อนแล้ว 4 ชั่วโมงจะนับจากตอนนั้น',
       zh: '请在白天前往，避开正午高温。带好饮水，靠路边行走。这段路的路灯尚未勘察。每个地点每天只能签到一次；如果之前已在码头签到，4 小时从那时算起。',
+    },
+    start: {
+      press: { en: 'Check in at Tha Lang pier', th: 'เช็กอินที่ท่าล่าง', zh: '在塔朗码头签到' },
+      why: { en: 'Press it at the pier, before you set off. Your walk is measured from there.', th: 'กดตอนอยู่ที่ท่าเรือก่อนออกเดิน แอปจะวัดการเดินจากจุดนั้น', zh: '出发前在码头点击。步行距离从那里开始计算。' },
+      done: {
+        en: 'Checked in at Tha Lang pier today. Reach the palace within 4 hours of that, then press the button below. If they have passed, start again tomorrow.',
+        th: 'วันนี้เช็กอินที่ท่าล่างแล้ว เดินให้ถึงพระราชวังภายใน 4 ชั่วโมงนับจากตอนนั้น แล้วกดปุ่มข้างล่าง ถ้าเกินเวลา พรุ่งนี้เริ่มใหม่ได้',
+        zh: '今天已在塔朗码头签到。请在签到后 4 小时内到达王宫，再点下方按钮。如果已超过，请明天重新开始。',
+      },
+      spent: {
+        en: 'Already checked in at the palace today. If you have just walked there, press the button below. If you have not walked yet, start tomorrow: a place takes one check-in a day, so a walk now could not be measured.',
+        th: 'วันนี้เช็กอินที่พระราชวังแล้ว ถ้าเพิ่งเดินมาถึง กดปุ่มข้างล่างได้เลย ถ้ายังไม่ได้เดิน ให้เริ่มพรุ่งนี้ เพราะแต่ละที่เช็กอินได้วันละครั้ง เดินตอนนี้แอปจะวัดให้ไม่ได้',
+        zh: '今天已在王宫签到。如果刚步行到达，请点下方按钮。如果还没有走，请明天再开始：每个地点每天只能签到一次，现在步行无法计入。',
+      },
     },
   },
 };
