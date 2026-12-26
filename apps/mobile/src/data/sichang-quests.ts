@@ -89,6 +89,42 @@ export const SICHANG_PILOT_BRIEFS: Record<string, SichangPilotBrief> = {
       zh: '路线须先完成核验，方可开放此试点任务。',
     },
   },
+  'SG-12': {
+    code: 'SG-12',
+    summary: {
+      en: 'Order a drink in your own cup or bottle instead of a single-use cup.',
+      th: 'สั่งเครื่องดื่มใส่แก้วหรือขวดของคุณเอง แทนแก้วใช้ครั้งเดียว',
+      zh: '用自己的杯子或水瓶装饮料，不用一次性杯子。',
+    },
+    requirements: [
+      { en: 'Ask the shop first if it can fill your own cup', th: 'ถามร้านก่อนว่าใส่แก้วของคุณให้ได้ไหม', zh: '先询问店家能否用你自己的杯子装' },
+      { en: 'Photograph the filled cup at the shop, with nobody’s face in it', th: 'ถ่ายรูปแก้วที่ใส่เครื่องดื่มแล้วที่ร้าน โดยไม่ให้ติดหน้าใคร', zh: '在店里拍下装好饮料的杯子，不要拍到他人的脸' },
+      { en: 'Send it from the shop row, 10 minutes or more after you press “I’m at the site”', th: 'ส่งรูปขณะยังอยู่ในย่านร้าน หลังกด “ฉันถึงพื้นที่แล้ว” อย่างน้อย 10 นาที', zh: '点“我已到达现场”至少 10 分钟后，在这条街上提交照片' },
+    ],
+    note: {
+      en: 'Any shop on the row, and it may say no. No shop has signed up for this quest yet.',
+      th: 'ใช้ร้านไหนในย่านนี้ก็ได้ และร้านปฏิเสธได้ ตอนนี้ยังไม่มีร้านที่ตกลงเข้าร่วมภารกิจนี้',
+      zh: '这条街上的任何店家都可以，店家也可以拒绝。目前还没有店家确认参加此任务。',
+    },
+  },
+  'SG-13': {
+    code: 'SG-13',
+    summary: {
+      en: 'Walk about 2 km from Tha Lang pier to Phra Chudadhuj Palace instead of taking a ride.',
+      th: 'เดินจากท่าล่างไปพระจุฑาธุชราชฐาน ราว 2 กม. แทนการนั่งรถ',
+      zh: '从塔朗码头步行约 2 公里到朱他突王宫，不乘车。',
+    },
+    requirements: [
+      { en: 'As you set off, open Tha Lang pier in the app and check in there', th: 'ตอนออกเดิน เปิดหน้าท่าล่างในแอปแล้วกดเช็กอิน', zh: '出发时在应用中打开塔朗码头页面并签到' },
+      { en: 'Walk to the palace within 4 hours of that check-in, then press “I’m at the site” here, which also checks you in there', th: 'เดินถึงพระราชวังภายใน 4 ชั่วโมงหลังเช็กอิน แล้วกด “ฉันถึงพื้นที่แล้ว” ในหน้านี้ ซึ่งนับเป็นการเช็กอินที่นั่นด้วย', zh: '签到后 4 小时内步行到王宫，然后在本页点“我已到达现场”，同时完成王宫签到' },
+      { en: 'Photograph the place, and send it once you have been there 10 minutes', th: 'ถ่ายรูปสถานที่ แล้วส่งได้หลังไปถึง 10 นาที', zh: '拍一张现场照片，到达 10 分钟后即可提交' },
+    ],
+    note: {
+      en: 'Go in daylight, out of the midday heat. Carry water and keep to the edge of the road. Nobody has surveyed its street lights yet. A place takes one check-in a day, so if you checked in at the pier earlier, the 4 hours run from then.',
+      th: 'เดินตอนที่ยังมีแสงและเลี่ยงแดดเที่ยง พกน้ำและเดินชิดขอบถนน ไฟถนนช่วงนี้ยังไม่มีใครสำรวจ แต่ละที่เช็กอินได้วันละครั้ง ถ้าเช็กอินท่าล่างไว้ก่อนแล้ว 4 ชั่วโมงจะนับจากตอนนั้น',
+      zh: '请在白天前往，避开正午高温。带好饮水，靠路边行走。这段路的路灯尚未勘察。每个地点每天只能签到一次；如果之前已在码头签到，4 小时从那时算起。',
+    },
+  },
 };
 
 export function sichangPilotBrief(code: string): SichangPilotBrief | null {

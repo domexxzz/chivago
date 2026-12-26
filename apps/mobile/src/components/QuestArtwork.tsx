@@ -9,6 +9,8 @@ import sichangSecretRecipe from '../../assets/quest-sichang-secret-recipe.webp';
 import sichangTrashHero from '../../assets/quest-sichang-trash-hero.webp';
 import sichangLocalTreasure from '../../assets/quest-sichang-local-treasure.webp';
 import sichangGreenJourney from '../../assets/quest-sichang-green-journey.webp';
+import sichangOwnCup from '../../assets/quest-sichang-own-cup.webp';
+import sichangWalkPalace from '../../assets/quest-sichang-walk-palace.webp';
 
 /**
  * The island's five activities, under both codes they have been issued.
@@ -33,7 +35,13 @@ const SICHANG_ARTWORK: Record<string, ImageSourcePropType> = {
   'SC-05': sichangGreenJourney,
 };
 
-/** Whether this quest's picture is one of the island's wide drawn banners rather than a photograph. */
+/** The two everyday ones: rendered scenes in an ordinary picture shape, not banners. */
+const SICHANG_SCENES: Record<string, ImageSourcePropType> = {
+  'SG-12': sichangOwnCup,
+  'SG-13': sichangWalkPalace,
+};
+
+/** Whether this quest's picture is one of the island's wide drawn banners rather than an ordinary picture. */
 export const isIslandBanner = (quest: Pick<Quest, 'code'>): boolean => quest.code.toUpperCase() in SICHANG_ARTWORK;
 
 /**
@@ -47,6 +55,8 @@ export const isIslandBanner = (quest: Pick<Quest, 'code'>): boolean => quest.cod
 export function questArtworkSource(quest: Pick<Quest, 'code'>): ImageSourcePropType {
   const sichang = SICHANG_ARTWORK[quest.code.toUpperCase()];
   if (sichang) return sichang;
+  const scene = SICHANG_SCENES[quest.code.toUpperCase()];
+  if (scene) return scene;
   const family = quest.code.split('-')[0]?.toUpperCase();
   if (family === 'CR') return coral;
   if (family === 'BC' || family === 'KU' || family === 'RM') return beachCleanup;

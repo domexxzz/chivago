@@ -123,7 +123,7 @@ describe('Koh Sichang', () => {
     }
   });
 
-  test('the five field-trial quests and the six shorelines are active, and nothing else', () => {
+  test('the five field-trial quests, the six shorelines and the two everyday ones are active, and nothing else', () => {
     /*
       SG-06..SG-11 were added because the drift calibration needs six
       shorelines and the five above reach three - see the block that declares
@@ -136,6 +136,7 @@ describe('Koh Sichang', () => {
       [
         'SG-01', 'SG-02', 'SG-03', 'SG-04', 'SG-05',
         'SG-06', 'SG-07', 'SG-08', 'SG-09', 'SG-10', 'SG-11',
+        'SG-12', 'SG-13',
       ],
     );
     assert.ok(ACTIVE_QUESTS.every((q) => inArea(area, q) && q.host.id === SEED_HOSTS.sichangTeam!.id));
@@ -161,8 +162,9 @@ describe('Koh Sichang', () => {
 
   test('the field-trial quests award the published EXP and no spendable points', () => {
     // 800 across the five briefs of 12 November, plus 200 on each of the six
-    // shorelines, matching SG-03 - the only other cleanup in the set.
-    assert.equal(ACTIVE_QUESTS.reduce((sum, q) => sum + (q.rewardExp ?? 0), 0), 2000);
+    // shorelines, matching SG-03 - the only other cleanup in the set. Then 100
+    // for bringing a cup and 150 for the walk to the palace.
+    assert.equal(ACTIVE_QUESTS.reduce((sum, q) => sum + (q.rewardExp ?? 0), 0), 2250);
     assert.ok(ACTIVE_QUESTS.every((q) => q.rewardPoints === 0));
   });
 

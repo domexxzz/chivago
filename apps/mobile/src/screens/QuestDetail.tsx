@@ -21,7 +21,7 @@ import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
 import { ArrowLeft, ArrowRight, Camera, Check, Send } from 'lucide-react-native';
 import {
-  QUEST_STAGES, questEventState, stageIndex, strings,
+  QUEST_STAGES, questEventState, questWalk, stageIndex, strings, weighsRubbish,
   type Bilingual, type Fix, type ProofPhoto, type Quest, type QuestProgress, type QuestStage,
 } from '@chivago/core';
 import { API_BASE, api, type FiledStatement, type Result } from '../api/client.ts';
@@ -162,8 +162,10 @@ export function QuestDetailScreen({
     }
     const res = await api.arriveAtQuest(questId, fix);
     setBusy(false);
-    if (res.ok) data.reload();
-    else onToast(res.error);
+    if (!res.ok) return onToast(res.error);
+    data.reload();
+    // Arriving on a walk is also a check-in at the place it ends, which pays.
+    if (data.data && questWalk(data.data.quest.code)) onPointsChanged();
   };
 
   /** Camera or gallery, keeping the EXIF geotag the host review needs. */
@@ -333,6 +335,7 @@ export function QuestDetailScreen({
             ) : null}
             {stage === 'arrived' ? (
               <ProofBox
+                asksWeight={weighsRubbish(quest)}
                 photos={photos}
                 weight={weight}
                 onWeight={setWeight}
@@ -544,10 +547,37 @@ function RejectionNotice({ reason }: { reason: Bilingual | null }) {
   );
 }
 
+function WeightField({ weight, onWeight }: { weight: string; onWeight: (v: string) => void }) {
+  return (
+    <>
+      <Label size={10} tracking={0.12} style={{ marginTop: 14 }}>{t(strings.quest.weightLabel)}</Label>
+      <TextInput
+        value={weight}
+        onChangeText={onWeight}
+        keyboardType="decimal-pad"
+        placeholder="0.0"
+        placeholderTextColor={color.neutral500}
+        accessibilityLabel={t(strings.quest.weightLabel)}
+        style={{
+          borderWidth: 1,
+          borderColor: color.neutral400,
+          borderRadius: radius.sm,
+          paddingHorizontal: 10,
+          paddingVertical: 8,
+          marginTop: 6,
+          fontSize: 15,
+          color: color.text,
+          backgroundColor: color.bg,
+        }}
+      />
+    </>
+  );
+}
+
 function ProofBox({
-  photos, weight, onWeight, onAddPhoto, onSubmit, busy, aiAssist,
+  asksWeight, photos, weight, onWeight, onAddPhoto, onSubmit, busy, aiAssist,
 }: {
-  photos: ProofPhoto[]; weight: string; onWeight: (v: string) => void;
+  asksWeight: boolean; photos: ProofPhoto[]; weight: string; onWeight: (v: string) => void;
   onAddPhoto: () => void; onSubmit: () => void; busy: boolean; aiAssist: boolean;
 }) {
   return (
@@ -598,29 +628,10 @@ function ProofBox({
         })}
       </View>
 
-      <Label size={10} tracking={0.12} style={{ marginTop: 14 }}>{t(strings.quest.weightLabel)}</Label>
-      <TextInput
-        value={weight}
-        onChangeText={onWeight}
-        keyboardType="decimal-pad"
-        placeholder="0.0"
-        placeholderTextColor={color.neutral500}
-        accessibilityLabel={t(strings.quest.weightLabel)}
-        style={{
-          borderWidth: 1,
-          borderColor: color.neutral400,
-          borderRadius: radius.sm,
-          paddingHorizontal: 10,
-          paddingVertical: 8,
-          marginTop: 6,
-          fontSize: 15,
-          color: color.text,
-          backgroundColor: color.bg,
-        }}
-      />
+      {asksWeight ? <WeightField weight={weight} onWeight={onWeight} /> : null}
 
       <Body size={13} colour={color.neutral700} style={{ marginTop: 12 }}>
-        {t(strings.quest.proofHelper)}
+        {t(asksWeight ? strings.quest.proofHelper : strings.quest.proofHelperPhotos)}
       </Body>
       {/* Above the send button, so it is read before the photos leave (docs/64). */}
       {aiAssist ? (

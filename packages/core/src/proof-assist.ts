@@ -18,6 +18,7 @@
  *     anything - the host decides, through resolveVerification, as before.
  */
 
+import { photosShow } from './quest-proof.ts';
 import type { RejectionReasonKey } from './strings.ts';
 import { capText } from './text.ts';
 import type { Localised } from './types.ts';
@@ -154,10 +155,12 @@ export function buildAssistPrompt(
   const weight = weightClaimed(quest.weightKg)
     ? `Weight claimed: ${quest.weightKg} kg.`
     : 'No weight was claimed.';
+  const shows = photosShow(quest.code);
   const user = [
     `Quest ${quest.code}: ${quest.name.en} / ${quest.name.th} / ${quest.name.zh ?? quest.name.en}`,
     `Where: ${quest.where.en} / ${quest.where.th} / ${quest.where.zh ?? quest.where.en}`,
     weight,
+    ...(shows ? [`The photos should show: ${shows}`] : []),
     `Photos attached: ${photoCount}, numbered from 0.`,
   ].join('\n');
   return { system: SYSTEM, user };

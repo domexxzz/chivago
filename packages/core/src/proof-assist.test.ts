@@ -46,6 +46,12 @@ describe('what the AI is told', () => {
     }
   });
 
+  test('a quest whose work a photo cannot show says what the photo is for', () => {
+    const { user } = buildAssistPrompt({ ...beach, code: 'SG-13', weightKg: null }, 1);
+    assert.match(user, /The photos should show: the palace or its grounds/);
+    assert.doesNotMatch(buildAssistPrompt(beach, 1).user, /should show/);
+  });
+
   test('NOTHING about the submitter reaches the prompt, even if a caller passes it', () => {
     // The builder must pick fields, not serialise whatever it was handed: an
     // AI that knows who sent a proof can start judging the person instead of

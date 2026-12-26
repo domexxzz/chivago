@@ -37,11 +37,11 @@ import { useAsync } from '../../state/store.tsx';
 import { color, gutter, onFill, radius, shadow } from '../../theme/index.ts';
 import { SectionHead } from './sections.tsx';
 
-/** How many Home offers. The quests page has the rest. */
-export const ACTIVITIES_ON_HOME = 6;
+/** How many Home offers: every one the island has without a date. The quests page has the rest. */
+export const ACTIVITIES_ON_HOME = 7;
 
 /** Done beside a supervisor, a shopkeeper or a cook, rather than alone. */
-const WITH_PEOPLE = ['SG-03', 'SG-04', 'SG-02'];
+const WITH_PEOPLE = ['SG-03', 'SG-12', 'SG-04', 'SG-02'];
 
 const CLUB: SichangPick | undefined = SICHANG_PICKS.find((p) => p.id === 'sc-ko-sichang-community-based-tourism-club');
 

@@ -1467,6 +1467,41 @@ export const SEED_QUESTS: Quest[] = [
     host: SEED_HOSTS.sichangTeam!, kind: 'today',
     lat: 13.126032, lng: 100.807744, geofenceRadiusM: 120,
   },
+  /*
+    Two things a visitor does for the island that are not picking up rubbish.
+
+    Seven of the eleven quests above are clean-ups. These are the ordinary
+    choices of a day trip instead - what the drink comes in, and how to get
+    across - and neither needs a round, a supervisor or a boat.
+
+    NO `esgPillar`, on purpose: an environmental quest standing on a place's
+    own pin reads as a clean-up a host has opened there, and the monster map
+    would say so (apps/api/src/monster-service.ts).
+
+    No shop has agreed to anything. The brief says to ask first and that the
+    shop may say no; naming a refill point waits for one that says yes.
+  */
+  {
+    id: 'q-sg-own-cup',
+    code: 'SG-12',
+    name: { en: 'Bring Your Own Cup', th: 'พกแก้วไปเอง', zh: '自带水杯' },
+    where: { en: 'Tha Lang shop row, Koh Sichang', th: 'ย่านร้านค้าหน้าท่าล่าง เกาะสีชัง', zh: '锡昌岛塔朗码头商铺街' },
+    duration: { en: 'Any day', th: 'ทำได้ทุกวัน', zh: '每天可做' },
+    rewardPoints: 0, rewardExp: 100, rewardCurrency: 'trip',
+    host: SEED_HOSTS.sichangTeam!, kind: 'today',
+    lat: 13.160059, lng: 100.809817, geofenceRadiusM: 120,
+  },
+  {
+    // The pin is the palace, where the walk ends: see quest-proof.ts.
+    id: 'q-sg-walk-palace',
+    code: 'SG-13',
+    name: { en: 'Walk Instead of Riding', th: 'เดินแทนนั่งรถ', zh: '以步代车' },
+    where: { en: 'Tha Lang pier to Phra Chudadhuj Palace', th: 'ท่าล่างถึงพระจุฑาธุชราชฐาน', zh: '塔朗码头至朱他突王宫' },
+    duration: { en: 'About 30 min on foot', th: 'เดินราว 30 นาที', zh: '步行约 30 分钟' },
+    rewardPoints: 0, rewardExp: 150, rewardCurrency: 'trip',
+    host: SEED_HOSTS.sichangTeam!, kind: 'today',
+    lat: 13.14909, lng: 100.818436, geofenceRadiusM: 120,
+  },
 ];
 
 /**
@@ -1475,8 +1510,8 @@ export const SEED_QUESTS: Quest[] = [
  * `SEED_QUESTS` remains the historical content catalogue because completed
  * progress and ledger rows can still refer to an older quest. New clients,
  * API reads and fresh database seeds publish the five verified Koh Sichang
- * field-trial quests and the six shoreline quests the drift calibration
- * needs. Keeping that boundary in one exported value prevents a stale
+ * field-trial quests, the six shoreline quests the drift calibration needs,
+ * and the two everyday ones. Keeping that boundary in one exported value prevents a stale
  * database or the offline demo from bringing retired quests back into the
  * UI.
  */
@@ -1484,6 +1519,8 @@ export const ACTIVE_QUEST_CODES = [
   'SG-01', 'SG-02', 'SG-03', 'SG-04', 'SG-05',
   // The six shorelines the calibration needs. See the block above them.
   'SG-06', 'SG-07', 'SG-08', 'SG-09', 'SG-10', 'SG-11',
+  // An own cup, and a walk instead of a ride.
+  'SG-12', 'SG-13',
 ] as const;
 
 export function isActiveQuestCode(code: string): boolean {

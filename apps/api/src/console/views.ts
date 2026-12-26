@@ -6,7 +6,7 @@
  * (the rejection reasons) comes from @chivago/core so it stays with the app copy.
  */
 
-import { REJECTION_REASONS, REJECTION_REASON_KEYS } from '@chivago/core';
+import { REJECTION_REASONS, REJECTION_REASON_KEYS, weighsRubbish } from '@chivago/core';
 import { esc, html, layout, raw, type Raw } from './html.ts';
 import {
   formatDateTime, formatNumber, formatWaiting, t, tf, type Locale,
@@ -52,6 +52,7 @@ const CHECK_LABEL: Record<string, Parameters<typeof t>[0]> = {
   geotag: 'checkPhotoLocation',
   timing: 'checkCaptureTime',
   weight: 'checkWeight',
+  walk: 'checkWalk',
   reuse: 'checkReuse',
   source: 'checkSource',
   ai: 'checkAi',
@@ -442,12 +443,12 @@ export function detailPage(
           ${formatNumber(item.priorRejections, locale)} ${tr('rejectedCount')} ${tr('withYou')}
         </div>
       </div>
-      <div>
+      ${weighsRubbish({ code: item.questCode }) || item.weightKg !== null ? html`<div>
         <div class="kicker">${tr('weightLogged')}</div>
         <div style="font-weight:800;font-size:15px;margin-top:4px">
           ${item.weightKg !== null ? `${formatNumber(item.weightKg, locale)} kg` : tr('none')}
         </div>
-      </div>
+      </div>` : ''}
     </div>
     ${item.partyPresent.length > 0 ? html`
     <div class="grid" style="margin-top:0;border-top:0;grid-template-columns:1fr">

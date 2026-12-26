@@ -11,11 +11,12 @@
  */
 
 import {
-  assistToCheck, isRejectionReasonKey, type Assist, type RejectionReasonKey,
+  assistToCheck, isRejectionReasonKey, questWalk, weighsRubbish, type Assist, type RejectionReasonKey,
 } from '@chivago/core';
 import { assistStateFor } from './assist-service.ts';
 import { distanceMetres } from './quest-service.ts';
 import { row, rows, type DB } from './db.ts';
+import { metresWalkedTo } from './walk-proof.ts';
 
 /** The design promises "verified by host within 24h". */
 export const SLA_HOURS = 24;
@@ -96,6 +97,8 @@ interface ProofRow {
   reward_currency: string; reward_exp: number | null;
   reward_points: number; geofence_radius_m: number; quest_lat: number; quest_lng: number;
   arrived_at: string | null; party_present: string | null;
+  /** 0 when the location checks were off at the arrival. Null on older rows. */
+  fence_enforced: number | null;
 }
 
 const PROOF_SELECT = `
@@ -104,7 +107,7 @@ const PROOF_SELECT = `
          q.name_th AS quest_name_th, q.where_label_th AS quest_where_th,
          q.reward_currency, q.reward_exp,
          q.reward_points, q.geofence_radius_m, q.lat AS quest_lat, q.lng AS quest_lng,
-         qp.arrived_at
+         qp.arrived_at, qp.fence_enforced
   FROM proofs p
   JOIN quests q ON q.id = p.quest_id
   LEFT JOIN quest_progress qp ON qp.quest_id = p.quest_id AND qp.user_id = p.user_id`;
@@ -182,6 +185,36 @@ function weightCheck(weightKg: number | null): ReviewCheck {
     return { key: 'weight', status: 'warn', detailKey: 'weightHigh', params: { kg: weightKg } };
   }
   return { key: 'weight', status: 'pass', detailKey: 'weightOk', params: { kg: weightKg } };
+}
+
+/**
+ * Did the app measure the walk this quest asks for?
+ *
+ * No measured walk is `unknown`, never `fail`: somebody who checked in at
+ * only one end may still have walked it, and the reviewer can ask them.
+ */
+function walkCheck(db: DB, p: ProofRow): ReviewCheck | null {
+  const walk = questWalk(p.quest_code);
+  if (!walk) return null;
+  const walkedOnTheDayOf = (arrivedAt: string) =>
+    metresWalkedTo(db, p.user_id, walk.toPlaceId, { arrivedAt, sentAt: p.submitted_at });
+  // A proof that was turned down keeps its first arrival, so a walk made again
+  // on a later day is found on the day the new proof was sent.
+  const metres = (p.arrived_at ? walkedOnTheDayOf(p.arrived_at) : null) ?? walkedOnTheDayOf(p.submitted_at);
+  if (metres === null) return { key: 'walk', status: 'unknown', detailKey: 'walkNone', params: {} };
+  if (p.fence_enforced === 0) return { key: 'walk', status: 'unknown', detailKey: 'walkUnchecked', params: { metres } };
+  return metres >= walk.atLeastM
+    ? { key: 'walk', status: 'pass', detailKey: 'walkPass', params: { metres } }
+    : { key: 'walk', status: 'warn', detailKey: 'walkShort', params: { metres } };
+}
+
+/** What this quest's own work is judged by, on top of the photographs. */
+function workChecks(db: DB, p: ProofRow): ReviewCheck[] {
+  const walk = walkCheck(db, p);
+  return [
+    ...(walk ? [walk] : []),
+    ...(weighsRubbish({ code: p.quest_code }) ? [weightCheck(p.weight_kg)] : []),
+  ];
 }
 
 /**
@@ -403,7 +436,7 @@ function toReviewItem(db: DB, hostId: string, p: ProofRow, now: Date): ReviewIte
       // reviewer asks first.
       reuseCheck(db, hostId, p.id, rawPhotos),
       sourceCheck(rawPhotos),
-      weightCheck(p.weight_kg),
+      ...workChecks(db, p),
       assistToCheck(assistState),
     ],
     waitingHours,
