@@ -19,7 +19,7 @@ import { randomUUID } from 'node:crypto';
 import { IN_LIST, asList, rows, transact, type DB } from './db.ts';
 import { awardStands, notReversed } from './ledger-sql.ts';
 import { isRejectionReasonKey, rejectionMessage, QUEST_MIN_DWELL_MIN, type Fix, type QuestCounts, type ProofPhoto, type Balances, type Currency, type QuestProgress, type QuestStage, type Voucher,
-  questEventArrivable, questEventState, type RejectionReasonKey } from '@chivago/core';
+  provedOneByOne, questEventArrivable, questEventState, weighsRubbish, type RejectionReasonKey } from '@chivago/core';
 import { assertPresence, recordFix } from './presence-service.ts';
 import { fenceOff } from './fence.ts';
 import { activePartyFor } from './party-service.ts';
@@ -387,6 +387,7 @@ export interface PartyPresence { userId: string; displayName: string }
  * host still decides, once, for all of them.
  */
 export function partyPresentAt(db: DB, userId: string, questId: string, at = new Date()): PartyPresence[] {
+  if (provedOneByOne(codeOf(db, questId))) return [];
   const present = partyInFence(db, userId, questId, at);
   // An activity with seats is ridden only by whoever holds one. Without this a
   // full or closed activity took in a whole party on one member's proof.
@@ -394,6 +395,9 @@ export function partyPresentAt(db: DB, userId: string, questId: string, at = new
     ? present
     : present.filter((m) => getProgress(db, m.userId, questId) !== null);
 }
+
+const codeOf = (db: DB, questId: string): string =>
+  (db.prepare('SELECT code FROM quests WHERE id = ?').get(questId) as unknown as { code: string } | undefined)?.code ?? '';
 
 function partyInFence(db: DB, userId: string, questId: string, at: Date): PartyPresence[] {
   const party = activePartyFor(db, userId);
@@ -467,6 +471,8 @@ export function submitProof(
 
   const now = at.toISOString();
   const proofId = randomUUID();
+  // An app loaded before the form changed still sends one. See quest-proof.ts.
+  const weightKg = weighsRubbish({ code: codeOf(db, questId) }) ? input.weightKg : null;
 
   return transact(db, () => {
     if (input.position) recordFix(db, userId, input.position, at);
@@ -476,7 +482,7 @@ export function submitProof(
       `INSERT INTO proofs
          (id, user_id, quest_id, photos, weight_kg, whole_items, submitted_at, party_present)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(proofId, userId, questId, JSON.stringify(input.photos), input.weightKg,
+    ).run(proofId, userId, questId, JSON.stringify(input.photos), weightKg,
           input.wholeItems ?? null, now,
           present.length > 0 ? JSON.stringify(present.map((m) => m.userId)) : null);
 

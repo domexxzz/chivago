@@ -339,6 +339,7 @@ export const consoleStrings = {
   checkPhotoLocation: c('ตำแหน่งภาพถ่าย', 'Photo location', '照片位置'),
   checkCaptureTime: c('เวลาถ่ายภาพ', 'Capture time', '拍摄时间'),
   checkWeight: c('น้ำหนักที่บันทึก', 'Weight logged', '记录的重量'),
+  checkWalk: c('ระยะที่เดินมา', 'Walked there', '步行到达'),
   readFromFile: c('อ่านจากไฟล์ภาพ', 'read from the file', '读自文件'),
   checkReuse: c('เคยส่งภาพนี้มาก่อนหรือไม่', 'Sent before?', '是否重复提交'),
   checkSource: c('ข้อมูลในไฟล์ภาพ', 'The file’s own record', '文件自带信息'),
@@ -442,6 +443,27 @@ export const consoleStrings = {
     '{kg} kg 对一名志愿者而言异常偏高——值得核实。',
   ),
   weightOk: c('{kg} กก.', '{kg} kg.', '重量 {kg} kg。'),
+  // Straight lines between check-ins. What the app measured, not what it can prove.
+  walkNone: c(
+    'แอปไม่มีบันทึกการเดินมาที่นี่ อาจลืมเช็กอินจุดเริ่ม เช็กอินไว้ก่อนหน้านั้นนานแล้ว หรือไม่ได้เดินมา โปรดถามก่อนตัดสิน',
+    'The app measured no walk here. They may have missed the first check-in, checked in long before setting off, or not have walked: ask before you decide.',
+    '应用没有步行到此的记录。对方可能忘了在起点签到、出发前很久就已签到，或者不是步行来的，请先询问再决定。',
+  ),
+  walkPass: c(
+    'ระยะเส้นตรงระหว่างจุดเช็กอินรวม {metres} ม. ด้วยความเร็วไม่เกินการเดิน',
+    'Check-ins add up to {metres} m in straight lines, no faster than walking pace.',
+    '各签到点之间的直线距离合计 {metres} 米，速度不超过步行。',
+  ),
+  walkShort: c(
+    'แอปวัดการเดินได้ {metres} ม. ในแนวตรง ซึ่งสั้นกว่าเส้นทางของภารกิจ',
+    'The app measured {metres} m on foot in straight lines, shorter than this quest’s route.',
+    '应用测得步行直线距离合计 {metres} 米，短于本任务的路线。',
+  ),
+  walkUnchecked: c(
+    'จุดเช็กอินห่างกันรวม {metres} ม. แต่ตอนนั้นระบบปิดการตรวจพิกัดอยู่ จึงบอกไม่ได้ว่าเดินมาจริง',
+    'Check-ins add up to {metres} m, but location checks were off then, so the app cannot say it was walked.',
+    '签到点合计相距 {metres} 米，但当时未开启位置核验，无法确认是否步行。',
+  ),
 
   // -- Read off the bytes, not off the phone (photo-forensics.ts) ----------
   // Every one of these is a SIGNAL for the reviewer, never a verdict. The

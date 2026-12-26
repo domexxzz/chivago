@@ -27,6 +27,7 @@ const seeded = (code: string): Quest => {
   return quest;
 };
 const ISLAND_FIVE = ['SG-01', 'SG-02', 'SG-03', 'SG-04', 'SG-05'].map(seeded);
+const ISLAND_NOW = [...ISLAND_FIVE, seeded('SG-12'), seeded('SG-13')];
 const dated = (id: string, startsAt: string, endsAt: string, over: Partial<NonNullable<Quest['event']>> = {}): Quest =>
   ({ ...seeded('SG-01'), id, code: `HQ-${id}`, event: { startsAt, endsAt, seats: 20, taken: 3, closed: false, ...over } });
 const codes = (quests: Quest[], progress = {}) =>
@@ -35,6 +36,10 @@ const codes = (quests: Quest[], progress = {}) =>
 describe('which activities Home offers', () => {
   test('the ones done with other people come first, and the server order holds for the rest', () => {
     assert.deepEqual(codes(ISLAND_FIVE), ['SG-03', 'SG-04', 'SG-02', 'SG-01', 'SG-05']);
+  });
+
+  test('the own cup stands second, with the shops, and the walk has a card too', () => {
+    assert.deepEqual(codes(ISLAND_NOW), ['SG-03', 'SG-12', 'SG-04', 'SG-02', 'SG-01', 'SG-05', 'SG-13']);
   });
 
   test('a surveyed stretch of shoreline is a measurement, not something to invite a visitor to', () => {
@@ -83,7 +88,7 @@ describe('which activities Home offers', () => {
   });
 
   test('the row holds a place for each card this release ships, so the doors do not move when they arrive', () => {
-    assert.equal(cardsExpected('koh-sichang', NOW), ISLAND_FIVE.length);
+    assert.equal(cardsExpected('koh-sichang', NOW), ISLAND_NOW.length);
     assert.equal(cardsExpected('rmutt', NOW), 0);
     assert.ok(cardsExpected('samui', NOW) > 0);
   });

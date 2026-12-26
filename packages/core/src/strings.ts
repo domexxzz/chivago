@@ -821,6 +821,12 @@ export const strings = {
       'ภาพถ่ายพร้อมพิกัด และน้ำหนักขยะที่เก็บได้ ตรวจสอบโดยผู้จัดภายใน 24 ชม.',
       '带地理标记的照片 + 收集到的垃圾重量。主办方会在 24 小时内验证。',
     ),
+    /** The same promise, on a quest that picks nothing up. See quest-proof.ts. */
+    proofHelperPhotos: t(
+      'Geo-tagged photos of what the quest asks for. Verified by host within 24h.',
+      'ภาพถ่ายพร้อมพิกัดตามที่ภารกิจขอ ตรวจสอบโดยผู้จัดภายใน 24 ชม.',
+      '按任务要求拍摄的带地理标记的照片。主办方会在 24 小时内验证。',
+    ),
     /*
       Shown where the photos are about to be sent, whenever the server may
       pass them to the AI host assistant (docs/64). "May", because the app

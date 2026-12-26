@@ -189,8 +189,9 @@ import {
   JOIN_REFUSAL, PARTY_DOES_NOT, RANKED_BY, SPECIES_AS_OF, cheapestMonth, collectionSummary, companionsFor, forecastPrice, isRejectionReasonKey, isReportReasonKey, islandDay, outlookAhead, planDay, positionOf, rankHosts, routeBiasFor, smartRoute, statementCsv, statementPdf, summarise, type Fix,
 } from '@chivago/core';
 import {
-  arriveAtQuest, getAllProgress, getProgress, joinQuest, leaveQuest, resolveVerification, submitProof,
+  getAllProgress, getProgress, joinQuest, leaveQuest, resolveVerification, submitProof,
 } from './quest-service.ts';
+import { arriveOnQuest } from './quest-arrival.ts';
 import { hostStandings, travellerStandings } from './standing-service.ts';
 import { treeImpactForUser } from './tree-impact-service.ts';
 import { medalsFor } from './medal-service.ts';
@@ -3512,7 +3513,7 @@ app.post('/quests/:id/arrive', async (c) => {
   if (!hasFix && !fenceOff()) {
     return fail(c, 'LOCATION_REQUIRED', 'Your location is needed to check in at the site.');
   }
-  return ok(c, arriveAtQuest(db, userId(c), c.req.param('id'),
+  return ok(c, arriveOnQuest(db, userId(c), c.req.param('id'),
     hasFix ? readFix({ lat: body.lat!, lng: body.lng!, accuracyM: body.accuracyM, mocked: body.mocked }) : null));
 });
 
