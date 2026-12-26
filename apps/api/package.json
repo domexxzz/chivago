@@ -14,6 +14,7 @@
     "export:import": "node --experimental-strip-types src/export-for-import.ts",
     "snapshot:live": "node --experimental-strip-types src/snapshot-live.ts",
     "host:add": "node --experimental-strip-types src/add-host-cli.ts",
+    "host:names:live": "node --experimental-strip-types src/check-live-host-names.ts",
     "admin:add": "node --experimental-strip-types src/add-admin-cli.ts",
     "transcode": "node --experimental-strip-types src/transcode-service.ts",
     "test": "node --test --experimental-strip-types \"src/*.test.ts\" \"src/console/*.test.ts\"",
