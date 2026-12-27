@@ -14,8 +14,9 @@ const MAY_BREAK = '\u200b';
 
 /**
  * The words Chrome was measured cutting, 27 December 2026, in the pieces to
- * hold together. Most were cut mid-syllable. Those in the first line and
- * "วันที่" were cut between their parts, which reads as two other words.
+ * hold together. Most were cut mid-syllable. Those in the first line,
+ * "วันที่" and "วันนี้" were cut between their parts, which reads as two other
+ * words.
  *
  * A word that begins with another one here must stand before it.
  */
@@ -23,7 +24,7 @@ const PIECES = [
   'นัก-เดิน-ทาง', 'การ-เดิน-ทาง', 'เดิน-ทาง', 'ผู้-ประกอบ-การ',
   'เช็-ก-อิ-น-เท-อ-ร์-เน็-ต', 'เช็-ก-อิ-น', 'เช็-ก-เอา-ต์', 'แล-น-ด์-มา-ร์-ก', 'ส-ติ-ก-เก-อ-ร์', 'ค-รี-เอ-เต-อ-ร์',
   'ส-ตอ-รี่', 'ท-ริ-ป', 'เค-ว-ส-ต์', 'เค-ว-ส', 'แต้-ม-ก-รี-น', 'กด-ลอง', 'ซิ-ง-ก์', 'แอ-พ',
-  'อิ-น-เท-อ-ร์-เน็-ต', 'ผล-กระ-ทบ', 'วัน-ที่', 'รี-สอ-ร์-ต', 'เก-ส-ต์-เฮา-ส์', 'ฟิ-ว-ชั-น',
+  'อิ-น-เท-อ-ร์-เน็-ต', 'ผล-กระ-ทบ', 'วัน-ที่', 'วัน-นี้', 'รี-สอ-ร์-ต', 'เก-ส-ต์-เฮา-ส์', 'ฟิ-ว-ชั-น',
 ];
 const HELD: ReadonlyMap<string, string> = new Map(
   PIECES.map((word) => [word.replaceAll('-', ''), word.replaceAll('-', HOLD)] as const),

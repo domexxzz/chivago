@@ -27,6 +27,7 @@ import { skyMark, skyReadAt, type SkyMoment } from './weather-icons.ts';
 import { t } from '../i18n/locale.ts';
 import { areaWords } from '../i18n/area-words.ts';
 import { weatherSource } from '../i18n/weather-source.ts';
+import { wholeWords } from '../i18n/thai-words.ts';
 import { clock, knots, metres, millimetres, seconds } from '../i18n/weather-hours.ts';
 import { formatDecimal } from '../i18n/format.ts';
 
@@ -140,13 +141,8 @@ export function SeaAndSkyCard({ area, liveForMs = LIVE_FOR_MS, folded = false }:
       ) : (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
         <View style={{ width: 32, height: 32, borderRadius: 11, backgroundColor: '#E1F8FC', alignItems: 'center', justifyContent: 'center' }}>{sea ? <Waves size={20} color="#08AFC3" /> : <CloudSun size={20} color="#08AFC3" />}</View>
-        <Text
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.76}
-          style={{ flex: 1, minWidth: 0, color: '#102F55', fontSize: 18, lineHeight: 26, fontWeight: '900' }}
-        >
-          {t(words.weatherTitle)}
+        <Text style={{ flex: 1, minWidth: 0, color: '#102F55', fontSize: 18, lineHeight: 26, fontWeight: '900' }}>
+          {wholeWords(t(words.weatherTitle))}
         </Text>
         {data ? (
           <View style={{ flexShrink: 0, alignItems: 'flex-end', gap: 2 }}>
@@ -178,7 +174,15 @@ export function SeaAndSkyCard({ area, liveForMs = LIVE_FOR_MS, folded = false }:
             </View>
             <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', columnGap: 6, rowGap: 6 }}>
               {data.rainMm !== null ? <WeatherFact Mark={CloudRain} label={t({ en: 'Rainfall now', th: 'ฝนขณะนี้', zh: '当前降雨' })} value={millimetres(data.rainMm)} /> : null}
-              {data.windKn !== null ? <WeatherFact Mark={Compass} label={t({ en: 'Wind', th: 'ลม', zh: '风速' })} value={`${knots(data.windKn, 1)}${data.windDirectionDeg !== null && data.windDirectionDeg !== undefined ? ` · ${formatDecimal(data.windDirectionDeg, 0)}°` : ''}`} /> : null}
+              {data.windKn !== null ? (
+                <WeatherFact
+                  Mark={Compass}
+                  label={t({ en: 'Wind', th: 'ลม', zh: '风速' })}
+                  value={knots(data.windKn, 1)}
+                  // On a line of its own: beside the speed it was cut to "12 kn ·…".
+                  detail={typeof data.windDirectionDeg === 'number' ? windDirection(data.windDirectionDeg) : null}
+                />
+              ) : null}
               {data.relativeHumidityPct !== null && data.relativeHumidityPct !== undefined ? <WeatherFact Mark={Droplets} label={t({ en: 'Humidity', th: 'ความชื้น', zh: '湿度' })} value={`${formatDecimal(data.relativeHumidityPct, 0)}%`} /> : null}
               {data.wavePeriodS !== null ? <WeatherFact Mark={Timer} label={t({ en: 'Wave period', th: 'คาบคลื่น', zh: '波浪周期' })} value={seconds(data.wavePeriodS)} /> : null}
               {data.waveHeightM !== null ? <WeatherFact Mark={Waves} label={t({ en: 'Waves', th: 'คลื่น', zh: '浪高' })} value={metres(data.waveHeightM)} /> : null}
@@ -283,13 +287,26 @@ function WeatherMark({ code, at }: { code: number | null; at: SkyMoment }) {
   return <View style={{ width: 54, height: 46, alignItems: 'center', justifyContent: 'center' }}><Mark size={42} color={code !== null && code <= 2 ? '#F4B522' : '#18B7C9'} strokeWidth={1.8} /></View>;
 }
 
-function WeatherFact({ Mark, label, value }: { Mark: LucideIcon; label: string; value: string }) {
+function windDirection(degrees: number): string {
+  const said = formatDecimal(degrees, 0);
+  return t({ en: `Direction ${said}°`, th: `ทิศ ${said}°`, zh: `风向 ${said}°` });
+}
+
+/** Two of these stand side by side down to a 360 px phone; below that each takes the row. */
+const FACT_LEAST_WIDTH = 78;
+
+/**
+ * One small figure. Its words may take a second line and are never held to
+ * one: a unit cut off a figure ("2.9 วิ…") leaves a number that means nothing.
+ */
+function WeatherFact({ Mark, label, value, detail = null }: { Mark: LucideIcon; label: string; value: string; detail?: string | null }) {
   return (
-    <View style={{ width: '48%', minWidth: 0, minHeight: 58, paddingHorizontal: 7, paddingVertical: 7, borderRadius: 12, backgroundColor: '#EFF9FC', flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-      <Mark size={18} color="#0AAFC0" />
+    <View style={{ flexGrow: 1, flexBasis: '40%', minWidth: FACT_LEAST_WIDTH, minHeight: 58, paddingHorizontal: 6, paddingVertical: 7, borderRadius: 12, backgroundColor: '#EFF9FC', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+      <Mark size={16} color="#0AAFC0" />
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={1} style={{ color: '#526F84', fontSize: 9, fontWeight: '700' }}>{label}</Text>
-        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.76} style={{ color: '#102F55', fontSize: 13, fontWeight: '900', marginTop: 1 }}>{value}</Text>
+        <Text style={{ color: '#526F84', fontSize: 9, fontWeight: '700' }}>{label}</Text>
+        <Text style={{ color: '#102F55', fontSize: 13, fontWeight: '900', marginTop: 1 }}>{value}</Text>
+        {detail ? <Text style={{ color: '#526F84', fontSize: 9, fontWeight: '700', marginTop: 1 }}>{detail}</Text> : null}
       </View>
     </View>
   );

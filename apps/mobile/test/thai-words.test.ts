@@ -40,6 +40,7 @@ describe('a word the browser does not know', () => {
 
   test('names a date without parting the day from the rest of it', () => {
     assert.ok(wholeWords('ส่วนวันที่และสถานที่').includes('วัน\u2060ที่'));
+    assert.equal(wholeWords('อากาศและทะเลวันนี้'), 'อากาศและทะเล\u200bวัน\u2060นี้');
   });
 
   test('is not taken for a shorter word it begins with', () => {

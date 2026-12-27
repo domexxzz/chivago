@@ -128,6 +128,65 @@ describe('pressing one of the four buttons', () => {
   });
 });
 
+describe('the small figures above the buttons', () => {
+  const station = { ...reading, provider: 'tmd-station', readingKind: 'observation', windKn: 12, windDirectionDeg: 60, relativeHumidityPct: 59 };
+  type Ui = Awaited<ReturnType<typeof opened>>['ui'];
+  const textsIn = (node: Ui['root']) => node
+    .findAll((n) => typeof n.type === 'string' && typeof n.props.children === 'string')
+    .map((n) => clean(String(n.props.children)));
+
+  test('the wind keeps its direction on a line of its own: beside the speed it was cut to "12 kn ·…"', async () => {
+    for (const [locale, speed, direction] of [['en', '12 kn', 'Direction 60°'], ['th', '12 นอต', 'ทิศ 60°'], ['zh', '12 节', '风向 60°']] as const) {
+      const { ui } = await opened(station, locale);
+      const words = textsIn(ui.root);
+      assert.ok(words.includes(speed), `${locale}: ${words.join(' | ')}`);
+      assert.ok(words.includes(direction), `${locale}: ${words.join(' | ')}`);
+      ui.unmount(); restore?.();
+    }
+  });
+
+  test('a wind from due north is 0°, and is said', async () => {
+    const { ui } = await opened({ ...station, windDirectionDeg: 0 });
+    assert.ok(textsIn(ui.root).includes('Direction 0°'));
+    ui.unmount();
+  });
+
+  test('no direction, no line for one', async () => {
+    const { ui } = await opened({ ...station, windDirectionDeg: null });
+    assert.doesNotMatch(ui.text(), /Direction/);
+    ui.unmount();
+  });
+
+  test('a figure, its name and the card\'s title go to a second line on a narrow phone, and are never cut to one', async () => {
+    const { ui } = await opened(station, 'th');
+    const held = ui.root.findAll((n) => n.props.numberOfLines === 1).flatMap(textsIn);
+    for (const words of ['2.8 วินาที', 'คาบคลื่น', '12 นอต', 'อากาศและทะเลวันนี้']) {
+      assert.ok(textsIn(ui.root).includes(words), words);
+      assert.ok(!held.includes(words), `${words} is held to one line`);
+    }
+    ui.unmount();
+  });
+
+  test('the tiles share the row while two fit, and take all of it when only one does', async () => {
+    const { ui } = await opened(station);
+    const tiles = ui.root.findAll((n) => typeof n.type === 'string' && n.props.style?.flexBasis === '40%');
+    assert.equal(tiles.length, 5);
+    for (const { props: { style } } of tiles) {
+      assert.equal(style.flexGrow, 1);
+      assert.equal(style.minWidth, '78px');
+      assert.equal(style.width, undefined);
+    }
+    ui.unmount();
+  });
+
+  test('a title on two lines keeps the Thai word for today in one piece', async () => {
+    const { ui } = await opened(station, 'th');
+    const titles = ui.root.findAll((n) => typeof n.type === 'string' && clean(String(n.props.children)) === 'อากาศและทะเลวันนี้');
+    assert.ok(titles.some((n) => String(n.props.children).includes('วัน\u2060นี้')));
+    ui.unmount();
+  });
+});
+
 describe('the hours ahead', () => {
   test('start after now, one an hour, and are called a forecast with the name of whose', async () => {
     const { ui, words } = await opened(reading);
