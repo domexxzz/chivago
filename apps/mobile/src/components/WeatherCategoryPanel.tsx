@@ -12,71 +12,21 @@
  */
 
 import React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { hoursAhead, type AreaWeather, type WeatherCategoryKey, type WeatherHour } from '@chivago/core';
 
-import {
-  clock, hourFigures, hoursOf, hoursTitle, noHours, panelAhead, panelNow, panelTitle, readWhen, spokenHour,
-} from '../i18n/weather-hours.ts';
+import { hoursOf, hoursTitle, noHours, panelAhead, panelNow, panelTitle, readWhen } from '../i18n/weather-hours.ts';
 import { t } from '../i18n/locale.ts';
 import { Body, Heading, Label } from './Type.tsx';
-import { WEATHER_ICONS, skyMark, type SkyMoment } from './weather-icons.ts';
+import { CATEGORY_COLOURS } from './weather-colours.ts';
+import { WEATHER_ICONS, skyColours, skyMark, type SkyMoment } from './weather-icons.ts';
+import { WeatherHourStrip } from './WeatherHourStrip.tsx';
 
 const INK = '#102F55';
 const SOFT = '#506B82';
 const ACCENT = '#004C7F';
 
-const BAR_ROOM = 44;
-const BAR_LEAST = 4;
-/** A sea under a metre is drawn against a metre, so that 0.2 m does not stand as tall as 2 m would. */
-const WAVE_FULL_M = 1;
-/** Air has no nought worth drawing from. A little room below the coolest hour keeps its bar a bar. */
-const TEMP_ROOM_C = 3;
-
-/** How much of its room each hour's bar fills, 0-1. Null where the hour has nothing to measure by the others. */
-function shares(hours: WeatherHour[], key: WeatherCategoryKey): (number | null)[] {
-  if (key === 'waves') {
-    const heights = hours.map((hour) => hour.waveHeightM ?? 0);
-    const full = Math.max(WAVE_FULL_M, ...heights);
-    return heights.map((height) => height / full);
-  }
-  if (key === 'temp') {
-    const air = hours.map((hour) => hour.tempC ?? 0);
-    const floor = Math.min(...air) - TEMP_ROOM_C;
-    return air.map((c) => (c - floor) / (Math.max(...air) - floor));
-  }
-  // By depth only when no hour gave a chance: the two are not one scale.
-  if (hours.every((hour) => hour.rainChancePct === null)) {
-    const depths = hours.map((hour) => hour.rainMm ?? 0);
-    return depths.map((depth) => depth / Math.max(1, ...depths));
-  }
-  return hours.map((hour) => (hour.rainChancePct === null ? null : hour.rainChancePct / 100));
-}
-
-function HourColumn({ hour, picked, share }: { hour: WeatherHour; picked: WeatherCategoryKey; share: number | null }) {
-  const { main, under } = hourFigures(hour, picked);
-  const Sky = skyMark(hour.weatherCode, hour.at);
-  const sky = picked === 'weather';
-  return (
-    // An image to a screen reader: a plain box may not carry a name on the web,
-    // and its three loose figures would be read without what they are.
-    <View accessible role="img" accessibilityLabel={spokenHour(hour, picked)} style={[styles.hour, sky && styles.hourOfSky]}>
-      <Label size={11} tracking={0} colour={SOFT} style={{ textTransform: 'none' }}>{clock(hour.at)}</Label>
-      <View style={styles.barRoom}>
-        {sky
-          ? <Sky size={26} color="#0A8FBF" strokeWidth={1.9} />
-          : share !== null && <View style={[styles.bar, { height: Math.max(BAR_LEAST, Math.round(share * BAR_ROOM)) }]} />}
-      </View>
-      {sky
-        ? <Label size={11} tracking={0} colour={INK} style={{ textTransform: 'none', textAlign: 'center' }}>{main}</Label>
-        : <Heading size={13} colour={INK}>{main}</Heading>}
-      {under ? <Label size={10} tracking={0} colour={SOFT} style={{ textTransform: 'none' }}>{under}</Label> : null}
-    </View>
-  );
-}
-
 function HoursAhead({ hours, picked, nowCode, at }: { hours: WeatherHour[]; picked: WeatherCategoryKey; nowCode: number | null; at: number }) {
-  const sizes = picked === 'weather' ? [] : shares(hours, picked);
   return (
     <>
       <View style={styles.aheadHead}>
@@ -86,9 +36,7 @@ function HoursAhead({ hours, picked, nowCode, at }: { hours: WeatherHour[]; pick
       {panelAhead(picked, hours, nowCode).map((said) => (
         <Body key={said} size={14} colour={INK}>{said}</Body>
       ))}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8, marginHorizontal: -12 }} contentContainerStyle={{ paddingHorizontal: 12, gap: 6 }}>
-        {hours.map((hour, i) => <HourColumn key={hour.at} hour={hour} picked={picked} share={sizes[i] ?? null} />)}
-      </ScrollView>
+      <WeatherHourStrip hours={hours} picked={picked} />
     </>
   );
 }
@@ -102,11 +50,13 @@ export function WeatherCategoryPanel({ weather, picked, isNow, skyAt }: {
   const title = panelTitle(picked, readWhen(weather, picked, isNow));
   const at = Date.now();
   const hours = hoursOf(hoursAhead(weather, at), picked);
-  const Mark = picked === 'weather' ? skyMark(weather.weatherCode, skyAt) : WEATHER_ICONS[picked];
+  const isSky = picked === 'weather';
+  const Mark = isSky ? skyMark(weather.weatherCode, skyAt) : WEATHER_ICONS[picked];
+  const colours = isSky ? skyColours(weather.weatherCode, skyAt) : CATEGORY_COLOURS[picked];
   return (
     <View role="region" aria-label={title} style={styles.panel}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <View style={styles.mark}><Mark size={24} color={ACCENT} strokeWidth={2} /></View>
+        <View style={[styles.mark, { backgroundColor: colours.tile }]}><Mark size={24} color={colours.mark} strokeWidth={2.2} /></View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Label size={11} tracking={0} colour={SOFT} style={{ textTransform: 'none' }}>{title}</Label>
           <Heading size={26} colour={INK}>{now.figure}</Heading>
@@ -123,11 +73,7 @@ export function WeatherCategoryPanel({ weather, picked, isNow, skyAt }: {
 
 const styles = StyleSheet.create({
   panel: { padding: 12, borderRadius: 16, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: ACCENT, overflow: 'hidden' },
-  mark: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#E1F1FA', alignItems: 'center', justifyContent: 'center' },
+  mark: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   rule: { height: 1, backgroundColor: '#D9EEF4', marginVertical: 10 },
   aheadHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 8 },
-  hour: { width: 52, paddingVertical: 7, borderRadius: 12, backgroundColor: '#EFF9FC', alignItems: 'center', gap: 2 },
-  hourOfSky: { width: 78, paddingHorizontal: 4 },
-  barRoom: { height: BAR_ROOM, justifyContent: 'flex-end', alignItems: 'center', paddingBottom: 2 },
-  bar: { width: 14, borderRadius: 5, backgroundColor: '#12A5CC' },
 });

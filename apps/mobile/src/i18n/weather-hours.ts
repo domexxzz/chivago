@@ -197,6 +197,25 @@ export function hourFigures(hour: WeatherHour, key: WeatherCategoryKey): { main:
   }
 }
 
+/** A scale of colours in words: what it measures, and the figures printed under it from one end to the other. */
+export interface ScaleKeyWords { scale: 'temp' | 'waves' | 'wind' | 'rain' | 'rainDepth'; name: string; from: number; to: number; ticks: string[] }
+
+/** What the colours of the hours stand for. The sky's have none: its marks carry their names. */
+export function scaleKeys(key: WeatherCategoryKey, isRainByDepth: boolean, hasWind: boolean): ScaleKeyWords[] {
+  switch (key) {
+    case 'waves': {
+      const sea: ScaleKeyWords = { scale: 'waves', name: t(NAMES.waves), from: 0, to: 2, ticks: ['0', '1', t({ en: '2+ m', th: '2+ ม.', zh: '2+ 米' })] };
+      if (!hasWind) return [sea];
+      return [sea, { scale: 'wind', name: t({ en: 'Wind', th: 'ลม', zh: '风速' }), from: 0, to: 30, ticks: ['0', '15', t({ en: '30+ kn', th: '30+ นอต', zh: '30+ 节' })] }];
+    }
+    case 'temp': return [{ scale: 'temp', name: t(NAMES.temp), from: 10, to: 40, ticks: ['10°', '20°', '30°', '40°'] }];
+    case 'weather': return [];
+    case 'rain': return [isRainByDepth
+      ? { scale: 'rainDepth', name: t(NAMES.rain), from: 0, to: 10, ticks: ['0', '5', t({ en: '10+ mm', th: '10+ มม.', zh: '10+ 毫米' })] }
+      : { scale: 'rain', name: t({ en: 'Chance of rain', th: 'โอกาสฝน', zh: '降雨概率' }), from: 0, to: 100, ticks: ['0%', '50%', '100%'] }];
+  }
+}
+
 /** The same column, spoken. */
 export function spokenHour(hour: WeatherHour, key: WeatherCategoryKey): string {
   const { main, under } = hourFigures(hour, key);
