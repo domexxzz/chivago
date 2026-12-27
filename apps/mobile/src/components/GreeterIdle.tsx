@@ -78,14 +78,17 @@ export function useLoop(duration: number, still: boolean): Animated.Value {
 }
 
 export function GreeterIdle({
-  children, amount = 1, style,
+  children, amount = 1, resting = false, style,
 }: {
   children: React.ReactNode;
   /** Scales the whole movement. A header mark wants less than a tall portrait. */
   amount?: number;
+  /** Holds still while something else is drawn over it: nobody sees it, and it would still cost battery. */
+  resting?: boolean;
   style?: ViewStyle;
 }) {
-  const still = useReduceMotion();
+  const reduced = useReduceMotion();
+  const still = reduced || resting;
   const bob = useLoop(BOB_MS, still);
   const sway = useLoop(SWAY_MS, still);
 

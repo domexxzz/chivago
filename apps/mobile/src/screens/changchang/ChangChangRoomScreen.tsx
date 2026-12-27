@@ -12,14 +12,14 @@
  */
 
 import React from 'react';
-import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
-import Svg from 'react-native-svg';
+import { Image, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { BadgeCheck, ChevronLeft, ChevronRight, Footprints, MapPin, Shirt, Wallet, type LucideIcon } from 'lucide-react-native';
 import {
   CHANGCHANG_STAGES, CHANGCHANG_STAGE_NAME, KEEPSAKE_NAME, greeterFor,
   type ChangChangKeepsake, type ChangChangRoom, type Greeter, type Localised,
 } from '@chivago/core';
 import { api } from '../../api/client.ts';
+import { photoUri } from '../../api/photos.ts';
 import { Button, IconButton } from '../../components/Button.tsx';
 import { CLIPS_DOOR_CLEAR } from '../../components/ClipsDoor.tsx';
 import { ErrorState, LoadingState } from '../../components/States.tsx';
@@ -28,8 +28,8 @@ import { formatDate } from '../../i18n/format.ts';
 import { t } from '../../i18n/locale.ts';
 import { useAsync } from '../../state/store.tsx';
 import { color, gutter, onFill, radius, shadow } from '../../theme/index.ts';
-import { KeepsakeArt } from './KeepsakeArt.tsx';
 import { RoomScene } from './RoomScene.tsx';
+import { KEEPSAKE_PICTURES } from './room-pictures.ts';
 
 /** Wide enough for a tablet, narrow enough that the room stays a room. */
 const COLUMN = 560;
@@ -172,7 +172,7 @@ function ShelfList({ keepsakes }: { keepsakes: readonly ChangChangKeepsake[] }) 
       <Heading size={17} colour={WOOD}>{t({ en: 'On the shelf', th: 'ของบนชั้น', zh: '架子上的物品' })}</Heading>
       <Body size={13} colour={WOOD_SOFT} style={{ marginTop: 3 }}>
         {keepsakes.length > 0
-          ? t({ en: 'None of it can be bought. The items are drawn; the dates and places are your real record.', th: 'ซื้อไม่ได้สักชิ้น ตัวของเป็นภาพวาด ส่วนวันที่และสถานที่คือบันทึกจริงของคุณ', zh: '一件都买不到。物品是画的，日期和地点是你真实的记录。' })
+          ? t({ en: 'None of it can be bought. The items are models made for this room; the dates and places are your real record.', th: 'ซื้อไม่ได้สักชิ้น ตัวของเป็นโมเดลที่ปั้นขึ้นสำหรับห้องนี้ ส่วนวันที่และสถานที่คือบันทึกจริงของคุณ', zh: '一件都买不到。物品是为这个房间制作的模型，日期和地点是你真实的记录。' })
           : t({ en: 'Still empty. Your first check-in on Koh Sichang leaves a postcard here.', th: 'ยังว่างอยู่ เช็กอินครั้งแรกบนเกาะสีชังแล้วจะได้โปสการ์ดมาวางใบแรก', zh: '还是空的。你在锡昌岛的第一次签到会留下一张明信片。' })}
       </Body>
       {keepsakes.map((item) => <ShelfRow key={item.id} item={item} />)}
@@ -188,8 +188,8 @@ function ShelfRow({ item }: { item: ChangChangKeepsake }) {
     : t({ en: 'Measured by your phone', th: 'วัดจากมือถือของคุณ', zh: '由你的手机测得' });
   return (
     <View accessible style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 }}>
-      <View style={{ width: 48, height: 48, borderRadius: 14, backgroundColor: '#FBEFDD', alignItems: 'center', justifyContent: 'center' }}>
-        <Svg width={34} height={34} viewBox="0 0 32 32"><KeepsakeArt kind={item.kind} /></Svg>
+      <View style={{ width: 56, height: 56, borderRadius: 16, backgroundColor: '#FBEFDD', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+        <Image source={{ uri: photoUri(KEEPSAKE_PICTURES[item.kind]) }} accessible={false} resizeMode="contain" style={{ width: 52, height: 52 }} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Heading size={14} colour={WOOD}>{t(KEEPSAKE_NAME[item.kind])}</Heading>

@@ -22,27 +22,13 @@
  */
 
 import React from 'react';
-import { Image, Platform, View, useWindowDimensions } from 'react-native';
+import { Image, View, useWindowDimensions } from 'react-native';
 import type { Greeter } from '@chivago/core';
 import { photoUri } from '../api/photos.ts';
 import { GreeterIdle } from './GreeterIdle.tsx';
-import { wantsDetailedBuild } from './greeter3d/build-choice.ts';
+import { inBrowser, mascotFile } from './greeter3d/this-machine.ts';
+import { useGreeterVoice } from './greeter3d/voice.ts';
 import { useReduceMotion } from './reduce-motion.ts';
-
-const inBrowser = Platform.OS === 'web'
-  && typeof document !== 'undefined'
-  && typeof window !== 'undefined';
-
-/**
- * Which of the two builds this machine should be sent: 771 KB of vertex
- * colour, or 3.2 MB with the textures - the build with eyes. The rule, and why
- * everyone but Data Saver now gets the detailed one, is in `build-choice.ts`.
- */
-function wantsDetail(): boolean {
-  if (!inBrowser) return false;
-  const connection = (navigator as { connection?: { saveData?: boolean } }).connection;
-  return wantsDetailedBuild({ saveData: !!connection?.saveData });
-}
 
 type RoomComponent = typeof import('./greeter3d/Greeter3D.tsx')['Greeter3D'];
 
@@ -86,31 +72,7 @@ export function GreeterScene({
   const still = useReduceMotion();
   const Room = useRoom(inBrowser);
 
-  /*
-    ChangChang's voice, which plays ONLY on a tap and only when the tap
-    started the greeting - not when it jumps, not when it dances, and never
-    when the card first appears and greets by itself. Sound nobody asked for
-    on a home screen is the kind of thing people close an app over, and a
-    browser would refuse to play it unprompted anyway.
-
-    One audio element, reused: a fresh one per tap stacks half a dozen
-    ChangChangs talking over each other if somebody taps quickly.
-  */
-  const voice = React.useRef<HTMLAudioElement | null>(null);
-  const speak = React.useCallback((clip: string) => {
-    if (!inBrowser || clip !== 'greet' || still || !greeter.voice) return;
-    if (!voice.current) {
-      voice.current = new Audio(photoUri(greeter.voice));
-      voice.current.preload = 'none';
-    }
-    voice.current.currentTime = 0;
-    // A refusal is not worth a word: autoplay policy, a missing file and a
-    // muted device all land here, and none of them is the traveller's
-    // problem or something the card can do anything about.
-    voice.current.play().catch(() => {});
-  }, [greeter.voice, still]);
-
-  React.useEffect(() => () => { voice.current?.pause(); voice.current = null; }, []);
+  const speak = useGreeterVoice(greeter, still);
   React.useEffect(() => { onLive?.(Room !== null && !still); }, [Room, still, onLive]);
 
   // Taller on a wide screen, where there is room; a phone gets close to square.
@@ -121,7 +83,7 @@ export function GreeterScene({
       <View style={{ height, justifyContent: 'center' }}>
         <Room
           greeter={greeter}
-          modelUri={photoUri(wantsDetail() ? greeter.modelDetailed : greeter.model)}
+          modelUri={photoUri(mascotFile(greeter))}
           height={height}
           label={label}
           still={still}

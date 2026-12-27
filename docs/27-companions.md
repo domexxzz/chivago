@@ -111,5 +111,27 @@ Four habitats and not five, because the fifth on the island is the hospital and
 no quest should send anybody there. Nothing is stored: `GET /changchang` reads
 the ledger, so an approval taken back takes its stage and its item with it.
 
-One model exists, of ChangChang grown. The egg is drawn, and a hatched one is
-that model standing smaller, until somebody makes a younger one.
+One model exists, of ChangChang grown. The egg is a model of its own, and a
+hatched one is ChangChang standing smaller, until somebody makes a younger one.
+
+### The room (27 December 2026)
+
+The room is a real one, built in Blender and lit by one low sun and the sky.
+Blender takes its picture in layers: the sea, the walls, the cushion, the shelf,
+the palm. The app lays each picture back over its true shape and distance, so
+moving a finger moves the eye and the shelf slides over the wall behind it. The
+light costs a phone nothing, because it was worked out beforehand. ChangChang is
+the only live thing in there. They are lit by a picture of that same room, by the
+sun through its own windows, and their shadow takes the sun off the floor.
+
+- **The shelf shows what was earned and nothing else.** The palm, the lamp, the
+  woven carp and the cushion came with the house, and none looks like a keepsake.
+- **Every keepsake is a model made for the room.** The screen says so. The dates
+  and places beside them are the real record.
+- **The view through the window is made up.** It is not a survey of any beach.
+- **Without WebGL, or before it arrives,** the same pictures lie flat in the same
+  places. Nothing is downloaded twice.
+
+`scripts/changchang-room/` makes all of it. A change to the room needs a new
+`VERSION` in its `pack.py` and the same one in `room-pictures.ts`, because phones
+keep a picture for an hour; a test fails when the two disagree.
