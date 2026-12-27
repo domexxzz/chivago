@@ -1,5 +1,9 @@
 /**
- * The sea-and-sky tabs, and the reading behind whichever is chosen.
+ * The sea-and-sky buttons. What the chosen one holds is drawn under them by
+ * WeatherCategoryPanel.tsx.
+ *
+ * Buttons that stay pressed, and not tabs: a tab is owed arrow keys, and on
+ * the web a tab does not answer the space bar at all.
  *
  * WHAT THIS USED TO BE. A bar of five tabs - waves, temp, weather, rain,
  * port - wired to nothing, in a file nothing imported, beside a card whose
@@ -18,18 +22,13 @@
 
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Cloud, CloudRain, Thermometer, Waves } from 'lucide-react-native';
-import type { LucideIcon } from 'lucide-react-native';
 import { platformShadow } from '../theme/index.ts';
 import {
   categoriesFor, strings, weatherDescription,
   type AreaWeather, type Bilingual, type WeatherCategoryKey,
 } from '@chivago/core';
 import { t } from '../i18n/locale.ts';
-
-const ICONS: Record<WeatherCategoryKey, LucideIcon> = {
-  waves: Waves, temp: Thermometer, weather: Cloud, rain: CloudRain,
-};
+import { WEATHER_ICONS } from './weather-icons.ts';
 
 const LABELS: Record<WeatherCategoryKey, Bilingual> = {
   waves: strings.place.weatherWaves,
@@ -83,17 +82,20 @@ export function WeatherCategoriesBar({
   const offered = categoriesFor(weather);
   if (offered.length === 0) return null;
   return (
-    <View style={styles.container} accessibilityRole="tablist">
+    <View style={styles.container} role="group">
       {offered.map((key) => {
         const isSelected = key === selected;
-        const IconComponent = ICONS[key];
+        const IconComponent = WEATHER_ICONS[key];
         const line = categoryLine(weather, key);
         return (
           <Pressable
             key={key}
             onPress={() => onSelect?.(key)}
-            accessibilityRole="tab"
+            accessibilityRole="button"
             accessibilityState={{ selected: isSelected }}
+            // The web build drops `accessibilityState`, so without this the
+            // chosen one was only a colour to a screen reader there.
+            aria-pressed={isSelected}
             // The figure is spoken with the name, so a screen reader does not
             // have to select a tab to learn what it holds.
             accessibilityLabel={line ? `${t(LABELS[key])}, ${line}` : t(LABELS[key])}

@@ -14,6 +14,7 @@ import {
   quickRepliesFor,
   weatherDescription,
   type AreaKey,
+  type AreaWeather,
   type ConciergeChatData,
   type ConciergeEvidence,
   type ConversationContext,
@@ -138,10 +139,22 @@ const mappedIntent = (analysis: TravelAnalysis): Reply['intent'] => ({
   RESTAURANT: 'recommend', ACCOMMODATION: 'recommend', GENERAL: 'unknown',
 })[analysis.intent] as Reply['intent'];
 
+/**
+ * The sea and sky for now, without the hours ahead.
+ *
+ * Everything here is handed to the model as fact and sent back to the phone.
+ * The assistant says it knows "current weather conditions" and answers so;
+ * twelve rows of forecast would be read, billed, and quoted as if asked for.
+ */
+async function weatherNow(area: AreaKey, fetchImpl?: typeof fetch): Promise<AreaWeather> {
+  const { hours: _hours, ...now } = await getWeather(area, fetchImpl ? { fetchImpl } : {});
+  return now;
+}
+
 const textFor = (
   analysis: TravelAnalysis,
   places: ScoredPlace[],
-  weather: Awaited<ReturnType<typeof getWeather>> | null,
+  weather: AreaWeather | null,
   context: ConversationContext,
 ): string => {
   const lang = analysis.language;
@@ -324,7 +337,7 @@ export async function processConcierge(
   }
 
   const shouldReadWeather = analysis.intent === 'WEATHER';
-  const weather = shouldReadWeather ? await getWeather(effectiveAreaKey, deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}) : null;
+  const weather = shouldReadWeather ? await weatherNow(effectiveAreaKey, deps.fetchImpl) : null;
   const evidence: ConciergeEvidence[] = [];
   if (selected.length) evidence.push({ kind: 'places', label: 'ChivarGo places', source: 'ChivarGo database', fetchedAt: now.toISOString(), validity: 'recent' });
   if (analysis.intent === 'CROWD' && selected.length) evidence.push({ kind: 'crowd', label: 'Check-ins', source: 'ChivarGo check-ins in the last hour (not a head count)', fetchedAt: now.toISOString(), validity: 'live' });

@@ -13,7 +13,7 @@
 
 import React from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
-import { Bell, ChevronDown, ChevronRight, Cloud, CloudRain, CloudSun, Compass, Ship, Thermometer, Waves } from 'lucide-react-native';
+import { Bell, ChevronDown, ChevronRight, CloudRain, CloudSun, Compass, Droplets, Ship, Timer, Waves } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { areaByKey, categoriesFor, strings, weatherDescription, type AreaKey, type AreaWeather, type WeatherCategoryKey } from '@chivago/core';
 import { api } from '../api/client.ts';
@@ -22,15 +22,13 @@ import { color, platformShadow } from '../theme/index.ts';
 import { Body, Heading, Label } from './Type.tsx';
 import { Button } from './Button.tsx';
 import { WeatherCategoriesBar } from './WeatherCategoriesBar.tsx';
+import { WeatherCategoryPanel } from './WeatherCategoryPanel.tsx';
+import { skyMark, skyReadAt, type SkyMoment } from './weather-icons.ts';
 import { t } from '../i18n/locale.ts';
 import { areaWords } from '../i18n/area-words.ts';
 import { weatherSource } from '../i18n/weather-source.ts';
-import { formatDecimal, formatTime } from '../i18n/format.ts';
-
-/** "22:45" on the island's clock, whatever the phone's own is set to. */
-function clock(iso: string): string {
-  return formatTime(iso, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Bangkok' });
-}
+import { clock, knots, metres, millimetres, seconds } from '../i18n/weather-hours.ts';
+import { formatDecimal } from '../i18n/format.ts';
 
 /**
  * How long a reading is shown without a date on it. Open-Meteo steps every
@@ -73,6 +71,13 @@ export function SeaAndSkyCard({ area, liveForMs = LIVE_FOR_MS, folded = false }:
   const [picked, setPicked] = React.useState<WeatherCategoryKey | null>(null);
   const [detailsOpen, setDetailsOpen] = React.useState(false);
   const [open, setOpen] = React.useState(false);
+  // The hours are told from the time it is, so a card left open keeps up with it.
+  const [, passMinute] = React.useReducer((n: number) => n + 1, 0);
+  React.useEffect(() => {
+    if (!detailsOpen) return undefined;
+    const timer = setInterval(passMinute, 60_000);
+    return () => clearInterval(timer);
+  }, [detailsOpen]);
 
   const offered = data ? categoriesFor(data) : [];
   // The chosen tab, or the first the reading can fill. A tab that stops being
@@ -85,6 +90,7 @@ export function SeaAndSkyCard({ area, liveForMs = LIVE_FOR_MS, folded = false }:
   const live = data?.provenance === 'live' || unsure;
   const fresh = live && Date.now() - receivedAt < liveForMs;
   const condition = data ? weatherDescription(data.weatherCode) : null;
+  const skyAt = data ? skyReadAt(data, receivedAt) : null;
   const officialAlert = data?.officialAlerts?.[0] ?? null;
 
   // Nothing read: say so plainly rather than drawing an empty bar.
@@ -124,6 +130,7 @@ export function SeaAndSkyCard({ area, liveForMs = LIVE_FOR_MS, folded = false }:
           title={t(words.weatherTitle)}
           summary={data && !nothing ? summaryOf(data, condition) : null}
           code={data?.weatherCode ?? null}
+          skyAt={skyAt}
           sea={sea}
           // A reading-kind chip beside no readings would vouch for nothing.
           chip={nothing ? null : chip}
@@ -162,7 +169,7 @@ export function SeaAndSkyCard({ area, liveForMs = LIVE_FOR_MS, folded = false }:
         <>
           <View style={{ marginTop: 10, padding: 9, borderRadius: 18, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D9EEF4', flexDirection: 'row', gap: 8 }}>
             <View style={{ width: 88, paddingRight: 8, borderRightWidth: 1, borderRightColor: '#D9EEF4', alignItems: 'center', justifyContent: 'center' }}>
-              <WeatherMark code={data.weatherCode} />
+              <WeatherMark code={data.weatherCode} at={skyAt} />
               <View style={{ flexDirection: 'row', alignItems: 'flex-start', marginTop: 2 }}>
                 <Text style={{ color: '#102F55', fontSize: 34, lineHeight: 38, fontWeight: '900' }}>{data.tempC === null ? '—' : formatDecimal(data.tempC, 1)}</Text>
                 {data.tempC !== null ? <Text style={{ color: '#102F55', fontSize: 14, fontWeight: '800', marginTop: 3 }}>°C</Text> : null}
@@ -170,11 +177,11 @@ export function SeaAndSkyCard({ area, liveForMs = LIVE_FOR_MS, folded = false }:
               <Text numberOfLines={2} style={{ color: '#506B82', fontSize: 10, lineHeight: 14, fontWeight: '700', textAlign: 'center' }}>{condition ? t(condition) : t({ en: 'Condition unavailable', th: 'ไม่มีข้อมูลสภาพอากาศ', zh: '天气状况暂无' })}</Text>
             </View>
             <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', columnGap: 6, rowGap: 6 }}>
-              {data.rainMm !== null ? <WeatherFact Mark={CloudRain} label={t({ en: 'Rainfall now', th: 'ฝนขณะนี้', zh: '当前降雨' })} value={`${formatDecimal(data.rainMm, 1)} mm`} /> : null}
-              {data.windKn !== null ? <WeatherFact Mark={Compass} label={t({ en: 'Wind', th: 'ลม', zh: '风速' })} value={`${formatDecimal(data.windKn, 1)} ${t({ en: 'kn', th: 'นอต', zh: '节' })}${data.windDirectionDeg !== null && data.windDirectionDeg !== undefined ? ` · ${formatDecimal(data.windDirectionDeg, 0)}°` : ''}`} /> : null}
-              {data.relativeHumidityPct !== null && data.relativeHumidityPct !== undefined ? <WeatherFact Mark={CloudRain} label={t({ en: 'Humidity', th: 'ความชื้น', zh: '湿度' })} value={`${formatDecimal(data.relativeHumidityPct, 0)}%`} /> : null}
-              {data.wavePeriodS !== null ? <WeatherFact Mark={Thermometer} label={t({ en: 'Wave period', th: 'คาบคลื่น', zh: '波浪周期' })} value={`${formatDecimal(data.wavePeriodS, 1)} s`} /> : null}
-              {data.waveHeightM !== null ? <WeatherFact Mark={Waves} label={t({ en: 'Waves', th: 'คลื่น', zh: '浪高' })} value={`${formatDecimal(data.waveHeightM, 1)} m`} /> : null}
+              {data.rainMm !== null ? <WeatherFact Mark={CloudRain} label={t({ en: 'Rainfall now', th: 'ฝนขณะนี้', zh: '当前降雨' })} value={millimetres(data.rainMm)} /> : null}
+              {data.windKn !== null ? <WeatherFact Mark={Compass} label={t({ en: 'Wind', th: 'ลม', zh: '风速' })} value={`${knots(data.windKn, 1)}${data.windDirectionDeg !== null && data.windDirectionDeg !== undefined ? ` · ${formatDecimal(data.windDirectionDeg, 0)}°` : ''}`} /> : null}
+              {data.relativeHumidityPct !== null && data.relativeHumidityPct !== undefined ? <WeatherFact Mark={Droplets} label={t({ en: 'Humidity', th: 'ความชื้น', zh: '湿度' })} value={`${formatDecimal(data.relativeHumidityPct, 0)}%`} /> : null}
+              {data.wavePeriodS !== null ? <WeatherFact Mark={Timer} label={t({ en: 'Wave period', th: 'คาบคลื่น', zh: '波浪周期' })} value={seconds(data.wavePeriodS)} /> : null}
+              {data.waveHeightM !== null ? <WeatherFact Mark={Waves} label={t({ en: 'Waves', th: 'คลื่น', zh: '浪高' })} value={metres(data.waveHeightM)} /> : null}
             </View>
           </View>
 
@@ -188,7 +195,12 @@ export function SeaAndSkyCard({ area, liveForMs = LIVE_FOR_MS, folded = false }:
             <ChevronRight size={17} color="#FFFFFF" style={{ transform: [{ rotate: detailsOpen ? '90deg' : '0deg' }] }} />
           </Pressable>
 
-          {detailsOpen && selected ? <WeatherCategoriesBar weather={data} selected={selected} onSelect={setPicked} /> : null}
+          {detailsOpen && selected ? (
+            <>
+              <WeatherCategoriesBar weather={data} selected={selected} onSelect={setPicked} />
+              <WeatherCategoryPanel weather={data} picked={selected} isNow={fresh} skyAt={skyAt} />
+            </>
+          ) : null}
         </>
       ) : null}
 
@@ -235,11 +247,11 @@ function summaryOf(data: AreaWeather, condition: ReturnType<typeof weatherDescri
  * Named for the card and then its figures, so a screen reader hears the same
  * line a reader sees, and hears that it opens.
  */
-function FoldedLine({ title, summary, code, sea, chip, open, onToggle }: {
-  title: string; summary: string | null; code: number | null; sea: boolean; chip: string | null;
+function FoldedLine({ title, summary, code, skyAt, sea, chip, open, onToggle }: {
+  title: string; summary: string | null; code: number | null; skyAt: SkyMoment; sea: boolean; chip: string | null;
   open: boolean; onToggle: () => void;
 }) {
-  const Mark = code === null ? (sea ? Waves : CloudSun) : code >= 51 ? CloudRain : code <= 2 ? CloudSun : Cloud;
+  const Mark = code === null ? (sea ? Waves : CloudSun) : skyMark(code, skyAt);
   return (
     <Pressable
       onPress={onToggle}
@@ -266,8 +278,8 @@ function FoldedLine({ title, summary, code, sea, chip, open, onToggle }: {
   );
 }
 
-function WeatherMark({ code }: { code: number | null }) {
-  const Mark = code !== null && code >= 51 ? CloudRain : code !== null && code <= 2 ? CloudSun : Cloud;
+function WeatherMark({ code, at }: { code: number | null; at: SkyMoment }) {
+  const Mark = skyMark(code, at);
   return <View style={{ width: 54, height: 46, alignItems: 'center', justifyContent: 'center' }}><Mark size={42} color={code !== null && code <= 2 ? '#F4B522' : '#18B7C9'} strokeWidth={1.8} /></View>;
 }
 
