@@ -4,6 +4,7 @@ import { strict as assert } from 'node:assert';
 import { afterEach, describe, test } from 'node:test';
 import { createElement as h } from 'react';
 import { AREAS, changChangRoom, type ChangChangEvidence, type ChangChangKeepsake } from '@chivago/core';
+import { KEEPSAKE_PICTURES, ROOM_PICTURES } from '../src/screens/changchang/room-pictures.ts';
 import { ChangChangRoomScreen } from '../src/screens/changchang/ChangChangRoomScreen.tsx';
 import { Hero } from '../src/screens/home/hero.tsx';
 import { mount, mountScreen, offline, server } from './interact.ts';
@@ -24,6 +25,12 @@ const open = async (reply: unknown, went: string[] = []) => {
     onOpenFashion: () => went.push('fashion'), onOpenMascots: () => went.push('mascots'),
   }));
 };
+
+/** Every picture on the screen, in the order it is laid down. */
+const pictures = (ui: Awaited<ReturnType<typeof open>>): string[] => ui.root
+  .findAll((n) => typeof n.type !== 'string' && typeof n.props.source?.uri === 'string')
+  .map((n) => String(n.props.source.uri));
+const times = (all: string[], path: string) => all.filter((uri) => uri.endsWith(path)).length;
 
 describe('the room', () => {
   test('a new traveller sees an egg, why it is theirs, and an empty shelf that says so', async () => {
@@ -46,6 +53,30 @@ describe('the room', () => {
     assert.match(said, /Approved by ChivarGo team/);
     assert.match(said, /Measured by your phone/, 'a check-in must not read as if a person approved it');
     assert.match(said, /2 items/);
+    ui.unmount();
+  });
+
+  test('the room is furnished, and an empty shelf is empty', async () => {
+    const ui = await open(changChangRoom(none, []));
+    const seen = pictures(ui);
+    for (const part of ['sea', 'shell', 'near', 'front', 'nest', 'egg', 'rim'] as const) assert.equal(times(seen, ROOM_PICTURES[part]), 1, part);
+    for (const path of Object.values(KEEPSAKE_PICTURES)) assert.equal(times(seen, path), 0, `${path} was never earned`);
+    ui.unmount();
+  });
+
+  test('the shelf holds the newest nine, and the list under it holds them all', async () => {
+    const eleven = Array.from({ length: 11 }, (_, i) => ({ ...beach, id: `q-${i}`, on: `2026-12-${24 - i}`, kind: i < 9 ? 'plate' as const : 'bottle' as const }));
+    const ui = await open(changChangRoom({ ...none, visitDays: 1, questsVerified: 1 }, eleven));
+    const seen = pictures(ui);
+    assert.equal(times(seen, KEEPSAKE_PICTURES.plate), 18, 'nine on the shelf and nine in the list');
+    assert.equal(times(seen, KEEPSAKE_PICTURES.bottle), 2, 'only in the list');
+    assert.equal(times(seen, ROOM_PICTURES.egg), 0, 'it has hatched');
+    ui.unmount();
+  });
+
+  test('it says the items are models, and that the record is real', async () => {
+    const ui = await open(changChangRoom({ ...none, visitDays: 1 }, [beach]));
+    assert.match(ui.text(), /items are models made for this room.*real record/s);
     ui.unmount();
   });
 
