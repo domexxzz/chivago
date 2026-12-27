@@ -15,14 +15,14 @@
  * version of this product's best argument, and it was 240pt tall.
  *
  * THE WEATHER DID NOT LEAVE. It moved UP, to a mark in the bar
- * (`components/WeatherAction.tsx`), with a band across the page for the two
+ * (`components/WeatherAction.tsx`), with a notice on the picture for the two
  * states a mark is too small to carry: an official warning, and not knowing.
  * Read that file before touching either - the rule it keeps is the reason
  * this screen is allowed to be quiet on an ordinary day.
  *
  * The order now:
  *
- *   0. Anything that must not wait   the warning band, when there is one
+ *   0. Anything that must not wait   the notice on the picture, when there is one
  *   1. Order ahead                   only where a food court takes orders
  *                                    ahead (docs/65): on a campus, food first
  *   2. Taking part                   what to join with the people who live here
@@ -59,7 +59,7 @@
  * INDEPENDENT FAILURE. Each block loads on its own `useAsync`, so a dead
  * /places does not blank the screen — the places list says it could not load
  * and every door still works, while a dead /weather shows in the bar and the
- * band and nowhere else. A Home that white-screens because one endpoint
+ * notice and nowhere else. A Home that white-screens because one endpoint
  * failed is the worst screen in an app to lose, because it is the one someone
  * opens when they are lost.
  *
@@ -84,7 +84,8 @@ import { Community } from './home/community.tsx';
 import { Bus, Shore } from './home/sections.tsx';
 import { Places } from './home/places.tsx';
 import { TopCards } from './home/top-cards.tsx';
-import { WeatherBand, WeatherPill, WeatherSheet, useWeatherAction } from '../components/WeatherAction.tsx';
+import { WeatherPill, WeatherSheet, useWeatherAction } from '../components/WeatherAction.tsx';
+import { WeatherNotice } from '../components/WeatherNotice.tsx';
 
 /*
   Still exported from here, because this is where everything that tests
@@ -179,7 +180,7 @@ export function HomeScreen({
   const lifted = courts.length > 0 || fair !== null || campus !== undefined || directory !== undefined;
 
   /*
-    THE WEATHER, READ ONCE HERE. The mark in the bar and the band on the page
+    THE WEATHER, READ ONCE HERE. The mark in the bar and the notice on the page
     are two views of one answer; two reads would let the corner say "28°"
     while the page said the forecast could not be reached.
   */
@@ -216,14 +217,13 @@ export function HomeScreen({
         action={<WeatherPill state={weather} onOpen={openSky} />}
       />
       {/*
-        ABOVE THE HERO, not under it, and never behind the mark's press. A
-        warning, or the fact that nothing could be read, is the one thing on
-        this screen somebody may be about to board a boat on. It draws nothing
-        at all when the check ran and found nothing - which is most days, and
-        is what the move bought.
+        THE NOTICE LIES FIRST ON THE PICTURE, never behind the mark's press:
+        somebody may be about to board a boat on it. Most days it draws nothing.
       */}
-      <WeatherBand state={weather} onOpen={openSky} />
-      <Hero now={now} area={area} onOpenConcierge={onOpenConcierge} onOpenChangChang={onOpenChangChang} lifted={lifted} />
+      <Hero
+        now={now} area={area} onOpenConcierge={onOpenConcierge} onOpenChangChang={onOpenChangChang}
+        lifted={lifted} notice={<WeatherNotice state={weather} onOpen={openSky} />}
+      />
       {/*
         Order ahead, first thing under the header, in an area with a food court
         that takes orders ahead (docs/65): at noon on a campus, food is what a

@@ -20,7 +20,7 @@
  * NOTHING ON THE LADDER TAKES INFORMATION AWAY, it only moves it one tap off
  * the bar: the temperature is in the sheet the mark opens, the language is
  * spelled out in the list the pill opens, and both spoken labels are unchanged
- * at every width. The band under the bar still draws itself for a warning or a
+ * at every width. The notice under the bar still draws itself for a warning or a
  * reading that could not be taken, so nothing that changes what somebody does
  * next depends on the face being there.
  *
@@ -61,7 +61,7 @@ export const topBarGap = (width: number): number =>
  *
  * The first rung, because this face is the one thing in the row that is purely
  * a readout. `WeatherPill` already gave up the word "Alert" here for the same
- * budget, on the same reasoning: the band says it in full sentences and the
+ * budget, on the same reasoning: the notice says what it is and the
  * spoken label still opens with it.
  */
 export const topBarShowsMarkFace = (width: number): boolean =>

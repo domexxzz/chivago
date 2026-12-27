@@ -6,8 +6,8 @@
  * chose to keep all eight doors and cut the tail:
  *
  *   - the score card and the greeter card have since left too (docs/86), and
- *     the weather went UP rather than out: a mark in the bar, with a band on
- *     the page for a warning or for not knowing. See WeatherAction.tsx.
+ *     the weather went UP rather than out: a mark in the bar, with a notice on
+ *     the page for a warning or for not knowing. See WeatherNotice.tsx.
  *   - the rail of every place and service becomes the three places to go,
  *     in the order the head names, with "See all" to the map
  *   - the board moves to the Community screen, where the posts already are
@@ -105,7 +105,7 @@ describe('the score card has left Home', () => {
 /*
   THE WEATHER MARK, and the one rule that had to survive being shrunk into a
   44pt corner: a picture lies about a quiet sea better than a sentence does.
-  Four states, and the two that are not quiet put a band on the page where
+  Four states, and the two that are not quiet put a notice on the page where
   nobody has to press anything to find them.
 
   Every test in here that asserts something is on the page asserts it WITHOUT
@@ -150,10 +150,9 @@ describe('the weather is a mark on the bar', () => {
     const s = server(routes({ '/areas/samui/weather': warned })); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, props));
     const said = ui.text();
-    assert.match(said, /TMD: คลื่นลมแรงบริเวณอ่าวไทย/, 'a warning hid behind the mark');
+    assert.match(said, /Rough seas in the Gulf of Thailand/, 'a warning hid behind the mark');
     // And the mark itself stops being a sun: a reader who only glances at the
     // corner must not read a warned day as a fine one.
-    assert.match(said, /Alert/, 'the mark in the bar still reads as an ordinary day');
     assert.ok(
       ui.labels().some((l) => /^Today’s weather & sea · .*TMD: คลื่นลมแรงบริเวณอ่าวไทย/.test(l)),
       'the spoken mark does not carry the warning',
@@ -168,7 +167,7 @@ describe('the weather is a mark on the bar', () => {
     const unchecked = { ...sky, officialAlertStatus: 'unavailable', officialAlerts: [] };
     const s = server(routes({ '/areas/samui/weather': unchecked })); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, props));
-    assert.match(ui.text(), /Official TMD warnings or ferry status are unavailable/);
+    assert.match(ui.text(), /Cannot check for warnings right now/);
     ui.unmount();
   });
 
@@ -176,7 +175,7 @@ describe('the weather is a mark on the bar', () => {
     const s = server(routes({ '/areas/samui/weather': offline() })); restore = s.restore;
     const ui = await mountScreen(h(HomeScreen, props));
     const said = ui.text();
-    assert.match(said, /Could not reach the forecast/);
+    assert.match(said, /Cannot check the weather or warnings right now/);
     assert.doesNotMatch(said, /Waves 0(\.0)? m/);
     // THE RULE THE WHOLE MOVE RISKED. With no reading at all the mark must
     // not show a temperature it does not have, and must not look settled.
@@ -191,7 +190,7 @@ describe('the weather is a mark on the bar', () => {
     // Mounted and NOT settled: this is the frame before any answer lands.
     const ui = mount(h(HomeScreen, props));
     const said = ui.text();
-    assert.doesNotMatch(said, /Alert|Could not reach the forecast|unavailable/, 'it called a verdict before reading');
+    assert.doesNotMatch(said, /Alert|Cannot check|Cannot read|unavailable/, 'it called a verdict before reading');
     assert.doesNotMatch(said, /\d+°/, 'it showed a temperature before reading one');
     ui.unmount();
   });

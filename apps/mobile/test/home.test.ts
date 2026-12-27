@@ -360,7 +360,7 @@ describe('what Home says', () => {
       whether a number was measured or modelled - they board it on the
       warning, which is why that is the part that stayed on the page.
     */
-    assert.match(ui.text(), /TMD: คลื่นลมแรงบริเวณอ่าวไทย/, 'the warning hid behind the mark');
+    assert.match(ui.text(), /Rough seas in the Gulf of Thailand/, 'the warning hid behind the mark');
     await ui.press(/^Today’s weather & sea/);
     const said = ui.text();
     assert.match(said, /OBSERVED/, 'an instrument reading is not labelled as a forecast');
@@ -399,7 +399,7 @@ describe('what Home says', () => {
     const ui = await mountScreen(h(HomeScreen, props));
     const said = ui.text();
     assert.doesNotMatch(said, /Waves 0(\.0)? m/, 'a nought wave reads as a flat calm');
-    assert.match(said, /Could not reach the forecast/);
+    assert.match(said, /Cannot check the weather or warnings right now/);
     ui.unmount();
   });
 

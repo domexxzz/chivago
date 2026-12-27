@@ -26,6 +26,7 @@
  * to the layout numbers below).
  */
 
+import React from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { type Area, type AreaKey, greeterFor, greetingFor } from '@chivago/core';
@@ -61,11 +62,13 @@ const SHADE = 0.3;
 const SHADE_FADE = 48;
 
 export function Hero({
-  now, area, onOpenConcierge, onOpenChangChang, lifted = true,
+  now, area, onOpenConcierge, onOpenChangChang, notice, lifted = true,
 }: {
   now: Date; area: Area; onOpenConcierge: () => void;
   /** Opens the traveller's own ChangChang. Without it the guide is only a picture. */
   onOpenChangChang?: () => void;
+  /** What interrupts, laid on the picture before the words. It keeps its own distance from them. */
+  notice?: React.ReactNode;
   /** Whether anything below pulls itself up over the hero's bottom edge. */
   lifted?: boolean;
 }) {
@@ -74,6 +77,7 @@ export function Hero({
     <View style={{ position: 'relative', backgroundColor: color.brandDeep, minHeight: 260, paddingHorizontal: gutter, paddingTop: 26, paddingBottom: foot, overflow: 'hidden' }}>
       <TravelHeroBackdrop focalPoint="right" />
       <WordsShade foot={foot} />
+      {notice}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
         <View style={{ flex: 1 }}>
           <Text style={{ color: onFill.brandDeep, fontSize: 12, fontWeight: '500', letterSpacing: 1.8, textTransform: 'uppercase' }}>{t(greetingFor(now))}</Text>
