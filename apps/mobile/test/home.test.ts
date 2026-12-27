@@ -365,7 +365,7 @@ describe('what Home says', () => {
     const said = ui.text();
     assert.match(said, /OBSERVED/, 'an instrument reading is not labelled as a forecast');
     assert.match(said, /Humidity 81%/);
-    assert.match(said, /9\.7 kn · 225°/);
+    assert.match(said, /9\.7 kn Direction 225°/);
     assert.match(said, /TMD: คลื่นลมแรงบริเวณอ่าวไทย/);
     assert.match(said, /Land conditions are observed by TMD; waves remain model data/);
     assert.match(said, /Ko Sichang station \(WMO 48460\)/, 'the source station is not localised');
