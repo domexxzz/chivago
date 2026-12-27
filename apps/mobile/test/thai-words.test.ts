@@ -38,6 +38,10 @@ describe('a word the browser does not know', () => {
     assert.ok(wholeWords('สำหรับนักท่องเที่ยวและผู้ประกอบการ').includes(`ผู้${HOLD}ประกอบ${HOLD}การ`));
   });
 
+  test('names a date without parting the day from the rest of it', () => {
+    assert.ok(wholeWords('ส่วนวันที่และสถานที่').includes('วัน\u2060ที่'));
+  });
+
   test('is not taken for a shorter word it begins with', () => {
     // A break offered after "เควส" inside "เควสต์" would leave its last letter alone on a line.
     const breaks = (said: string) => wholeWords(said).replace(/\u2060/g, '').split('\u200b');
