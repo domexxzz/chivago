@@ -52,7 +52,7 @@ test('on the web the island asks its own origin, whatever the API base is', () =
   const page = dioramaPage('koh-sichang', '');
 
   assert.ok(
-    page.includes("'/islands/koh-sichang.glb'") || page.includes('/islands/koh-sichang.glb'),
+    page.includes("'/islands/koh-sichang-v2.land.glb'"),
     'the page must ask for the island',
   );
   assert.ok(
@@ -76,7 +76,7 @@ test('a native base is still absolute, because a WebView has no origin to be rel
     take this away.
   */
   const page = dioramaPage('koh-sichang', 'https://chivargo.com');
-  assert.ok(page.includes('https://chivargo.com/islands/koh-sichang.glb'));
+  assert.ok(page.includes('https://chivargo.com/islands/koh-sichang-v2.land.glb'));
   assert.ok(page.includes('https://chivargo.com/vendor/'));
 });
 

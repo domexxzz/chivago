@@ -39,6 +39,7 @@ import { Body } from './Type.tsx';
 import { coastalDriftExpired, coastalDriftExpiresIn } from './coastal-drift.ts';
 import { t } from '../i18n/locale.ts';
 import { toIsland } from './island-metres.ts';
+import { ISLAND_FETCH, ISLAND_MODEL, islandFiles } from './island-model.ts';
 import type { IslandPin, IslandQuestPin } from './island-pins.ts';
 
 export { metresPerDegree, toIsland } from './island-metres.ts';
@@ -52,10 +53,10 @@ export { metresPerDegree, toIsland } from './island-metres.ts';
  * has open, and the version in the filename lets it be cached for a year.
  *
  * GLTFLOADER IS GONE, which is another 107 KB. It reads a format this
- * repository also WRITES (`scripts/island-terrain.mjs`), and the file it has
- * to read is one mesh with two attributes and no indices. Thirty lines below
- * do it; the general-purpose loader was carrying animation, skinning,
- * cameras, materials and a dozen extensions for a file that has none.
+ * repository also WRITES (`scripts/island-blender/pack.py`), and forty lines
+ * of `island-model.ts` read that; the general-purpose loader was carrying
+ * animation, skinning, cameras, materials and a dozen extensions for a file
+ * that has none.
  */
 const VENDOR = '/vendor/three-0.170.0.min.js';
 
@@ -63,15 +64,16 @@ const VENDOR = '/vendor/three-0.170.0.min.js';
 export const CAMERA = {
   yaw: 8, yawRange: 35, pitch: 46, pitchMin: 24, pitchMax: 60,
   /*
-    HOW CLOSE A PERSON MAY COME. docs/76 asked for 1.2 km at the near end and
-    that is kept. The far end is not a number here: it is whatever distance
-    frames the whole island, measured from the model when it loads (6,872 m
-    for Ko Sichang, whose mesh is 2,871 by 5,976 m). There is nothing to see
+    HOW CLOSE A PERSON MAY COME. docs/76 asked for 1.2 km, when a building was
+    a box; now there are roofs and pavilions worth coming nearer for, and at
+    700 m the ground picture is about as large as it can be and stay a picture.
+    The far end is not a number here: it is whatever distance frames the whole
+    island, measured from the model when it loads. There is nothing to see
     further out than the whole island, and a second island of another size
     would need a different number, which is exactly the kind of number that
     goes stale in a constant.
   */
-  zoomMin: 1200,
+  zoomMin: 700,
 };
 
 /**
@@ -189,6 +191,7 @@ export interface IslandDioramaProps {
 export const pageBase = (os: string, apiBase: string): string => (os === 'web' ? '' : apiBase);
 
 export function dioramaPage(island: string, base: string): string {
+  const files = islandFiles(island, base);
   return `<!doctype html>
 <html><head>
 <meta charset="utf-8">
@@ -203,28 +206,29 @@ export function dioramaPage(island: string, base: string): string {
     A REAL BUTTON, 36 px to look at and 44 to press: the ring around it is part
     of the target, so a thumb that lands on the edge of a name still opens it.
   */
-  .lab{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;cursor:pointer;
-    box-sizing:border-box;height:36px;padding:0 13px;border:0;border-radius:999px;margin:0;
+  .lab{position:absolute;left:0;top:0;transform:translate(-50%,-100%);pointer-events:auto;cursor:pointer;
+    box-sizing:border-box;height:36px;padding:0 13px;border:0;border-radius:999px;margin:0;will-change:transform;
     background:#fff;color:#13242e;font:inherit;font-size:14px;font-weight:700;line-height:36px;
     box-shadow:0 2px 6px rgba(0,0,0,.28);white-space:nowrap;-webkit-tap-highlight-color:transparent}
   .lab::before{content:'';position:absolute;inset:-4px}
+  .lab.marked{box-shadow:0 0 0 3px ${color.gold},0 2px 6px rgba(0,0,0,.28)}
   .lab.on{background:${color.brandDeep};color:#fff;z-index:2}
   /*
-    LEADERS ARE SVG, not divs. A div leader can only be a vertical bar, which
-    is why the first version could only ever push names straight down - and on
-    an island whose places cluster, straight down marches them off the land.
-    A line can point anywhere, so the name can go wherever there is room.
+    A LEADER POINTS ANYWHERE. The first version was a vertical bar, so names
+    could only be pushed straight down - and on an island whose places cluster,
+    straight down marches them off the land. These are bars turned and
+    stretched by their transform; they were svg lines until the browser was
+    seen laying the page out again for every line in every frame of a drag.
     #leads sits BEFORE #labels, so each pill covers the end of its own line.
   */
-  /* Sized in words: an svg given only inset:0 stays 300x150, and every line below that was cut off. */
-  #leads{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-  #leads line{stroke:#fff;stroke-width:2.5}
+  #leads{position:absolute;inset:0;pointer-events:none}
+  .lead{position:absolute;left:0;top:-1.25px;width:100px;height:2.5px;background:#fff;transform-origin:0 50%;will-change:transform}
   /*
     THE DOT IS THE PLACE. The pill is only its name, and a name that has been
     nudged aside to stay readable no longer says where anything is. The dot
     never moves, the leader joins the two, and together they can be trusted.
   */
-  .dot{position:absolute;box-sizing:border-box;width:16px;height:16px;border-radius:999px;transform:translate(-50%,-50%);
+  .dot{position:absolute;left:0;top:0;will-change:transform;box-sizing:border-box;width:16px;height:16px;border-radius:999px;transform:translate(-50%,-50%);
     background:${color.brand};border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5);pointer-events:none}
   .dot.on{width:24px;height:24px;border-width:4px;background:${color.brandDeep};z-index:2}
   .dot.spot{width:12px;height:12px;border-width:2px}
@@ -237,6 +241,8 @@ export function dioramaPage(island: string, base: string): string {
   #rose svg{display:block}
   #scale{position:absolute;left:68px;bottom:calc(var(--bottom) + 12px);color:#fff;font-size:11px;font-weight:600;
     text-shadow:0 1px 3px rgba(0,0,0,.5)}
+  /* The coast, the roads and every building's outline are theirs, and the licence asks for this. */
+  #scale small{display:block;font-size:10px;font-weight:500;opacity:.85}
   #scale .bar{height:3px;background:#fff;border-radius:2px;margin-bottom:3px;
     box-shadow:0 1px 3px rgba(0,0,0,.4)}
   /*
@@ -257,7 +263,7 @@ export function dioramaPage(island: string, base: string): string {
     control's first line in half - which is only visible from outside the
     iframe, so the page could never have known.
   */
-  #drift{position:absolute;left:68px;bottom:calc(var(--bottom) + 40px);max-width:60%;border:0;cursor:pointer;
+  #drift{position:absolute;left:68px;bottom:calc(var(--bottom) + 56px);max-width:60%;border:0;cursor:pointer;
     border-radius:14px;padding:7px 11px;text-align:left;font:inherit;
     background:rgba(255,255,255,.92);box-shadow:0 2px 6px rgba(0,0,0,.2);
     color:#13242e;font-size:12px;font-weight:600;line-height:1.35;
@@ -279,7 +285,7 @@ export function dioramaPage(island: string, base: string): string {
     color:#fff;font-size:13px;text-align:center;padding:0 24px}
 </style>
 </head><body>
-<svg id="leads"></svg>
+<div id="leads"></div>
 <div id="labels"></div>
 <button id="drift" type="button" aria-pressed="false"></button>
 <div id="zoom">
@@ -294,7 +300,7 @@ export function dioramaPage(island: string, base: string): string {
   </g>
   <text x="23" y="11" text-anchor="middle" font-size="9" font-weight="700" fill="#13242e">N</text>
 </svg></div>
-<div id="scale"><div class="bar" style="width:60px"></div><span id="scaleText">—</span></div>
+<div id="scale"><div class="bar" style="width:60px"></div><span id="scaleText">—</span><small>© OpenStreetMap contributors</small></div>
 <div id="fail"></div>
 <script>
   /*
@@ -329,14 +335,17 @@ export function dioramaPage(island: string, base: string): string {
       window.__say({ type: 'error', why: 'the island did not start in 10 seconds' });
     }
   }, 10000);
+  /* And signal that gives out half way: a download can hang for minutes without failing. */
+  setTimeout(function () {
+    if (!window.__drawn) window.__say({ type: 'error', why: 'the island did not arrive in 30 seconds' });
+  }, 30000);
+  ${ISLAND_FETCH}
   window.__island = Promise.all([
-    fetch('${base}/islands/${island}.glb').then(function (r) {
-      if (!r.ok) throw new Error('glb ' + r.status);
-      return r.arrayBuffer();
-    }),
-    fetch('${base}/islands/${island}.anchors.json')
-      .then(function (r) { return r.ok ? r.json() : []; })
-      .catch(function () { return []; }),
+    window.__get('${files.land}').then(function (r) { return r.arrayBuffer(); }),
+    window.__get('${files.small}').then(function (r) { return r.blob(); }),
+    window.__get('${files.anchors}')
+      .then(function (r) { return r.json(); })
+      .catch(function () { window.__forget('${files.anchors}'); return []; }),
   ]);
 </script>
 <script type="module">
@@ -365,71 +374,20 @@ const fail = (why) => {
 };
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+/* As sharp as is worth drawing. While the island moves it may be less: see draw. */
+const SHARP = Math.min(2, window.devicePixelRatio || 1);
+renderer.setPixelRatio(SHARP);
 renderer.setSize(window.innerWidth, window.innerHeight);
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-/*
-  THE SKY IS NOT THE SEA. Both were the brand blue, the same flat value, so
-  NO BACKTICKS IN HERE: this whole program is a template literal in the
-  .tsx that builds it, and one in a comment ends the string early.
-  there was no horizon: the island sat on a single sheet of colour like a
-  sticker. The sky keeps the brand; the water is drawn below.
-*/
-scene.background = new THREE.Color('${color.brand}');
+/* NO BACKTICKS IN HERE: this whole program is a template literal in the
+   .tsx that builds it, and one in a comment ends the string early. */
+${ISLAND_MODEL}
+/* Past the far edge of the water, where a low camera can just see. */
+scene.background = new THREE.Color(HAZE);
 
-/* docs/76 §light: one warm sun, a cool sky, the sea bouncing up. */
-const az = 135 * Math.PI / 180, el = 48 * Math.PI / 180;
-const sun = new THREE.DirectionalLight(0xfff0d2, 2.0);
-sun.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(5000);
-scene.add(sun);
-scene.add(new THREE.HemisphereLight(0xa8c8e8, 0x3e8fc4, 1.05));
-
-/*
-  THE SEA IS NOT ONE COLOUR, and it was: a 60,000-unit plane of flat brand
-  blue under a background of the same flat brand blue, in an unlit material.
-  Real water round an island goes pale over the shelf and dark as it drops
-  away, and that shading is most of what tells an eye the island is IN
-  something rather than ON something.
-
-  Drawn on a canvas rather than fetched: this runs in a WebView with an
-  opaque origin (see the CORS note in public/_headers), the page already
-  costs 649 KB of island, and a radial gradient is four stops of arithmetic.
-  The island is about 6,000 units across on a 60,000-unit plane, so it
-  covers the middle tenth - which is why the pale water is spent inside the
-  first stop and the rest of the plane goes deep.
-
-  Unlit still, as it was: the gradient IS the shading, and letting
-  the sun fall on a flat plane as well would put a bright smear across one
-  half of it.
-*/
-const seaTexture = (() => {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  const grd = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, size / 2);
-  grd.addColorStop(0, '#2ba3d6');
-  grd.addColorStop(0.08, '${color.brand}');
-  grd.addColorStop(0.3, '#0a5b8c');
-  grd.addColorStop(1, '#063e63');
-  ctx.fillStyle = grd;
-  ctx.fillRect(0, 0, size, size);
-  const texture = new THREE.CanvasTexture(canvas);
-  if ('colorSpace' in texture) texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-})();
-
-const sea = new THREE.Mesh(
-  new THREE.PlaneGeometry(60000, 60000),
-  new THREE.MeshBasicMaterial({ map: seaTexture }),
-);
-sea.rotation.x = -Math.PI / 2;
-sea.position.y = -2;
-scene.add(sea);
-
-const camera = new THREE.PerspectiveCamera(32, window.innerWidth / window.innerHeight, 10, 80000);
+const camera = new THREE.PerspectiveCamera(32, window.innerWidth / window.innerHeight, 50, 80000);
 const target = new THREE.Vector3();
 /* The middle of the island, and what the app covers of this page. */
 const home = new THREE.Vector3();
@@ -523,15 +481,8 @@ function frameIsland() {
 }
 
 /* The ground under a point, read off the model rather than guessed. */
-const ray = new THREE.Raycaster();
-const DOWN = new THREE.Vector3(0, -1, 0);
+let groundAt = () => 0;
 let island = null;
-function groundAt(x, z, fallback = 0) {
-  if (!island) return fallback;
-  ray.set(new THREE.Vector3(x, 4000, z), DOWN);
-  const hit = ray.intersectObject(island, true)[0];
-  return hit ? hit.point.y : fallback;
-}
 
 /* Where the phone says it is: a post with a disc, so it reads from above. */
 const hereGroup = new THREE.Group();
@@ -543,38 +494,76 @@ const head = new THREE.Mesh(new THREE.SphereGeometry(14, 12, 10), hereColour);
 head.position.y = 100;
 const ring = new THREE.Mesh(
   new THREE.RingGeometry(26, 36, 24),
-  new THREE.MeshBasicMaterial({ color: 0x0077b6, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
+  new THREE.MeshBasicMaterial({ color: 0x0077b6, transparent: true, opacity: 0.8, side: THREE.DoubleSide }),
 );
 ring.rotation.x = -Math.PI / 2;
-ring.position.y = 3;
-hereGroup.add(post1, head, ring);
+ring.position.y = 9;
+/* White round the blue: over water and treetops the blue alone goes missing. */
+const rim = new THREE.Mesh(
+  new THREE.RingGeometry(36, 42, 24),
+  new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }),
+);
+rim.rotation.x = -Math.PI / 2;
+rim.position.y = 9;
+hereGroup.add(post1, head, ring, rim);
 scene.add(hereGroup);
 
-/* The route, as a ribbon just above the ground it follows. */
+/*
+  THE ROUTE, as a ribbon laid along the ground it follows. A road here climbs
+  behind hills and under trees, and a line that vanishes there is no use to
+  somebody following it, so what the land hides is still drawn, faintly.
+*/
 let routeMesh = null;
-function drawRoute(points) {
-  if (routeMesh) { scene.remove(routeMesh); routeMesh.geometry.dispose(); routeMesh = null; }
-  if (!points || points.length < 2) return;
-  const half = 9;
-  const pos = [];
-  for (let i = 0; i + 1 < points.length; i += 1) {
-    const a = points[i], b = points[i + 1];
-    const ay = groundAt(a[0], a[1]) + 6, by = groundAt(b[0], b[1]) + 6;
-    const dx = b[0] - a[0], dz = b[1] - a[1];
-    const len = Math.hypot(dx, dz) || 1;
+/* Short enough steps that the ribbon follows a slope instead of cutting through it. */
+const STEP = 14;
+function alongGround(points) {
+  const out = [];
+  points.forEach((b, i) => {
+    const a = points[i - 1];
+    const n = a ? Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / STEP)) : 1;
+    for (let k = a ? 1 : 0; k <= (a ? n : 0); k += 1) {
+      const t = k / n, x = a ? a[0] + (b[0] - a[0]) * t : b[0], z = a ? a[1] + (b[1] - a[1]) * t : b[1];
+      out.push([x, groundAt(x, z) + 8, z]);
+    }
+  });
+  return out;
+}
+function ribbon(line, half) {
+  const pos = [], index = [];
+  line.forEach((p, i) => {
+    const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)];
+    const dx = b[0] - a[0], dz = b[2] - a[2], len = Math.hypot(dx, dz) || 1;
     const nx = (-dz / len) * half, nz = (dx / len) * half;
-    const p1 = [a[0] - nx, ay, a[1] - nz], p2 = [b[0] - nx, by, b[1] - nz];
-    const p3 = [b[0] + nx, by, b[1] + nz], p4 = [a[0] + nx, ay, a[1] + nz];
-    pos.push(...p1, ...p2, ...p3, ...p1, ...p3, ...p4);
-  }
+    pos.push(p[0] - nx, p[1], p[2] - nz, p[0] + nx, p[1], p[2] + nz);
+    if (i) index.push(i * 2 - 2, i * 2, i * 2 + 1, i * 2 - 2, i * 2 + 1, i * 2 - 1);
+  });
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.computeVertexNormals();
-  routeMesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-    color: 0xf26430, side: THREE.DoubleSide, transparent: true, opacity: 0.95,
-  }));
+  geo.setIndex(index);
+  return geo;
+}
+function drawRoute(points) {
+  if (routeMesh) { scene.remove(routeMesh); routeMesh.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); routeMesh = null; }
+  if (!points || points.length < 2) return;
+  const line = alongGround(points);
+  const paint = (half, colour, opacity, hidden, order) => {
+    const mesh = new THREE.Mesh(ribbon(line, half), new THREE.MeshBasicMaterial({
+      color: colour, side: THREE.DoubleSide, transparent: true, opacity, depthWrite: false, depthTest: !hidden,
+    }));
+    mesh.renderOrder = order;
+    return mesh;
+  };
+  /* A road's width close to; twice that from afar, where a road's width is a hair. */
+  const [close, afar] = [8, 17].map((half) => {
+    const group = new THREE.Group();
+    group.add(paint(half, 0xf26430, 0.4, true, 1), paint(half * 1.5, 0xffffff, 0.95, false, 2), paint(half, 0xf26430, 1, false, 3));
+    return group;
+  });
+  routeMesh = new THREE.Group();
+  routeMesh.add(close, afar);
   scene.add(routeMesh);
 }
+const AFAR = 2600;
 
 /*
   WHERE THINGS ADRIFT WOULD COME ASHORE FIRST - and nothing more than that.
@@ -658,6 +647,8 @@ let pins = [];
 let chosen = null;
 /* How many names the whole island carries. Closer in, as many as fit. */
 const NAMES_FROM_AFAR = 8;
+/* Everything on the page that belongs to one name. */
+const partsOf = (a) => [a.el, a.lead, a.dot, ...a.spots.map((q) => q.dot)];
 const labels = document.getElementById('labels');
 const leads = document.getElementById('leads');
 const needle = document.getElementById('needle');
@@ -673,8 +664,9 @@ function updateScale() {
   const steps = [50, 100, 200, 500, 1000];
   let metres = steps[0];
   for (const s of steps) if ((pxPer100 / 100) * s < 120) metres = s;
-  scaleBar.style.width = Math.round((pxPer100 / 100) * metres) + 'px';
-  scaleText.textContent = metres >= 1000 ? (metres / 1000) + ' km' : metres + ' m';
+  const width = Math.round((pxPer100 / 100) * metres) + 'px', text = metres >= 1000 ? (metres / 1000) + ' km' : metres + ' m';
+  if (scaleBar.style.width !== width) scaleBar.style.width = width;
+  if (scaleText.textContent !== text) scaleText.textContent = text;
 }
 
 /* Towards the tapped name, a little each frame; at once for anyone who asked for no motion. */
@@ -693,9 +685,55 @@ function fly() {
   whole.hidden = isWhole();
 }
 
-function draw() {
+/*
+  DRAWN WHEN SOMETHING CHANGED, and not otherwise. It was drawn sixty times a
+  second for as long as the page was open, with nobody touching it: that is a
+  warm phone and a flat battery on an island with few sockets. Whatever can
+  change the picture asks for one, and a flight asks for the next itself.
+*/
+let asked = false;
+function ask() {
+  if (asked || !island) return;
+  asked = true;
+  requestAnimationFrame(draw);
+}
+/*
+  SMOOTH FIRST, SHARP A MOMENT LATER. A phone that cannot keep up while the
+  island moves is given fewer pixels to fill until it stops, and then one
+  frame at full sharpness. Nobody reads a name in the middle of a turn.
+*/
+let moving = SHARP, sharp = SHARP, late = 0, fine = 0, patience = 120, rest = 0;
+function sharpen(to) {
+  if (to === sharp) return;
+  sharp = to;
+  renderer.setPixelRatio(to);
+}
+/*
+  LATE is how long the screen took to be ready again after a picture, never how
+  long since the last one: a slow finger asks seldom, and that is not a slow
+  phone. 40 ms leaves alone a phone that saves its battery by drawing thirty a
+  second; a whole second is a page that was put away and brought back.
+*/
+function pace(gap) {
+  if (gap > 1000) return;
+  if (gap > 40) { late += 1; fine = 0; } else { fine += 1; late = Math.max(0, late - 1); }
+  if (late > 8 && moving > 1) { moving = Math.max(1, moving - 0.5); late = 0; patience *= 2; }
+  if (fine > patience && moving < SHARP) { moving = Math.min(SHARP, moving + 0.5); fine = 0; }
+}
+function draw(now) {
+  asked = false;
+  requestAnimationFrame((next) => pace(next - now));
+  sharpen(moving);
+  clearTimeout(rest);
+  if (moving < SHARP) rest = setTimeout(() => { sharpen(SHARP); paint(); }, 220);
   fly();
+  paint();
+  if (flight) ask();
+}
+
+function paint() {
   place();
+  if (routeMesh) routeMesh.children.forEach((group, i) => { group.visible = (i === 1) === (distance > AFAR); });
   renderer.render(scene, camera);
   needle.setAttribute('transform', 'translate(23,23) rotate(' + (-yaw) + ')');
   updateScale();
@@ -722,9 +760,7 @@ function draw() {
     HIDDEN WITH visibility, NOT display. A display:none element measures 0
     wide, and the spacing below needs every pill's real width.
   */
-  for (const a of pins) {
-    for (const e of [a.el, a.lead, a.dot, ...a.spots.map((q) => q.dot)]) e.style.visibility = 'hidden';
-  }
+  const seen = new Set();
 
   const placed = [];
   const H = 36;
@@ -742,10 +778,14 @@ function draw() {
     ];
   };
   for (const s of shown) {
-    const w = s.a.el.offsetWidth || 110;
+    /* Measured once: asking in every frame makes the browser lay the page out in every frame. */
+    if (!s.a.width) s.a.width = s.a.el.offsetWidth;
+    const w = s.a.width || 110;
     const fits = (spot) => {
       const cx = s.x + spot[0], cy = s.y + spot[1];
       if (cx - w / 2 < 6 || cx + w / 2 > window.innerWidth - 6 || cy - H < top || cy > foot) return false;
+      /* The zoom buttons, and the scale with its credit beside them, keep their corner. */
+      if ((cx - w / 2 < 62 && cy > foot - 156) || (cx - w / 2 < 214 && cy > foot - 46)) return false;
       if (placed.some((q) => Math.abs(q.x - cx) < (q.w + w) / 2 + 8 && Math.abs(q.y - cy) < H + 8)) return false;
       /* A name may cover sea or hillside. It may not cover another name's place. */
       return !shown.some((q) => Math.abs(q.x - cx) < w / 2 + 9 && q.y > cy - H - 9 && q.y < cy + 9);
@@ -761,18 +801,27 @@ function draw() {
     if (!spot) continue;
     const x = s.x + spot[0], y = s.y + spot[1];
     placed.push({ x, y, w });
-    const put = (e, px, py) => { e.style.visibility = 'visible'; e.style.left = px + 'px'; e.style.top = py + 'px'; };
+    const put = (e, px, py) => { seen.add(e); e.style.transform = 'translate(' + px + 'px,' + py + 'px) translate(-50%,' + (e === s.a.el ? '-100%)' : '-50%)'); };
     put(s.a.dot, s.x, s.y);
     put(s.a.el, x, y);
     for (const q of s.a.spots) { const p = at(q.world); if (visible(p)) put(q.dot, p.x, p.y); }
-    s.a.lead.style.visibility = 'visible';
-    s.a.lead.setAttribute('x1', s.x);
-    s.a.lead.setAttribute('y1', s.y);
-    s.a.lead.setAttribute('x2', x);
-    s.a.lead.setAttribute('y2', y - H / 2);
+    seen.add(s.a.lead);
+    const across = x - s.x, down = y - H / 2 - s.y;
+    s.a.lead.style.transform = 'translate(' + s.x + 'px,' + s.y + 'px) rotate(' + Math.atan2(down, across) + 'rad) scaleX(' + Math.hypot(across, down) / 100 + ')';
   }
-  requestAnimationFrame(draw);
+  /* Told only when it changes: hiding everything and showing it again made the browser redo every name in every frame. */
+  for (const a of pins) for (const e of partsOf(a)) {
+    const now = seen.has(e) ? 'visible' : 'hidden';
+    if (e.style.visibility !== now) e.style.visibility = now;
+  }
 }
+
+/* Every way a person or the app can change the picture arrives as one of these. */
+for (const what of ['pointerdown', 'pointerup', 'pointercancel', 'wheel', 'click', 'message', 'resize']) window.addEventListener(what, ask);
+window.addEventListener('pointermove', () => { if (touching.size) ask(); });
+document.addEventListener('visibilitychange', ask);
+/* A phone takes the graphics chip away from a page in the background, and gives it back empty. */
+renderer.domElement.addEventListener('webglcontextrestored', ask);
 
 let dragging = null;
 /* Movement under this many pixels is a tap, not a drag. */
@@ -934,7 +983,7 @@ window.__chivago = {
   setPins(list, kind) {
     pending.pins = { list, kind };
     if (!island) return;
-    for (const a of pins) for (const e of [a.el, a.lead, a.dot, ...a.spots.map((q) => q.dot)]) e.remove();
+    for (const a of pins) for (const e of partsOf(a)) e.remove();
     document.body.classList.toggle('quests', kind === 'quests');
     const addDot = (extra) => {
       const dot = document.createElement('div');
@@ -942,14 +991,15 @@ window.__chivago = {
       labels.appendChild(dot);
       return dot;
     };
-    const standing = (x, z) => new THREE.Vector3(x, Math.max(groundAt(x, z), 0) + 40, z);
+    const standing = (x, z) => new THREE.Vector3(x, Math.max(groundAt(x, z), 0) + 14, z);
     pins = list.map((p) => {
       const el = document.createElement('button');
       el.type = 'button';
-      el.className = 'lab';
+      el.className = p.marked ? 'lab marked' : 'lab';
       el.textContent = p.name;
       el.addEventListener('click', () => post({ type: 'select', id: p.id }));
-      const lead = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      const lead = document.createElement('div');
+      lead.className = 'lead';
       leads.appendChild(lead);
       const spots = p.spots && p.spots.length > 1
         ? p.spots.map((q) => ({ world: standing(q[0], q[1]), dot: addDot(' spot') })) : [];
@@ -991,78 +1041,62 @@ window.addEventListener('message', (e) => {
   if (m.type === 'drift') window.__chivago.setDrift(m.segments, m.max, m.title, m.note);
 });
 
-/*
-  The whole of the glTF this page needs to understand.
-
-  One mesh, POSITION and COLOR_0, no indices - because that is what
-  scripts/island-terrain.mjs writes it. A file that fails these expectations
-  should throw here rather than be half-read.
-*/
-function parseIsland(buf) {
-  const dv = new DataView(buf);
-  if (dv.getUint32(0, true) !== 0x46546c67) throw new Error('not a glb');
-  const jsonLength = dv.getUint32(12, true);
-  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jsonLength)));
-  const binStart = 20 + jsonLength + 8;
-  const primitive = json.meshes[0].primitives[0];
-  const read = (name) => {
-    const accessor = json.accessors[primitive.attributes[name]];
-    const view = json.bufferViews[accessor.bufferView];
-    const offset = binStart + (view.byteOffset || 0);
-    const items = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[accessor.type];
-    const count = accessor.count * items;
-    if (accessor.componentType === 5126) {
-      return new THREE.BufferAttribute(new Float32Array(buf, offset, count), items);
-    }
-    if (accessor.componentType === 5121) {
-      return new THREE.BufferAttribute(new Uint8Array(buf, offset, count), items, Boolean(accessor.normalized));
-    }
-    throw new Error('componentType ' + accessor.componentType);
-  };
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', read('POSITION'));
-  if (primitive.attributes.COLOR_0 !== undefined) geometry.setAttribute('color', read('COLOR_0'));
-  /*
-    Recomputed rather than shipped: the mesh is unindexed, so this returns
-    exactly the flat normals that used to be in the file - 451 KB of them.
-  */
-  geometry.computeVertexNormals();
-  return new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+/* The buildings, then the sharp picture: each arrives on an island that is already there, and may fail alone. */
+async function addTheRest(land, sea, picture) {
+  try {
+    const { meshes } = readGlb(await (await window.__get('${files.things}')).arrayBuffer());
+    scene.add(...meshes);
+    tick('things');
+    ask();
+  } catch (e) { window.__forget('${files.things}'); tick('no things: ' + e.message); }
+  if (!roomForMore()) return;
+  try {
+    const sharper = await readPicture(await (await window.__get('${files.full}')).blob());
+    const old = land.material.map;
+    land.material.map = sharper;
+    sea.material.uniforms.map.value = sharper;
+    old.dispose();
+    tick('full');
+    ask();
+  } catch (e) { window.__forget('${files.full}'); tick('no full: ' + e.message); }
 }
 
 /* Started before this module was even fetched. */
 window.__started = true;
 tick('three');
-window.__island.then(([bin, list]) => new Promise((resolve) => {
+window.__island.then(async ([bin, blob, list]) => {
   tick('island');
-  {
-    const mesh = parseIsland(bin);
-    scene.add(mesh);
-    island = mesh;
-    const gltf = { scene: mesh };
+  const { meshes: [land], picture, deep, outline: points } = readGlb(bin);
+  const texture = await readPicture(blob);
+  layPicture(land, picture);
+  land.material.map = texture;
+  const sea = makeSea(texture, picture, deep);
+  scene.add(land, sea);
+  groundAt = heightTable(land, picture);
+  island = land;
 
-    box.setFromObject(gltf.scene);
-    box.getCenter(home);
-    target.copy(home);
-    /* A couple of thousand of its corners are outline enough to frame it by; fewer missed the southern tip. */
-    const corners = mesh.geometry.getAttribute('position');
-    const step = Math.max(1, Math.floor(corners.count / 2400));
-    for (let i = 0; i < corners.count; i += step) outline.push(new THREE.Vector3().fromBufferAttribute(corners, i));
-    distance = far;
-    frameIsland();
-    for (const a of list) built.set(a.id, new THREE.Vector3(a.x, a.y + 40, a.z));
-    /* Anything that arrived while the island was still loading. */
-    if (pending.here) window.__chivago.setHere(pending.here[0], pending.here[1]);
-    if (pending.route) window.__chivago.setRoute(pending.route);
-    if (pending.pins) window.__chivago.setPins(pending.pins.list, pending.pins.kind);
-    if (pending.drift) window.__chivago.setDrift(pending.drift.segments, pending.drift.max, pending.drift.title, pending.drift.note);
-    tick('built');
-    post({ type: 'ready', labels: list.length });
-    draw();
-    requestAnimationFrame(() => tick('drawn'));
-    resolve();
-  }
-})).catch((e) => fail(String(e && e.message ? e.message : e)));
+  /* What the whole-island view must hold, worked out when the model was made. */
+  outline = points.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
+  box.setFromPoints(outline);
+  box.getCenter(home);
+  target.copy(home);
+  distance = far;
+  frameIsland();
+  for (const a of list) built.set(a.id, new THREE.Vector3(a.x, a.y + 6, a.z));
+  /* Anything that arrived while the island was still loading. */
+  if (pending.here) window.__chivago.setHere(pending.here[0], pending.here[1]);
+  if (pending.route) window.__chivago.setRoute(pending.route);
+  if (pending.pins) window.__chivago.setPins(pending.pins.list, pending.pins.kind);
+  if (pending.drift) window.__chivago.setDrift(pending.drift.segments, pending.drift.max, pending.drift.title, pending.drift.note);
+  tick('built');
+  post({ type: 'ready', labels: list.length });
+  ask();
+  requestAnimationFrame(() => requestAnimationFrame(() => { window.__drawn = true; tick('drawn'); addTheRest(land, sea, picture); }));
+}).catch((e) => {
+  window.__forget('${files.land}');
+  window.__forget('${files.small}');
+  fail(String(e && e.message ? e.message : e));
+});
 </script>
 </body></html>`;
 }

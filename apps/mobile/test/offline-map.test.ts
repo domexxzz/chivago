@@ -195,6 +195,18 @@ describe('keeping the island, from a browser', () => {
     } finally { ui.unmount(); }
   });
 
+  test('NOR IS THE FLAT PHOTOGRAPH, which has no download to start', async () => {
+    // Ko Sichang opens on it. Pressed there, the button span for ever: the
+    // handle it calls belongs to the 3D road map, which was not on the screen.
+    __setAreaForTests('koh-sichang');
+    const s = server(routes()); restore = s.restore;
+    const ui = await mountScreen(h(MapScreen, mapProps));
+    try {
+      await ui.press(expand);
+      assert.ok(!ui.labels().some((label) => keepIsland.test(label)));
+    } finally { ui.unmount(); }
+  });
+
   test('ZOOM STAYS OFF THE WEB, where MapLibre draws its own', async () => {
     // The stack now renders on both platforms, so this is what stops the
     // move from quietly bringing the native-only buttons along with it.

@@ -147,13 +147,27 @@ describe('the Map tab opens on the map', () => {
     ui.unmount();
   });
 
-  test('the road map is one menu away, can be panned, and carries no quests', async () => {
+  test('MAP 3D IS THE ISLAND MADE IN BLENDER, with places on it and no quest', async () => {
     const ui = await open('koh-sichang');
     // Two presses: the styles live behind one menu now.
     await ui.press(/^Map style/);
-    await ui.press('Road map, three-dimensional');
+    await ui.press('The island in three dimensions');
+    assert.equal(island(ui).length, 1, 'the 3D map is still the tilted road map');
+    assert.equal(island(ui)[0]?.kind, 'places');
+    assert.equal(roads(ui).length, 0);
+    ui.unmount();
+  });
+
+  test('a 3D island that cannot be drawn gives way to the road map, which can be panned and carries no quests', async () => {
+    const ui = await open('koh-sichang');
+    await chooseMapStyle(ui, 'map');
+    await act(async () => { island(ui)[0]!.onFail(); });
+    assert.equal(island(ui).length, 0);
     assert.equal(roads(ui)[0]?.interactive, true, 'the tab map cannot be panned');
     assert.deepEqual(roads(ui)[0]?.quests, []);
+    // One slow minute is not the whole visit: asking for 3D again tries again.
+    await chooseMapStyle(ui, 'map');
+    assert.equal(island(ui).length, 1);
     ui.unmount();
   });
 
@@ -161,8 +175,9 @@ describe('the Map tab opens on the map', () => {
     type Flat = { satellite2D?: boolean; quests: { id: string }[]; shops: { id: string }[] };
     const flat = (ui: Awaited<ReturnType<typeof open>>) => roads(ui)[0] as unknown as Flat;
     const ui = await open('koh-sichang');
-    await ui.press(/^Map style/);
-    await ui.press('Road map, three-dimensional');
+    // The 3D road map, which is what stands in when the island cannot be drawn.
+    await chooseMapStyle(ui, 'map');
+    await act(async () => { island(ui)[0]!.onFail(); });
     const bins3d = flat(ui).shops.length;
     await ui.press(/^Map style/);
     await ui.press('Road map, flat, over satellite imagery');

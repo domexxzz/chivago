@@ -59,7 +59,7 @@ const STYLES = [
     value: 'map' as const,
     Icon: Rotate3d,
     label: { en: 'Map 3D', th: 'แผนที่ 3D', zh: '3D 地图' },
-    spoken: { en: 'Road map, three-dimensional', th: 'แผนที่ถนนแบบสามมิติ', zh: '三维道路地图' },
+    spoken: { en: 'The island in three dimensions', th: 'แผนที่เกาะแบบสามมิติ', zh: '三维岛屿地图' },
   },
   {
     value: 'map2d' as const,

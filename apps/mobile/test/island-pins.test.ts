@@ -12,7 +12,7 @@ import { afterEach, describe, test } from 'node:test';
 
 import { SEED_PLACES } from '@chivago/core';
 
-import { islandPlacePins, islandQuestPins } from '../src/components/island-pins.ts';
+import { islandPlacePins, islandQuestPins, islandShopPin } from '../src/components/island-pins.ts';
 import { dioramaPage } from '../src/components/IslandDiorama.tsx';
 import { setLocale } from '../src/i18n/locale.ts';
 
@@ -53,6 +53,20 @@ describe('places on the island', () => {
     }
   });
 
+  test('what the concierge marked is named first and says so', () => {
+    const pins = islandPlacePins([pier, unknown], 'koh-sichang', new Set(['new-place']));
+    assert.deepEqual(pins.map((p) => [p.id, p.marked ?? false]), [['new-place', true], ['sc-pier', false]]);
+  });
+
+  test('a shop somebody picked stands on the island too, unless nobody knows where it is', () => {
+    const shop = { id: 's1', name: 'Noodle shop', lat: 13.16, lng: 100.81 };
+    const pin = islandShopPin(shop, 'koh-sichang');
+    assert.equal(pin?.name, 'Noodle shop');
+    assert.ok(Number.isFinite(pin!.x) && Number.isFinite(pin!.z));
+    assert.equal(islandShopPin({ ...shop, lat: null, lng: null }, 'koh-sichang'), null);
+    assert.equal(islandShopPin(null, 'koh-sichang'), null);
+  });
+
   test('an island with no drawing gets no pins', () => {
     assert.deepEqual(islandPlacePins([pier], 'nowhere'), []);
   });
@@ -91,8 +105,10 @@ describe('the island page', () => {
   });
 
   test('the line from a name to its dot is drawn over the whole screen', () => {
-    // An svg with only inset:0 is 300x150: every line further down was cut off.
-    assert.match(page, /#leads\{[^}]*width:100%;height:100%/);
+    // Turned and stretched by transform alone, so no line has a box it can be cut off by.
+    assert.match(page, /#leads\{position:absolute;inset:0/);
+    assert.match(page, /rotate\(' \+ Math\.atan2/);
+    assert.doesNotMatch(page, /<svg id="leads"/);
   });
 
   test('its controls stay clear of the bar above and the sheet below', () => {
