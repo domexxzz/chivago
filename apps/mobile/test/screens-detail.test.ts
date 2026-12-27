@@ -1291,6 +1291,30 @@ describe('onboarding, three steps and out', () => {
     ui.unmount();
   });
 
+  test('the last step asks what matters, and promises no service and no alert', async () => {
+    // It offered fraud checks, a live location for the family, language help
+    // and alerts. The answers only weigh how places are ranked and what a day
+    // plan avoids; nothing here checks, shares, interprets or sends anything.
+    try {
+      for (const [locale, go, asks, promises] of [
+        ['en', 'Continue', /What matters to you when we rank places\?/, /alerts?|warnings?|checks?|scam|fraud|live location|watch for you|↔/i],
+        ['th', 'ต่อไป', /เวลาจัดอันดับสถานที่ คุณให้ความสำคัญกับอะไร/, /แจ้งเตือน|ตรวจสอบ|หลอกลวง|แชร์ตำแหน่ง|ให้เราดูแล|ช่วยเหลือด้านภาษา/],
+        ['zh', '继续', /我们为地点排序时，你看重什么？/, /提醒|核查|诈骗|共享|协助|留意/],
+      ] as const) {
+        __setLocaleForTests(locale);
+        const ui = await mountScreen(h(OnboardingScreen, { onFinish: noop }));
+        await ui.pressText(go);
+        await ui.pressText(go);
+        const said = ui.text().replace(/[\u200b\u2060]/g, '');
+        assert.match(said, asks, locale);
+        assert.doesNotMatch(said, promises, locale);
+        ui.unmount();
+      }
+    } finally {
+      __setLocaleForTests('en');
+    }
+  });
+
   test('walking all three steps hands back exactly what was picked', async () => {
     let answers: unknown = null;
     const ui = await mountScreen(h(OnboardingScreen, {
@@ -1306,7 +1330,7 @@ describe('onboarding, three steps and out', () => {
     await ui.pressText('Continue');
 
     assert.match(ui.text(), /Step 3 of 3/);
-    await ui.press(/^Air quality alerts/);
+    await ui.press(/^Clean air/);
     await ui.pressText('Enter ChivarGo');
 
     assert.deepEqual(answers, {

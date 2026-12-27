@@ -126,7 +126,7 @@ export const strings = {
     enterCta: t('Enter ChivarGo', 'เข้าสู่ ChivarGo', '进入 ChivarGo'),
     q1: t('What are you here for?', 'คุณมาเพื่ออะไร', '你此行的目的是什么？'),
     q2: t('How active are your days?', 'ระดับกิจกรรมต่อวัน', '你每天的活动量如何？'),
-    q3: t('What should we watch for you?', 'ให้เราดูแลเรื่องอะไร', '希望我们为你留意什么？'),
+    q3: t('What matters to you when we rank places?', 'เวลาจัดอันดับสถานที่ คุณให้ความสำคัญกับอะไร', '我们为地点排序时，你看重什么？'),
     purposes: {
       wellness: t('Wellness & spa', 'สุขภาพและสปา', '养生与水疗'),
       nature: t('Nature & green space', 'ธรรมชาติและพื้นที่สีเขียว', '自然与绿地'),
@@ -139,12 +139,20 @@ export const strings = {
       moderate: t('Moderate — 3 to 8 km', 'ปานกลาง 3–8 กม.', '适中 — 3 至 8 km'),
       full: t('Full days — 8 km+', 'เต็มวัน 8 กม. ขึ้นไป', '整日 — 8 km 以上'),
     },
+    /**
+     * What each answer does, and no more: a weight in the Healthy Score
+     * (`WATCH_DELTAS`), and for air and crowds what a day plan avoids. The keys
+     * are older than the words. `scam` and `location` both weigh how safe a
+     * place is; nothing here checks a payment, shares a position or sends an
+     * alert, which is what they used to be called. `language` weighs nothing
+     * yet: it is only kept with the answers.
+     */
     watch: {
-      air: t('Air quality alerts', 'แจ้งเตือนคุณภาพอากาศ', '空气质量提醒'),
-      crowd: t('Crowd warnings', 'แจ้งเตือนความหนาแน่น', '人流拥挤提醒'),
-      scam: t('Scam & fraud checks', 'ตรวจสอบการหลอกลวง', '诈骗与欺诈核查'),
-      location: t('Live location with family', 'แชร์ตำแหน่งกับครอบครัว', '与家人共享实时位置'),
-      language: t('Thai↔English help', 'ช่วยเหลือด้านภาษา', '泰英语言协助'),
+      air: t('Clean air', 'อากาศสะอาด', '空气清新'),
+      crowd: t('Fewer people', 'คนไม่เยอะ', '人少一些'),
+      scam: t('A safe area', 'ย่านที่ปลอดภัย', '治安好的地方'),
+      location: t('Safe for the family', 'ปลอดภัยสำหรับครอบครัว', '适合家人的安全地点'),
+      language: t('Easy without Thai', 'เที่ยวได้แม้พูดไทยไม่ได้', '不会泰语也方便'),
     },
     /**
      * PDPA notice. Thailand's PDPA requires informed, specific, logged consent
