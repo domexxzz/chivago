@@ -200,7 +200,7 @@ const matchesKeyword = (text: string, value: string): boolean => {
   let pattern = boundaryCache.get(value);
   if (!pattern) {
     const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    pattern = new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, 'i');
+    pattern = new RegExp(`(?:^|[^a-z0-9])${escaped}(?![a-z0-9])`, 'i');
     boundaryCache.set(value, pattern);
   }
   if (pattern.test(text)) return true;

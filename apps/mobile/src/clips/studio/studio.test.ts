@@ -5,7 +5,7 @@ import { EFFECTS, PLAIN, WARP_NUMBER, effectAt } from './effects.ts';
 import { LAYOUTS, LAYOUT_KEYS, PHOTO_SIZE, ROWS, cellPixels, coverCrop, planPage } from './frame.ts';
 import { EMPTY_METER, MODES, after, readMeter, runMeter, stopMeter } from './modes.ts';
 import { scrolled } from './prompter.ts';
-import { PAPERS, fitCard, inLines } from './text-card.ts';
+import { PAPERS, fitCard, inLines, pieces } from './text-card.ts';
 import { TUNES, TUNE_RATE, playTune } from './tunes.ts';
 
 describe('what the camera shows', () => {
@@ -125,6 +125,20 @@ describe('a card of words', () => {
   test('a word wider than the card is broken, and a blank line is kept', () => {
     assert.deepEqual(inLines('aaaaaaaa', (line) => wide(line), 24), ['aaaa', 'aaaa']);
     assert.deepEqual(inLines('one\n\ntwo', (line) => wide(line), 90), ['one', '', 'two']);
+  });
+
+  test('a browser that cannot find words breaks at spaces, and loses none of them', () => {
+    const Segmenter = Object.getOwnPropertyDescriptor(Intl, 'Segmenter')!;
+    Object.defineProperty(Intl, 'Segmenter', { ...Segmenter, value: undefined });
+    try {
+      assert.deepEqual(pieces('one two'), ['one ', 'two']);
+      assert.deepEqual(pieces('one  two '), ['one ', ' ', 'two ']);
+      assert.deepEqual(pieces(' one'), [' ', 'one']);
+      assert.deepEqual(pieces('ทะเลสวย มาก'), ['ทะเลสวย ', 'มาก']);
+      assert.deepEqual(pieces(''), ['']);
+    } finally {
+      Object.defineProperty(Intl, 'Segmenter', Segmenter);
+    }
   });
 
   test('a few words are large, and many are made small enough to fit', () => {

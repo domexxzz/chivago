@@ -13,8 +13,8 @@
  * right. No group that repeats may hold something that repeats or that can be
  * read two ways: an earlier pattern here took seconds over one short line.
  *
- * No look-behind either. These are built as the app opens, and Safari before
- * 16.4 stops at one, which would leave an older iPhone with a blank page.
+ * No look-behind either: these are built as the app opens, and an iPhone on
+ * iOS 15 stops at one (`scripts/old-iphone.test.mjs`).
  */
 
 const FAMILY = 'friend|girlfriend|boyfriend|child|kid|baby|son|daughter|wife|husband|mom|mum|dad|mother|father|brother|sister';

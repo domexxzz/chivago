@@ -5,7 +5,6 @@
  * the same phrases here: the one on the phone, and the one the server uses.
  */
 import { strict as assert } from 'node:assert';
-import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 
 import { classifyTravel } from './concierge-hybrid.ts';
@@ -113,12 +112,6 @@ describe('a cry for help', () => {
       (a + b).repeat(Math.max(1, Math.floor(52 / (a + b).length))) + end))).filter(isSlow);
     assert.deepEqual(slow, []);
     assert.equal(isSlow(`${'谁来'.repeat(249)}啦`), false);
-  });
-
-  test('holds no pattern an older iPhone cannot read', () => {
-    // It is built when the app opens, so one look-behind is a page that never does.
-    const source = readFileSync(new URL('./cry-for-help.ts', import.meta.url), 'utf8');
-    assert.doesNotMatch(source, /\(\?<[!=]/);
   });
 
   test('one answer, with the numbers to press, in each language', () => {
