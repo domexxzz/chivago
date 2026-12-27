@@ -15,6 +15,7 @@
 import type { Bilingual, LayerKey, Localised, Quest, ScoredPlace } from './types.ts';
 import { type Lang, localise } from './localise.ts';
 import { NOT_A_HEAD_COUNT, byFewestCheckins, checkinsLine } from './crowd.ts';
+import { soundsLikeEmergency } from './cry-for-help.ts';
 import { KOH_SICHANG_EMERGENCY } from './emergency.ts';
 
 // ---------------------------------------------------------------------------
@@ -86,46 +87,6 @@ const LAYER_WORDS: Record<LayerKey, string[]> = {
 };
 
 /**
- * Emergency first, always, and matched on the whole word.
- *
- * Someone typing "help" gets 1669, not a beach. This runs before everything
- * else and a false positive here costs a wasted answer; a false negative costs
- * something this project is not willing to risk. But `help` is also the word
- * in "help me find lunch", so the check is deliberately narrow: a lone cry,
- * not any sentence containing the word.
- */
-const EMERGENCY_WORDS = [
-  'emergency', 'ambulance', 'accident', 'hospital', 'police', 'sos',
-  'drowning', 'injured', 'bleeding', 'stolen', 'robbed',
-  'ฉุกเฉิน', 'รถพยาบาล', 'อุบัติเหตุ', 'โรงพยาบาล', 'ตำรวจ',
-  'จมน้ำ', 'บาดเจ็บ', 'เลือด', 'ขโมย', 'ช่วยด้วย',
-  /*
-   * Chinese, which this list did not have at all.
-   *
-   * `detect` has returned 'zh' since the third language landed, the replies
-   * below carry Chinese, and the suggestion chips in `OPENERS` are written in
-   * Chinese - but nothing Chinese could ever MATCH. So 救命 classified as
-   * `unknown`, which means no 1669, no Tourist Police, and no `action:
-   * 'safety'`. The language was added at the way out and not at the way in.
-   *
-   * These match as substrings, like the Thai above, because `has` only uses a
-   * word boundary for terms containing Latin letters and Chinese is written
-   * without spaces. Compounds rather than single characters where a single
-   * one would be too eager: 被偷 and 小偷 instead of a bare 偷, which also
-   * sits inside 偷懒.
-   */
-  '救命', '紧急', '救护车', '事故', '医院', '警察',
-  '溺水', '受伤', '流血', '出血', '被偷', '小偷', '抢劫',
-];
-
-/*
- * A bare shout, in any of the three. `[!！]` takes the fullwidth exclamation
- * mark too, because a Chinese keyboard produces that one and 救命！would
- * otherwise have missed by a single character.
- */
-const CRY_FOR_HELP = /^\s*(help|ช่วยด้วย|ช่วย|救命|救我|帮帮我|帮我)\s*[!！]*\s*$/i;
-
-/**
  * Does the sentence contain any of these words?
  *
  * Latin terms match on a WORD BOUNDARY; Thai matches as a plain substring,
@@ -173,7 +134,8 @@ export function classify(input: string): Reading {
       'อากาศ', 'หอบหืด', 'ควัน', 'ฝุ่น', 'หายใจ']),
   };
 
-  if (CRY_FOR_HELP.test(input) || has(t, EMERGENCY_WORDS)) {
+  // Before everything else. Somebody typing "help" gets 1669, not a beach.
+  if (soundsLikeEmergency(input)) {
     return { intent: 'emergency', filters, lang };
   }
   if (has(t, ['green point', 'trip point', 'currency', 'points mean', 'difference between',
@@ -284,6 +246,32 @@ export interface Context {
   quests: Quest[];
 }
 
+/** The one answer to somebody in trouble, wherever it is asked for. */
+export function emergencyReply(lang: Lang): Reply {
+  // No filtering, no cleverness, no delay. The four national lines, in the
+  // order somebody in trouble needs them, plus the button that opens the
+  // Safety tab. This is the one answer that must never be a paragraph.
+  return {
+    intent: 'emergency',
+    lang,
+    suggestions: [],
+    text: pick(say(
+      'Call 1669 for an ambulance — free, 24 hours, answered anywhere in Thailand. '
+      + '1155 is the Tourist Police and they speak English. '
+      + 'ChivarGo cannot send help, so call and say where you are. The Safety tab has more numbers.',
+      'โทร 1669 เรียกรถพยาบาล ฟรี ตลอด 24 ชั่วโมง รับสายทั่วประเทศ '
+      + '1155 คือตำรวจท่องเที่ยว พูดภาษาอังกฤษได้ '
+      + 'ChivarGo ส่งความช่วยเหลือไม่ได้ ให้บอกปลายสายว่าคุณอยู่ที่ไหน ดูเบอร์อื่นได้ที่แท็บความปลอดภัย',
+      '拨打 1669 可叫救护车，免费、24 小时服务，泰国全境均可接通。'
+      + '1155 是旅游警察，可使用英语沟通。ChivarGo 无法派人救援，请告诉接线员你的位置。更多号码见“安全”页。',
+    ), lang),
+    dial: KOH_SICHANG_EMERGENCY
+      .filter((n) => n.scope === 'national')
+      .map((n) => ({ name: n.name, printed: n.printed, dial: n.dial })),
+    action: 'safety',
+  };
+}
+
 /**
  * The answer.
  *
@@ -295,28 +283,7 @@ export function answerFromReading(reading: Reading, ctx: Context): Reply {
 
   const base: Reply = { intent, lang, text: '', suggestions: [], dial: [], action: null };
 
-  if (intent === 'emergency') {
-    // No filtering, no cleverness, no delay. The four national lines, in the
-    // order somebody in trouble needs them, plus the button that opens the
-    // Safety tab. This is the one answer that must never be a paragraph.
-    return {
-      ...base,
-      text: pick(say(
-        'Call 1669 for an ambulance — free, 24 hours, answered anywhere in Thailand. '
-        + '1155 is the Tourist Police and they speak English. '
-        + 'ChivarGo cannot send help, so call and say where you are. The Safety tab has more numbers.',
-        'โทร 1669 เรียกรถพยาบาล ฟรี ตลอด 24 ชั่วโมง รับสายทั่วประเทศ '
-        + '1155 คือตำรวจท่องเที่ยว พูดภาษาอังกฤษได้ '
-        + 'ChivarGo ส่งความช่วยเหลือไม่ได้ ให้บอกปลายสายว่าคุณอยู่ที่ไหน ดูเบอร์อื่นได้ที่แท็บความปลอดภัย',
-        '拨打 1669 可叫救护车，免费、24 小时服务，泰国全境均可接通。'
-        + '1155 是旅游警察，可使用英语沟通。ChivarGo 无法派人救援，请告诉接线员你的位置。更多号码见“安全”页。',
-      ), lang),
-      dial: KOH_SICHANG_EMERGENCY
-        .filter((n) => n.scope === 'national')
-        .map((n) => ({ name: n.name, printed: n.printed, dial: n.dial })),
-      action: 'safety',
-    };
-  }
+  if (intent === 'emergency') return emergencyReply(lang);
 
   if (intent === 'currency') {
     return {
