@@ -22,8 +22,10 @@
  */
 
 import { randomBytes, randomUUID } from 'node:crypto';
+import { inEveryLanguage, type Localised } from '@chivago/core';
 import { row, rows, transact, type DB } from './db.ts';
 import { enqueue } from './notification-service.ts';
+import { whereIs } from './sos-where.ts';
 
 /**
  * How an alert can reach someone.
@@ -139,7 +141,10 @@ export interface SosAlertRecord {
    */
   lat: number | null;
   lng: number | null;
+  /** The name written down when it was fired. `where` is the one to show. */
   locationLabel: string;
+  /** The name of `lat`, `lng` above, for each reader. Worked out from them, so it moves when they do. */
+  where: Localised;
   firedAt: string;
   acknowledgedAt: string | null;
   acknowledgedBy: string | null;
@@ -209,6 +214,7 @@ function toAlert(db: DB, r: AlertRow): SosAlertRecord {
     lat: r.last_lat ?? r.lat,
     lng: r.last_lng ?? r.lng,
     locationLabel: r.location_label,
+    where: whereIs(r.last_lat ?? r.lat, r.last_lng ?? r.lng),
     firedAt: r.fired_at,
     acknowledgedAt: r.acknowledged_at,
     acknowledgedBy: r.acknowledged_by,
@@ -340,7 +346,7 @@ export function fireAlert(db: DB, input: FireInput): SosAlertRecord {
         enqueue(db, {
           userId: contact.linkedUserId,
           kind: 'sos_contact_alerted',
-          params: { name: displayNameOf(db, input.userId), where: input.locationLabel },
+          params: { name: displayNameOf(db, input.userId), ...inEveryLanguage('where', whereIs(input.lat, input.lng)) },
           data: { screen: 'sos', shareToken: token },
           dedupeKey: `sos:${id}:contact:${contact.id}`,
           now: input.now,

@@ -19,7 +19,8 @@ import { randomUUID } from 'node:crypto';
 import { IN_LIST, asList, rows, transact, type DB } from './db.ts';
 import { awardStands, notReversed } from './ledger-sql.ts';
 import { isRejectionReasonKey, rejectionMessage, QUEST_MIN_DWELL_MIN, type Fix, type QuestCounts, type ProofPhoto, type Balances, type Currency, type QuestProgress, type QuestStage, type Voucher,
-  provedOneByOne, questEventArrivable, questEventState, weighsRubbish, type RejectionReasonKey } from '@chivago/core';
+  provedOneByOne, inEveryLanguage, questEventArrivable, questEventState, weighsRubbish, type RejectionReasonKey } from '@chivago/core';
+import { inThree } from './chinese.ts';
 import { assertPresence, recordFix } from './presence-service.ts';
 import { fenceOff } from './fence.ts';
 import { activePartyFor } from './party-service.ts';
@@ -522,9 +523,13 @@ interface ApprovedQuest {
   reward_currency: string; host_name: string;
 }
 
+/** Who asked for the work and what it is called, in every language it has a name in. */
+const workOf = (quest: Pick<ApprovedQuest, 'name_en' | 'name_th' | 'host_name'>): Record<string, string> =>
+  ({ host: quest.host_name, ...inEveryLanguage('quest', inThree(quest.name_en, quest.name_th)) });
+
 /** What somebody is told their work earned: the coupon if there was one, else what was really paid. */
 function approvalNews(quest: ApprovedQuest, coupon: Voucher | null): Pick<EnqueueInput, 'kind' | 'params'> {
-  const work = { host: quest.host_name, quest: quest.name_en, questTh: quest.name_th };
+  const work = workOf(quest);
   if (coupon) {
     return { kind: 'quest_approved_coupon', params: { ...work, reward: coupon.rewardName ?? '', shop: coupon.merchant } };
   }
@@ -602,7 +607,7 @@ export function resolveVerification(
       enqueue(db, {
         userId: args.userId,
         kind: 'quest_rejected',
-        params: { host: quest.host_name, quest: quest.name_en },
+        params: workOf(quest),
         data: { screen: 'quest', questId: args.questId },
         dedupeKey: `quest-rejected:${args.proofId}`,
       });

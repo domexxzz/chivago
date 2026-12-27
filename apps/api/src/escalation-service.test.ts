@@ -6,7 +6,7 @@ import {
   dueRungs, escalationsFor, firedRungs, fireRung, isEscalated, LADDER,
   minutesOpen, nothingToEscalate, sweep, unansweredSeconds,
 } from './escalation-service.ts';
-import { acknowledgeAlert, activeAlert, addContact, cancelAlert, fireAlert } from './sos-service.ts';
+import { acknowledgeAlert, activeAlert, addContact, cancelAlert, fireAlert, updatePosition } from './sos-service.ts';
 import { inbox } from './notification-service.ts';
 import type { OncallPage, OncallTransport } from './push/webhook.ts';
 
@@ -183,11 +183,26 @@ describe('what each rung actually does', () => {
     const page = oncall.pages[0]!;
     assert.match(page.text, /unacknowledged/i);
     assert.equal(page.alertId, alert.id);
-    assert.equal(page.locationLabel, 'Chaweng, 120 m');
+    assert.equal(page.locationLabel, 'Koh Samui, 0 m from Chaweng Beach');
     assert.match(page.mapsUrl ?? '', /9\.5357/);
     assert.match(page.liveUrl, /\/sos\/live\//);
     assert.match(page.deskUrl, /\/console\/sos$/);
     assert.ok(page.minutesOpen >= 5);
+  });
+
+  test('the on-call page names the place its map link opens', async () => {
+    // Fired at Chaweng, walked to the palace: the words said the first place
+    // and the link opened the second.
+    fireOld(LADDER[1]!.afterSeconds + 5);
+    updatePosition(db, 'u1', { lat: 13.14909, lng: 100.818436 });
+    const oncall = fakeOncall(true);
+    await sweep(db, oncall);
+    const page = oncall.pages[0]!;
+    assert.match(page.mapsUrl ?? '', /13\.14909/);
+    for (const said of [page.text, page.locationLabel]) {
+      assert.match(said, /Koh Sichang, 0 m from Phra Chudadhuj Palace/);
+      assert.doesNotMatch(said, /Chaweng/);
+    }
   });
 
   test('nudge 2 is blunter and still names the number', async () => {

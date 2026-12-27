@@ -19,6 +19,7 @@
 import { transact, type DB } from './db.ts';
 import { eraseStaysOf } from './accommodation-erasure.ts';
 import { tellBeforeAccountGoes } from './boat-charter-upkeep.ts';
+import { forgetWrongCodes } from './party-code-limit.ts';
 
 export interface Reference { table: string; column: string }
 
@@ -70,6 +71,7 @@ export function deleteAccount(db: DB, userId: string, now = new Date()): boolean
     eraseStaysOf(db, userId, now);
     /* A hired boat's other side is told: the rows go with the account. */
     tellBeforeAccountGoes(db, userId, now);
+    forgetWrongCodes(db, userId);
     for (const { table, column } of OWN_ROWS_REMOVED) {
       db.prepare(`DELETE FROM ${table} WHERE ${column} = ?`).run(userId);
     }

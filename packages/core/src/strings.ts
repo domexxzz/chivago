@@ -126,7 +126,7 @@ export const strings = {
     enterCta: t('Enter ChivarGo', 'เข้าสู่ ChivarGo', '进入 ChivarGo'),
     q1: t('What are you here for?', 'คุณมาเพื่ออะไร', '你此行的目的是什么？'),
     q2: t('How active are your days?', 'ระดับกิจกรรมต่อวัน', '你每天的活动量如何？'),
-    q3: t('What should we watch for you?', 'ให้เราดูแลเรื่องอะไร', '希望我们为你留意什么？'),
+    q3: t('What matters to you when we rank places?', 'เวลาจัดอันดับสถานที่ คุณให้ความสำคัญกับอะไร', '我们为地点排序时，你看重什么？'),
     purposes: {
       wellness: t('Wellness & spa', 'สุขภาพและสปา', '养生与水疗'),
       nature: t('Nature & green space', 'ธรรมชาติและพื้นที่สีเขียว', '自然与绿地'),
@@ -139,12 +139,20 @@ export const strings = {
       moderate: t('Moderate — 3 to 8 km', 'ปานกลาง 3–8 กม.', '适中 — 3 至 8 km'),
       full: t('Full days — 8 km+', 'เต็มวัน 8 กม. ขึ้นไป', '整日 — 8 km 以上'),
     },
+    /**
+     * What each answer does, and no more: a weight in the Healthy Score
+     * (`WATCH_DELTAS`), and for air and crowds what a day plan avoids. The keys
+     * are older than the words. `scam` and `location` both weigh how safe a
+     * place is; nothing here checks a payment, shares a position or sends an
+     * alert, which is what they used to be called. `language` weighs nothing
+     * yet: it is only kept with the answers.
+     */
     watch: {
-      air: t('Air quality alerts', 'แจ้งเตือนคุณภาพอากาศ', '空气质量提醒'),
-      crowd: t('Crowd warnings', 'แจ้งเตือนความหนาแน่น', '人流拥挤提醒'),
-      scam: t('Scam & fraud checks', 'ตรวจสอบการหลอกลวง', '诈骗与欺诈核查'),
-      location: t('Live location with family', 'แชร์ตำแหน่งกับครอบครัว', '与家人共享实时位置'),
-      language: t('Thai↔English help', 'ช่วยเหลือด้านภาษา', '泰英语言协助'),
+      air: t('Clean air', 'อากาศสะอาด', '空气清新'),
+      crowd: t('Fewer people', 'คนไม่เยอะ', '人少一些'),
+      scam: t('A safe area', 'ย่านที่ปลอดภัย', '治安好的地方'),
+      location: t('Safe for the family', 'ปลอดภัยสำหรับครอบครัว', '适合家人的安全地点'),
+      language: t('Easy without Thai', 'เที่ยวได้แม้พูดไทยไม่ได้', '不会泰语也方便'),
     },
     /**
      * PDPA notice. Thailand's PDPA requires informed, specific, logged consent
@@ -1291,29 +1299,22 @@ export const strings = {
   // -- Safety -------------------------------------------------------------
   safety: {
     kicker: t('Security Shield', 'เกราะความปลอดภัย', '安全护盾'),
-    title: t("You're covered", 'เราดูแลคุณ', '我们守护着你'),
-    subtitle: t('Someone is looking out for you the whole trip', 'มีผู้ช่วยดูแลคุณตลอดการเดินทาง', '全程都有人照看你'),
-    services: {
-      tracking: t('Live Tracking', 'ติดตามตำแหน่งสด', '实时定位'),
-      trackingNote: t('Shared with 2 family contacts', 'แชร์กับผู้ติดต่อในครอบครัว 2 คน', '已与 2 位家人联系人共享'),
-      safePath: t('Safe Path', 'เส้นทางปลอดภัย', '安全路线'),
-      safePathNote: t('On Ko Sichang, night routes keep to roads with houses nearby; street lights are not surveyed yet', 'บนเกาะสีชัง เส้นทางกลางคืนเลือกถนนที่มีบ้านคน ส่วนไฟถนนยังไม่ได้สำรวจ', '在锡昌岛，夜间路线优先走有住家的道路；路灯尚未实地调查'),
-      antiScam: t('Anti-Scam', 'ป้องกันการหลอกลวง', '防诈骗'),
-      antiScamNote: t('11 QR merchants verified this trip', 'ตรวจสอบร้านค้า QR แล้ว 11 ร้านในทริปนี้', '本次行程已验证 11 家 QR 商户'),
-      emergency: t('Emergency Assistance', 'ความช่วยเหลือฉุกเฉิน', '紧急援助'),
-      emergencyNote: t('Koh Sichang Hospital emergency room', 'ห้องฉุกเฉิน โรงพยาบาลเกาะสีชัง', '锡昌岛医院急诊室'),
-      language: t('Language Help', 'ช่วยเหลือด้านภาษา', '语言协助'),
-      languageNote: t('Thai↔English interpreter on call', 'ล่ามไทย-อังกฤษพร้อมให้บริการ', '泰英口译随时待命'),
-    },
-    states: { on: t('On', 'เปิด', '开'), ready: t('Ready', 'พร้อม', '就绪'), off: t('Off', 'ปิด', '关') },
+    subtitle: t('Who to call, and what to do when something goes wrong', 'เบอร์ที่โทรได้ และสิ่งที่ควรทำเมื่อเกิดเหตุ', '出事时该打给谁、该怎么做'),
+    /** `off` is a thing that does not exist yet, not a switch somebody turned. */
+    states: { on: t('On', 'เปิด', '开'), ready: t('Ready', 'พร้อม', '就绪'), off: t('Not yet', 'ยังไม่เปิด', '尚未开放') },
     emergency: t('Emergency', 'ฉุกเฉิน', '紧急'),
     sosIdle: t('Press and hold', 'กดค้างไว้', '长按'),
     sosArmed: t('Alert sent', 'ส่งการแจ้งเตือนแล้ว', '警报已发送'),
-    dispatching: (where: string) => t(`Dispatching · ${where}`, `กำลังส่งความช่วยเหลือ · ${where}`, `正在调度 · ${where}`),
+    /** Heads the panel of a live alert. A place, not "Dispatching": nothing is being sent to it. */
+    alertPlace: (where: string) => t(`Your position · ${where}`, `ตำแหน่งของคุณ · ${where}`, `你的位置 · ${where}`),
+    /**
+     * Under "Alert sent". What was done, and the thing people would assume was.
+     * The contacts are counted in the panel below, never here.
+     */
     dispatchDetail: t(
-      'Koh Sichang Hospital notified · Live location shared with 2 contacts · Thai↔English interpreter joining',
-      'แจ้งโรงพยาบาลเกาะสีชังแล้ว · แชร์ตำแหน่งกับผู้ติดต่อ 2 คน · ล่ามไทย-อังกฤษกำลังเข้าร่วม',
-      '已通知锡昌岛医院 · 已与 2 位联系人共享位置 · 泰英口译正在加入',
+      'Your alert is on the ChivarGo duty desk. We have not told a hospital: call 1669 if anyone is hurt.',
+      'การแจ้งเตือนของคุณขึ้นที่โต๊ะรับเรื่องของ ChivarGo แล้ว ระบบไม่ได้แจ้งโรงพยาบาล หากมีผู้บาดเจ็บ ให้โทร 1669',
+      '你的警报已显示在 ChivarGo 值班台。我们没有通知医院：如有人受伤，请拨打 1669。',
     ),
     cancelAlert: t('Cancel alert', 'ยกเลิกการแจ้งเตือน', '取消警报'),
     /**
@@ -1327,11 +1328,6 @@ export const strings = {
     sosSending: (s: number) => t(`Sending in ${s}`, `ส่งใน ${s} วินาที`, `${s} 秒后发送`),
     sosStop: t('Stop', 'หยุด', '停止'),
     sosStopped: t('Stopped. Nothing was sent.', 'หยุดแล้ว ยังไม่ได้ส่งอะไรออกไป', '已停止，未发送任何内容。'),
-    antiScamFooter: t(
-      'Anti-Scam checks every booking QR against the verified merchant registry before you pay.',
-      'ระบบตรวจสอบ QR ทุกการจองกับทะเบียนร้านค้าที่ยืนยันแล้วก่อนคุณชำระเงิน',
-      '防诈骗会在你付款前，将每个预订 QR 与已验证的商户名录逐一核对。',
-    ),
     /**
      * A live alert persists across navigation and shows a global banner.
      *
@@ -1348,7 +1344,7 @@ export const strings = {
     ),
     shareFailed: t('Could not open sharing', 'เปิดการแชร์ไม่ได้', '无法打开共享'),
     contactsReached: (reached: number, total: number) =>
-      t(`${reached} of ${total} contacts reached`, `ติดต่อได้ ${reached} จาก ${total} คน`, `已联系上 ${total} 位联系人中的 ${reached} 位`),
+      t(`Alert sent to ${reached} of ${total} contacts`, `ส่งแจ้งเตือนให้ผู้ติดต่อ ${reached} จาก ${total} คน`, `已向 ${total} 位联系人中的 ${reached} 位发送警报`),
     noContacts: t(
       'No emergency contacts saved — share the link yourself',
       'ยังไม่มีผู้ติดต่อฉุกเฉิน กรุณาแชร์ลิงก์ด้วยตนเอง',
@@ -1928,12 +1924,12 @@ export const NOTIFICATIONS = {
    */
   inquiry_answered: {
     title: t('{operator} answered your question', '{operator} ตอบคำถามของคุณแล้ว', '{operator} 回复了你的咨询'),
-    // Each language names the listing in its own language: `{listing}` and
-    // `{listingTh}` are both passed, and a Thai traveller reading the English
-    // title inside a Thai notification was the first version of this.
+    // `{listing}` is said in the reader's own language: see `inEveryLanguage`.
+    // A Thai traveller reading the English title inside a Thai notification
+    // was the first version of this.
     body: t(
       'About {listing}. Nothing is booked until you agree it with them directly.',
-      'เรื่อง {listingTh} ยังไม่มีการจองจนกว่าคุณจะตกลงกับผู้ประกอบการโดยตรง',
+      'เรื่อง {listing} ยังไม่มีการจองจนกว่าคุณจะตกลงกับผู้ประกอบการโดยตรง',
       '关于 {listing}。在你与对方直接确认之前，不会产生任何预订。',
     ),
   },
@@ -1955,7 +1951,7 @@ export const NOTIFICATIONS = {
     ),
     body: t(
       'About {listing}. Confirm it happened, or say it did not.',
-      'เรื่อง {listingTh} ยืนยันว่าเกิดขึ้นจริง หรือแจ้งว่าไม่ได้เข้าพัก',
+      'เรื่อง {listing} ยืนยันว่าเกิดขึ้นจริง หรือแจ้งว่าไม่ได้เข้าพัก',
       '关于 {listing}。请确认是否属实。',
     ),
   },
@@ -1964,7 +1960,7 @@ export const NOTIFICATIONS = {
     title: t('{operator} can’t help with this one', '{operator} ไม่สามารถรับคำขอนี้ได้', '{operator} 无法处理这项请求'),
     body: t(
       'About {listing}. Nothing was reserved, so there is nothing to cancel.',
-      'เรื่อง {listingTh} ไม่มีการจองใดๆ เกิดขึ้น จึงไม่มีอะไรต้องยกเลิก',
+      'เรื่อง {listing} ไม่มีการจองใดๆ เกิดขึ้น จึงไม่มีอะไรต้องยกเลิก',
       '关于 {listing}。没有产生任何预订，因此无需取消。',
     ),
   },
@@ -1981,7 +1977,7 @@ export const NOTIFICATIONS = {
     title: t('Quest verified', 'ภารกิจผ่านการตรวจสอบ', '任务已验证'),
     body: t(
       '{host} approved {quest}. +{exp} EXP added.',
-      '{host} อนุมัติ {questTh} แล้ว ได้รับ {exp} EXP',
+      '{host} อนุมัติ {quest} แล้ว ได้รับ {exp} EXP',
       '{host} 已通过 {quest}。EXP +{exp}。',
     ),
   },
@@ -1990,7 +1986,7 @@ export const NOTIFICATIONS = {
     title: t('Quest verified: a coupon for you', 'ภารกิจผ่านแล้ว ได้คูปองจากร้าน', '任务已验证，获得店铺优惠券'),
     body: t(
       '{host} approved {quest}. Your coupon for {reward} at {shop} is in your Backpack.',
-      '{host} อนุมัติ {questTh} แล้ว คูปอง {reward} ที่ {shop} อยู่ในกระเป๋าของคุณ',
+      '{host} อนุมัติ {quest} แล้ว คูปอง {reward} ที่ {shop} อยู่ในกระเป๋าของคุณ',
       '{host} 已通过 {quest}。{shop} 的“{reward}”优惠券已放入背包。',
     ),
   },
@@ -2096,9 +2092,9 @@ export const NOTIFICATIONS = {
   sos_contact_alerted: {
     title: t('Emergency alert', 'แจ้งเตือนฉุกเฉิน', '紧急警报'),
     body: t(
-      '{name} triggered SOS near {where}. Tap to see their live location.',
-      '{name} กดขอความช่วยเหลือใกล้ {where} แตะเพื่อดูตำแหน่งปัจจุบัน',
-      '{name} 在 {where} 附近触发了 SOS。点按查看其实时位置。',
+      '{name} triggered SOS. Location: {where}. Tap to see it live.',
+      '{name} กดขอความช่วยเหลือ ตำแหน่ง: {where} แตะเพื่อดูตำแหน่งปัจจุบัน',
+      '{name} 触发了 SOS。位置：{where}。点按查看其实时位置。',
     ),
   },
   /**
@@ -2106,11 +2102,11 @@ export const NOTIFICATIONS = {
    * The single most reassuring thing this system can send.
    */
   sos_acknowledged: {
-    title: t('Someone is with you', 'มีเจ้าหน้าที่รับเรื่องแล้ว', '已有人在陪着你'),
+    title: t('Someone has your alert', 'มีเจ้าหน้าที่รับเรื่องแล้ว', '已有人受理你的警报'),
     body: t(
-      '{operator} has your alert and your live location.',
-      '{operator} รับเรื่องและเห็นตำแหน่งของคุณแล้ว',
-      '{operator} 已收到你的警报和实时位置。',
+      '{operator} has your alert. Keep your phone on: it sends your position when it can.',
+      '{operator} รับเรื่องแล้ว เปิดโทรศัพท์ไว้ เครื่องจะส่งตำแหน่งให้เมื่อหาตำแหน่งได้',
+      '{operator} 已收到你的警报。请保持手机开机，定位成功时会发送你的位置。',
     ),
   },
   /**
@@ -2235,6 +2231,24 @@ export const NOTIFICATION_KINDS = Object.keys(NOTIFICATIONS) as NotificationKind
 export const isNotificationKind = (v: unknown): v is NotificationKind =>
   typeof v === 'string' && Object.hasOwn(NOTIFICATIONS, v);
 
+/** What a parameter's name ends in when it carries the words of one language. */
+const WORDS_IN: Record<Lang, string> = { en: '', th: 'Th', zh: 'Zh' };
+
+/**
+ * The parameters that name one thing in every language somebody has named it in.
+ *
+ * `inEveryLanguage('quest', name)` fills `{quest}` with the Thai name in the
+ * Thai sentence and the Chinese one in the Chinese. Eight notices that
+ * name a quest or a place passed the English alone, and told a Thai traveller
+ * about "Walk Instead of Riding". A language with no name of its own is left
+ * out, and its reader gets the English.
+ */
+export const inEveryLanguage = (key: string, words: Localised): Record<string, string> => ({
+  [key]: words.en,
+  ...(words.th ? { [key + WORDS_IN.th]: words.th } : {}),
+  ...(words.zh ? { [key + WORDS_IN.zh]: words.zh } : {}),
+});
+
 /**
  * Render a notification for one reader.
  *
@@ -2267,9 +2281,12 @@ export function renderNotification(
   };
 
   const fill = (s: string, lang: keyof Localised): string =>
-    s.replace(/\{(\w+)\}/g, (whole, name: string) =>
-      Object.hasOwn(params, name) ? resolve(params[name]!, lang) : whole,
-    );
+    s.replace(/\{(\w+)\}/g, (whole, name: string) => {
+      // The reader's own word for it, or the only one that was written down.
+      const own = name + WORDS_IN[lang];
+      const key = Object.hasOwn(params, own) ? own : name;
+      return Object.hasOwn(params, key) ? resolve(params[key]!, lang) : whole;
+    });
   /*
    * Every language the product speaks, not two of them.
    *

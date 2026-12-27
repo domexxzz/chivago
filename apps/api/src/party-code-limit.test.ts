@@ -14,7 +14,7 @@ delete process.env.CHIVAGO_OPEN_IDENTITY;
 process.env.CHIVAGO_DB = ':memory:';
 process.env.CHIVAGO_REGISTRATIONS_PER_HOUR = '0';
 
-const { app } = await import('./server-node.ts');
+const { app, db } = await import('./server-node.ts');
 const { WRONG_CODES_PER_ACCOUNT, WRONG_CODES_PER_ADDRESS, noteWrongCode } = await import('./party-code-limit.ts');
 
 const NO_SUCH_PARTY = 'ZZZZZZ';
@@ -101,13 +101,13 @@ describe('wrong party codes have a ceiling', () => {
 
 describe('a hall is one address', () => {
   test('two hundred phones that each used all ten do not shut out the next one', async () => {
-    for (let i = 0; i < 200 * WRONG_CODES_PER_ACCOUNT; i += 1) noteWrongCode(`phone-${i % 200}`, HALL);
+    for (let i = 0; i < 200 * WRONG_CODES_PER_ACCOUNT; i += 1) noteWrongCode(db, `phone-${i % 200}`, HALL);
     assert.equal((await join(await codeOfAParty(), await phone('Bo'), HALL)).ok, true);
   });
 
   test('one address has a ceiling of its own, and it is that address that waits', async () => {
     const [code, bo, cy] = [await codeOfAParty(), await phone('Bo'), await phone('Cy')];
-    for (let i = 1; i < WRONG_CODES_PER_ADDRESS; i += 1) noteWrongCode(`somebody-${i}`, CROWDED);
+    for (let i = 1; i < WRONG_CODES_PER_ADDRESS; i += 1) noteWrongCode(db, `somebody-${i}`, CROWDED);
     await mistype(1, bo, CROWDED);
     const refused = await join(code, cy, CROWDED);
     assert.equal(refused.status, 429);

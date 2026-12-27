@@ -5159,6 +5159,21 @@ export function migrate(db: DB): string[] {
     applied.push('charter_requests.direction');
   }
 
+  /* Wrong sign-ins and wrong party codes, until their window is over. */
+  if (!hasTable(db, 'wrong_attempts')) {
+    db.exec(`
+      CREATE TABLE wrong_attempts (
+        kind    TEXT NOT NULL,
+        who     TEXT NOT NULL,
+        ends_at INTEGER NOT NULL,
+        used    INTEGER NOT NULL CHECK (used > 0),
+        PRIMARY KEY (kind, who)
+      );
+      CREATE INDEX idx_wrong_attempts_ends ON wrong_attempts(ends_at);
+    `);
+    applied.push('wrong_attempts');
+  }
+
   return applied;
 }
 

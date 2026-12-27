@@ -6,6 +6,7 @@
  * an operational commitment, not an engineering one, and the page says so.
  */
 
+import { localise } from '@chivago/core';
 import { html, layout, type Raw } from './html.ts';
 import { formatDateTime, formatWaiting, type Locale } from './i18n.ts';
 import type { SosAlertRecord } from '../sos-service.ts';
@@ -81,7 +82,7 @@ function alertCard(
           <div class="kicker">
             ${unacknowledged ? 'NOT YET PICKED UP · ยังไม่มีผู้รับเรื่อง' : `Picked up by ${alert.acknowledgedBy}`}
           </div>
-          <h3 style="margin:6px 0 2px">${alert.locationLabel}</h3>
+          <h3 style="margin:6px 0 2px">${localise(alert.where, locale)}</h3>
           <div class="muted">
             ${alert.lat !== null && alert.lng !== null
               ? `${alert.lat.toFixed(5)}, ${alert.lng.toFixed(5)}`
@@ -261,7 +262,7 @@ export function sosDeskPage(
                   (a) => html`
                     <tr>
                       <td>${formatDateTime(a.firedAt, locale)}</td>
-                      <td>${a.locationLabel}</td>
+                      <td>${localise(a.where, locale)}</td>
                       <td>${a.status}</td>
                       <td>${a.acknowledgedBy ?? '—'}</td>
                     </tr>

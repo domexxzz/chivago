@@ -7,7 +7,7 @@
  * mid-transform (`jest worker ... SIGTERM`) and **still exited 0**, leaving a
  * directory that looked deployable: an index.html, a favicon, the static
  * files from `public/` - and no bundle. Deployed, it is a site that loads,
- * looks almost right, and does nothing. The five checks below were a ritual
+ * looks almost right, and does nothing. The checks below were a ritual
  * in handoff.md, performed by hand, on one of the two build paths. A ritual
  * nobody can forget is a script.
  *
@@ -17,13 +17,23 @@
  */
 
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const walk = (dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
   );
+
+/** Look-behind in a pattern, and a class `static { }` block: Safari before 16.4 reads neither. */
+export const TOO_NEW_FOR_IOS_15 = /\(\?<[=!]|\bstatic\s*\{/;
+
+/** The script files index.html itself names, that are really there. */
+const pageScripts = (out, indexPath) => (existsSync(indexPath)
+  ? [...readFileSync(indexPath, 'utf8').matchAll(/<script[^>]+src="\/([^"]+)"/g)]
+    .map(([, src]) => join(out, src))
+    .filter((f) => existsSync(f))
+  : []);
 
 /** @returns {string[]} the reasons this export must not be deployed. */
 export const checkExport = (out, { expect = 100 } = {}) => {
@@ -71,6 +81,15 @@ export const checkExport = (out, { expect = 100 } = {}) => {
   //    without live here, not in wrangler.jsonc, where they are ignored.
   if (!existsSync(join(out, '_headers'))) wrong.push('no _headers');
 
+  // 6. An older iPhone. Safari before 16.4 refuses a whole file that holds a
+  //    look-behind or a class `static { }` block, and the person sees a blank
+  //    page. Only the scripts the page starts with are read here: a file it
+  //    fetches later costs that one screen, not the app.
+  const tooNew = pageScripts(out, indexPath).filter((f) => TOO_NEW_FOR_IOS_15.test(readFileSync(f, 'utf8')));
+  if (tooNew.length) {
+    wrong.push(`an iPhone on iOS 15 cannot read ${tooNew.map((f) => basename(f)).join(', ')}, so it would open a blank page`);
+  }
+
   return wrong;
 };
 
@@ -87,5 +106,5 @@ if (runAsCommand && process.argv[2]) {
     console.error(`\n[chivago] ${out} MUST NOT BE DEPLOYED:\n` + wrong.map((w) => `  - ${w}`).join('\n') + '\n');
     process.exit(1);
   }
-  console.log(`[chivago] ${out} passes all five checks.`);
+  console.log(`[chivago] ${out} passes all six checks.`);
 }

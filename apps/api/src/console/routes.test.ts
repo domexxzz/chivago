@@ -861,8 +861,6 @@ describe('the SOS desk is guarded like every other state change', () => {
 
 describe('signing in is metered', () => {
   test('the eleventh attempt from one address in a quarter hour is refused, whatever the key', async () => {
-    const { __resetLoginAttemptsForTests } = await import('./routes.ts');
-    __resetLoginAttemptsForTests();
     const attempt = (key: string) => app.request('/login', {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-forwarded-for': '203.0.113.50' },
@@ -875,12 +873,9 @@ describe('signing in is metered', () => {
     // an attacker who guessed correctly on try eleven does not get in.
     const eleventh = await attempt(MUNI_KEY);
     assert.equal(eleventh.status, 429);
-    __resetLoginAttemptsForTests();
   });
 
   test('behind Cloudflare the meter is on the address Cloudflare saw', async () => {
-    const { __resetLoginAttemptsForTests } = await import('./routes.ts');
-    __resetLoginAttemptsForTests();
     const statuses: number[] = [];
     for (let i = 0; i < 11; i += 1) {
       const res = await app.request('/login', {
@@ -894,24 +889,36 @@ describe('signing in is metered', () => {
       statuses.push(res.status);
     }
     assert.deepEqual(statuses, [...Array(10).fill(401), 429]);
-    __resetLoginAttemptsForTests();
+  });
+
+  test('a server that starts again still counts what came before, and a right key clears it', async () => {
+    const attempt = (server: typeof app, key: string) => server.request('/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', 'cf-connecting-ip': '203.0.113.54' },
+      body: new URLSearchParams({ key, reviewer: 'Nok' }),
+    });
+    const WRONG = 'chv_WRONG-WRONG-WRONG-WRONG';
+    // A second copy of the module, on the same database, is a server that has
+    // just started: it remembers nothing the database does not.
+    const again = './routes.ts?started-again';
+    const started = (await import(again) as typeof import('./routes.ts')).consoleRoutes(db);
+
+    for (let i = 0; i < 9; i += 1) assert.equal((await attempt(app, WRONG)).status, 401);
+    assert.equal((await attempt(started, MUNI_KEY)).status, 303, 'nine wrong ones must not stop the right key');
+    for (let i = 0; i < 10; i += 1) assert.equal((await attempt(app, WRONG)).status, 401, `after a right key, wrong ${i + 1}`);
+    assert.equal((await attempt(started, MUNI_KEY)).status, 429);
   });
 
   test('attempts sent all at once are counted one by one', async () => {
-    const { __resetLoginAttemptsForTests } = await import('./routes.ts');
-    __resetLoginAttemptsForTests();
     const answers = await Promise.all(Array.from({ length: 13 }, () => app.request('/login', {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded', 'cf-connecting-ip': '203.0.113.53' },
       body: new URLSearchParams({ key: 'chv_WRONG-WRONG-WRONG-WRONG', reviewer: 'x' }),
     })));
     assert.deepEqual(answers.map((res) => res.status).sort(), [...Array(10).fill(401), 429, 429, 429]);
-    __resetLoginAttemptsForTests();
   });
 
   test('a form far bigger than any real one is refused before it is read', async () => {
-    const { __resetLoginAttemptsForTests } = await import('./routes.ts');
-    __resetLoginAttemptsForTests();
     for (const path of ['/login', '/apply', '/apply-buyer']) {
       const res = await app.request(path, {
         method: 'POST',
@@ -923,8 +930,6 @@ describe('signing in is metered', () => {
   });
 
   test('a different address is not affected', async () => {
-    const { __resetLoginAttemptsForTests } = await import('./routes.ts');
-    __resetLoginAttemptsForTests();
     const res = await app.request('/login', {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-forwarded-for': '203.0.113.51' },

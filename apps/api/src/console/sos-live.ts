@@ -18,8 +18,10 @@
  * no time to work out a language toggle.
  */
 
+import { isOnKohSichang } from '@chivago/core';
 import { esc } from './html.ts';
 import type { PublicAlertView } from '../sos-service.ts';
+import { whereIs } from '../sos-where.ts';
 
 const MAPS = (lat: number, lng: number) =>
   `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
@@ -29,6 +31,7 @@ export function sosLivePage(view: PublicAlertView | null): string {
   if (!view.live) return endedPage(view);
 
   const updated = view.lastPositionAt ?? view.firedAt;
+  const where = whereIs(view.lat, view.lng);
   return page(
     'Live location · ตำแหน่งปัจจุบัน',
     `
@@ -43,7 +46,8 @@ export function sosLivePage(view: PublicAlertView | null): string {
 
     <div class="card">
       <div class="kicker">Location · ตำแหน่ง</div>
-      <div class="big">${esc(view.locationLabel)}</div>
+      <div class="big">${esc(where.en)}</div>
+      <p class="th">${esc(where.th)}</p>
       ${view.lat !== null && view.lng !== null
         ? `<div class="coords">${view.lat.toFixed(5)}, ${view.lng.toFixed(5)}</div>
            <a class="btn" href="${MAPS(view.lat, view.lng)}" target="_blank" rel="noopener noreferrer">
@@ -89,7 +93,9 @@ export function sosLivePage(view: PublicAlertView | null): string {
         <a class="call" href="tel:1155"><b>1155</b><span>Tourist Police · ตำรวจท่องเที่ยว</span></a>
         <a class="call" href="tel:191"><b>191</b><span>Police · ตำรวจ</span></a>
       </div>
-      <p class="muted">Nearest hospital · โรงพยาบาลใกล้ที่สุด: ${esc(view.nearestHospital)}</p>
+      ${view.lat !== null && view.lng !== null && isOnKohSichang({ lat: view.lat, lng: view.lng })
+        ? `<p class="muted">Nearest hospital · โรงพยาบาลใกล้ที่สุด: ${esc(view.nearestHospital)}</p>`
+        : ''}
     </div>
   `,
   );

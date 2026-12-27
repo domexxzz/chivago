@@ -26,6 +26,7 @@ import { listQuests } from '../repo.ts';
 import { acceptInvite, HostInviteRefused, readInvite } from '../host-invite-service.ts';
 import { inviteClosedPage, invitePage, inviteWelcomePage } from './invite.ts';
 import { sponsorPage } from './sponsor.ts';
+import { clearWrong, isSpent, noteWrong, type Ceiling } from '../wrong-attempts.ts';
 import { esgPage } from './esg.ts';
 import { coastalPage } from './coastal.ts';
 import { questsPage } from './quests.ts';
@@ -172,32 +173,17 @@ const publicForm = bodyLimit({
   onError: (c) => c.text('ข้อมูลที่ส่งมาใหญ่เกินไป · That form is too large.', 413),
 });
 
-const LOGIN_ATTEMPTS_PER_WINDOW = Number(process.env.CHIVAGO_LOGIN_ATTEMPTS ?? 10);
-const LOGIN_WINDOW_MS = 15 * 60 * 1000;
-const loginAttempts = new Map<string, number[]>();
-
 /**
  * FAILED attempts are what is counted. A reviewer who signs in every morning
  * is not the problem; somebody trying keys is, and a correct sign-in clears
  * the slate for its address because the person at the keyboard has just
  * proved who they are.
  */
-export function loginBlocked(address: string, now = Date.now()): boolean {
-  const recent = (loginAttempts.get(address) ?? []).filter((t) => now - t < LOGIN_WINDOW_MS);
-  loginAttempts.set(address, recent);
-  return recent.length >= LOGIN_ATTEMPTS_PER_WINDOW;
-}
-
-export function noteLoginFailure(address: string, now = Date.now()): void {
-  const recent = (loginAttempts.get(address) ?? []).filter((t) => now - t < LOGIN_WINDOW_MS);
-  recent.push(now);
-  loginAttempts.set(address, recent);
-}
-
-export const clearLoginFailures = (address: string): void => { loginAttempts.delete(address); };
-
-/** Test seam: forget every address. */
-export const __resetLoginAttemptsForTests = (): void => { loginAttempts.clear(); };
+const SIGN_IN: Ceiling = {
+  kind: 'console-sign-in',
+  max: Number(process.env.CHIVAGO_LOGIN_ATTEMPTS ?? 10),
+  windowMs: 15 * 60 * 1000,
+};
 
 /**
  * The public application form's limit (docs/67).
@@ -446,7 +432,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     // that arrived together all pass as the first.
     const form = await c.req.parseBody();
     const address = clientAddress(c);
-    if (loginBlocked(address)) {
+    if (isSpent(db, SIGN_IN, address)) {
       return c.text('Too many sign-in attempts from this connection. Try again in 15 minutes.', 429);
     }
     const key = String(form.key ?? '').trim();
@@ -467,8 +453,8 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
 
     pruneSessions(db);
     const session = login(db, key, reviewer, username);
-    if (session) clearLoginFailures(address);
-    else noteLoginFailure(address);
+    if (session) clearWrong(db, SIGN_IN, address);
+    else noteWrong(db, SIGN_IN, address);
     if (!session) {
       // Deliberately vague: naming which half was wrong helps an attacker
       // enumerate valid keys.

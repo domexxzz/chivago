@@ -50,3 +50,18 @@ test('a reviewer approves a proof, and the reward is paid', async () => {
   assert.equal(db.prepare("SELECT stage FROM quest_progress WHERE user_id='u'").get()!.stage, 'complete');
   assert.equal(db.prepare("SELECT green_points AS n FROM wallets WHERE user_id='u'").get()?.n, 150);
 });
+
+test('wrong sign-ins are counted there too', async () => {
+  const db = openDurableDatabase(standInStorage(new DatabaseSync(':memory:')));
+  const app = consoleRoutes(() => db);
+  const statuses: number[] = [];
+  for (let i = 0; i < 11; i += 1) {
+    const res = await app.request('/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', 'cf-connecting-ip': '203.0.113.60' },
+      body: new URLSearchParams({ key: 'chv_WRONG-WRONG-WRONG-WRONG', reviewer: 'Nok' }),
+    });
+    statuses.push(res.status);
+  }
+  assert.deepEqual(statuses, [...Array(10).fill(401), 429]);
+});

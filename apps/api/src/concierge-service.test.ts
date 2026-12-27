@@ -186,6 +186,36 @@ describe('hybrid concierge data integration', () => {
     assert.equal(safety.analysis.intent, 'SAFETY');
     assert.equal(safety.reply.intent, 'emergency');
     assert.equal(calls, 0);
+    // It may not say the Safety page shares a position: nothing in the app
+    // does, so the caller has to say it aloud.
+    for (const [cry, saysWhere] of [
+      ['ช่วยหน่อยครับ', /บอกปลายสายว่าคุณอยู่ที่ไหน/], ['help me', /say where you are/], ['帮我', /告诉接线员你的位置/],
+    ] as const) {
+      const { reply } = await ask(db, cry);
+      assert.equal(reply.intent, 'emergency', cry);
+      assert.match(reply.text, /1669/);
+      assert.match(reply.text, saysWhere);
+      assert.doesNotMatch(reply.text, /share your location|เพื่อแชร์ตำแหน่ง|分享位置|分享实时位置/);
+    }
+    db.close();
+  });
+
+  test('trouble only the model recognised still gets the numbers', async () => {
+    const db = fixtureDb();
+    const enabled = groqConciergeConfig({ CHIVAGO_GROQ: 'on', GROQ_API_KEY: 'test-key', GROQ_RETRIES: '0' });
+    let asked = 0;
+    const result = await ask(db, 'my friend slipped off the cliff', null, {
+      groq: enabled,
+      fetchImpl: async () => { asked += 1; return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({
+        intent: 'SAFETY', confidence: 1, language: 'en',
+        entities: { category: null, placeName: null, time: null, budgetBaht: null, travelMode: null, quiet: false, indoor: false, nearMe: false, familyFriendly: false, showMore: false, closest: false },
+        contextReference: 'none', requiredActions: [], needsClarification: false, sentiment: 'concerned',
+      }) } }] }), { status: 200 }); },
+    });
+    assert.ok(asked > 0, 'the rules caught this themselves, so it says nothing about the model');
+    assert.equal(result.reply.intent, 'emergency');
+    assert.match(result.reply.text, /1669/);
+    assert.ok(result.reply.dial.some((d) => d.dial === '1669'));
     db.close();
   });
 

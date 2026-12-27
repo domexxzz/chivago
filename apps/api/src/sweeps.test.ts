@@ -36,6 +36,8 @@ const EXPECTED: ReadonlyArray<readonly [name: string, everyMs: number]> = [
   ['instagram', 60_000],
   // The name and phone on a room booking nobody finished.
   ['stay-holds', 3_600_000],
+  // Counts of wrong sign-ins and party codes whose window is over.
+  ['wrong-attempts', 3_600_000],
 ];
 
 const sweepsWithNothingToDo = (): Sweep[] =>
@@ -57,7 +59,7 @@ const spy = (name: string, everyMs: number, log: string[]): Sweep => ({
 });
 
 describe('the cadences that were in server.ts', () => {
-  test('all nine are here, named and in order', () => {
+  test('all ten are here, named and in order', () => {
     const built = sweepsWithNothingToDo();
     assert.deepEqual(built.map((s) => [s.name, s.everyMs]), EXPECTED.map((e) => [...e]));
   });

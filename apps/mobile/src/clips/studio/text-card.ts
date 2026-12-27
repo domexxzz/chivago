@@ -29,7 +29,8 @@ export const CARD_WORDS_MAX = 220;
  */
 export function pieces(line: string): string[] {
   const Segmenter = (globalThis.Intl as { Segmenter?: typeof Intl.Segmenter } | undefined)?.Segmenter;
-  if (!Segmenter) return line.split(/(?<=\s)/);
+  // A word with the space after it, then whatever is left.
+  if (!Segmenter) return line.match(/\S*\s|\S+/g) ?? [''];
   return Array.from(new Segmenter(undefined, { granularity: 'word' }).segment(line), (part) => part.segment);
 }
 

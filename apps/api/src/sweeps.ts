@@ -35,6 +35,7 @@ import { drainMediaDeletions, migrateLegacyMedia } from './media-store.ts';
 import { instagramConfig } from './instagram-auth.ts';
 import { advanceOpenStories } from './instagram-story.ts';
 import { purgeStaleHolds } from './accommodation-booking-policy.ts';
+import { dropEndedWindows } from './wrong-attempts.ts';
 
 /** One scheduled job. */
 export interface Sweep {
@@ -289,6 +290,19 @@ export function buildSweeps(deps: SweepDeps): Sweep[] {
           purgeStaleHolds(db);
         } catch (err) {
           console.error('[chivago] stay hold sweep failed', err);
+        }
+      },
+    },
+    {
+      // The next wrong attempt clears these too. This is for when there is
+      // none: an address must not be left lying there. Hourly; nobody waits.
+      name: 'wrong-attempts',
+      everyMs: 3_600_000,
+      run: () => {
+        try {
+          dropEndedWindows(db);
+        } catch (err) {
+          console.error('[chivago] wrong attempts sweep failed', err);
         }
       },
     },

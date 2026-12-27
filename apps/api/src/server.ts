@@ -100,6 +100,7 @@ import { constantTimeEqual } from './scrypt.ts';
 import { addHost, isHostType } from './add-host.ts';
 import { createInvite, HostInviteRefused } from './host-invite-service.ts';
 import { publicBase } from './sos-service.ts';
+import { isOnEarth, whereIs } from './sos-where.ts';
 import { BodyTooLarge, boundedForm, boundedJson, fail, handleError, num, ok, userId, type AppEnv } from './http.ts';
 import { debrisReader, fenceOff, publicConfig } from './fence.ts';
 import { boardFeed, type BoardEntry } from '@chivago/core';
@@ -4602,7 +4603,7 @@ app.post('/party/join', async (c) => {
   const body = await c.req.json<{ code?: string }>().catch(() => ({} as { code?: string }));
   if (!body.code) return fail(c, 'CODE_REQUIRED', 'Enter the code from whoever started the group.');
   const [me, address] = [userId(c), clientAddress(c)];
-  if (tooManyWrongCodes(me, address)) {
+  if (tooManyWrongCodes(db, me, address)) {
     return fail(c, 'PARTY_TOO_MANY_TRIES',
       'Too many wrong codes. Wait ten minutes, then use the newest one.', 429);
   }
@@ -4611,7 +4612,7 @@ app.post('/party/join', async (c) => {
   } catch (err) {
     if (err instanceof PartyOwnershipError) return fail(c, err.code, err.message, err.status);
     if (err instanceof PartyRefused) {
-      if (err.reason === 'unknown') noteWrongCode(me, address);
+      if (err.reason === 'unknown') noteWrongCode(db, me, address);
       // Four reasons, four sentences. "Could not join" sends somebody to
       // retype a code that was never the problem.
       return fail(c, `PARTY_${err.reason.toUpperCase().replace('-', '_')}`,
@@ -5294,7 +5295,7 @@ app.put('/notifications/quiet', async (c) => {
 // Safety Shield + SOS
 // ---------------------------------------------------------------------------
 
-app.get('/shield', (c) => ok(c, getShield(db, userId(c))));
+app.get('/shield', (c) => ok(c, getShield()));
 
 /**
  * The app polls this on launch and on every screen change, so a live alert
@@ -5309,16 +5310,15 @@ app.post('/sos', async (c) => {
   };
   // No fix is recorded as no fix. The first version substituted Bophut, and
   // the desk could not tell that pin from a real one.
-  const hasFix = typeof body.lat === 'number' && Number.isFinite(body.lat)
-    && typeof body.lng === 'number' && Number.isFinite(body.lng);
-  const lat = hasFix ? (body.lat as number) : null;
-  const lng = hasFix ? (body.lng as number) : null;
+  const fix = isOnEarth(body) ? body : null;
+  const lat = fix?.lat ?? null;
+  const lng = fix?.lng ?? null;
 
   const alert = fireAlert(db, {
     userId: id,
     lat,
     lng,
-    locationLabel: hasFix ? nearestArea(lat!, lng!) : 'Position unknown · ไม่ทราบตำแหน่ง',
+    locationLabel: fix ? whereIs(lat, lng).en : 'Position unknown · ไม่ทราบตำแหน่ง',
     note: typeof body.note === 'string' ? body.note.slice(0, 500) : null,
   });
   // Push to contacts NOW rather than on the next dispatch tick. Up to a minute
@@ -5345,16 +5345,19 @@ app.post('/sos/position', async (c) => {
   const alert = activeAlert(db, userId(c));
   if (!alert) return fail(c, 'NO_ACTIVE_ALERT', 'No alert is running.', 404);
 
-  const fixes: PositionFix[] = body.fixes?.length
+  // One broken fix in a flushed queue must not cost the good ones, and must not
+  // reach the alert: half a position moved the pin to a place nobody was.
+  const sent = Array.isArray(body.fixes) && body.fixes.length > 0
     ? body.fixes
-    : typeof body.lat === 'number' && typeof body.lng === 'number'
-      ? [{
-          lat: body.lat, lng: body.lng,
-          accuracyM: body.accuracyM ?? null,
-          recordedAt: body.recordedAt ?? new Date().toISOString(),
-          source: body.source ?? 'foreground',
-        }]
-      : [];
+    : [{
+        lat: body.lat, lng: body.lng,
+        accuracyM: body.accuracyM ?? null,
+        recordedAt: body.recordedAt ?? new Date().toISOString(),
+        source: body.source ?? 'foreground' as const,
+      }];
+  const fixes: PositionFix[] = sent
+    .filter((f) => isOnEarth(f))
+    .filter((f) => !Number.isNaN(Date.parse(f.recordedAt)));
 
   if (fixes.length === 0) return fail(c, 'LOCATION_REQUIRED', 'A position is required.');
 
@@ -5397,34 +5400,6 @@ app.delete('/sos/contacts/:id', (c) => {
   removeContact(db, userId(c), c.req.param('id'));
   return ok(c, { removed: true });
 });
-
-/**
- * Coarse reverse geocode against the island's main areas.
- * A real build uses a geocoder; this keeps the dispatch panel truthful offline,
- * which is exactly when an emergency is most likely.
- */
-function nearestArea(lat: number, lng: number): string {
-  const areas = [
-    { name: 'Bophut', lat: 9.5573, lng: 100.0596 },
-    { name: 'Chaweng', lat: 9.5357, lng: 100.0617 },
-    { name: 'Lamai', lat: 9.4693, lng: 100.0446 },
-    { name: 'Maenam', lat: 9.5701, lng: 99.9964 },
-    { name: 'Thong Krut', lat: 9.4179, lng: 99.9433 },
-    { name: 'Na Muang', lat: 9.4611, lng: 99.9908 },
-    // The campus (docs/43), and the town it sits in.
-    { name: 'KU Sriracha', lat: 13.1205, lng: 100.9205 },
-    { name: 'Si Racha', lat: 13.1737, lng: 100.9312 },
-  ];
-  let best = areas[0]!;
-  let bestD = Infinity;
-  for (const a of areas) {
-    const d = (a.lat - lat) ** 2 + (a.lng - lng) ** 2;
-    if (d < bestD) { bestD = d; best = a; }
-  }
-  // Rough metres, good enough for "Bophut, 400 m".
-  const metres = Math.round(Math.sqrt(bestD) * 111_000);
-  return `${best.name}, ${metres < 1000 ? `${metres} m` : `${(metres / 1000).toFixed(1)} km`}`;
-}
 
 // ---------------------------------------------------------------------------
 

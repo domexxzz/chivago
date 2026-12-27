@@ -275,6 +275,8 @@ export interface SosAlertRecord {
   lat: number | null;
   lng: number | null;
   locationLabel: string;
+  /** The same place, in the reader's language. An older server does not send it. */
+  where?: Bilingual;
   firedAt: string;
   acknowledgedAt: string | null;
   acknowledgedBy: string | null;

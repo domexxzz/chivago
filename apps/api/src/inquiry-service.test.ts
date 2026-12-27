@@ -157,6 +157,7 @@ describe('an operator answers', () => {
     declineInquiry(db, { operatorId: 'op-boat', inquiryId: i.id, reason: 'Fully booked that day' }, LATER(1));
     assert.equal(inquiryById(db, i.id, LATER(1))!.now, 'declined');
     assert.match(JSON.stringify(inbox(db, 'ana')), /inquiry_declined/);
+    assert.match(inbox(db, 'ana')[0]!.body.th, /เรือหางยาวไปเกาะแตน/);
   });
 
   test('a quote is whole baht or nothing', () => {
@@ -315,7 +316,9 @@ describe('a quote becomes a booking', () => {
   test('the traveller is told, in the past tense', () => {
     const id = answered();
     recordBooking(db, { operatorId: 'op-boat', inquiryId: id, agreedTHB: 2200 }, LATER(50));
-    assert.ok(inbox(db, 'ana').some((n) => n.kind === 'booking_recorded'), 'the traveller was never told');
+    const told = inbox(db, 'ana').find((n) => n.kind === 'booking_recorded');
+    assert.ok(told, 'the traveller was never told');
+    assert.match(told.body.th, /เรือหางยาวไปเกาะแตน/);
   });
 
   test('ONLY AN ANSWERED INQUIRY BECOMES ONE, and the database holds that too', () => {

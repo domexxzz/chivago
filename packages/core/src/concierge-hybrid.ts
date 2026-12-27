@@ -8,6 +8,7 @@
  */
 
 import { detectLang } from './concierge.ts';
+import { soundsLikeEmergency } from './cry-for-help.ts';
 import type { Reply } from './concierge.ts';
 import type { Lang } from './localise.ts';
 import type { AreaWeather } from './weather.ts';
@@ -199,7 +200,7 @@ const matchesKeyword = (text: string, value: string): boolean => {
   let pattern = boundaryCache.get(value);
   if (!pattern) {
     const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    pattern = new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, 'i');
+    pattern = new RegExp(`(?:^|[^a-z0-9])${escaped}(?![a-z0-9])`, 'i');
     boundaryCache.set(value, pattern);
   }
   if (pattern.test(text)) return true;
@@ -339,7 +340,14 @@ const actionFor = (intent: TravelIntent): string[] => ({
   Latin entries are matched on word boundaries, Thai and Chinese as
   substrings - see `matchesKeyword` for why that difference has to exist.
 */
-const SAFETY_WORDS = ['ช่วยด้วย', 'ฉุกเฉิน', 'อุบัติเหตุ', 'จมน้ำ', 'บาดเจ็บ', 'เลือดออก', 'โรงพยาบาล', 'ตำรวจ', 'sos', 'emergency', 'ambulance', 'drowning', 'injured', 'hospital', 'police', '救命', '紧急', '医院', '警察'];
+/**
+ * Worth catching with a letter wrong. What counts as an emergency is decided in
+ * `cry-for-help.ts`; this only forgives the spelling. Short on purpose: one
+ * letter turns "choking" into "cooking" and "fainted" into "painted".
+ */
+const MISSPELT_EMERGENCY = ['emergency', 'ambulance', 'drowning', 'injured', 'hospital', 'police'];
+/** Real words one letter away from those. */
+const NOT_MISSPELT = /\b(?:policy|polite|insured|frowning|crowning)\b/g;
 
 const WEATHER_WORDS = ['ฝน', 'อากาศ', 'พยากรณ์', 'ร้อน', 'weather', 'rain', 'forecast', 'temperature', '天气', '下雨', '气温'];
 
@@ -416,7 +424,7 @@ export function classifyTravel(input: string, previous: ConversationContext | nu
   */
   const placeSearch = asksFood || asksStay || asksPlaces;
 
-  if (includesAny(text, SAFETY_WORDS)) {
+  if (soundsLikeEmergency(input) || includesAny(text.replace(NOT_MISSPELT, ''), MISSPELT_EMERGENCY)) {
     intent = 'SAFETY'; confidence = 0.99; sentiment = 'concerned';
   } else if (includesAny(text, NAVIGATION_WORDS)) {
     intent = 'NAVIGATION'; confidence = 0.95;

@@ -525,9 +525,9 @@ export function LoginScreen({
           {/* Registration Link Footer */}
           <Text style={styles.accountPurpose}>
             {t({
-              en: 'An account is for keeping points, messaging stays and shops, and using SOS.',
-              th: 'สมัครเมื่ออยากเก็บแต้ม ทักหาที่พักและร้าน หรือใช้ SOS',
-              zh: '注册用于累积积分、联系住宿与店家，以及使用 SOS。',
+              en: 'An account is for keeping points and messaging stays and shops.',
+              th: 'สมัครเมื่ออยากเก็บแต้ม หรือทักหาที่พักและร้าน',
+              zh: '注册用于累积积分，以及联系住宿与店家。',
             })}
           </Text>
           <View style={styles.registerRow}>

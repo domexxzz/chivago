@@ -95,6 +95,9 @@ export const TRAVELLER_TABLES = [
   // Recorded, not scored (docs/29) and the second signal (docs/30): both are
   // the traveller's, and a demo reset starts them from nothing.
   'self_visits', 'last_fix',
+  // Who mistyped a password or a party code in the last few minutes. It names
+  // accounts that are about to go, and a demo starts with nobody waiting.
+  'wrong_attempts',
   // A statement is the pilot's record ABOUT travellers (docs/31). With the
   // travellers gone it would describe nobody, so it goes with them.
   'statements',
@@ -877,7 +880,7 @@ const CHECKS: Check[] = [
   {
     screen: 'Safety',
     run: (db) => {
-      const shield = getShield(db, USER);
+      const shield = getShield();
       if (shield.length === 0) throw new Error('no shield services');
       const live = db.prepare(
         `SELECT COUNT(*) n FROM sos_alerts

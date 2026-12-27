@@ -340,7 +340,10 @@ describe('the login screen as a first-time visitor meets it', () => {
   it('IT SAYS WHAT AN ACCOUNT IS FOR, RATHER THAN ASSUMING ONE IS WANTED', async () => {
     const ui = await mountScreen(h(LoginScreen, { onGuest: () => {} }));
     assert.match(ui.text(), /เก็บแต้ม/);
-    assert.match(ui.text(), /SOS/);
+    assert.match(ui.text(), /ทักหาที่พักและร้าน/);
+    // It gave SOS as a reason to sign up. The app's SOS button is a simulation:
+    // an account does not make it send anything.
+    assert.doesNotMatch(ui.text(), /SOS/);
     ui.unmount();
   });
 
