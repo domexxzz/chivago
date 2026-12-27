@@ -21,6 +21,10 @@
  */
 
 import type { Bilingual, Provenance } from './types.ts';
+import {
+  PERIOD_MAX_S, RAIN_MAX_MM, TEMP_MAX_C, TEMP_MIN_C, WAVE_MAX_M, WIND_MAX_KN, WMO_MAX, figure, wmoCode,
+} from './weather-figures.ts';
+import type { WeatherHour } from './weather-hours.ts';
 
 /** The conditions a reader can ask for. `port` is deliberately NOT here - see `WEATHER_CATEGORIES`. */
 export type WeatherCategoryKey = 'waves' | 'temp' | 'weather' | 'rain';
@@ -86,6 +90,12 @@ export interface AreaWeather {
   relativeHumidityPct?: number | null;
   /** WMO present-weather code, 0-99. */
   weatherCode: number | null;
+  /**
+   * The forecast for the hours from this one on (weather-hours.ts). Always a
+   * model's, even when the figures above are a station's. Absent from an
+   * answer that was given before the hours were asked for.
+   */
+  hours?: WeatherHour[];
 }
 
 /** Nothing read. Not a zero anywhere: a figure nobody gave is absent, not nought. */
@@ -115,25 +125,6 @@ export function hasCategory(w: AreaWeather, key: WeatherCategoryKey): boolean {
 export const categoriesFor = (w: AreaWeather): WeatherCategoryKey[] =>
   WEATHER_CATEGORIES.filter((k) => hasCategory(w, k));
 
-/*
-  Ranges. A figure outside one is refused rather than clamped: a clamped
-  reading is a number nobody gave. The bounds are generous on purpose - they
-  are here to catch a feed that changed shape or units, not to second-guess
-  the weather.
-*/
-const WAVE_MAX_M = 30;
-const PERIOD_MAX_S = 30;
-const TEMP_MIN_C = -50;
-const TEMP_MAX_C = 60;
-const RAIN_MAX_MM = 500;
-const WIND_MAX_KN = 250;
-const WMO_MAX = 99;
-
-/** A finite number inside its range, or null. Absent, text and NaN all read as "not given". */
-function num(raw: unknown, min: number, max: number): number | null {
-  return typeof raw === 'number' && Number.isFinite(raw) && raw >= min && raw <= max ? raw : null;
-}
-
 /** How far back a reading may be stamped and still describe now. Open-Meteo steps every 15 minutes. */
 const OBSERVED_MAX_AGE_MS = 3 * 3_600_000;
 
@@ -153,8 +144,8 @@ export function readObservedAt(raw: unknown, offset: string, now: number): numbe
 }
 
 export interface WeatherRead {
-  /** Everything but provenance, source and the ISO stamp - the service adds those. */
-  figures: Omit<AreaWeather, 'provenance' | 'observedAt' | 'source'>;
+  /** Everything but provenance, source, the ISO stamp and the hours - the service adds those. */
+  figures: Omit<AreaWeather, 'provenance' | 'observedAt' | 'source' | 'hours'>;
   observedAt: number | null;
 }
 
@@ -165,8 +156,8 @@ export function marineFromOpenMeteo(marine: unknown): MarineWeatherFigures {
   const sea = (marine as { current?: unknown } | null)?.current;
   const s = typeof sea === 'object' && sea !== null ? sea as Record<string, unknown> : {};
   return {
-    waveHeightM: num(s.wave_height, 0, WAVE_MAX_M),
-    wavePeriodS: num(s.wave_period, 0, PERIOD_MAX_S),
+    waveHeightM: figure(s.wave_height, 0, WAVE_MAX_M),
+    wavePeriodS: figure(s.wave_period, 0, PERIOD_MAX_S),
   };
 }
 
@@ -186,11 +177,10 @@ export function weatherFromOpenMeteo(
   if (typeof air !== 'object' || air === null) return null;
   const a = air as Record<string, unknown>;
 
-  const tempC = num(a.temperature_2m, TEMP_MIN_C, TEMP_MAX_C);
-  const rainMm = num(a.precipitation, 0, RAIN_MAX_MM);
-  const windKn = num(a.wind_speed_10m, 0, WIND_MAX_KN);
-  const codeRaw = num(a.weather_code, 0, WMO_MAX);
-  const weatherCode = codeRaw === null || !Number.isInteger(codeRaw) ? null : codeRaw;
+  const tempC = figure(a.temperature_2m, TEMP_MIN_C, TEMP_MAX_C);
+  const rainMm = figure(a.precipitation, 0, RAIN_MAX_MM);
+  const windKn = figure(a.wind_speed_10m, 0, WIND_MAX_KN);
+  const weatherCode = wmoCode(a.weather_code);
   // Not one figure could be read: the answer changed shape, and that is a
   // failure rather than a reading of four nulls.
   if (tempC === null && rainMm === null && windKn === null && weatherCode === null) return null;

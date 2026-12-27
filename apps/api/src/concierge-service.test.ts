@@ -147,6 +147,9 @@ describe('hybrid concierge data integration', () => {
     const liveDb = fixtureDb();
     const live = await ask(liveDb, 'วันนี้อากาศเป็นอย่างไร', null, { fetchImpl: weatherFetch });
     assert.equal(live.weather?.provenance, 'live');
+    // The assistant is told about now. A half day of forecast would reach the
+    // model as facts nobody asked it to read, and every row is billed.
+    assert.equal(live.weather && 'hours' in live.weather, false);
     assert.equal(live.evidence.find((item) => item.kind === 'weather')?.validity, 'live');
     liveDb.close();
 

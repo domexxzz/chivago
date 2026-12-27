@@ -710,7 +710,7 @@ export const strings = {
     weatherWaves: t('Waves', 'คลื่นลม', '浪况'),
     weatherTemp: t('Temp', 'อุณหภูมิ', '气温'),
     weatherWeather: t('Weather', 'อากาศ', '天气'),
-    weatherRain: t('Rain', 'ปริมาณฝน', '降雨'),
+    weatherRain: t('Rain', 'ฝน', '降雨'),
     weatherWaveHeight: (m: string) => t(`Waves ${m} m`, `คลื่นสูง ${m} ม.`, `浪高 ${m} m`),
     weatherWavePeriod: (s: string) => t(`every ${s} s`, `ทุก ${s} วิ`, `周期 ${s} s`),
     weatherWind: (kn: string) => t(`Wind ${kn} kn`, `ลม ${kn} นอต`, `风速 ${kn} kn`),

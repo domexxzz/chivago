@@ -18,7 +18,7 @@
  */
 
 import {
-  NO_WEATHER, areaByKey, isAreaKey, marineFromOpenMeteo, weatherFromOpenMeteo,
+  HOURS_ASKED, NO_WEATHER, areaByKey, hoursFromOpenMeteo, isAreaKey, marineFromOpenMeteo, weatherFromOpenMeteo,
   type AreaKey, type AreaWeather, type OfficialWeatherAlert,
 } from '@chivago/core';
 import {
@@ -253,14 +253,21 @@ async function fetchJson(
 
 const q = (n: number) => encodeURIComponent(n.toFixed(4));
 
+/*
+  Now and the hours ahead in one request. `forecast_hours` counts from the
+  hour it is; left out, the answer is a week long.
+*/
 export const forecastUrl = (lat: number, lng: number): string =>
   `${FORECAST_API}?latitude=${q(lat)}&longitude=${q(lng)}`
   + '&current=temperature_2m,precipitation,wind_speed_10m,weather_code'
+  + '&hourly=temperature_2m,precipitation,precipitation_probability,wind_speed_10m,weather_code'
+  + `&forecast_hours=${HOURS_ASKED}`
   + `&wind_speed_unit=kn&timezone=${encodeURIComponent(TZ)}`;
 
 export const marineUrl = (lat: number, lng: number): string =>
   `${MARINE_API}?latitude=${q(lat)}&longitude=${q(lng)}`
-  + `&current=wave_height,wave_period&timezone=${encodeURIComponent(TZ)}`;
+  + `&current=wave_height,wave_period&hourly=wave_height&forecast_hours=${HOURS_ASKED}`
+  + `&timezone=${encodeURIComponent(TZ)}`;
 
 type OpenMeteoRead = NonNullable<ReturnType<typeof weatherFromOpenMeteo>>;
 
@@ -389,6 +396,9 @@ export async function getWeather(area: AreaKey, opts: WeatherOptions = {}): Prom
         ...reading,
         officialAlertStatus: alerts === null ? 'unavailable' : alerts.length ? 'active' : 'none',
         officialAlerts: alerts ?? [],
+        // Whoever read the figures for now, the hours ahead are Open-Meteo's:
+        // a station has not measured this afternoon.
+        hours: hoursFromOpenMeteo(forecast, marine, TZ_OFFSET, now),
       };
       cache.set(area, { at: now, value });
       failedAt.delete(area);

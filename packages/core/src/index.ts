@@ -107,6 +107,7 @@ export * from './stalls.ts';
 export * from './courts.ts';
 export * from './featured.ts';
 export * from './weather.ts';
+export * from './weather-hours.ts';
 export * from './weather-warning.ts';
 export * from './booking.ts';
 export * from './fair.ts';

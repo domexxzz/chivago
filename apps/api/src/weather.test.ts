@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { before, beforeEach, describe, test } from 'node:test';
-import { areaByKey, isAreaKey } from '@chivago/core';
+import { HOURS_ASKED, areaByKey, isAreaKey } from '@chivago/core';
 import {
   RETRY_AFTER_MS, STALE_MAX_MS, TMD_RETRY_AFTER_MS, TMD_TTL_MS, WEATHER_TTL_MS, __resetWeather, forecastUrl,
   getWeather, marineUrl,
@@ -306,6 +306,53 @@ describe('getWeather', () => {
   });
 });
 
+describe('the hours ahead', () => {
+  beforeEach(() => __resetWeather());
+  const time = ['2026-10-24T22:00', '2026-10-24T23:00', '2026-10-25T00:00'];
+  const airHours = { ...air(), hourly: { time, temperature_2m: [24.4, 24.1, 23.9], precipitation: [0, 0, 1.2], precipitation_probability: [0, 10, 70], wind_speed_10m: [3, 5, 12], weather_code: [3, 3, 61] } };
+  const seaHours = { ...sea(), hourly: { time, wave_height: [0.1, 0.3, 0.9] } };
+  const withHours = (u: string) => (u.includes('marine-api') ? seaHours : airHours);
+
+  test('come with the reading, sea and sky on the same hour', async () => {
+    const svc = fakeService(withHours);
+    const r = await ask(svc.fetchImpl);
+    assert.equal(svc.asked.length, 2, 'the hours cost no request of their own');
+    assert.deepEqual(r.hours?.at(-1), {
+      at: '2026-10-24T17:00:00.000Z', waveHeightM: 0.9, windKn: 12, tempC: 23.9, rainMm: 1.2, rainChancePct: 70, weatherCode: 61,
+    });
+  });
+
+  test('a service that sends no hours costs nothing but the hours', async () => {
+    const r = await ask(fakeService(bothOk).fetchImpl);
+    assert.equal(r.provenance, 'live');
+    assert.equal(r.tempC, 24.4);
+    assert.deepEqual(r.hours, []);
+  });
+
+  test('the sea going quiet leaves the sky its hours', async () => {
+    const r = await ask(fakeService((u) => (u.includes('marine-api') ? new Error('down') : airHours)).fetchImpl);
+    assert.deepEqual(r.hours?.map((h) => [h.tempC, h.waveHeightM]), [[24.4, null], [24.1, null], [23.9, null]]);
+  });
+
+  test('are the model\'s own when the island\'s station gives the figures for now', async () => {
+    const station = { Stations: { Station: [{
+      WmoStationNumber: '48460', Observation: { DateTime: '10/24/2026 22:00:00', AirTemperature: '29.1', WindSpeed: '18.52' },
+    }] } };
+    const svc = fakeService((u) => (u.includes('Weather3HoursBySynop') ? station : u.includes('tmd.go.th') ? {} : withHours(u)));
+    const r = await getWeather('koh-sichang', { now: T0, fetchImpl: svc.fetchImpl, tmd: { uid: 'server-user', apiKey: 'server-key' } });
+    assert.equal(r.provider, 'tmd-station');
+    assert.equal(r.tempC, 29.1);
+    assert.deepEqual(r.hours?.map((h) => h.tempC), [24.4, 24.1, 23.9]);
+  });
+
+  test('a reading served while the service is down keeps the hours it had, as old as it is', async () => {
+    await ask(fakeService(withHours).fetchImpl);
+    const later = await ask(fakeService(() => new Error('down')).fetchImpl, T0 + WEATHER_TTL_MS + 1);
+    assert.equal(later.provenance, 'stale');
+    assert.equal(later.hours?.length, 3);
+  });
+});
+
 describe('the urls asked for', () => {
   test('coordinates are fixed to four places, so a pan does not make a new cache key upstream', () => {
     assert.match(forecastUrl(9.51204321, 100.01362), /latitude=9\.5120&longitude=100\.0136/);
@@ -316,6 +363,16 @@ describe('the urls asked for', () => {
     const u = marineUrl(9.512, 100.0136);
     assert.match(u, /current=wave_height,wave_period/);
     assert.ok(u.startsWith('https://marine-api.open-meteo.com/'));
+  });
+
+  test('the hours ahead come in the same two requests, and no more of them than are shown', () => {
+    const air = new URL(forecastUrl(9.512, 100.0136)).searchParams;
+    assert.equal(air.get('hourly'), 'temperature_2m,precipitation,precipitation_probability,wind_speed_10m,weather_code');
+    assert.equal(air.get('forecast_hours'), String(HOURS_ASKED));
+    assert.equal(air.get('wind_speed_unit'), 'kn');
+    const sea = new URL(marineUrl(9.512, 100.0136)).searchParams;
+    assert.equal(sea.get('hourly'), 'wave_height');
+    assert.equal(sea.get('forecast_hours'), String(HOURS_ASKED));
   });
 
   test('every area the app has is an area key, and nothing else is', () => {

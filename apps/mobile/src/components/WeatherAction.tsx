@@ -36,7 +36,7 @@
 
 import React from 'react';
 import { Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import { AlertTriangle, CircleDashed, Cloud, CloudOff, CloudRain, CloudSun, Waves, X } from 'lucide-react-native';
+import { AlertTriangle, CircleDashed, CloudOff, CloudSun, Waves, X } from 'lucide-react-native';
 import { areaByKey, categoriesFor, strings, weatherDescription, type AreaKey, type AreaWeather } from '@chivago/core';
 import { api } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
@@ -44,6 +44,7 @@ import { color, shadow } from '../theme/index.ts';
 import { Body, Heading } from './Type.tsx';
 import { topBarShowsMarkFace } from './bar-fit.ts';
 import { LIVE_FOR_MS, SeaAndSkyCard, useReceivedAt } from './SeaAndSky.tsx';
+import { skyMark, skyReadAt, type SkyMoment } from './weather-icons.ts';
 import { t } from '../i18n/locale.ts';
 import { areaWords } from '../i18n/area-words.ts';
 import { formatDecimal } from '../i18n/format.ts';
@@ -92,6 +93,8 @@ export interface WeatherAction {
   alertsTitle: string;
   /** The sky's code, for the mark. Null when nothing was read. */
   code: number | null;
+  /** When that sky was read, so that the mark for a clear night is not a sun. */
+  skyAt: SkyMoment;
   /** A coast has a sea to report; a university does not. */
   sea: boolean;
 }
@@ -164,6 +167,7 @@ export function useWeatherAction(area: AreaKey, liveForMs: number = LIVE_FOR_MS)
     title: t(words.weatherTitle),
     alertsTitle: t(words.alertsTitle),
     code: nothing ? null : data?.weatherCode ?? null,
+    skyAt: data ? skyReadAt(data, receivedAt) : null,
     sea,
   };
 }
@@ -178,12 +182,12 @@ function summaryFor(data: AreaWeather, condition: ReturnType<typeof weatherDescr
 }
 
 /** The sky's own mark, by code - the same mapping the card uses. */
-function markFor(kind: WeatherKind, code: number | null, sea: boolean) {
+function markFor({ kind, code, skyAt, sea }: Pick<WeatherAction, 'kind' | 'code' | 'skyAt' | 'sea'>) {
   if (kind === 'loading') return CircleDashed;
   if (kind === 'warned') return AlertTriangle;
   if (kind === 'unknown') return CloudOff;
   if (code === null) return sea ? Waves : CloudSun;
-  return code >= 51 ? CloudRain : code <= 2 ? CloudSun : Cloud;
+  return skyMark(code, skyAt);
 }
 
 /**
@@ -195,7 +199,7 @@ function markFor(kind: WeatherKind, code: number | null, sea: boolean) {
  * able to tell "28°" from "—".
  */
 export function WeatherPill({ state, onOpen }: { state: WeatherAction; onOpen: () => void }) {
-  const Mark = markFor(state.kind, state.code, state.sea);
+  const Mark = markFor(state);
   /*
     THE FACE IS THE FIRST THING THE ROW GIVES UP, and on a narrow phone it is
     already gone. `topBarShowsMarkFace` is the bar's rule, not this pill's: the
