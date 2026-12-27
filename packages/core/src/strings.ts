@@ -1291,29 +1291,22 @@ export const strings = {
   // -- Safety -------------------------------------------------------------
   safety: {
     kicker: t('Security Shield', 'เกราะความปลอดภัย', '安全护盾'),
-    title: t("You're covered", 'เราดูแลคุณ', '我们守护着你'),
-    subtitle: t('Someone is looking out for you the whole trip', 'มีผู้ช่วยดูแลคุณตลอดการเดินทาง', '全程都有人照看你'),
-    services: {
-      tracking: t('Live Tracking', 'ติดตามตำแหน่งสด', '实时定位'),
-      trackingNote: t('Shared with 2 family contacts', 'แชร์กับผู้ติดต่อในครอบครัว 2 คน', '已与 2 位家人联系人共享'),
-      safePath: t('Safe Path', 'เส้นทางปลอดภัย', '安全路线'),
-      safePathNote: t('On Ko Sichang, night routes keep to roads with houses nearby; street lights are not surveyed yet', 'บนเกาะสีชัง เส้นทางกลางคืนเลือกถนนที่มีบ้านคน ส่วนไฟถนนยังไม่ได้สำรวจ', '在锡昌岛，夜间路线优先走有住家的道路；路灯尚未实地调查'),
-      antiScam: t('Anti-Scam', 'ป้องกันการหลอกลวง', '防诈骗'),
-      antiScamNote: t('11 QR merchants verified this trip', 'ตรวจสอบร้านค้า QR แล้ว 11 ร้านในทริปนี้', '本次行程已验证 11 家 QR 商户'),
-      emergency: t('Emergency Assistance', 'ความช่วยเหลือฉุกเฉิน', '紧急援助'),
-      emergencyNote: t('Koh Sichang Hospital emergency room', 'ห้องฉุกเฉิน โรงพยาบาลเกาะสีชัง', '锡昌岛医院急诊室'),
-      language: t('Language Help', 'ช่วยเหลือด้านภาษา', '语言协助'),
-      languageNote: t('Thai↔English interpreter on call', 'ล่ามไทย-อังกฤษพร้อมให้บริการ', '泰英口译随时待命'),
-    },
-    states: { on: t('On', 'เปิด', '开'), ready: t('Ready', 'พร้อม', '就绪'), off: t('Off', 'ปิด', '关') },
+    subtitle: t('Who to call, and what to do when something goes wrong', 'เบอร์ที่โทรได้ และสิ่งที่ควรทำเมื่อเกิดเหตุ', '出事时该打给谁、该怎么做'),
+    /** `off` is a thing that does not exist yet, not a switch somebody turned. */
+    states: { on: t('On', 'เปิด', '开'), ready: t('Ready', 'พร้อม', '就绪'), off: t('Not yet', 'ยังไม่เปิด', '尚未开放') },
     emergency: t('Emergency', 'ฉุกเฉิน', '紧急'),
     sosIdle: t('Press and hold', 'กดค้างไว้', '长按'),
     sosArmed: t('Alert sent', 'ส่งการแจ้งเตือนแล้ว', '警报已发送'),
-    dispatching: (where: string) => t(`Dispatching · ${where}`, `กำลังส่งความช่วยเหลือ · ${where}`, `正在调度 · ${where}`),
+    /** Heads the panel of a live alert. A place, not "Dispatching": nothing is being sent to it. */
+    alertPlace: (where: string) => t(`Your position · ${where}`, `ตำแหน่งของคุณ · ${where}`, `你的位置 · ${where}`),
+    /**
+     * Under "Alert sent". What was done, and the thing people would assume was.
+     * The contacts are counted in the panel below, never here.
+     */
     dispatchDetail: t(
-      'Koh Sichang Hospital notified · Live location shared with 2 contacts · Thai↔English interpreter joining',
-      'แจ้งโรงพยาบาลเกาะสีชังแล้ว · แชร์ตำแหน่งกับผู้ติดต่อ 2 คน · ล่ามไทย-อังกฤษกำลังเข้าร่วม',
-      '已通知锡昌岛医院 · 已与 2 位联系人共享位置 · 泰英口译正在加入',
+      'Your alert is on the ChivarGo duty desk. We have not told a hospital: call 1669 if anyone is hurt.',
+      'การแจ้งเตือนของคุณขึ้นที่โต๊ะรับเรื่องของ ChivarGo แล้ว ระบบไม่ได้แจ้งโรงพยาบาล หากมีผู้บาดเจ็บ ให้โทร 1669',
+      '你的警报已显示在 ChivarGo 值班台。我们没有通知医院：如有人受伤，请拨打 1669。',
     ),
     cancelAlert: t('Cancel alert', 'ยกเลิกการแจ้งเตือน', '取消警报'),
     /**
@@ -1327,11 +1320,6 @@ export const strings = {
     sosSending: (s: number) => t(`Sending in ${s}`, `ส่งใน ${s} วินาที`, `${s} 秒后发送`),
     sosStop: t('Stop', 'หยุด', '停止'),
     sosStopped: t('Stopped. Nothing was sent.', 'หยุดแล้ว ยังไม่ได้ส่งอะไรออกไป', '已停止，未发送任何内容。'),
-    antiScamFooter: t(
-      'Anti-Scam checks every booking QR against the verified merchant registry before you pay.',
-      'ระบบตรวจสอบ QR ทุกการจองกับทะเบียนร้านค้าที่ยืนยันแล้วก่อนคุณชำระเงิน',
-      '防诈骗会在你付款前，将每个预订 QR 与已验证的商户名录逐一核对。',
-    ),
     /**
      * A live alert persists across navigation and shows a global banner.
      *
@@ -1348,7 +1336,7 @@ export const strings = {
     ),
     shareFailed: t('Could not open sharing', 'เปิดการแชร์ไม่ได้', '无法打开共享'),
     contactsReached: (reached: number, total: number) =>
-      t(`${reached} of ${total} contacts reached`, `ติดต่อได้ ${reached} จาก ${total} คน`, `已联系上 ${total} 位联系人中的 ${reached} 位`),
+      t(`Alert sent to ${reached} of ${total} contacts`, `ส่งแจ้งเตือนให้ผู้ติดต่อ ${reached} จาก ${total} คน`, `已向 ${total} 位联系人中的 ${reached} 位发送警报`),
     noContacts: t(
       'No emergency contacts saved — share the link yourself',
       'ยังไม่มีผู้ติดต่อฉุกเฉิน กรุณาแชร์ลิงก์ด้วยตนเอง',
@@ -2106,11 +2094,11 @@ export const NOTIFICATIONS = {
    * The single most reassuring thing this system can send.
    */
   sos_acknowledged: {
-    title: t('Someone is with you', 'มีเจ้าหน้าที่รับเรื่องแล้ว', '已有人在陪着你'),
+    title: t('Someone has your alert', 'มีเจ้าหน้าที่รับเรื่องแล้ว', '已有人受理你的警报'),
     body: t(
-      '{operator} has your alert and your live location.',
-      '{operator} รับเรื่องและเห็นตำแหน่งของคุณแล้ว',
-      '{operator} 已收到你的警报和实时位置。',
+      '{operator} has your alert. Keep your phone on: it sends your position when it can.',
+      '{operator} รับเรื่องแล้ว เปิดโทรศัพท์ไว้ เครื่องจะส่งตำแหน่งให้เมื่อหาตำแหน่งได้',
+      '{operator} 已收到你的警报。请保持手机开机，定位成功时会发送你的位置。',
     ),
   },
   /**

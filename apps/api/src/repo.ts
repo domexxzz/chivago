@@ -546,35 +546,66 @@ export function getCommunityImpact(db: DB, year: number): CommunityMetric[] {
 }
 
 /**
- * Safety Shield status.
+ * What keeps a traveller safe here today, and what does not exist yet.
  *
- * Static for the pilot, but shaped as a read model so the live services
- * (tracking session, verified-merchant count, nearest hospital distance) can be
- * wired in one at a time without changing the client.
+ * ONLY WHAT SOMETHING IN THIS PRODUCT DOES IS `on` OR `ready`. This list said an
+ * interpreter was on call and that payment QR codes had been verified, and
+ * nothing did either. It also said a position was shared during an SOS, on a
+ * screen whose SOS button has been a simulation since October 2026: the day
+ * that button sends for real, `tracking` goes back to counting the contacts it
+ * would reach. Until a line is true, it is `off`.
  */
-export function getShield(db: DB, userId: string): ShieldService[] {
-  // COUNTED, like the SOS panel. The first version said "Shared with 2 family
-  // contacts" for everybody, including a traveller who had added none - the
-  // exact placeholder the dispatch panel was stripped of, surviving one screen
-  // over. Tracking is 'ready' with contacts and 'off' without, because it
-  // only ever runs during an alert and "on" would claim otherwise.
-  const contacts = (db.prepare('SELECT COUNT(*) AS n FROM emergency_contacts WHERE user_id = ?')
-    .get(userId) as { n: number }).n;
-  const verifiedMerchants = db.prepare('SELECT COUNT(*) AS n FROM offers WHERE available = 1 AND COALESCE(example, 0) = 0').get() as { n: number };
+export function getShield(): ShieldService[] {
   return [
     {
       key: 'tracking',
       label: { en: 'Live Tracking', th: 'ติดตามตำแหน่งสด', zh: '实时位置追踪' },
-      note: contacts > 0
-        ? { en: `Shared with ${contacts} ${contacts === 1 ? 'contact' : 'contacts'} during an SOS`, th: `แชร์กับผู้ติดต่อ ${contacts} คนเมื่อกด SOS`, zh: `触发 SOS 时与 ${contacts} 位联系人共享` }
-        : { en: 'Add an emergency contact to share your position', th: 'เพิ่มผู้ติดต่อฉุกเฉินเพื่อแชร์ตำแหน่ง', zh: '添加紧急联系人以共享你的位置' },
-      state: contacts > 0 ? 'ready' : 'off',
+      note: {
+        en: 'This app cannot send a real SOS yet: its SOS button is a simulation',
+        th: 'แอปนี้ยังส่ง SOS จริงไม่ได้ ปุ่ม SOS เป็นการจำลอง',
+        zh: '本应用暂时无法发送真实 SOS：SOS 按钮仅为演示',
+      },
+      state: 'off',
     },
-    { key: 'safePath', label: { en: 'Safe Path', th: 'เส้นทางปลอดภัย', zh: '安全路线' }, note: { en: 'On Ko Sichang, night routes keep to roads with houses nearby; street lights are not surveyed yet', th: 'บนเกาะสีชัง เส้นทางกลางคืนเลือกถนนที่มีบ้านคน ส่วนไฟถนนยังไม่ได้สำรวจ', zh: '在锡昌岛，夜间路线优先走有住家的道路；路灯尚未实地调查' }, state: 'on' },
-    { key: 'antiScam', label: { en: 'Anti-Scam', th: 'ป้องกันการหลอกลวง', zh: '防诈骗' }, note: { en: `${verifiedMerchants.n} QR merchants verified this trip`, th: `ตรวจสอบร้านค้า QR แล้ว ${verifiedMerchants.n} ร้านในทริปนี้`, zh: `本次行程已验证 ${verifiedMerchants.n} 家 QR 商家` }, state: 'on' },
-    // No invented distance. The hospital is named; how far it is depends on
-    // where the traveller is, which this read model does not know.
-    { key: 'emergency', label: { en: 'Emergency Assistance', th: 'ความช่วยเหลือฉุกเฉิน', zh: '紧急援助' }, note: { en: '1669 · Koh Sichang Hospital', th: '1669 · โรงพยาบาลเกาะสีชัง', zh: '1669 · 锡昌岛医院' }, state: 'ready' },
-    { key: 'language', label: { en: 'Language Help', th: 'ช่วยเหลือด้านภาษา', zh: '语言帮助' }, note: { en: 'Thai↔English interpreter on call', th: 'ล่ามไทย-อังกฤษพร้อมให้บริการ', zh: '泰语↔英语口译随时待命' }, state: 'ready' },
+    {
+      key: 'safePath',
+      label: { en: 'Safe Path', th: 'เส้นทางปลอดภัย', zh: '安全路线' },
+      note: {
+        en: 'On Ko Sichang, night routes keep to roads with houses nearby; street lights are not surveyed yet',
+        th: 'บนเกาะสีชัง เส้นทางกลางคืนเลือกถนนที่มีบ้านคน ส่วนไฟถนนยังไม่ได้สำรวจ',
+        zh: '在锡昌岛，夜间路线优先走有住家的道路；路灯尚未实地调查',
+      },
+      state: 'on',
+    },
+    {
+      key: 'antiScam',
+      label: { en: 'Anti-Scam', th: 'ป้องกันการหลอกลวง', zh: '防诈骗' },
+      note: {
+        en: 'ChivarGo does not check payment QR codes yet. Before you pay, check the name your bank shows',
+        th: 'ChivarGo ยังไม่ตรวจ QR รับเงิน ก่อนโอนให้ดูชื่อผู้รับที่แอปธนาคารแสดง',
+        zh: 'ChivarGo 暂不核验收款二维码。付款前请核对银行显示的收款人姓名',
+      },
+      state: 'off',
+    },
+    {
+      key: 'emergency',
+      label: { en: 'Emergency Assistance', th: 'ความช่วยเหลือฉุกเฉิน', zh: '紧急援助' },
+      note: {
+        en: 'Call 1669 yourself: ChivarGo cannot send an ambulance',
+        th: 'โทร 1669 ด้วยตนเอง เพราะ ChivarGo ส่งรถพยาบาลไม่ได้',
+        zh: '请自行拨打 1669：ChivarGo 无法派出救护车',
+      },
+      state: 'ready',
+    },
+    {
+      key: 'language',
+      label: { en: 'Language Help', th: 'ช่วยเหลือด้านภาษา', zh: '语言帮助' },
+      note: {
+        en: 'No interpreter yet. The app itself is in Thai, English and Chinese',
+        th: 'ยังไม่มีล่าม ตัวแอปเลือกใช้ได้ 3 ภาษา: ไทย อังกฤษ จีน',
+        zh: '暂无口译员。应用本身支持泰语、英语和中文',
+      },
+      state: 'off',
+    },
   ];
 }

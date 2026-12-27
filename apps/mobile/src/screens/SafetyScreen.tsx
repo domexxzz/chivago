@@ -5,7 +5,7 @@ import { Animated, Image, Linking, Modal, Pressable, ScrollView, Text, View } fr
 import { AlertTriangle, Bell, ChevronLeft, ChevronRight, Phone, ShieldCheck } from 'lucide-react-native';
 import chivagoLogo from '../../assets/chivago-logo.webp';
 import {
-  EMERGENCY_AS_OF, emergencyNear, greetingFor, strings, type ShieldService,
+  EMERGENCY_AS_OF, emergencyNear, greetingFor, strings, type Localised, type ShieldService,
 } from '@chivago/core';
 import type { SosAlertRecord } from '../api/client.ts';
 import { api } from '../api/client.ts';
@@ -18,10 +18,17 @@ import { ErrorState, LoadingState } from '../components/States.tsx';
 // This screen prints both languages wherever a responder may read the screen,
 // so it reaches for `.en`/`.th` directly. `t` is here for the few strings that
 // are the TRAVELLER's alone - the spoken labels and the footnotes.
-import { t } from '../i18n/locale.ts';
+import { getLocale, t } from '../i18n/locale.ts';
 import { ProfileButton } from '../components/ProfileButton.tsx';
 
 const SOS_RADIUS = 34;
+
+/**
+ * The traveller's half of a line that is always said twice on this screen:
+ * Chinese to a Chinese reader, English to everybody else. The Thai under it is
+ * for the responder, and never changes.
+ */
+const forTraveller = (words: Localised): string => (getLocale() === 'zh' && words.zh ? words.zh : words.en);
 
 export function SafetyScreen({
   alert, onCancel, onShare, onBack, onOpenProfile,
@@ -103,11 +110,13 @@ export function SafetyScreen({
 
       <View style={{ paddingHorizontal: gutter, marginTop: 24, marginBottom: 2 }}>
         <Heading size={17}>{t({ en: 'Safety services', th: 'บริการความปลอดภัย', zh: '安全服务' })}</Heading>
-        <Body size={13} colour={color.neutral600} style={{ marginTop: 4 }}>{t({ en: 'Live status from available safety services.', th: 'สถานะล่าสุดจากบริการความปลอดภัยที่เปิดใช้งาน', zh: '可用安全服务的实时状态。' })}</Body>
+        <Body size={13} colour={color.neutral600} style={{ marginTop: 4 }}>{t({ en: 'What works today, and what is not open yet.', th: 'สิ่งที่ใช้ได้แล้ว และสิ่งที่ยังไม่เปิด', zh: '目前可用的服务，以及尚未开放的服务。' })}</Body>
       </View>
       {shield.loading ? <LoadingState /> : null}
       {shield.error ? <ErrorState message={shield.error} onRetry={shield.reload} /> : null}
-      {shield.data?.map((service) => <ServiceRow key={service.key} service={service} />)}
+      {/* With an alert up, its own panel says where the position went. */}
+      {shield.data?.filter((service) => !(alert && service.key === 'tracking'))
+        .map((service) => <ServiceRow key={service.key} service={service} />)}
       {/*
         Once an alert is live we know where the caller is, so the island
         stations sort by distance from them. With no alert there is no
@@ -117,18 +126,6 @@ export function SafetyScreen({
       <EmergencyNumbers
         at={alert && alert.lat !== null && alert.lng !== null ? { lat: alert.lat, lng: alert.lng } : null}
       />
-
-      <View
-        style={{
-          paddingHorizontal: gutter,
-          paddingVertical: 16,
-          borderTopWidth: 1,
-          borderTopColor: color.neutral300,
-        }}
-      >
-        <Body size={13} colour={color.neutral700}>{strings.safety.antiScamFooter.en}</Body>
-        <Thai always size={11} style={{ marginTop: 6 }}>{strings.safety.antiScamFooter.th}</Thai>
-      </View>
       <View style={{ height: CLIPS_DOOR_CLEAR }} />
     </ScrollView>
   );
@@ -221,15 +218,15 @@ function ServiceRow({ service }: { service: ShieldService }) {
         }}
       />
       <View style={{ flex: 1 }}>
-        <Heading size={15}>{service.label.en}</Heading>
+        <Heading size={15}>{forTraveller(service.label)}</Heading>
         <Thai always size={10} style={{ marginTop: 1 }}>{service.label.th}</Thai>
         <Label size={11} tracking={0} style={{ textTransform: 'none', marginTop: 3 }}>
-          {service.note.en}
+          {forTraveller(service.note)}
         </Label>
         <Thai always size={10} style={{ marginTop: 1 }}>{service.note.th}</Thai>
       </View>
       <View style={{ alignItems: 'center', paddingVertical: 4, paddingHorizontal: 10, borderRadius: radius.lg, backgroundColor: on ? color.brandSoft : color.neutral200 }}>
-        <Label size={10} tracking={0.12} colour={on ? color.brand : color.neutral700}>{strings.safety.states[service.state].en}</Label>
+        <Label size={10} tracking={0.12} colour={on ? color.brand : color.neutral700}>{forTraveller(strings.safety.states[service.state])}</Label>
         <Thai always size={9} colour={on ? color.brand : color.neutral700}>{strings.safety.states[service.state].th}</Thai>
       </View>
     </View>
@@ -351,6 +348,7 @@ function SosSection({
             borderColor: 'rgba(255,255,255,0.5)',
             backgroundColor: color.accent2,
             paddingHorizontal: 20,
+            paddingVertical: 14,
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'center',
@@ -407,6 +405,9 @@ function DispatchPanel({
   alert, onCancel, onShare,
 }: { alert: SosAlertRecord; onCancel: () => void; onShare: () => void }) {
   const acknowledged = alert.status === 'acknowledged' && alert.acknowledgedBy;
+  const contacts = alert.contactsTotal === 0
+    ? strings.safety.noContacts
+    : strings.safety.contactsReached(alert.contactsReached, alert.contactsTotal);
   return (
     <View
       style={{
@@ -424,18 +425,18 @@ function DispatchPanel({
       }}
     >
       <Heading size={15} colour={color.coralDeep}>
-        {strings.safety.dispatching(alert.where?.en ?? alert.locationLabel).en}
+        {forTraveller(strings.safety.alertPlace(alert.where ? forTraveller(alert.where) : alert.locationLabel))}
       </Heading>
       <Thai always size={11} style={{ marginTop: 2 }}>
-        {strings.safety.dispatching(alert.where?.th ?? alert.locationLabel).th}
+        {strings.safety.alertPlace(alert.where?.th ?? alert.locationLabel).th}
       </Thai>
 
       {/* Whether a named human has it. Until then, say so plainly. */}
       <View style={{ marginTop: 14 }}>
         <Label size={10} tracking={0.12} colour={acknowledged ? color.accent700 : color.neutral700}>
           {acknowledged
-            ? strings.safety.acknowledgedBy(alert.acknowledgedBy!).en
-            : strings.safety.notAcknowledged.en}
+            ? forTraveller(strings.safety.acknowledgedBy(alert.acknowledgedBy!))
+            : forTraveller(strings.safety.notAcknowledged)}
         </Label>
         <Thai always size={11} style={{ marginTop: 2 }}>
           {acknowledged
@@ -447,10 +448,9 @@ function DispatchPanel({
       {/* Counted, never asserted. */}
       <View style={{ marginTop: 12 }}>
         <Label size={10} tracking={0.12}>
-          {alert.contactsTotal === 0
-            ? strings.safety.noContacts.en
-            : strings.safety.contactsReached(alert.contactsReached, alert.contactsTotal).en}
+          {forTraveller(contacts)}
         </Label>
+        <Thai always size={11} style={{ marginTop: 2 }}>{contacts.th}</Thai>
       </View>
 
       {/* Per-channel truth, including "we could not send this". */}
@@ -485,10 +485,9 @@ function DispatchPanel({
 
       {/* The channel that always works: their own messenger. */}
       <Button
-        label={strings.safety.shareLink.en}
+        label={forTraveller(strings.safety.shareLink)}
         bilingual
         thai={strings.safety.shareLink.th}
-        chinese={strings.safety.shareLink.zh}
         onPress={onShare}
         height={48}
         style={{ marginTop: 16 }}
@@ -496,6 +495,8 @@ function DispatchPanel({
 
       <Button
         label={strings.safety.cancelAlert.en}
+        thai={strings.safety.cancelAlert.th}
+        chinese={strings.safety.cancelAlert.zh}
         onPress={onCancel}
         variant="secondary"
         height={40}
@@ -504,7 +505,7 @@ function DispatchPanel({
 
       {/* Never buried. */}
       <Body size={13} colour={color.accent700} style={{ marginTop: 14 }}>
-        {strings.safety.cannotDispatch.en}
+        {forTraveller(strings.safety.cannotDispatch)}
       </Body>
       <Thai always size={11} style={{ marginTop: 4 }}>{strings.safety.cannotDispatch.th}</Thai>
     </View>

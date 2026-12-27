@@ -348,9 +348,9 @@ export async function processConcierge(
       reply = {
         intent: 'emergency', lang: analysis.language, suggestions: [], action: 'safety',
         dial: KOH_SICHANG_EMERGENCY.filter((item) => item.scope === 'national').map((item) => ({ name: item.name, printed: item.printed, dial: item.dial })),
-        text: analysis.language === 'th' ? 'หากเป็นเหตุฉุกเฉิน โทร 1669 สำหรับรถพยาบาล หรือ 1155 ตำรวจท่องเที่ยว และเปิดหน้าความปลอดภัยเพื่อแชร์ตำแหน่ง'
-          : analysis.language === 'zh' ? '如遇紧急情况，请拨打 1669 叫救护车或 1155 联系旅游警察，并打开安全页分享位置。'
-            : 'For an emergency call 1669 for an ambulance or 1155 for Tourist Police, and open Safety to share your location.',
+        text: analysis.language === 'th' ? 'หากเป็นเหตุฉุกเฉิน โทร 1669 สำหรับรถพยาบาล หรือ 1155 ตำรวจท่องเที่ยว แล้วบอกปลายสายว่าคุณอยู่ที่ไหน ดูเบอร์อื่นได้ที่หน้าความปลอดภัย'
+          : analysis.language === 'zh' ? '如遇紧急情况，请拨打 1669 叫救护车或 1155 联系旅游警察，并告诉接线员你的位置。更多号码见安全页。'
+            : 'For an emergency call 1669 for an ambulance or 1155 for Tourist Police, and say where you are. The Safety tab has more numbers.',
       };
     }
   } else {

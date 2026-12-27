@@ -186,6 +186,17 @@ describe('hybrid concierge data integration', () => {
     assert.equal(safety.analysis.intent, 'SAFETY');
     assert.equal(safety.reply.intent, 'emergency');
     assert.equal(calls, 0);
+    // Two places write this answer. Neither may say the Safety page shares a
+    // position: nothing in the app does, so the caller has to say it aloud.
+    for (const [cry, saysWhere] of [
+      ['โทรหาตำรวจ', /บอกปลายสายว่าคุณอยู่ที่ไหน/], ['call the police', /say where you are/], ['警察', /告诉接线员你的位置/],
+    ] as const) {
+      const { reply } = await ask(db, cry);
+      assert.equal(reply.intent, 'emergency', cry);
+      assert.match(reply.text, /1669/);
+      assert.match(reply.text, saysWhere);
+      assert.doesNotMatch(reply.text, /share your location|เพื่อแชร์ตำแหน่ง|分享位置|分享实时位置/);
+    }
     db.close();
   });
 

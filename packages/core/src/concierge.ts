@@ -297,19 +297,19 @@ export function answerFromReading(reading: Reading, ctx: Context): Reply {
 
   if (intent === 'emergency') {
     // No filtering, no cleverness, no delay. The four national lines, in the
-    // order somebody in trouble needs them, plus the button that shares a
-    // location. This is the one answer that must never be a paragraph.
+    // order somebody in trouble needs them, plus the button that opens the
+    // Safety tab. This is the one answer that must never be a paragraph.
     return {
       ...base,
       text: pick(say(
         'Call 1669 for an ambulance — free, 24 hours, answered anywhere in Thailand. '
         + '1155 is the Tourist Police and they speak English. '
-        + 'The Safety tab shares your live location while you talk.',
+        + 'ChivarGo cannot send help, so call and say where you are. The Safety tab has more numbers.',
         'โทร 1669 เรียกรถพยาบาล ฟรี ตลอด 24 ชั่วโมง รับสายทั่วประเทศ '
         + '1155 คือตำรวจท่องเที่ยว พูดภาษาอังกฤษได้ '
-        + 'แท็บความปลอดภัยจะแชร์ตำแหน่งคุณระหว่างที่คุยสาย',
+        + 'ChivarGo ส่งความช่วยเหลือไม่ได้ ให้บอกปลายสายว่าคุณอยู่ที่ไหน ดูเบอร์อื่นได้ที่แท็บความปลอดภัย',
         '拨打 1669 可叫救护车，免费、24 小时服务，泰国全境均可接通。'
-        + '1155 是旅游警察，可使用英语沟通。通话时可在“安全”页分享实时位置。',
+        + '1155 是旅游警察，可使用英语沟通。ChivarGo 无法派人救援，请告诉接线员你的位置。更多号码见“安全”页。',
       ), lang),
       dial: KOH_SICHANG_EMERGENCY
         .filter((n) => n.scope === 'national')

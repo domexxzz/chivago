@@ -18,6 +18,7 @@
  * no time to work out a language toggle.
  */
 
+import { isOnKohSichang } from '@chivago/core';
 import { esc } from './html.ts';
 import type { PublicAlertView } from '../sos-service.ts';
 import { whereIs } from '../sos-where.ts';
@@ -92,7 +93,9 @@ export function sosLivePage(view: PublicAlertView | null): string {
         <a class="call" href="tel:1155"><b>1155</b><span>Tourist Police · ตำรวจท่องเที่ยว</span></a>
         <a class="call" href="tel:191"><b>191</b><span>Police · ตำรวจ</span></a>
       </div>
-      <p class="muted">Nearest hospital · โรงพยาบาลใกล้ที่สุด: ${esc(view.nearestHospital)}</p>
+      ${view.lat !== null && view.lng !== null && isOnKohSichang({ lat: view.lat, lng: view.lng })
+        ? `<p class="muted">Nearest hospital · โรงพยาบาลใกล้ที่สุด: ${esc(view.nearestHospital)}</p>`
+        : ''}
     </div>
   `,
   );

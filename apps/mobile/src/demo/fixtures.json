@@ -10437,11 +10437,11 @@
         "zh": "实时位置追踪"
       },
       "note": {
-        "en": "Shared with 3 contacts during an SOS",
-        "th": "แชร์กับผู้ติดต่อ 3 คนเมื่อกด SOS",
-        "zh": "触发 SOS 时与 3 位联系人共享"
+        "en": "This app cannot send a real SOS yet: its SOS button is a simulation",
+        "th": "แอปนี้ยังส่ง SOS จริงไม่ได้ ปุ่ม SOS เป็นการจำลอง",
+        "zh": "本应用暂时无法发送真实 SOS：SOS 按钮仅为演示"
       },
-      "state": "ready"
+      "state": "off"
     },
     {
       "key": "safePath",
@@ -10465,11 +10465,11 @@
         "zh": "防诈骗"
       },
       "note": {
-        "en": "6 QR merchants verified this trip",
-        "th": "ตรวจสอบร้านค้า QR แล้ว 6 ร้านในทริปนี้",
-        "zh": "本次行程已验证 6 家 QR 商家"
+        "en": "ChivarGo does not check payment QR codes yet. Before you pay, check the name your bank shows",
+        "th": "ChivarGo ยังไม่ตรวจ QR รับเงิน ก่อนโอนให้ดูชื่อผู้รับที่แอปธนาคารแสดง",
+        "zh": "ChivarGo 暂不核验收款二维码。付款前请核对银行显示的收款人姓名"
       },
-      "state": "on"
+      "state": "off"
     },
     {
       "key": "emergency",
@@ -10479,9 +10479,9 @@
         "zh": "紧急援助"
       },
       "note": {
-        "en": "1669 · Koh Sichang Hospital",
-        "th": "1669 · โรงพยาบาลเกาะสีชัง",
-        "zh": "1669 · 锡昌岛医院"
+        "en": "Call 1669 yourself: ChivarGo cannot send an ambulance",
+        "th": "โทร 1669 ด้วยตนเอง เพราะ ChivarGo ส่งรถพยาบาลไม่ได้",
+        "zh": "请自行拨打 1669：ChivarGo 无法派出救护车"
       },
       "state": "ready"
     },
@@ -10493,11 +10493,11 @@
         "zh": "语言帮助"
       },
       "note": {
-        "en": "Thai↔English interpreter on call",
-        "th": "ล่ามไทย-อังกฤษพร้อมให้บริการ",
-        "zh": "泰语↔英语口译随时待命"
+        "en": "No interpreter yet. The app itself is in Thai, English and Chinese",
+        "th": "ยังไม่มีล่าม ตัวแอปเลือกใช้ได้ 3 ภาษา: ไทย อังกฤษ จีน",
+        "zh": "暂无口译员。应用本身支持泰语、英语和中文"
       },
-      "state": "ready"
+      "state": "off"
     }
   ],
   "/sos": null,

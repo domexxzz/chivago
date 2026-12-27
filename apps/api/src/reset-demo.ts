@@ -877,7 +877,7 @@ const CHECKS: Check[] = [
   {
     screen: 'Safety',
     run: (db) => {
-      const shield = getShield(db, USER);
+      const shield = getShield();
       if (shield.length === 0) throw new Error('no shield services');
       const live = db.prepare(
         `SELECT COUNT(*) n FROM sos_alerts

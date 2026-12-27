@@ -5295,7 +5295,7 @@ app.put('/notifications/quiet', async (c) => {
 // Safety Shield + SOS
 // ---------------------------------------------------------------------------
 
-app.get('/shield', (c) => ok(c, getShield(db, userId(c))));
+app.get('/shield', (c) => ok(c, getShield()));
 
 /**
  * The app polls this on launch and on every screen change, so a live alert

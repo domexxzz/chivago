@@ -4,7 +4,7 @@ import { test, describe } from 'node:test';
 import { SEED_OFFERS } from '@chivago/core';
 import { openTestDb } from './db-node.ts';
 import { insertMissingOffers } from './seed-offers.ts';
-import { getShield, listOffers } from './repo.ts';
+import { listOffers } from './repo.ts';
 
 /**
  * Bringing the seeded offers onto a live database: insert what is missing,
@@ -42,15 +42,5 @@ describe('seed-offers', () => {
     const samples = SEED_OFFERS.filter((o) => o.example).map((o) => o.id);
     assert.ok(samples.length > 0, 'the seed has samples to test');
     for (const o of offers) assert.equal(o.example === true, samples.includes(o.id), o.id);
-  });
-});
-
-describe('the anti-scam count on the safety screen', () => {
-  test('counts real merchants only - a sample offer is not a verified merchant', () => {
-    const db = openTestDb();
-    insertMissingOffers(db);
-    const real = SEED_OFFERS.filter((o) => o.available && !o.example).length;
-    const note = getShield(db, 'nobody').find((s) => s.key === 'antiScam')!.note.en;
-    assert.match(note, new RegExp(`^${real} QR merchants verified`), note);
   });
 });

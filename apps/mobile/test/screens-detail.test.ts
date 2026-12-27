@@ -771,7 +771,8 @@ describe('the safety shield', () => {
     try {
       const ui = await mountScreen(h(SafetyScreen, props({ alert })));
       const said = ui.text();
-      assert.match(said, /2 of 3 contacts reached/);
+      // Sent, not "reached": a push that was queued has not been read by anybody.
+      assert.match(said, /Alert sent to 2 of 3 contacts/);
       assert.match(said, /Tha Lang pier, 120 m/, 'the location is on screen');
       assert.match(said, /Nobody has picked this up yet/, 'unacknowledged must say so');
       ui.unmount();
@@ -784,10 +785,86 @@ describe('the safety shield', () => {
     try {
       const ui = await mountScreen(h(SafetyScreen, props({ alert: { ...alert, where } })));
       const said = ui.text().replace(/[\u200b\u2060]/g, '');
-      assert.match(said, /Dispatching · Koh Sichang, 120 m from Tha Lang pier/);
-      assert.match(said, /กำลังส่งความช่วยเหลือ · เกาะสีชัง ห่างจาก ท่าล่าง 120 ม\./);
+      assert.match(said, /Your position · Koh Sichang, 120 m from Tha Lang pier/);
+      assert.match(said, /ตำแหน่งของคุณ · เกาะสีชัง ห่างจาก ท่าล่าง 120 ม\./);
       ui.unmount();
     } finally { net.restore(); }
+  });
+
+  test('with an alert live, it claims only what was done', async () => {
+    // The red card said the hospital had been told, that two contacts had the
+    // position and that an interpreter was joining. None of it was ever true,
+    // and somebody who believes the hospital knows does not call 1669.
+    const net = server({ 'GET /shield': shield() });
+    try {
+      for (const [locale, desk, notTold] of [
+        ['en', /duty desk/, /have not told a hospital: call 1669/],
+        ['th', /โต๊ะรับเรื่อง/, /ไม่ได้แจ้งโรงพยาบาล.*1669/],
+        ['zh', /值班台/, /没有通知医院.*1669/],
+      ] as const) {
+        __setLocaleForTests(locale);
+        const ui = await mountScreen(h(SafetyScreen, props({ alert: { ...alert, contactsReached: 1, contactsTotal: 1 } })));
+        const said = `${ui.text()} ${ui.labels().join(' ')}`.replace(/[\u200b\u2060]/g, '');
+        assert.match(said, desk, locale);
+        assert.match(said, notTold, locale);
+        assert.match(said, /ส่งแจ้งเตือนให้ผู้ติดต่อ 1 จาก 1 คน/, locale);
+        assert.doesNotMatch(said, /hospital notified|2 contacts|interpreter joining|Dispatching/i, locale);
+        assert.doesNotMatch(said, /แจ้งโรงพยาบาลเกาะสีชังแล้ว|ผู้ติดต่อ 2 คน|กำลังเข้าร่วม|กำลังส่งความช่วยเหลือ/, locale);
+        assert.doesNotMatch(said, /已通知锡昌岛医院|2 位联系人|正在加入|正在调度/, locale);
+        ui.unmount();
+      }
+    } finally {
+      __setLocaleForTests('en');
+      net.restore();
+    }
+  });
+
+  test('a Chinese reader is told in Chinese what does not exist, over the Thai a responder reads', async () => {
+    // Both rows were English over Thai whatever the app was set to, so the one
+    // reader who most needs "no interpreter" never saw it in their language.
+    const services = [
+      { key: 'language', state: 'off' as const, label: { en: 'Language Help', th: 'ช่วยเหลือด้านภาษา', zh: '语言帮助' }, note: { en: 'No interpreter yet', th: 'ยังไม่มีล่าม', zh: '暂无口译员' } },
+      { key: 'tracking', state: 'off' as const, label: { en: 'Live Tracking', th: 'ติดตามตำแหน่งสด', zh: '实时位置追踪' }, note: { en: 'Not from this app yet', th: 'แอปนี้ยังส่งไม่ได้', zh: '本应用暂不支持' } },
+    ];
+    const where = { en: 'Koh Sichang', th: 'เกาะสีชัง', zh: '锡昌岛' };
+    const net = server({ 'GET /shield': services });
+    try {
+      __setLocaleForTests('zh');
+      const calm = await mountScreen(h(SafetyScreen, props()));
+      const quiet = calm.text().replace(/[\u200b\u2060]/g, '');
+      for (const said of [/语言帮助/, /暂无口译员/, /尚未开放/, /ยังไม่มีล่าม/, /本应用暂不支持/]) assert.match(quiet, said);
+      calm.unmount();
+
+      const ui = await mountScreen(h(SafetyScreen, props({ alert: { ...alert, where } })));
+      const said = ui.text().replace(/[\u200b\u2060]/g, '');
+      for (const line of [/你的位置 · 锡昌岛/, /还没有人受理/, /已向 3 位联系人中的 2 位发送警报/, /共享我的实时位置/, /แชร์ตำแหน่งปัจจุบัน/, /无法派出救护车/, /取消警报/]) assert.match(said, line);
+      // With an alert up the panel says where the position went. A row under it
+      // saying this app cannot send one would be read as "it did not go".
+      assert.doesNotMatch(said, /本应用暂不支持/);
+      ui.unmount();
+    } finally {
+      __setLocaleForTests('en');
+      net.restore();
+    }
+  });
+
+  test('with no alert, nobody is said to be watching over the trip or checking a QR code', async () => {
+    const net = server({ 'GET /shield': shield() });
+    try {
+      for (const locale of ['en', 'th', 'zh'] as const) {
+        __setLocaleForTests(locale);
+        const ui = await mountScreen(h(SafetyScreen, props()));
+        const said = ui.text().replace(/[\u200b\u2060]/g, '');
+        assert.doesNotMatch(said, /looking out for you|มีผู้ช่วยดูแลคุณ|有人照看你/, locale);
+        assert.doesNotMatch(said, /merchant registry|ทะเบียนร้านค้า|商户名录/, locale);
+        assert.match(said, locale === 'zh' ? /尚未开放/ : /Not yet/, 'a service that is not there is not one somebody switched off');
+        assert.match(said, /ยังไม่เปิด/);
+        ui.unmount();
+      }
+    } finally {
+      __setLocaleForTests('en');
+      net.restore();
+    }
   });
 
   test('it never implies ChivarGo is the ambulance', async () => {
