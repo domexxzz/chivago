@@ -20,7 +20,7 @@ import { dirname, join, relative } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { checkExport } from '../apps/mobile/scripts/check-export.mjs';
+import { TOO_NEW_FOR_IOS_15, checkExport } from '../apps/mobile/scripts/check-export.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SHIPPED = ['apps/mobile/App.tsx', 'apps/mobile/src', 'apps/mobile/public', 'packages/core/src', 'packages/tokens/src'];
@@ -31,8 +31,7 @@ const COMMENT = /^\s*(?:\*|\/\/|\/\*)/;
 const filesUnder = (path) => {
   if (statSync(path).isFile()) return [path];
   return readdirSync(path, { withFileTypes: true })
-    // `vendor` is other people's code, read by the second guard where the page loads it.
-    .filter((entry) => !['node_modules', 'vendor'].includes(entry.name))
+    .filter((entry) => entry.name !== 'node_modules')
     .flatMap((entry) => filesUnder(join(path, entry.name)));
 };
 const shipped = () => SHIPPED.flatMap((path) => filesUnder(join(ROOT, path)))
@@ -66,6 +65,13 @@ describe('an iPhone that stopped at iOS 15 can open the page', () => {
     const found = shipped().flatMap((path) => readFileSync(path, 'utf8').split('\n')
       .flatMap((line, i) => (LOOK_BEHIND.test(line) && !COMMENT.test(line) ? [`${relative(ROOT, path)}:${i + 1}`] : [])));
     assert.deepEqual(found, []);
+  });
+
+  test('a file served as it is holds nothing iOS 15 cannot read', () => {
+    // Nothing rewrites `public/` on the way out, so a library kept there has to be readable already.
+    const served = filesUnder(join(ROOT, 'apps/mobile/public')).filter((path) => /\.m?js$/.test(path));
+    assert.ok(served.some((path) => path.includes('maplibre')), 'the map worker was not read');
+    assert.deepEqual(served.filter((path) => TOO_NEW_FOR_IOS_15.test(readFileSync(path, 'utf8'))).map((path) => relative(ROOT, path)), []);
   });
 
   test('a build whose page loads something iOS 15 cannot read is refused', () => {

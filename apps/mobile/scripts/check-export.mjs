@@ -25,7 +25,8 @@ const walk = (dir) =>
     e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
   );
 
-const TOO_NEW_FOR_IOS_15 = /\(\?<[=!]|\bstatic\s*\{/;
+/** Look-behind in a pattern, and a class `static { }` block: Safari before 16.4 reads neither. */
+export const TOO_NEW_FOR_IOS_15 = /\(\?<[=!]|\bstatic\s*\{/;
 
 /** The script files index.html itself names, that are really there. */
 const pageScripts = (out, indexPath) => (existsSync(indexPath)

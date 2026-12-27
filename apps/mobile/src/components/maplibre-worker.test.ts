@@ -1,6 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test, describe } from 'node:test';
 import { URL, fileURLToPath } from 'node:url';
@@ -19,45 +18,43 @@ import { MAPLIBRE_WORKER_URL } from './maplibre-worker.ts';
  * them run a worker.
  *
  * So these hold the copy to the package, and the URL to the copy.
+ *
+ * The copy is not the package's own bytes: Safari before 16.4 refuses those,
+ * and an older iPhone drew the satellite picture with no pins on it.
+ * `scripts/vendor-maplibre-worker.mjs` rewrites the few lines it cannot read,
+ * and the comparison here is with what that script makes today.
  */
 
-const require_ = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(new URL(import.meta.url)));
 const vendorDir = join(here, '..', '..', 'public', 'vendor');
 
-/** The worker shipped by the maplibre-gl that is actually installed. */
-const installedWorker = (): { version: string; source: Buffer } => {
-  const manifest = require_.resolve('maplibre-gl/package.json');
-  const version = JSON.parse(readFileSync(manifest, 'utf8')).version as string;
-  const source = readFileSync(join(dirname(manifest), 'dist', 'maplibre-gl-worker.mjs'));
-  return { version, source };
+/** What the script makes from the maplibre-gl that is actually installed. */
+const { makeWorker } = await import(new URL('../../scripts/vendor-maplibre-worker.mjs', import.meta.url).href) as {
+  makeWorker: () => { name: string; source: string };
 };
+const AGAIN = 'run `node scripts/vendor-maplibre-worker.mjs` in apps/mobile, and give MAPLIBRE_WORKER_URL the name it prints';
 
 describe('the vendored MapLibre worker', () => {
   test('is named for the maplibre-gl version that is installed', () => {
-    const { version } = installedWorker();
-    assert.equal(
-      MAPLIBRE_WORKER_URL,
-      `/vendor/maplibre-gl-worker-${version}.js`,
-      'maplibre-gl moved: copy dist/maplibre-gl-worker.mjs into public/vendor/ under the new '
-      + 'version name, update MAPLIBRE_WORKER_URL, and delete the old copy',
-    );
+    assert.equal(MAPLIBRE_WORKER_URL, `/vendor/${makeWorker().name}`, `maplibre-gl moved: ${AGAIN}`);
   });
 
-  test('is byte-for-byte the worker that package ships', () => {
-    const { source } = installedWorker();
-    const vendored = readFileSync(join(vendorDir, MAPLIBRE_WORKER_URL.replace('/vendor/', '')));
-    /*
-      Compared as bytes, not as text, and the sizes are reported separately
-      because a 538 KB diff tells nobody anything. A mismatch means the copy
-      was taken from a different build of the library.
-    */
-    assert.equal(vendored.length, source.length, 'vendored worker is a different size to the installed one');
-    assert.ok(vendored.equals(source), 'vendored worker differs from the installed maplibre-gl worker');
+  test('is what the script makes from the installed package, to the letter', () => {
+    const { source } = makeWorker();
+    const vendored = readFileSync(join(vendorDir, MAPLIBRE_WORKER_URL.replace('/vendor/', '')), 'utf8');
+    // The sizes first, because a 538 KB diff tells nobody anything.
+    assert.equal(vendored.length, source.length, `vendored worker is a different size: ${AGAIN}`);
+    assert.ok(vendored === source, `vendored worker differs from the installed one: ${AGAIN}`);
+    assert.match(vendored, /@license 3-Clause BSD/, 'the licence went with the rewrite');
+  });
+
+  test('is the only copy there: an old one is a file nobody loads', () => {
+    const copies = readdirSync(vendorDir).filter((name) => name.startsWith('maplibre-gl-worker'));
+    assert.deepEqual(copies, [MAPLIBRE_WORKER_URL.replace('/vendor/', '')]);
   });
 
   test('is served from /vendor, which _headers caches as immutable', () => {
     // The immutable year in public/_headers is only safe for a versioned name.
-    assert.match(MAPLIBRE_WORKER_URL, /^\/vendor\/maplibre-gl-worker-\d+\.\d+\.\d+\.js$/);
+    assert.match(MAPLIBRE_WORKER_URL, /^\/vendor\/maplibre-gl-worker-\d+\.\d+\.\d+-safari15\.js$/);
   });
 });

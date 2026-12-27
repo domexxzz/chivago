@@ -156,6 +156,9 @@ importers:
       '@types/three':
         specifier: 0.170.0
         version: 0.170.0
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       fake-indexeddb:
         specifier: ^6.2.7
         version: 6.2.7

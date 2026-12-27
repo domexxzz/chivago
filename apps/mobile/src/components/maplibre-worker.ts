@@ -29,6 +29,9 @@
  * vendored copy and the installed package ever drift apart, which is the one
  * way this arrangement could go quietly wrong.
  *
+ * IT IS REWRITTEN ON THE WAY for iPhones that stopped at iOS 15, which cannot
+ * read the file MapLibre ships: `scripts/vendor-maplibre-worker.mjs` makes it.
+ *
  * Imported for its side effect by every component that builds a Map, and it
  * must run before the first one does.
  */
@@ -49,7 +52,7 @@ import { setWorkerUrl } from 'maplibre-gl';
  * universally mapped, and a worker that 404s on content-type is a blank map
  * rather than an error. `.js` costs nothing and removes the question.
  */
-export const MAPLIBRE_WORKER_URL = '/vendor/maplibre-gl-worker-6.19.0.js';
+export const MAPLIBRE_WORKER_URL = '/vendor/maplibre-gl-worker-6.19.0-safari15.js';
 
 /*
   Guarded so the module is harmless off the web - the native maps never load
