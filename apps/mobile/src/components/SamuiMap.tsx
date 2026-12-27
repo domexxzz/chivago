@@ -32,6 +32,7 @@ import type { Shop } from '../api/shops.ts';
 import type { Here } from '../state/here.ts';
 import { CHIP, REVEAL_FEATHER, TALE_W, UNPINNED_NOTE, insideSamui, layoutPins, mappable, mistCircles, project, projectArea, servicePoints, tilt } from './map-geometry.ts';
 import { cloudField, type FlatBasemap, type FlatMapHandle } from './terrain-style.ts';
+import { latePiece } from './late-piece.tsx';
 import { useReduceMotion } from './reduce-motion.ts';
 import { color, layout, onFill, radius, shadow } from '../theme/index.ts';
 import { Heading, Label } from './Type.tsx';
@@ -374,7 +375,7 @@ const drawnByChoice = inBrowser
   && new URLSearchParams(window.location.search).get('map') === 'drawn';
 
 const TerrainMap = inBrowser && !drawnByChoice
-  ? React.lazy(() => import('./TerrainMap.tsx').then((m) => ({ default: m.TerrainMap })))
+  ? latePiece(() => import('./TerrainMap.tsx').then((m) => m.TerrainMap))
   : null;
 
 /*
@@ -388,7 +389,7 @@ const TerrainMap = inBrowser && !drawnByChoice
   with the decagon would be ignoring them.
 */
 const FlatSatelliteMap = inBrowser
-  ? React.lazy(() => import('./FlatSatelliteMap.tsx').then((m) => ({ default: m.FlatSatelliteMap })))
+  ? latePiece(() => import('./FlatSatelliteMap.tsx').then((m) => m.FlatSatelliteMap))
   : null;
 
 /**

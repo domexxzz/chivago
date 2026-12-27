@@ -98,6 +98,32 @@ export const strings = {
       '此页面出现问题，但你的进度已保存。',
     ),
     crashRetry: t('Reload screen', 'โหลดหน้านี้ใหม่', '重新加载页面'),
+    // A piece of the app that never arrived: the signal dropped, or the page was open across a deploy.
+    pieceOpening: t('Opening this page again', 'กำลังเปิดหน้านี้ใหม่', '正在重新打开此页面'),
+    pieceTitle: t('This page did not finish loading', 'หน้านี้โหลดไม่ครบ', '此页面未加载完整'),
+    pieceNoSignal: t(
+      'Check your signal, then try again.',
+      'ตรวจสัญญาณอินเทอร์เน็ต แล้วลองอีกครั้ง',
+      '请检查网络信号，然后重试。',
+    ),
+    pieceNewVersion: t('The app has a new version', 'แอปมีเวอร์ชันใหม่', '应用已有新版本'),
+    pieceReady: t(
+      'Reload the app to open this page.',
+      'โหลดแอปใหม่เพื่อเปิดหน้านี้',
+      '重新加载应用即可打开此页面。',
+    ),
+    pieceUnsaved: t(
+      'Reload the app to open this page. Anything not saved, such as a trip you laid out or points you tried out as a visitor, starts over.',
+      'โหลดแอปใหม่เพื่อเปิดหน้านี้ สิ่งที่ยังไม่บันทึก เช่น ทริปที่จัดไว้ หรือแต้มที่ลองเล่นโดยยังไม่เข้าสู่ระบบ จะเริ่มใหม่',
+      '重新加载应用即可打开此页面。尚未保存的内容，例如已安排的行程或游客试玩的积分，将重新开始。',
+    ),
+    piecePosting: t(
+      'Your clip is not posted yet. Reloading the app now would lose it.',
+      'คลิปของคุณยังโพสต์ไม่เสร็จ ถ้าโหลดแอปใหม่ตอนนี้ คลิปจะหาย',
+      '你的视频还没发布完成。现在重新加载应用，视频会丢失。',
+    ),
+    pieceReload: t('Reload the app', 'โหลดแอปใหม่', '重新加载应用'),
+    pieceHome: t('Back to Home', 'กลับหน้าแรก', '返回首页'),
 
     /** Said before a photographer's name in the alt text of every place photograph. */
     photographedBy: t('photographed by', 'ถ่ายภาพโดย', '摄影：'),

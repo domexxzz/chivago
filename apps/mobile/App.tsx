@@ -110,7 +110,8 @@ import { GuestBand } from './src/components/GuestGate.tsx';
 import { GuestActionProvider } from './src/components/GuestActionGate.tsx';
 import { setGuestSandboxActive } from './src/demo/mode.ts';
 import { useServerConfig } from './src/state/server-config.ts';
-import { promoScreen } from './src/navigation/promo-link.ts';
+import { forgetWayBack } from './src/navigation/missing-piece.ts';
+import { promoScreen, screenAgain } from './src/navigation/promo-link.ts';
 import { takeInstagramLink, type InstagramLink } from './src/api/instagram.ts';
 import { TurnedAwayBand } from './src/components/TurnedAwayBand.tsx';
 import { UnfencedBand } from './src/components/UnfencedBand.tsx';
@@ -547,6 +548,10 @@ export default function App() {
 
   // Keep the requested destination through the existing sign-in/onboarding flow.
   const promoOpened = React.useRef(false);
+  // Kept in this page and nowhere else, so a reload would drop it: a visitor's points, a trip laid out, what somebody
+  // asked to be shown on the map.
+  const holdsUnsaved = guest || nav.screen === 'navigate' || trip.items.length > 0 || mapRecommendations.length > 0
+    || [wayTo, fairFocus, buildingFocus].some((asked) => asked !== null);
   React.useEffect(() => {
     if (typeof window === 'undefined' || !profileLoaded || !authReady || !localeReady || !(loggedIn || guest)) return;
     if (['login', 'register', 'onboarding'].includes(nav.screen)) return;
@@ -554,7 +559,7 @@ export default function App() {
       const screen = promoScreen(window.location.search);
       if (screen) nav.push(screen);
     };
-    if (!promoOpened.current) { promoOpened.current = true; open(); }
+    if (!promoOpened.current) { promoOpened.current = true; open(); forgetWayBack(); }
     window.addEventListener('popstate', open);
     return () => window.removeEventListener('popstate', open);
   }, [profileLoaded, authReady, localeReady, loggedIn, guest, nav.screen, nav.push]);
@@ -1368,7 +1373,7 @@ export default function App() {
             />
           ) : null}
           <View style={{ flex: 1, minWidth: 0 }}>
-            <ErrorBoundary key={REFUSED_WITHOUT_ACCOUNT.has(nav.screen) ? `${nav.screen} ${timesLetIn}` : nav.screen} onReset={() => nav.selectTab('home')}>
+            <ErrorBoundary key={REFUSED_WITHOUT_ACCOUNT.has(nav.screen) ? `${nav.screen} ${timesLetIn}` : nav.screen} comeBackTo={screenAgain(nav.screen, nav.activeTab)} holdsUnsaved={holdsUnsaved} onReset={() => nav.selectTab('home')}>
               <ScreenTransition screenKey={nav.screen}>{renderScreen(nav.screen)}</ScreenTransition>
             </ErrorBoundary>
             {/* A clip on its way up, over whichever page is showing. */}

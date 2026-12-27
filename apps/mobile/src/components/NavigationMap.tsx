@@ -27,6 +27,7 @@ import { Platform, View } from 'react-native';
 
 import { isOnKohSichang } from '@chivago/core';
 
+import { latePiece } from './late-piece.tsx';
 import { NavigationIsland } from './NavigationIsland.tsx';
 import { NavigationMapView, type NavigationMapHandle, type NavigationMapViewProps } from './NavigationMapView.tsx';
 import { color } from '../theme/index.ts';
@@ -36,7 +37,7 @@ const inBrowser = Platform.OS === 'web'
   && typeof window !== 'undefined';
 
 const WebMap = inBrowser
-  ? React.lazy(() => import('./NavigationMapWeb.tsx').then((m) => ({ default: m.NavigationMapWeb })))
+  ? latePiece(() => import('./NavigationMapWeb.tsx').then((m) => m.NavigationMapWeb))
   : null;
 
 export type { NavigationMapHandle };
