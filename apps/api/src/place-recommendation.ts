@@ -1,5 +1,5 @@
 /**
- * Deterministic recommendation ranking over real ChivaGo place records.
+ * Deterministic recommendation ranking over real ChivarGo place records.
  *
  * Groq never participates in selection or factual fields. Missing signals are
  * removed from the denominator instead of being represented as a misleading
@@ -123,9 +123,12 @@ const adjustedWeights = (analysis: TravelAnalysis): Weights => {
   return weights;
 };
 
+/** What an air figure is labelled when nobody measured it: ours, filled in while the feed is down. */
+const NOT_A_READING = /(seeded (?:estimate|baseline)|place fallback)/i;
+
 const lastUpdatedAt = (place: ScoredPlace): string | null => {
   const values = Object.values(place.readings ?? {})
-    .filter((reading) => reading && !/(seeded estimate|place fallback)/i.test(reading.source))
+    .filter((reading) => reading && !NOT_A_READING.test(reading.source))
     .map((reading) => reading?.observedAt)
     .filter((value): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value)));
   if (values.length === 0) return null;
@@ -141,10 +144,29 @@ const freshnessScore = (place: ScoredPlace, now: Date): number | null => {
   return Math.round(ageScore * 0.75 + (sourcedPhoto ? 25 : 10));
 };
 
+/**
+ * The kinds of place the rules know, in words to read. The model may answer
+ * with any kind it likes, so one that is not here is not repeated: it would
+ * come out in English in the middle of a Thai or Chinese sentence.
+ */
+const CATEGORY_WORDS: ReadonlyMap<string, Bilingual> = new Map([
+  ['food', { en: 'places to eat', th: 'ร้านอาหาร', zh: '美食' }],
+  // Cafes and restaurants are one list (`matchesRecommendationCategory`), so the words cover both.
+  ['cafe', { en: 'places to eat and cafes', th: 'ร้านอาหารและคาเฟ่', zh: '餐厅和咖啡馆' }],
+  ['accommodation', { en: 'places to stay', th: 'ที่พัก', zh: '住宿' }],
+  ['nature', { en: 'nature spots', th: 'ที่เที่ยวธรรมชาติ', zh: '自然景点' }],
+  ['beach', { en: 'beaches', th: 'ชายหาด', zh: '海滩' }],
+  ['waterfall', { en: 'waterfalls', th: 'น้ำตก', zh: '瀑布' }],
+  ['temple', { en: 'temples', th: 'วัด', zh: '寺庙' }],
+]);
+const askedFor = (analysis: TravelAnalysis): Bilingual | null =>
+  CATEGORY_WORDS.get(analysis.entities.category?.trim().toLowerCase() ?? '') ?? null;
+
 const titleFor = (analysis: TravelAnalysis): Bilingual => {
-  if (analysis.entities.showMore) return { en: 'More verified places', th: 'สถานที่จริงเพิ่มเติม', zh: '更多已核实地点' };
+  if (analysis.entities.showMore) return { en: 'More places', th: 'สถานที่เพิ่มเติม', zh: '更多地点' };
   if (analysis.entities.nearMe || analysis.entities.closest) return { en: 'Places ranked for your location', th: 'สถานที่เรียงตามตำแหน่งของคุณ', zh: '按你的位置排序的地点' };
-  if (analysis.entities.category) return { en: `Recommended ${analysis.entities.category} places`, th: `สถานที่แนะนำหมวด ${analysis.entities.category}`, zh: `${analysis.entities.category} 类推荐地点` };
+  const kind = askedFor(analysis);
+  if (kind) return { en: `Recommended ${kind.en}`, th: `${kind.th}แนะนำ`, zh: `推荐${kind.zh}` };
   return { en: 'Recommended places', th: 'สถานที่แนะนำ', zh: '推荐地点' };
 };
 
@@ -159,11 +181,13 @@ const reasonFor = (
     th: `ห่างจากตำแหน่งที่อนุญาต ${distance.toFixed(1)} กม.`,
     zh: `距已授权位置 ${distance.toFixed(1)} 公里`,
   };
-  if (analysis.entities.category) return {
-    en: `Matches ${analysis.entities.category} in the ChivaGo record`,
-    th: `ตรงกับหมวด ${analysis.entities.category} ในข้อมูล ChivaGo`,
-    zh: `符合 ChivaGo 记录中的 ${analysis.entities.category} 类别`,
+  const kind = askedFor(analysis);
+  if (kind) return {
+    en: `Matches what you asked for: ${kind.en}`,
+    th: `ตรงกับที่ถามหา: ${kind.th}`,
+    zh: `符合你要找的：${kind.zh}`,
   };
+  if (analysis.entities.category) return { en: 'Matches what you asked for', th: 'ตรงกับที่ถามหา', zh: '符合你的要求' };
   if (place.reviews.average !== null) return {
     en: `${place.reviews.average.toFixed(1)}/5 from ${place.reviews.count} verified-visit reviews`,
     th: `${place.reviews.average.toFixed(1)}/5 จากรีวิวผู้เคยเช็กอิน ${place.reviews.count} รีวิว`,
@@ -223,9 +247,9 @@ export function recommendPlaces(input: RecommendationInput): RecommendationOutpu
     });
   }
   if (analysis.entities.budgetBaht !== null || context.budget !== null) limitations.push({
-    en: 'ChivaGo place records do not yet contain verified admission prices, so budget was not used as a filter.',
+    en: 'ChivarGo place records do not yet contain verified admission prices, so budget was not used as a filter.',
     th: 'ข้อมูลสถานที่ยังไม่มีค่าเข้าชมที่ยืนยันได้ จึงยังไม่ใช้ตัวกรองงบประมาณ',
-    zh: 'ChivaGo 地点记录尚无经核实的门票价格，因此未按预算筛选。',
+    zh: 'ChivarGo 地点记录尚无经核实的门票价格，因此未按预算筛选。',
   });
   if ((analysis.entities.nearMe || analysis.entities.closest) && !location) limitations.push({
     en: 'Location permission is unavailable, so distance was not used for ranking.',
@@ -295,7 +319,7 @@ export function recommendPlaces(input: RecommendationInput): RecommendationOutpu
     const sourced = Boolean(
       place.photo?.sourceUrl
       && place.readings?.aqi?.source
-      && !/place fallback/i.test(place.readings.aqi.source),
+      && !NOT_A_READING.test(place.readings.aqi.source),
     );
     return {
       placeId: place.id,
@@ -307,7 +331,7 @@ export function recommendPlaces(input: RecommendationInput): RecommendationOutpu
       distanceKm: distance === null ? null : Number(distance.toFixed(1)),
       rating: place.reviews.average === null ? null : { average: place.reviews.average, reviewCount: place.reviews.count },
       openingStatus: null,
-      source: { name: 'ChivaGo database', fetchedAt: now.toISOString(), lastUpdatedAt: updated },
+      source: { name: 'ChivarGo database', fetchedAt: now.toISOString(), lastUpdatedAt: updated },
       reason: reasonFor(place, analysis, distance),
       verificationStatus: sourced ? 'source-documented' : 'partially-verified',
       score: total,

@@ -105,10 +105,10 @@ export interface PlaceRecommendation {
   coordinates: { lat: number; lng: number };
   distanceKm: number | null;
   rating: { average: number; reviewCount: number } | null;
-  /** ChivaGo has no reliable opening-hours source for place records yet. */
+  /** ChivarGo has no reliable opening-hours source for place records yet. */
   openingStatus: null;
   source: {
-    name: 'ChivaGo database';
+    name: 'ChivarGo database';
     fetchedAt: string;
     lastUpdatedAt: string | null;
   };
@@ -135,7 +135,7 @@ export interface TripRecommendation {
     name: import('./types.ts').Bilingual;
     coordinates: { lat: number; lng: number };
   }[];
-  /** The existing ChivaGo router remains the only source of an actual route. */
+  /** The existing ChivarGo router remains the only source of an actual route. */
   routeStatus: 'calculate-on-map';
   limitation: import('./types.ts').Bilingual;
 }

@@ -14,7 +14,7 @@ import { Linking } from 'react-native';
 
 import { act } from 'react-test-renderer';
 import { motion } from '@chivago/tokens';
-import { areaByKey, DEFAULT_AREA, greeterFor, type ScoredPlace } from '@chivago/core';
+import { strings, areaByKey, DEFAULT_AREA, greeterFor, type ScoredPlace } from '@chivago/core';
 import { mountScreen, offline, refuses, server, settle } from './interact.ts';
 import { __setLocaleForTests } from '../src/i18n/locale.ts';
 import { __setAreaForTests } from '../src/state/area.ts';
@@ -31,6 +31,8 @@ import { PassportScreen } from '../src/screens/PassportScreen.tsx';
 import { companionsFor } from '@chivago/core';
 import { TripScreen } from '../src/screens/TripScreen.tsx';
 import { OnboardingScreen } from '../src/screens/Onboarding.tsx';
+import { ScrollView } from 'react-native';
+import { Body } from '../src/components/Type.tsx';
 import { ImpactScreen } from '../src/screens/ImpactScreen.tsx';
 import { WalletScreen } from '../src/screens/WalletScreen.tsx';
 import { __resetServerConfig } from '../src/state/server-config.ts';
@@ -1315,6 +1317,17 @@ describe('onboarding, three steps and out', () => {
     }
   });
 
+  test('what is kept about you is on screen before you enter, not under the button', async () => {
+    // It sat last in the scrolling list, so on a phone the button covered all but its first line.
+    const ui = await mountScreen(h(OnboardingScreen, { onFinish: noop }));
+    await ui.pressText('Continue');
+    await ui.pressText('Continue');
+    const notice = ui.root.findAll((node: { type: unknown; props: { children?: unknown } }) => node.type === Body && node.props.children === strings.onboarding.consent.en);
+    assert.equal(notice.length, 1, 'the notice is not on the last step');
+    for (let up = notice[0]!.parent; up; up = up.parent) assert.notEqual(up.type, ScrollView, 'the notice scrolls out of sight');
+    ui.unmount();
+  });
+
   test('walking all three steps hands back exactly what was picked', async () => {
     let answers: unknown = null;
     const ui = await mountScreen(h(OnboardingScreen, {
@@ -1753,7 +1766,7 @@ describe('the concierge screen, which shows only server-backed answers', () => {
       contextReference: 'none', requiredActions: ['get_crowd_information'], needsClarification: false, sentiment: 'neutral',
     },
     quickReplies: ['How do I get there?'], weather: null,
-    evidence: [{ kind: 'crowd', label: 'Crowd information', source: 'ChivaGo check-ins + survey estimate', fetchedAt: '2026-11-16T08:00:00Z', validity: 'estimated' }],
+    evidence: [{ kind: 'crowd', label: 'Crowd information', source: 'ChivarGo check-ins + survey estimate', fetchedAt: '2026-11-16T08:00:00Z', validity: 'estimated' }],
     aiNotice: null, retryable: false, recommendations: null,
     ...over,
   });
@@ -1846,14 +1859,14 @@ describe('the concierge screen, which shows only server-backed answers', () => {
     try {
       const ui = await mountScreen(h(ConciergeScreen, props()));
       await ui.pressText(/Somewhere quiet/);
-      assert.match(ui.text(), /checking ChivaGo data/i);
+      assert.match(ui.text(), /checking ChivarGo data/i);
 
       release(chat());
       await settle();
       const said = ui.text();
-      assert.match(said, /GROQ AI · CHIVAGO VERIFIED DATA/i);
+      assert.match(said, /Answered by Groq AI from ChivarGo's records/i);
       assert.match(said, /1\.2 km/);
-      assert.match(said, /Crowd information\s*:\s*ChivaGo check-ins \+ survey estimate · estimated/);
+      assert.match(said, /Check-ins: ChivarGo, last hour, not a head count/);
       assert.match(said, /How do I get there/);
       assert.deepEqual(net.calls.find((call) => call.path === '/concierge/chat')?.body, {
         message: 'Somewhere quiet', area: 'samui', conversationId: null,
@@ -1879,7 +1892,7 @@ describe('the concierge screen, which shows only server-backed answers', () => {
             description: { en: 'A real place description.', th: 'คำอธิบายสถานที่จริง', zh: '真实地点描述。' },
             image: null, coordinates: { lat: 9.53, lng: 100.06 }, distanceKm: 1.2,
             rating: { average: 4.5, reviewCount: 8 }, openingStatus: null,
-            source: { name: 'ChivaGo database', fetchedAt: '2026-11-16T08:00:00Z', lastUpdatedAt: null },
+            source: { name: 'ChivarGo database', fetchedAt: '2026-11-16T08:00:00Z', lastUpdatedAt: null },
             reason: { en: '1.2 km from the permitted location', th: 'ห่าง 1.2 กม.', zh: '距离 1.2 公里' },
             verificationStatus: 'partially-verified', score: 87, scoreBreakdown: [],
           }],
@@ -1896,7 +1909,7 @@ describe('the concierge screen, which shows only server-backed answers', () => {
       assert.match(ui.text(), /Places ranked for your location/);
       assert.match(ui.text(), /A real place description/);
       assert.match(ui.text(), /4\.5\s*\(\s*8\s*\)/);
-      assert.match(ui.text(), /ChivaGo database · partially-verified/);
+      assert.match(ui.text(), /ChivarGo's own records · some details not confirmed yet/);
       await ui.pressText(/^Map$/);
       await ui.pressText(/^Navigate$/);
       assert.deepEqual(mapped, ['chaweng']);
@@ -1912,7 +1925,7 @@ describe('the concierge screen, which shows only server-backed answers', () => {
       placeId: p.id, name: p.name, category: { en: 'Nature', th: 'ธรรมชาติ', zh: '自然' },
       description: p.blurb, image: null, coordinates: { lat: p.lat, lng: p.lng }, distanceKm: null,
       rating: null, openingStatus: null,
-      source: { name: 'ChivaGo database' as const, fetchedAt: '2026-11-16T08:00:00Z', lastUpdatedAt: null },
+      source: { name: 'ChivarGo database' as const, fetchedAt: '2026-11-16T08:00:00Z', lastUpdatedAt: null },
       reason: { en: 'Selected for variety', th: 'คัดเพื่อความหลากหลาย', zh: '多样性' },
       verificationStatus: 'partially-verified' as const, score, scoreBreakdown: [],
     });
@@ -1924,14 +1937,14 @@ describe('the concierge screen, which shows only server-backed answers', () => {
           hasMore: false, limitations: [], items: [item(place(), 88), item(second, 82)],
         },
         tripRecommendation: {
-          title: { en: 'AI trip recommendation', th: 'ทริปแนะนำจาก AI', zh: 'AI 行程推荐' },
+          title: { en: 'Suggested trip', th: 'ทริปที่แนะนำ', zh: '推荐行程' },
           durationLabel: { en: 'Half-day · 2 places', th: 'ครึ่งวัน · 2 สถานที่', zh: '半日 · 2 个地点' },
           stops: [
             { order: 1, placeId: 'chaweng', name: place().name, coordinates: { lat: place().lat, lng: place().lng } },
             { order: 2, placeId: 'lamai', name: second.name, coordinates: { lat: second.lat, lng: second.lng } },
           ],
           routeStatus: 'calculate-on-map',
-          limitation: { en: 'ChivaGo Routing calculates the actual route on the map.', th: 'คำนวณเส้นทางจริงบนแผนที่', zh: '在地图计算实际路线。' },
+          limitation: { en: 'ChivarGo calculates the actual route on the map.', th: 'คำนวณเส้นทางจริงบนแผนที่', zh: '在地图计算实际路线。' },
         },
       }),
     });
@@ -1941,13 +1954,35 @@ describe('the concierge screen, which shows only server-backed answers', () => {
       })));
       await ui.pressText(/Somewhere quiet/);
       await settle();
-      assert.match(ui.text(), /AI trip recommendation/);
+      assert.match(ui.text(), /Suggested trip/);
       assert.match(ui.text(), /1\s*Chaweng Beach/);
       assert.match(ui.text(), /2\s*Lamai Beach/);
       await ui.pressText(/View all stops on map/);
       assert.deepEqual(mapped, [['chaweng', 'lamai']]);
       ui.unmount();
     } finally { net.restore(); }
+  });
+
+  test('names who measured the weather in the reader\'s language, not in the server\'s string', async () => {
+    // Strings the server really sends: English in one, Thai in the other.
+    const read = { provenance: 'live', observedAt: '2026-12-27T05:00:00Z', tempC: 28.4, rainMm: 0, windKn: 9 };
+    const cases = [
+      ['zh', { provider: 'tmd-station', source: 'กรมอุตุนิยมวิทยา · สถานีเกาะสีชัง (WMO 48460) · คลื่น Open-Meteo Marine' }, /泰国气象局/, /[ก-๙]/],
+      ['th', { provider: 'open-meteo', source: 'Open-Meteo · forecast and marine · checked against TMD', tmdCheck: 'agrees' }, /ตรวจเทียบกับกรมอุตุนิยมวิทยาแล้ว/, /forecast|checked/],
+    ] as const;
+    for (const [lang, from, says, not] of cases) {
+      __setLocaleForTests(lang);
+      const net = server({ 'GET /places': [place()], 'POST /concierge/chat': { ...chat(), weather: { ...read, ...from } } });
+      try {
+        const ui = await mountScreen(h(ConciergeScreen, props()));
+        await ui.pressText(lang === 'zh' ? /安静|人少/ : /เงียบ|คนน้อย|สงบ/);
+        await settle();
+        const line = ui.text().split(/当前天气|สภาพอากาศปัจจุบัน/)[1]?.slice(0, 160) ?? '';
+        assert.match(line, says);
+        assert.doesNotMatch(line, not);
+        ui.unmount();
+      } finally { net.restore(); __setLocaleForTests('en'); }
+    }
   });
 
   test('shows no fabricated fallback and retries the same question against the server', async () => {
@@ -1969,7 +2004,7 @@ describe('the concierge screen, which shows only server-backed answers', () => {
       await ui.pressText(/^Retry$/i);
       await settle();
       assert.equal(calls, 2);
-      assert.match(ui.text(), /CHIVAGO VERIFIED DATA/i);
+      assert.match(ui.text(), /Answered by Groq AI/i);
       ui.unmount();
     } finally { net.restore(); }
   });

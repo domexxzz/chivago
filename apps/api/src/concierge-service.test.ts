@@ -64,7 +64,7 @@ describe('hybrid concierge data integration', () => {
     assert.equal(food.analysis.intent, 'RESTAURANT');
     assert.deepEqual(food.reply.suggestions.map((item) => item.placeId), ['sc-shops']);
     assert.ok(food.reply.suggestions[0]!.distanceKm !== null);
-    assert.equal(food.evidence[0]?.source, 'ChivaGo database');
+    assert.equal(food.evidence[0]?.source, 'ChivarGo database');
 
     const stay = await ask(db, 'หาที่พักบนเกาะ');
     assert.equal(stay.analysis.intent, 'ACCOMMODATION');
@@ -112,7 +112,7 @@ describe('hybrid concierge data integration', () => {
         return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ text: 'ดูจำนวนเช็กอินบนการ์ดครับ' }) } }] }), { status: 200 });
       },
     });
-    assert.ok(sent.includes('chivagoCheckinsLastHour'), 'the model was not asked, so this proves nothing');
+    assert.ok(sent.includes('chivargoCheckinsLastHour'), 'the model was not asked, so this proves nothing');
     assert.doesNotMatch(sent, /crowdEstimate|densityPer100m2|estimated crowd density/);
     db.close();
   });
@@ -176,7 +176,7 @@ describe('hybrid concierge data integration', () => {
     });
     assert.equal(failed.source, 'rules');
     assert.equal(failed.retryable, true);
-    assert.match(failed.aiNotice ?? '', /Groq ตอบไม่สำเร็จ/);
+    assert.match(failed.aiNotice ?? '', /AI ตอบไม่ได้/);
 
     let calls = 0;
     const safety = await ask(db, 'ช่วยด้วย มีคนบาดเจ็บ', null, {
@@ -235,7 +235,7 @@ describe('hybrid concierge data integration', () => {
     });
     assert.equal(result.source, 'rules');
     assert.equal(result.retryable, false);
-    assert.match(result.aiNotice ?? '', /Groq ตอบไม่สำเร็จ/);
+    assert.match(result.aiNotice ?? '', /AI ตอบไม่ได้/);
     assert.equal(fetchCalls, 0);
     db.close();
   });
@@ -281,7 +281,65 @@ describe('hybrid concierge data integration', () => {
     db.close();
   });
 
-  test('returns structured recommendations made only from ChivaGo place records', async () => {
+  test('answers in the language it was asked in, under the name the app goes by', async () => {
+    const db = fixtureDb();
+    const asked = {
+      th: ['ช่วยแนะนำร้านอาหาร', 'แนะนำธรรมชาติ', 'แนะนำวัด', 'หาที่พัก', 'พาไปหาดถ้ำพัง', 'จัดทริปครึ่งวัน', 'พรุ่งนี้ฝนตกไหม'],
+      zh: ['推荐美食', '推荐自然景点', '推荐寺庙', '推荐酒店', '明天天气', '带我去圣地亚哥宫', '规划半日行程'],
+      en: ['recommend food', 'recommend nature', 'plan a half day trip', 'weather tomorrow'],
+    };
+    for (const [lang, messages] of Object.entries(asked)) for (const message of messages) {
+      const said = await ask(db, message);
+      const pick = (words: { en: string; th: string; zh?: string }) => words[lang as 'en' | 'th' | 'zh'] ?? '';
+      const lines = [said.reply.text, said.aiNotice ?? '',
+        ...(said.recommendations ? [pick(said.recommendations.title), ...said.recommendations.limitations.map(pick),
+          ...said.recommendations.items.map((item) => pick(item.reason))] : []),
+        ...(said.tripRecommendation ? [pick(said.tripRecommendation.title), pick(said.tripRecommendation.limitation)] : [])];
+      for (const line of lines) {
+        assert.doesNotMatch(line, /ChivaGo|Groq|Routing|API|路由系统/, `${message}: ${line}`);
+        assert.doesNotMatch(line, /verified place|verified ChivarGo|สถานที่จริง|已核实地点|真实地点/i, `${message}: ${line}`);
+        if (lang === 'th') assert.doesNotMatch(line, /\b(food|cafe|nature|temple|beach|waterfall|accommodation)\b/, `${message}: ${line}`);
+        if (lang === 'zh') assert.doesNotMatch(line, /\b(food|cafe|nature|temple|beach|waterfall|accommodation)\b/, `${message}: ${line}`);
+      }
+    }
+    db.close();
+  });
+
+  test('a kind of place only the model has a word for is not read out in English', async () => {
+    // The model may name any category it likes, up to 80 characters of it.
+    const analysis = { ...(await ask(fixtureDb(), 'แนะนำธรรมชาติ')).analysis };
+    const { set } = recommendPlaces({
+      analysis: { ...analysis, entities: { ...analysis.entities, category: 'hidden gem' } },
+      context: emptyConversationContext(), location: null, now: NOW, places: [], pageSize: 3,
+    });
+    assert.deepEqual(set.title, { en: 'Recommended places', th: 'สถานที่แนะนำ', zh: '推荐地点' });
+  });
+
+  test('a filled-in air figure is not called a reading with a source', async () => {
+    // What air.ts answers with when the feed is down and nothing is kept.
+    const db = fixtureDb();
+    const palace = (await listScoredPlaces(db, 'u1')).find((place) => place.id === 'sc-palace')!;
+    const real = { ...palace, photo: { uri: '/p.webp', credit: 'Municipality', sourceUrl: 'https://example.org/p' } as unknown as NonNullable<typeof palace.photo> };
+    const seen = (source: string) => recommendPlaces({
+      places: [{ ...real, readings: { aqi: { value: 40, provenance: 'stale' as const, observedAt: NOW.toISOString(), source } } }],
+      analysis: classifyTravel('Recommend a place'), context: emptyConversationContext('en'), location: null, now: NOW,
+    }).set.items[0]!;
+    assert.equal(seen('Seeded baseline — live feed unavailable').verificationStatus, 'partially-verified');
+    assert.equal(seen('Seeded baseline — live feed unavailable').source.lastUpdatedAt, null);
+    assert.equal(seen('Open-Meteo · Copernicus CAMS').verificationStatus, 'source-documented');
+    db.close();
+  });
+
+  test('asking for a cafe does not call every place to eat a cafe', async () => {
+    // Food and cafes are one list here, so the words have to cover both.
+    const { set } = recommendPlaces({
+      analysis: { ...classifyTravel('แนะนำคาเฟ่'), entities: { ...classifyTravel('แนะนำคาเฟ่').entities, category: 'cafe' } },
+      context: emptyConversationContext(), location: null, now: NOW, places: [],
+    });
+    assert.equal(set.title.th, 'ร้านอาหารและคาเฟ่แนะนำ');
+  });
+
+  test('returns structured recommendations made only from ChivarGo place records', async () => {
     const db = fixtureDb();
     const result = await ask(db, 'แนะนำที่เที่ยวบนเกาะ');
     const recommendations = result.recommendations;
@@ -290,7 +348,7 @@ describe('hybrid concierge data integration', () => {
     const realIds = new Set(SEED_PLACES.filter((place) => place.id.startsWith('sc-')).map((place) => place.id));
     for (const item of recommendations.items) {
       assert.ok(realIds.has(item.placeId), `invented place ${item.placeId}`);
-      assert.equal(item.source.name, 'ChivaGo database');
+      assert.equal(item.source.name, 'ChivarGo database');
       assert.equal(item.openingStatus, null, 'opening status was invented');
       assert.ok(item.coordinates.lat >= -90 && item.coordinates.lat <= 90);
       assert.ok(item.coordinates.lng >= -180 && item.coordinates.lng <= 180);
@@ -325,7 +383,7 @@ describe('hybrid concierge data integration', () => {
 
     const waterfall = await ask(db, 'มีน้ำตกไหม', initial.conversationId);
     assert.deepEqual(waterfall.recommendations?.items, []);
-    assert.match(waterfall.reply.text, /ยังไม่พบสถานที่จริง/);
+    assert.match(waterfall.reply.text, /ยังไม่พบสถานที่ในพื้นที่นี้/);
 
     const crowd = await ask(db, 'มีที่ไหนคนไม่เยอะบ้าง', initial.conversationId);
     assert.equal(crowd.analysis.intent, 'CROWD');
@@ -422,7 +480,7 @@ describe('hybrid concierge data integration', () => {
     const exhausted = await ask(db, 'ขอเพิ่มอีก', more.conversationId);
     assert.deepEqual(exhausted.recommendations?.items ?? [], []);
     assert.match(exhausted.reply.text, /หมดแล้ว/, 'the end of the list must say so');
-    assert.doesNotMatch(exhausted.reply.text, /ยังไม่พบสถานที่จริง/, 'an exhausted list is not an empty area');
+    assert.doesNotMatch(exhausted.reply.text, /ยังไม่พบสถานที่ในพื้นที่นี้/, 'an exhausted list is not an empty area');
     db.close();
   });
   test('separates a multi-stop trip recommendation and orders only real attractions', async () => {
@@ -437,7 +495,7 @@ describe('hybrid concierge data integration', () => {
       new Set(['sc-thamphang', 'sc-palace', 'sc-marinestation']),
     );
     assert.equal(result.tripRecommendation.routeStatus, 'calculate-on-map');
-    assert.match(result.tripRecommendation.limitation.en, /Routing calculates the actual route/);
+    assert.match(result.tripRecommendation.limitation.en, /ChivarGo calculates the actual route/);
     db.close();
   });
 

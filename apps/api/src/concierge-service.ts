@@ -97,7 +97,7 @@ const placeNamedIn = (message: string, places: ScoredPlace[], modelName: string 
     return [...new Set(names.flatMap((name) => {
       // A canonical label may retain a verified alternate name in parentheses,
       // while travellers naturally ask for the shorter public name. Both still
-      // come from the same ChivaGo record; this does not invent a place alias.
+      // come from the same ChivarGo record; this does not invent a place alias.
       const base = name.replace(/\s*[（(][^）)]*[）)]\s*$/u, '').trim();
       return base && base !== name ? [name, base] : [name];
     }))];
@@ -119,16 +119,17 @@ const trustedActions = (analysis: TravelAnalysis): string[] => ({
   SAFETY: ['retrieve_verified_emergency_information'],
 })[analysis.intent];
 
+/** Why no AI wrote this answer. Whose AI it is and what is set up on the server are ours to know. */
 const localNotice = (lang: TravelAnalysis['language'], configured: boolean): string => {
   if (lang === 'th') return configured
-    ? 'Groq ตอบไม่สำเร็จในครั้งนี้ จึงแสดงคำตอบจากข้อมูลจริงและกฎของ ChivaGo แทน'
-    : 'ยังไม่ได้ตั้งค่า Groq API จึงใช้ข้อมูลจริงและกฎของ ChivaGo ในการตอบ';
+    ? 'ตอนนี้ AI ตอบไม่ได้ คำตอบนี้จึงมาจากข้อมูลใน ChivarGo โดยตรง'
+    : 'คำตอบนี้มาจากข้อมูลใน ChivarGo โดยตรง ไม่ได้ใช้ AI';
   if (lang === 'zh') return configured
-    ? 'Groq 本次无法响应，已改用 ChivaGo 的真实数据与规则。'
-    : '尚未配置 Groq API，当前使用 ChivaGo 的真实数据与规则。';
+    ? 'AI 暂时无法回答，此回复直接来自 ChivarGo 的数据。'
+    : '此回复直接来自 ChivarGo 的数据，未使用 AI。';
   return configured
-    ? 'Groq could not answer this time, so ChivaGo is showing a verified rules-based answer.'
-    : 'Groq is not configured, so ChivaGo is using its verified rules-based answer.';
+    ? 'The AI could not answer just now, so this comes straight from ChivarGo\'s records.'
+    : 'This answer comes straight from ChivarGo\'s records, without AI.';
 };
 
 const mappedIntent = (analysis: TravelAnalysis): Reply['intent'] => ({
@@ -146,7 +147,7 @@ const textFor = (
   const lang = analysis.language;
   const name = places[0] ? localise(places[0].name, lang) : null;
   const list = places.slice(0, 3).map((place) => localise(place.name, lang)).join(lang === 'zh' ? '、' : ', ');
-  const noPlaces = lang === 'th' ? 'ยังไม่พบสถานที่จริงในพื้นที่นี้ที่ตรงกับคำขอ' : lang === 'zh' ? '该区域暂未找到符合条件的真实地点。' : 'No verified place in this area matches that request yet.';
+  const noPlaces = lang === 'th' ? 'ยังไม่พบสถานที่ในพื้นที่นี้ที่ตรงกับคำขอ' : lang === 'zh' ? '该区域暂未找到符合条件的地点。' : 'No place in this area matches that request yet.';
   /*
     ASKING FOR MORE AND GETTING NOTHING IS NOT THE SAME AS FINDING NOTHING.
 
@@ -164,9 +165,9 @@ const textFor = (
   switch (analysis.intent) {
     case 'WEATHER': {
       if (analysis.entities.time === 'tomorrow' || analysis.entities.time === 'weekend') {
-        return lang === 'th' ? 'ตอนนี้ ChivaGo มีเฉพาะข้อมูลอากาศปัจจุบัน ยังไม่มีพยากรณ์ของวันที่ถาม จึงไม่ขอเดาสภาพอากาศให้ครับ'
-          : lang === 'zh' ? 'ChivaGo 目前只有实时天气，没有该日期的预报，因此不会猜测。'
-            : 'ChivaGo currently has current conditions only, not a forecast for that date, so I will not guess.';
+        return lang === 'th' ? 'ตอนนี้ ChivarGo มีเฉพาะข้อมูลอากาศปัจจุบัน ยังไม่มีพยากรณ์ของวันที่ถาม จึงไม่ขอเดาสภาพอากาศให้ครับ'
+          : lang === 'zh' ? 'ChivarGo 目前只有实时天气，没有该日期的预报，因此不会猜测。'
+            : 'ChivarGo currently has current conditions only, not a forecast for that date, so I will not guess.';
       }
       if (!weather || weather.observedAt === null) return lang === 'th' ? 'ตอนนี้ยังอ่านข้อมูลอากาศจากแหล่งข้อมูลไม่ได้ ลองใหม่อีกครั้งได้ครับ' : lang === 'zh' ? '目前无法读取天气来源，请稍后重试。' : 'Weather data is unavailable right now. Please try again.';
       const condition = weatherDescription(weather.weatherCode);
@@ -175,26 +176,27 @@ const textFor = (
         condition ? localise(condition, lang) : null,
         weather.rainMm === null ? null : (lang === 'th' ? `ฝน ${weather.rainMm.toFixed(1)} มม.` : lang === 'zh' ? `降雨 ${weather.rainMm.toFixed(1)} 毫米` : `rain ${weather.rainMm.toFixed(1)} mm`),
       ].filter(Boolean).join(' · ');
-      return lang === 'th' ? `ข้อมูลล่าสุดจาก Open-Meteo: ${pieces}` : lang === 'zh' ? `Open-Meteo 最新数据：${pieces}` : `Latest Open-Meteo reading: ${pieces}`;
+      // Who read it is on the card below: here it was always "Open-Meteo", also when it was the Thai station.
+      return lang === 'th' ? `อากาศล่าสุด: ${pieces}` : lang === 'zh' ? `最新天气：${pieces}` : `Latest weather: ${pieces}`;
     }
     case 'CROWD':
       if (!places.length) return empty;
       return `${name}: ${localise(checkinsLine(places[0]!.crowd), lang)} · ${localise(NOT_A_HEAD_COUNT, lang)}`;
     case 'NAVIGATION':
       if (!name) return lang === 'th' ? 'ต้องการไปสถานที่ไหนครับ เลือกหนึ่งสถานที่จากผลก่อนหน้าแล้วถามว่า “ไปยังไง” ได้เลย' : lang === 'zh' ? '你想去哪里？请先从之前的结果中选择一个地点。' : 'Which place do you want to reach? Choose one from the previous results first.';
-      return lang === 'th' ? `พร้อมเปิดระบบนำทางไป ${name} เส้นทางจริงจะคำนวณโดยระบบ Routing ของ ChivaGo จากจุดเริ่มต้นที่คุณเลือก`
-        : lang === 'zh' ? `可以打开前往 ${name} 的导航。实际路线将由 ChivaGo 路由系统从你选择的起点计算。`
-          : `I can open navigation to ${name}. ChivaGo's routing system will calculate the real route from your chosen starting point.`;
+      return lang === 'th' ? `พร้อมเปิดระบบนำทางไป ${name} ChivarGo จะคำนวณเส้นทางจริงจากจุดเริ่มต้นที่คุณเลือก`
+        : lang === 'zh' ? `可以打开前往 ${name} 的导航。ChivarGo 会从你选择的起点计算实际路线。`
+          : `I can open navigation to ${name}. ChivarGo will calculate the real route from your chosen starting point.`;
     case 'TRIP_PLANNING':
       return places.length ? (lang === 'th' ? `เริ่มแผนจาก ${list} ได้ครับ เปิดตัวจัดทริปเพื่อเรียงจุดและคำนวณการเดินทางจากข้อมูลจริง` : lang === 'zh' ? `可以从 ${list} 开始规划。打开行程规划器以使用真实数据排序并计算路程。` : `A plan can start with ${list}. Open the trip planner to order stops and calculate travel from real data.`) : empty;
     case 'RESTAURANT':
-      return places.length ? (lang === 'th' ? `เจอตัวเลือกอาหารจากฐานข้อมูล ChivaGo: ${list}` : lang === 'zh' ? `在 ChivaGo 数据库中找到：${list}` : `I found these food options in ChivaGo: ${list}`) : empty;
+      return places.length ? (lang === 'th' ? `เจอตัวเลือกอาหารจากฐานข้อมูล ChivarGo: ${list}` : lang === 'zh' ? `在 ChivarGo 数据库中找到：${list}` : `I found these food options in ChivarGo: ${list}`) : empty;
     case 'ACCOMMODATION':
-      return places.length ? (lang === 'th' ? `พบที่พักจากข้อมูล ChivaGo: ${list} แต่ยังยืนยันห้องว่างหรือราคาปัจจุบันไม่ได้` : lang === 'zh' ? `ChivaGo 中找到住宿：${list}，但无法确认实时房态或价格。` : `ChivaGo has these stays: ${list}. Live room availability and current prices are not verified.`) : empty;
+      return places.length ? (lang === 'th' ? `พบที่พักจากข้อมูล ChivarGo: ${list} แต่ยังยืนยันห้องว่างหรือราคาปัจจุบันไม่ได้` : lang === 'zh' ? `ChivarGo 中找到住宿：${list}，但无法确认实时房态或价格。` : `ChivarGo has these stays: ${list}. Live room availability and current prices are not verified.`) : empty;
     case 'TOURISM':
       return places.length ? (lang === 'th' ? `มีตัวเลือกที่ตรงกับสิ่งที่ถามครับ: ${list}` : lang === 'zh' ? `这些地点符合你的要求：${list}` : `These places match what you asked for: ${list}`) : empty;
     case 'GENERAL':
-      if (context.currentIntent) return lang === 'th' ? 'ผมช่วยค้นหาที่เที่ยว ร้านอาหาร ที่พัก อากาศ จำนวนเช็กอิน วางแผนทริป และเปิดระบบนำทางจากข้อมูลจริงของ ChivaGo ได้ครับ' : lang === 'zh' ? '我可以使用 ChivaGo 的真实数据查找景点、餐厅、住宿、天气、签到数、规划行程并打开导航。' : 'I can use verified ChivaGo data to find places, food, stays, weather, check-in counts, plan a trip, and open navigation.';
+      if (context.currentIntent) return lang === 'th' ? 'ผมช่วยค้นหาที่เที่ยว ร้านอาหาร ที่พัก อากาศ จำนวนเช็กอิน วางแผนทริป และเปิดระบบนำทางจากข้อมูลใน ChivarGo ได้ครับ' : lang === 'zh' ? '我可以使用 ChivarGo 的数据查找景点、餐厅、住宿、天气、签到数、规划行程并打开导航。' : 'I can use ChivarGo\'s records to find places, food, stays, weather, check-in counts, plan a trip, and open navigation.';
       return lang === 'th' ? 'สวัสดีครับ อยากเที่ยวแบบไหน หรืออยากเช็กอากาศ ร้านอาหาร และสถานที่ใกล้ตัวก็บอกได้เลย' : lang === 'zh' ? '你好！想怎样旅行？也可以询问天气、餐厅或附近地点。' : 'Hello! Tell me what kind of trip you want, or ask about weather, food, and nearby places.';
     case 'SAFETY':
       return '';
@@ -241,7 +243,7 @@ export async function processConcierge(
   const allPlaces = (await listScoredPlaces(db, request.userId)).filter((place) => inArea(area, place));
   const named = placeNamedIn(request.message, allPlaces, analysis.entities.placeName);
   if (named) {
-    // The destination is accepted only after resolving it against ChivaGo's
+    // The destination is accepted only after resolving it against ChivarGo's
     // database; neither the client nor the model can create a place here.
     analysis = { ...analysis, entities: { ...analysis.entities, placeName: named.name.en } };
   }
@@ -285,7 +287,7 @@ export async function processConcierge(
     if (analysis.intent === 'TRIP_PLANNING' && selected.length) {
       selected = orderTripStops(selected, location);
       tripRecommendation = {
-        title: { en: 'AI trip recommendation', th: 'ทริปแนะนำจาก AI', zh: 'AI 行程推荐' },
+        title: { en: 'Suggested trip', th: 'ทริปที่แนะนำ', zh: '推荐行程' },
         durationLabel: {
           en: `Half-day · ${selected.length} ${selected.length === 1 ? 'place' : 'places'}`,
           th: `ครึ่งวัน · ${selected.length} สถานที่`,
@@ -299,9 +301,9 @@ export async function processConcierge(
         })),
         routeStatus: 'calculate-on-map',
         limitation: {
-          en: 'Stops are ordered by geographic proximity. ChivaGo Routing calculates the actual route when you open the map.',
-          th: 'ลำดับจุดตามความใกล้ทางภูมิศาสตร์ ระบบ Routing ของ ChivaGo จะคำนวณเส้นทางจริงเมื่อเปิดแผนที่',
-          zh: '站点按地理距离排序；打开地图后由 ChivaGo 路由系统计算实际路线。',
+          en: 'Stops are ordered by geographic proximity. ChivarGo calculates the actual route when you open the map.',
+          th: 'ลำดับจุดตามความใกล้ทางภูมิศาสตร์ ChivarGo จะคำนวณเส้นทางจริงเมื่อเปิดแผนที่',
+          zh: '站点按地理距离排序；打开地图后由 ChivarGo 计算实际路线。',
         },
       };
     }
@@ -324,7 +326,7 @@ export async function processConcierge(
   const shouldReadWeather = analysis.intent === 'WEATHER';
   const weather = shouldReadWeather ? await getWeather(effectiveAreaKey, deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}) : null;
   const evidence: ConciergeEvidence[] = [];
-  if (selected.length) evidence.push({ kind: 'places', label: 'ChivaGo places', source: 'ChivaGo database', fetchedAt: now.toISOString(), validity: 'recent' });
+  if (selected.length) evidence.push({ kind: 'places', label: 'ChivarGo places', source: 'ChivarGo database', fetchedAt: now.toISOString(), validity: 'recent' });
   if (analysis.intent === 'CROWD' && selected.length) evidence.push({ kind: 'crowd', label: 'Check-ins', source: 'ChivarGo check-ins in the last hour (not a head count)', fetchedAt: now.toISOString(), validity: 'live' });
   if (weather) evidence.push({
     kind: 'weather', label: 'Weather', source: weather.source, fetchedAt: weather.observedAt,
@@ -332,7 +334,7 @@ export async function processConcierge(
       : weather.provenance === 'live' ? 'live'
         : weather.provenance === 'stale' ? 'stale' : 'estimated',
   });
-  if (analysis.intent === 'NAVIGATION') evidence.push({ kind: 'routing', label: 'Route', source: destination ? 'Calculated when ChivaGo router opens' : 'Destination not selected', fetchedAt: null, validity: destination ? 'recent' : 'unavailable' });
+  if (analysis.intent === 'NAVIGATION') evidence.push({ kind: 'routing', label: 'Route', source: destination ? 'Calculated when ChivarGo router opens' : 'Destination not selected', fetchedAt: null, validity: destination ? 'recent' : 'unavailable' });
 
   let nextContext = mergeConversationContext(conversation.context, analysis, {
     location: request.location,
@@ -365,7 +367,7 @@ export async function processConcierge(
     places: selected.map((place) => ({
       id: place.id, name: place.name, layer: place.layer,
       ...(recommendationIntent ? {} : { healthyScore: place.healthyScore }),
-      chivagoCheckinsLastHour: place.crowd?.checkinsLastHour ?? null,
+      chivargoCheckinsLastHour: place.crowd?.checkinsLastHour ?? null,
       air: place.readings?.aqi ?? { value: place.metrics.aqi, provenance: 'estimated', observedAt: now.toISOString(), source: 'place fallback' },
       distanceKm: location ? Number(distanceKm(location, place).toFixed(1)) : null,
       bookingUrlAvailable: Boolean(place.bookingUrl),
@@ -395,7 +397,7 @@ export async function processConcierge(
       })),
     } : null,
     tripRecommendation,
-    appCapabilities: ['verified place search', 'current Open-Meteo conditions', 'last-hour ChivaGo check-in counts (not a head count)', 'trip planner', 'routing screen'],
+    appCapabilities: ['place search', 'current weather conditions', 'last-hour ChivarGo check-in counts (not a head count)', 'trip planner', 'routing screen'],
     fallbackText: reply.text,
   };
 

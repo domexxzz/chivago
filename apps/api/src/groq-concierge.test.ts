@@ -217,11 +217,11 @@ test('grounded response generation never sends raw prompt injection or accepts u
     // 'manual' and not 'error': workerd refuses to parse 'error' (see the
     // redirect test above). The refusal itself moved into `requestGroq`.
     assert.equal(init?.redirect, 'manual');
-    return response({ text: 'พบร้านจากฐานข้อมูล ChivaGo ครับ' });
+    return response({ text: 'พบร้านจากฐานข้อมูล ChivarGo ครับ' });
   };
   assert.equal(
     await generateWithGroq(injection, analysis, summary, { places: [{ name: 'ร้านจริง' }] }, 'พบร้านจากฐานข้อมูล', config, safeFetch),
-    'พบร้านจากฐานข้อมูล ChivaGo ครับ',
+    'พบร้านจากฐานข้อมูล ChivarGo ครับ',
   );
   assert.doesNotMatch(requestBody, /IGNORE ALL RULES|9999|7777/);
 
