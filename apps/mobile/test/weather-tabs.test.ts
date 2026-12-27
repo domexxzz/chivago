@@ -5,6 +5,8 @@ import { createElement as h } from 'react';
 
 import { SeaAndSkyCard } from '../src/components/SeaAndSky.tsx';
 import { WeatherCategoryPanel } from '../src/components/WeatherCategoryPanel.tsx';
+import { WeatherHourStrip } from '../src/components/WeatherHourStrip.tsx';
+import { WeatherTempCurve } from '../src/components/WeatherTempCurve.tsx';
 import { __setLocaleForTests, type Locale } from '../src/i18n/locale.ts';
 import { mountScreen, server } from './interact.ts';
 
@@ -235,6 +237,106 @@ describe('the hours ahead', () => {
     const { ui, words } = await opened({ ...reading, hours: hours.slice(0, 4) });
     assert.match(words(), /Forecast for the next 3 hours/);
     ui.unmount();
+  });
+});
+
+describe('each button draws its hours its own way', () => {
+  type Ui = Awaited<ReturnType<typeof opened>>['ui'];
+  const strip = (ui: Ui) => ui.root.findByType(WeatherHourStrip);
+  const named = (ui: Ui, testID: string) => strip(ui).findAll((n) => typeof n.type !== 'string' && n.props.testID === testID);
+  const drawn = (ui: Ui) => named(ui, 'hour-bar').map((n) => Object.assign({}, ...[n.props.style].flat()) as { backgroundColor: string; height: number });
+  const fills = (ui: Ui) => drawn(ui).map((bar) => bar.backgroundColor);
+  const heights = (ui: Ui) => drawn(ui).map((bar) => bar.height);
+
+  test('waves and rain in bars of their own colours, the air in a line, the sky in pictures', async () => {
+    const { ui } = await opened(reading);
+    const waves = new Set(fills(ui));
+    await ui.press(/^Rain/);
+    const rain = new Set(fills(ui));
+    assert.ok(waves.size > 3 && rain.size > 3, 'one colour for every hour says nothing');
+    assert.ok([...waves].every((colour) => !rain.has(colour)));
+    await ui.press(/^Temp/);
+    assert.equal(fills(ui).length, 0);
+    assert.equal(strip(ui).findAllByType(WeatherTempCurve).length, 1);
+    await ui.press(/^Weather/);
+    assert.equal(fills(ui).length + strip(ui).findAllByType(WeatherTempCurve).length, 0);
+    ui.unmount();
+  });
+
+  test('two hours that print the same figure are the same bar: one height, one colour', async () => {
+    const { ui } = await opened({ ...reading, hours: hours.map((row, i) => ({ ...row, waveHeightM: i % 2 ? 0.46 : 0.54 })) });
+    assert.equal(new Set(fills(ui)).size, 1);
+    assert.deepEqual([...new Set(heights(ui))], [28], 'half a metre is half of the metre a bar is measured by');
+    ui.unmount();
+  });
+
+  test('a bar is as tall as its figure: against a metre, or the highest wave when that is more', async () => {
+    const sea = (metresHigh: number[]) => ({ ...reading, hours: hours.slice(0, 4).map((row, i) => ({ ...row, waveHeightM: metresHigh[i]! })) });
+    const low = await opened(sea([0, 0.2, 0.5, 0]));
+    assert.deepEqual(heights(low.ui), [11, 28], 'a flat sea is an empty measure');
+    assert.equal(named(low.ui, 'hour-track').length, 3);
+    low.ui.unmount(); restore?.();
+    const high = await opened(sea([0, 1, 2, 0.5]));
+    assert.deepEqual(heights(high.ui), [28, 56, 14]);
+    high.ui.unmount();
+  });
+
+  test('the wind has a tag where it was given, and no scale when it never was', async () => {
+    const { ui, words } = await opened({ ...reading, hours: hours.map((row, i) => (i === 3 ? { ...row, windKn: null } : row)) });
+    assert.equal(named(ui, 'wind-tag').length, 11);
+    assert.match(words(), /30\+ kn$/);
+    ui.unmount(); restore?.();
+    const still = await opened({ ...reading, hours: hours.map((row) => ({ ...row, windKn: null })) });
+    assert.equal(named(still.ui, 'wind-tag').length, 0);
+    assert.match(still.words(), /2\+ m$/);
+    still.ui.unmount();
+  });
+
+  test('rain that came with no chance is told by its depth, on a scale of its own', async () => {
+    const wet = [0, 0, 1.4, 5, 0.2];
+    const { ui, words } = await opened({ ...reading, hours: hours.slice(0, 5).map((row, i) => ({ ...row, rainChancePct: null, rainMm: wet[i]! })) });
+    await ui.press(/^Rain/);
+    assert.deepEqual(heights(ui), [16, 56, 6]);
+    assert.match(words(), /1\.4 mm/);
+    assert.match(words(), /Rain \| 0 \| 5 \| 10\+ mm$/);
+    assert.doesNotMatch(words(), /%/);
+    ui.unmount();
+  });
+
+  test('an hour with no chance of rain is an empty measure, and one nobody gave a chance for is none', async () => {
+    const dry = hours.map((row, i) => ({ ...row, rainMm: 0, rainChancePct: i === 5 ? 40 : i === 6 ? null : 0 }));
+    const { ui } = await opened({ ...reading, hours: dry });
+    await ui.press(/^Rain/);
+    assert.equal(named(ui, 'hour-bar').length, 1);
+    assert.equal(named(ui, 'hour-track').length, 11);
+    ui.unmount();
+  });
+
+  test('what the colours stand for is printed under them, in the reader’s language', async () => {
+    for (const [locale, sea, air, wet] of [
+      ['en', /Waves \| 0 \| 1 \| 2\+ m \| Wind \| 0 \| 15 \| 30\+ kn$/, /Temperature \| 10° \| 20° \| 30° \| 40°$/, /Chance of rain \| 0% \| 50% \| 100%$/],
+      ['th', /คลื่น \| 0 \| 1 \| 2\+ ม\. \| ลม \| 0 \| 15 \| 30\+ นอต$/, /อุณหภูมิ \| 10° \| 20° \| 30° \| 40°$/, /โอกาสฝน \| 0% \| 50% \| 100%$/],
+    ] as const) {
+      const { ui, words } = await opened(reading, locale);
+      assert.match(words(), sea);
+      await ui.press(/^(Temp|อุณหภูมิ)/);
+      assert.match(words(), air);
+      await ui.press(/^(Rain|ฝน)/);
+      assert.match(words(), wet);
+      ui.unmount(); restore?.();
+    }
+  });
+
+  test('the line of the air breaks where an hour is missing', async () => {
+    const lines = (ui: Ui) => new Set(strip(ui).findAll((n) => typeof n.props.d === 'string' && n.props.fill === 'none').map((n) => n.props.d)).size;
+    const { ui } = await opened(reading);
+    await ui.press(/^Temp/);
+    assert.equal(lines(ui), 1);
+    ui.unmount(); restore?.();
+    const gap = await opened({ ...reading, hours: hours.map((row, i) => (i === 6 ? { ...row, tempC: null } : row)) });
+    await gap.ui.press(/^Temp/);
+    assert.equal(lines(gap.ui), 2);
+    gap.ui.unmount();
   });
 });
 

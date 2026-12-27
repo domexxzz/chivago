@@ -28,6 +28,7 @@ import {
   type AreaWeather, type Bilingual, type WeatherCategoryKey,
 } from '@chivago/core';
 import { t } from '../i18n/locale.ts';
+import { CATEGORY_COLOURS } from './weather-colours.ts';
 import { WEATHER_ICONS } from './weather-icons.ts';
 
 const LABELS: Record<WeatherCategoryKey, Bilingual> = {
@@ -103,7 +104,7 @@ export function WeatherCategoriesBar({
           >
             <IconComponent
               size={20}
-              color={isSelected ? '#FFFFFF' : '#52749D'}
+              color={isSelected ? '#FFFFFF' : CATEGORY_COLOURS[key].mark}
               strokeWidth={isSelected ? 2.4 : 2}
             />
             <Text
