@@ -76,9 +76,12 @@ describe('the order tables go in', () => {
     // `import_runs` is the guard's own bookkeeping: a batch that could write
     // it could forge an open run, so it is neither exported nor importable.
     assert.ok(!order.includes('import_runs'));
+    // `wrong_attempts` is minutes old and holds connection addresses: of no use
+    // to another database, and not something a snapshot should carry.
+    assert.ok(!order.includes('wrong_attempts'));
     assert.deepEqual(
       [...order].sort(),
-      tablesInDatabase(db).filter((t) => t !== 'import_runs').sort(),
+      tablesInDatabase(db).filter((t) => !['import_runs', 'wrong_attempts'].includes(t)).sort(),
     );
   });
 

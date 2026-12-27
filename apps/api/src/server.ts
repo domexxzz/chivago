@@ -4603,7 +4603,7 @@ app.post('/party/join', async (c) => {
   const body = await c.req.json<{ code?: string }>().catch(() => ({} as { code?: string }));
   if (!body.code) return fail(c, 'CODE_REQUIRED', 'Enter the code from whoever started the group.');
   const [me, address] = [userId(c), clientAddress(c)];
-  if (tooManyWrongCodes(me, address)) {
+  if (tooManyWrongCodes(db, me, address)) {
     return fail(c, 'PARTY_TOO_MANY_TRIES',
       'Too many wrong codes. Wait ten minutes, then use the newest one.', 429);
   }
@@ -4612,7 +4612,7 @@ app.post('/party/join', async (c) => {
   } catch (err) {
     if (err instanceof PartyOwnershipError) return fail(c, err.code, err.message, err.status);
     if (err instanceof PartyRefused) {
-      if (err.reason === 'unknown') noteWrongCode(me, address);
+      if (err.reason === 'unknown') noteWrongCode(db, me, address);
       // Four reasons, four sentences. "Could not join" sends somebody to
       // retype a code that was never the problem.
       return fail(c, `PARTY_${err.reason.toUpperCase().replace('-', '_')}`,

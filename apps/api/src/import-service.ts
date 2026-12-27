@@ -54,11 +54,15 @@ const SAFE_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
  * itself mid-import would carry one across and prop the door open on the far
  * side without anybody doing anything wrong.
  *
+ * `wrong_attempts` is minutes old by the time it could be replayed, and holds
+ * connection addresses. It stays where it was counted.
+ *
  * `_cf_` is Cloudflare's: a Durable Object keeps its own tables in the same
  * database, and they are nobody's business here.
  */
 const NEVER_IMPORTED = (table: string): boolean =>
-  table === 'import_runs' || table.startsWith('_cf_') || table.startsWith('sqlite_');
+  table === 'import_runs' || table === 'wrong_attempts'
+  || table.startsWith('_cf_') || table.startsWith('sqlite_');
 
 /** Every real table in the database, as it is right now. */
 export function tablesInDatabase(db: DB): string[] {

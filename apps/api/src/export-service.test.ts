@@ -320,7 +320,7 @@ describe('what the route will not export', () => {
     );
   });
 
-  for (const table of ['import_runs', 'sqlite_master', 'sqlite_sequence']) {
+  for (const table of ['import_runs', 'wrong_attempts', 'sqlite_master', 'sqlite_sequence']) {
     test(`${table} is refused although it is a real table`, () => {
       /*
         `import_runs` is the import guard's own bookkeeping and `sqlite_master`
