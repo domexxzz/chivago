@@ -32,6 +32,23 @@ describe('a word the browser does not know', () => {
     assert.equal(wholeWords('เช็กอิน เช็กอิน').split(JOINED).length - 1, 2);
   });
 
+  test('names a trip, a traveller and a business without parting them', () => {
+    const HOLD = '\u2060';
+    assert.ok(wholeWords('และการเดินทางที่ปลอดภัย').includes(`เดิน${HOLD}ทาง`));
+    assert.ok(wholeWords('สำหรับนักท่องเที่ยวและผู้ประกอบการ').includes(`ผู้${HOLD}ประกอบ${HOLD}การ`));
+  });
+
+  test('is not taken for a shorter word it begins with', () => {
+    // A break offered after "เควส" inside "เควสต์" would leave its last letter alone on a line.
+    const breaks = (said: string) => wholeWords(said).replace(/\u2060/g, '').split('\u200b');
+    assert.deepEqual(breaks('ดูเควสต์นี้'), ['ดู', 'เควสต์', 'นี้']);
+    assert.deepEqual(breaks('ดูเควสนี้'), ['ดู', 'เควส', 'นี้']);
+    // "Check the internet", which begins with the letters of "check in".
+    assert.deepEqual(breaks('ยังไม่มีนักเดินทาง'), ['ยังไม่มี', 'นักเดินทาง']);
+    assert.deepEqual(breaks('และการเดินทางที่ปลอดภัย'), ['และ', 'การเดินทาง', 'ที่ปลอดภัย']);
+    assert.deepEqual(breaks('ลองเช็กอินเทอร์เน็ต'), ['ลอง', 'เช็กอินเทอร์เน็ต']);
+  });
+
   test('text without one is handed back as it came', () => {
     for (const text of ['', 'Check in here', 'เดินแทนนั่งรถ', '签到']) assert.equal(wholeWords(text), text);
   });

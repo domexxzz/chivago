@@ -76,6 +76,7 @@ import { adoptKey } from '../api/account.ts';
 import { setLoggedIn } from '../state/auth.ts';
 import { color, onFill } from '../theme/index.ts';
 import { LOCALES, LOCALE_NAMES, setLocale, t, useLocale } from '../i18n/locale.ts';
+import { wholeWords } from '../i18n/thai-words.ts';
 import { GoogleIcon, LineIcon } from '../components/brand-marks.tsx';
 import { firstComplaint } from './login/credentials.ts';
 import { InputPill } from './login/InputPill.tsx';
@@ -340,7 +341,7 @@ export function LoginScreen({
                 {t({ en: 'Start by looking around', th: 'เริ่มจากดูเกาะก่อนก็ได้', zh: '先四处看看' })}
               </Text>
               <Text style={[styles.cardWelcomeSubtitle, isSmallMobile && styles.welcomeSubtitleSmall]}>
-                {t({ en: 'Traveller and business sign-in', th: 'เข้าสู่ระบบสำหรับนักท่องเที่ยวและผู้ประกอบการ', zh: '旅行者与商家登录' })}
+                {wholeWords(t({ en: 'Traveller and business sign-in', th: 'เข้าสู่ระบบสำหรับนักท่องเที่ยวและผู้ประกอบการ', zh: '旅行者与商家登录' }))}
               </Text>
               <View style={styles.travelStamp} pointerEvents="none">
                 <Compass size={24} color={color.brandDeep} strokeWidth={1.8} />
