@@ -13,30 +13,34 @@
 
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { hoursAhead, type AreaWeather, type WeatherCategoryKey, type WeatherHour } from '@chivago/core';
+import { hoursAhead, standoutHours, type AreaWeather, type WeatherCategoryKey, type WeatherHour } from '@chivago/core';
 
 import { hoursOf, hoursTitle, noHours, panelAhead, panelNow, panelTitle, readWhen } from '../i18n/weather-hours.ts';
 import { t } from '../i18n/locale.ts';
 import { Body, Heading, Label } from './Type.tsx';
-import { CATEGORY_COLOURS } from './weather-colours.ts';
-import { WEATHER_ICONS, skyColours, skyMark, type SkyMoment } from './weather-icons.ts';
+import { ON_SURFACE, veil, type PanelColours } from './weather-colours.ts';
+import { WEATHER_ICONS, panelColours, skyMark, type SkyMoment } from './weather-icons.ts';
 import { WeatherHourStrip } from './WeatherHourStrip.tsx';
 
-const INK = '#102F55';
-const SOFT = '#506B82';
-const ACCENT = '#004C7F';
+const { ink: INK, soft: SOFT } = ON_SURFACE;
+/** A sky's name is a phrase, and does not fit at the size of a figure. */
+const FIGURE_SIZE = 40;
+const SKY_SIZE = 28;
 
-function HoursAhead({ hours, picked, nowCode, at }: { hours: WeatherHour[]; picked: WeatherCategoryKey; nowCode: number | null; at: number }) {
+/** `ahead` is every hour the forecast gave; `hours`, those with a figure for this button. */
+function HoursAhead({ ahead, hours, picked, nowCode, at, colours }: {
+  ahead: WeatherHour[]; hours: WeatherHour[]; picked: WeatherCategoryKey; nowCode: number | null; at: number; colours: PanelColours;
+}) {
   return (
     <>
       <View style={styles.aheadHead}>
-        <Heading size={13} colour={ACCENT}>{hoursTitle(hours, at)}</Heading>
+        <Body size={13} colour={SOFT}>{hoursTitle(hours, at)}</Body>
         <Label size={10} tracking={0} colour={SOFT} style={{ textTransform: 'none' }}>Open-Meteo</Label>
       </View>
-      {panelAhead(picked, hours, nowCode).map((said) => (
-        <Body key={said} size={14} colour={INK}>{said}</Body>
+      {panelAhead(picked, hours, nowCode, ahead).map((said) => (
+        <Heading key={said} size={16} colour={INK}>{said}</Heading>
       ))}
-      <WeatherHourStrip hours={hours} picked={picked} />
+      <WeatherHourStrip hours={hours} picked={picked} colours={colours} standouts={standoutHours(hours, picked, nowCode)} />
     </>
   );
 }
@@ -49,31 +53,34 @@ export function WeatherCategoryPanel({ weather, picked, isNow, skyAt }: {
   if (now === null) return null;
   const title = panelTitle(picked, readWhen(weather, picked, isNow));
   const at = Date.now();
-  const hours = hoursOf(hoursAhead(weather, at), picked);
+  const ahead = hoursAhead(weather, at);
+  const hours = hoursOf(ahead, picked);
   const isSky = picked === 'weather';
   const Mark = isSky ? skyMark(weather.weatherCode, skyAt) : WEATHER_ICONS[picked];
-  const colours = isSky ? skyColours(weather.weatherCode, skyAt) : CATEGORY_COLOURS[picked];
+  const colours = panelColours(picked, weather.weatherCode, skyAt);
   return (
-    <View role="region" aria-label={title} style={styles.panel}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <View style={[styles.mark, { backgroundColor: colours.tile }]}><Mark size={24} color={colours.mark} strokeWidth={2.2} /></View>
+    <View role="region" aria-label={title} style={[styles.panel, { backgroundColor: colours.surface }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={[styles.mark, { backgroundColor: colours.tile }]}><Mark size={30} color={colours.surface} strokeWidth={2.3} /></View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Label size={11} tracking={0} colour={SOFT} style={{ textTransform: 'none' }}>{title}</Label>
-          <Heading size={26} colour={INK}>{now.figure}</Heading>
-          {now.beside ? <Body size={13} colour={SOFT}>{now.beside}</Body> : null}
+          <Body size={13} colour={SOFT}>{title}</Body>
+          <Heading size={isSky ? SKY_SIZE : FIGURE_SIZE} colour={INK}>{now.figure}</Heading>
+          {/* Each on a line of its own where they do not fit side by side, so that neither is broken in two. */}
+          <View style={styles.beside}>{now.beside.map((said) => <Body key={said} size={13} colour={SOFT}>{said}</Body>)}</View>
         </View>
       </View>
       <View style={styles.rule} />
       {hours.length > 0
-        ? <HoursAhead hours={hours} picked={picked} nowCode={weather.weatherCode} at={at} />
+        ? <HoursAhead ahead={ahead} hours={hours} picked={picked} nowCode={weather.weatherCode} at={at} colours={colours} />
         : <Body size={13} colour={SOFT}>{t(noHours)}</Body>}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  panel: { padding: 12, borderRadius: 16, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: ACCENT, overflow: 'hidden' },
-  mark: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  rule: { height: 1, backgroundColor: '#D9EEF4', marginVertical: 10 },
+  panel: { padding: 14, borderRadius: 20, overflow: 'hidden' },
+  mark: { width: 56, height: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  beside: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 },
+  rule: { height: 1, backgroundColor: veil(0.2), marginVertical: 12 },
   aheadHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 8 },
 });

@@ -8,8 +8,8 @@
  * notice right below, and a word of comfort here would argue with it.
  */
 import {
-  highest, lowest, skyAhead, weatherDescription,
-  type AreaWeather, type Bilingual, type HourPick, type WeatherCategoryKey, type WeatherHour,
+  highest, isLevel, lowest, skyAhead, weatherDescription,
+  type AreaWeather, type Bilingual, type HourFigure, type HourPick, type WeatherCategoryKey, type WeatherHour,
 } from '@chivago/core';
 
 import { formatDecimal, formatTime } from './format.ts';
@@ -86,7 +86,7 @@ function windBeside(w: AreaWeather): string | null {
 }
 
 /** The figure itself, and the smaller ones that belong beside it. */
-export function panelNow(w: AreaWeather, key: WeatherCategoryKey, isNow: boolean): { figure: string; beside: string | null } | null {
+export function panelNow(w: AreaWeather, key: WeatherCategoryKey, isNow: boolean): { figure: string; beside: string[] } | null {
   switch (key) {
     case 'waves': {
       if (w.waveHeightM === null) return null;
@@ -94,20 +94,20 @@ export function panelNow(w: AreaWeather, key: WeatherCategoryKey, isNow: boolean
       const beside = [
         period === null ? null : t({ en: `Wave period ${period}`, th: `คาบคลื่น ${period}`, zh: `波浪周期 ${period}` }),
         windBeside(w),
-      ].filter(Boolean).join(' · ');
-      return { figure: metres(w.waveHeightM), beside: beside || null };
+      ].filter((said): said is string => said !== null);
+      return { figure: metres(w.waveHeightM), beside };
     }
     case 'temp':
-      return w.tempC === null ? null : { figure: `${formatDecimal(w.tempC, 1)}°C`, beside: null };
+      return w.tempC === null ? null : { figure: `${formatDecimal(w.tempC, 1)}°C`, beside: [] };
     case 'weather': {
       const sky = weatherDescription(w.weatherCode);
-      return sky === null ? null : { figure: t(sky), beside: null };
+      return sky === null ? null : { figure: t(sky), beside: [] };
     }
     case 'rain':
       if (w.rainMm === null) return null;
       return {
         figure: millimetres(w.rainMm),
-        beside: w.rainMm === 0 && isNow ? t({ en: 'No rain right now', th: 'ตอนนี้ไม่มีฝน', zh: '目前无降雨' }) : null,
+        beside: w.rainMm === 0 && isNow ? [t({ en: 'No rain right now', th: 'ตอนนี้ไม่มีฝน', zh: '目前无降雨' })] : [],
       };
   }
 }
@@ -128,7 +128,32 @@ const line = (pick: HourPick | null, words: (value: string) => Bilingual, print:
 
 const degrees = (c: number): string => `${formatDecimal(c, 0)}°C`;
 
-function rainLines(hours: WeatherHour[]): (string | null)[] {
+/**
+ * Said in place of a highest and a lowest when every hour prints the same:
+ * "highest 0.5 m around 03:00" names a peak that is not there.
+ */
+const level = (hours: WeatherHour[], key: HourFigure, digits: number, words: (value: string) => Bilingual, print: (n: number) => string): string | null =>
+  (isLevel(hours, key, digits) ? t(words(print(highest(hours, key, digits)!.value))) : null);
+
+function waveLines(hours: WeatherHour[], span: WeatherHour[]): (string | null)[] {
+  return [
+    level(span, 'waveHeightM', 1, (m) => ({ en: `Waves ${m} in every hour of it`, th: `คลื่น ${m} ทุกชั่วโมง`, zh: `每小时浪高均为 ${m}` }), metres)
+      ?? line(highest(hours, 'waveHeightM', 1), (m) => ({ en: `Highest ${m}`, th: `สูงสุด ${m}`, zh: `最高 ${m}` }), metres),
+    level(span, 'windKn', 0, (kn) => ({ en: `Wind ${kn} in every hour of it`, th: `ลม ${kn} ทุกชั่วโมง`, zh: `每小时风速均为 ${kn}` }), knots)
+      ?? line(highest(hours, 'windKn', 0), (kn) => ({ en: `Strongest wind ${kn}`, th: `ลมแรงสุด ${kn}`, zh: `最大风速 ${kn}` }), knots),
+  ];
+}
+
+function airLines(hours: WeatherHour[], span: WeatherHour[]): (string | null)[] {
+  const alike = level(span, 'tempC', 0, (c) => ({ en: `${c} in every hour of it`, th: `${c} ทุกชั่วโมง`, zh: `每小时均为 ${c}` }), degrees);
+  if (alike !== null) return [alike];
+  return [
+    line(highest(hours, 'tempC', 0), (c) => ({ en: `Warmest ${c}`, th: `ร้อนสุด ${c}`, zh: `最高 ${c}` }), degrees),
+    line(lowest(hours, 'tempC', 0), (c) => ({ en: `Coolest ${c}`, th: `เย็นสุด ${c}`, zh: `最低 ${c}` }), degrees),
+  ];
+}
+
+function rainLines(hours: WeatherHour[], span: WeatherHour[]): (string | null)[] {
   const total = hours.reduce((sum, hour) => sum + (hour.rainMm ?? 0), 0);
   const chance = highest(hours, 'rainChancePct', 0);
   if (total < 0.05 && (chance === null || chance.value === 0)) {
@@ -140,6 +165,11 @@ function rainLines(hours: WeatherHour[]): (string | null)[] {
   return [
     chance !== null && chance.value > 0
       ? line(chance, (p) => ({ en: `Highest chance of rain ${p}`, th: `โอกาสฝนสูงสุด ${p}`, zh: `最高降雨概率 ${p}` }), (p) => `${p}%`)
+      : null,
+    // Nobody gave a chance: the wettest hour is then the one to know.
+    chance === null
+      ? level(span, 'rainMm', 1, (mm) => ({ en: `Rain ${mm} in every hour of it`, th: `ฝน ${mm} ทุกชั่วโมง`, zh: `每小时降雨量均为 ${mm}` }), millimetres)
+        ?? line(highest(hours, 'rainMm', 1), (mm) => ({ en: `Most rain ${mm}`, th: `ฝนมากสุด ${mm}`, zh: `最大降雨量 ${mm}` }), millimetres)
       : null,
     depth === null ? null : t({ en: `About ${depth} in all`, th: `รวมทั้งช่วงราว ${depth}`, zh: `合计约 ${depth}` }),
   ];
@@ -160,20 +190,22 @@ function skyLines(hours: WeatherHour[], nowCode: number | null): (string | null)
   return [t({ en: `Turning ${turned}`, th: `เปลี่ยนเป็น${turned}`, zh: `转为${turned}` }) + around(next.at)];
 }
 
-/** One or two lines: what stands out in the hours ahead, and when. */
-export function panelAhead(key: WeatherCategoryKey, hours: WeatherHour[], nowCode: number | null): string[] {
+/**
+ * One or two lines: what stands out in the hours ahead, and when. `ahead` is
+ * every hour the forecast gave; `hours`, those with a figure for this button.
+ *
+ * "In every hour" is asked of what the title says it covers. Hours missing at
+ * the end shorten the title; missing at the start they do not, and a rough
+ * start whose waves nobody gave must not be told as level.
+ */
+export function panelAhead(key: WeatherCategoryKey, hours: WeatherHour[], nowCode: number | null, ahead: WeatherHour[]): string[] {
+  const span = hours[0]?.at === ahead[0]?.at ? hours : ahead;
   const said = (() => {
     switch (key) {
-      case 'waves': return [
-        line(highest(hours, 'waveHeightM', 1), (m) => ({ en: `Highest ${m}`, th: `สูงสุด ${m}`, zh: `最高 ${m}` }), metres),
-        line(highest(hours, 'windKn', 0), (kn) => ({ en: `Strongest wind ${kn}`, th: `ลมแรงสุด ${kn}`, zh: `最大风速 ${kn}` }), knots),
-      ];
-      case 'temp': return [
-        line(highest(hours, 'tempC', 0), (c) => ({ en: `Warmest ${c}`, th: `ร้อนสุด ${c}`, zh: `最高 ${c}` }), degrees),
-        line(lowest(hours, 'tempC', 0), (c) => ({ en: `Coolest ${c}`, th: `เย็นสุด ${c}`, zh: `最低 ${c}` }), degrees),
-      ];
+      case 'waves': return waveLines(hours, span);
+      case 'temp': return airLines(hours, span);
       case 'weather': return skyLines(hours, nowCode);
-      case 'rain': return rainLines(hours);
+      case 'rain': return rainLines(hours, span);
     }
   })();
   return said.filter((words): words is string => words !== null);
@@ -208,7 +240,7 @@ export function scaleKeys(key: WeatherCategoryKey, isRainByDepth: boolean, hasWi
       if (!hasWind) return [sea];
       return [sea, { scale: 'wind', name: t({ en: 'Wind', th: 'ลม', zh: '风速' }), from: 0, to: 30, ticks: ['0', '15', t({ en: '30+ kn', th: '30+ นอต', zh: '30+ 节' })] }];
     }
-    case 'temp': return [{ scale: 'temp', name: t(NAMES.temp), from: 10, to: 40, ticks: ['10°', '20°', '30°', '40°'] }];
+    case 'temp': return [{ scale: 'temp', name: t(NAMES.temp), from: 15, to: 35, ticks: ['≤15°', '20°', '25°', '30°', '35°+'] }];
     case 'weather': return [];
     case 'rain': return [isRainByDepth
       ? { scale: 'rainDepth', name: t(NAMES.rain), from: 0, to: 10, ticks: ['0', '5', t({ en: '10+ mm', th: '10+ มม.', zh: '10+ 毫米' })] }

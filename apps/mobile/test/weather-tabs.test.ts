@@ -5,8 +5,7 @@ import { createElement as h } from 'react';
 
 import { SeaAndSkyCard } from '../src/components/SeaAndSky.tsx';
 import { WeatherCategoryPanel } from '../src/components/WeatherCategoryPanel.tsx';
-import { WeatherHourStrip } from '../src/components/WeatherHourStrip.tsx';
-import { WeatherTempCurve } from '../src/components/WeatherTempCurve.tsx';
+import { WeatherHourStrip, pitchFor } from '../src/components/WeatherHourStrip.tsx';
 import { __setLocaleForTests, type Locale } from '../src/i18n/locale.ts';
 import { mountScreen, server } from './interact.ts';
 
@@ -66,7 +65,7 @@ describe('pressing one of the four buttons', () => {
 
   test('waves: now, the highest ahead and when, and the strongest wind', async () => {
     const { ui, words } = await opened(reading);
-    assert.match(words(), /Waves now \| 0\.5 m \| Wave period 2\.8 s · Wind 10 kn/);
+    assert.match(words(), /Waves now \| 0\.5 m \| Wave period 2\.8 s \| Wind 10 kn/);
     assert.match(words(), /Highest 0\.9 m around 05:00/);
     assert.match(words(), /Strongest wind 15 kn around 05:00/);
     ui.unmount();
@@ -116,7 +115,7 @@ describe('pressing one of the four buttons', () => {
 
   test('all of it in Thai and in Chinese', async () => {
     const th = await opened(reading, 'th');
-    assert.match(th.words(), /คลื่นตอนนี้ \| 0\.5 ม\. \| คาบคลื่น 2\.8 วินาที · ลม 10 นอต/);
+    assert.match(th.words(), /คลื่นตอนนี้ \| 0\.5 ม\. \| คาบคลื่น 2\.8 วินาที \| ลม 10 นอต/);
     assert.match(th.words(), /พยากรณ์ 12 ชั่วโมงข้างหน้า/);
     assert.match(th.words(), /สูงสุด 0\.9 ม\. ราว 05:00 น\./);
     await th.ui.press(/^ฝน/);
@@ -248,36 +247,36 @@ describe('each button draws its hours its own way', () => {
   const fills = (ui: Ui) => drawn(ui).map((bar) => bar.backgroundColor);
   const heights = (ui: Ui) => drawn(ui).map((bar) => bar.height);
 
-  test('waves and rain in bars of their own colours, the air in a line, the sky in pictures', async () => {
+  test('waves, air and rain in bars of their own colours, the sky in pictures', async () => {
     const { ui } = await opened(reading);
     const waves = new Set(fills(ui));
     await ui.press(/^Rain/);
     const rain = new Set(fills(ui));
     assert.ok(waves.size > 3 && rain.size > 3, 'one colour for every hour says nothing');
-    assert.ok([...waves].every((colour) => !rain.has(colour)));
     await ui.press(/^Temp/);
-    assert.equal(fills(ui).length, 0);
-    assert.equal(strip(ui).findAllByType(WeatherTempCurve).length, 1);
+    const air = new Set(fills(ui));
+    assert.ok(air.size > 3);
+    assert.equal(new Set([...waves, ...rain, ...air]).size, waves.size + rain.size + air.size, 'no colour stands for two things');
     await ui.press(/^Weather/);
-    assert.equal(fills(ui).length + strip(ui).findAllByType(WeatherTempCurve).length, 0);
+    assert.equal(fills(ui).length, 0);
     ui.unmount();
   });
 
   test('two hours that print the same figure are the same bar: one height, one colour', async () => {
     const { ui } = await opened({ ...reading, hours: hours.map((row, i) => ({ ...row, waveHeightM: i % 2 ? 0.46 : 0.54 })) });
     assert.equal(new Set(fills(ui)).size, 1);
-    assert.deepEqual([...new Set(heights(ui))], [28], 'half a metre is half of the metre a bar is measured by');
+    assert.deepEqual([...new Set(heights(ui))], [42], 'half a metre is half of the metre a bar is measured by');
     ui.unmount();
   });
 
   test('a bar is as tall as its figure: against a metre, or the highest wave when that is more', async () => {
     const sea = (metresHigh: number[]) => ({ ...reading, hours: hours.slice(0, 4).map((row, i) => ({ ...row, waveHeightM: metresHigh[i]! })) });
     const low = await opened(sea([0, 0.2, 0.5, 0]));
-    assert.deepEqual(heights(low.ui), [11, 28], 'a flat sea is an empty measure');
+    assert.deepEqual(heights(low.ui), [17, 42], 'a flat sea is an empty measure');
     assert.equal(named(low.ui, 'hour-track').length, 3);
     low.ui.unmount(); restore?.();
     const high = await opened(sea([0, 1, 2, 0.5]));
-    assert.deepEqual(heights(high.ui), [28, 56, 14]);
+    assert.deepEqual(heights(high.ui), [42, 84, 21]);
     high.ui.unmount();
   });
 
@@ -296,8 +295,8 @@ describe('each button draws its hours its own way', () => {
     const wet = [0, 0, 1.4, 5, 0.2];
     const { ui, words } = await opened({ ...reading, hours: hours.slice(0, 5).map((row, i) => ({ ...row, rainChancePct: null, rainMm: wet[i]! })) });
     await ui.press(/^Rain/);
-    assert.deepEqual(heights(ui), [16, 56, 6]);
-    assert.match(words(), /1\.4 mm/);
+    assert.deepEqual(heights(ui), [24, 84, 8]);
+    assert.match(words(), /Most rain 5 mm around 04:00 \| About 6\.6 mm in all/);
     assert.match(words(), /Rain \| 0 \| 5 \| 10\+ mm$/);
     assert.doesNotMatch(words(), /%/);
     ui.unmount();
@@ -314,8 +313,8 @@ describe('each button draws its hours its own way', () => {
 
   test('what the colours stand for is printed under them, in the reader’s language', async () => {
     for (const [locale, sea, air, wet] of [
-      ['en', /Waves \| 0 \| 1 \| 2\+ m \| Wind \| 0 \| 15 \| 30\+ kn$/, /Temperature \| 10° \| 20° \| 30° \| 40°$/, /Chance of rain \| 0% \| 50% \| 100%$/],
-      ['th', /คลื่น \| 0 \| 1 \| 2\+ ม\. \| ลม \| 0 \| 15 \| 30\+ นอต$/, /อุณหภูมิ \| 10° \| 20° \| 30° \| 40°$/, /โอกาสฝน \| 0% \| 50% \| 100%$/],
+      ['en', /Waves \| 0 \| 1 \| 2\+ m \| Wind \| 0 \| 15 \| 30\+ kn$/, /Temperature \| ≤15° \| 20° \| 25° \| 30° \| 35°\+$/, /Chance of rain \| 0% \| 50% \| 100%$/],
+      ['th', /คลื่น \| 0 \| 1 \| 2\+ ม\. \| ลม \| 0 \| 15 \| 30\+ นอต$/, /อุณหภูมิ \| ≤15° \| 20° \| 25° \| 30° \| 35°\+$/, /โอกาสฝน \| 0% \| 50% \| 100%$/],
     ] as const) {
       const { ui, words } = await opened(reading, locale);
       assert.match(words(), sea);
@@ -327,16 +326,122 @@ describe('each button draws its hours its own way', () => {
     }
   });
 
-  test('the line of the air breaks where an hour is missing', async () => {
-    const lines = (ui: Ui) => new Set(strip(ui).findAll((n) => typeof n.props.d === 'string' && n.props.fill === 'none').map((n) => n.props.d)).size;
-    const { ui } = await opened(reading);
+  test('the hours the sentences name are the ones that stand out, and only those', async () => {
+    const { ui, words } = await opened(reading);
+    const chosen = () => named(ui, 'hour-standout').map((n) => String(n.props['aria-label'] ?? n.props.accessibilityLabel));
+    for (const [button, says, ...named] of [
+      [/^Waves/, /Highest 0\.9 m around 05:00 \| Strongest wind 15 kn around 05:00/, /^05:00, 0\.9 m/],
+      [/^Temp/, /Warmest 27°C around 13:00 \| Coolest 20°C around 05:00/, /^05:00, 20°/, /^13:00, 27°/],
+      [/^Weather/, /Rain around 06:00/, /^06:00, Rain/],
+      [/^Rain/, /Highest chance of rain 65% around 06:00/, /^06:00, 65%/],
+    ] as const) {
+      await ui.press(button);
+      assert.match(words(), says);
+      const marked = chosen();
+      assert.equal(marked.length, named.length, String(button));
+      named.forEach((hour, i) => assert.match(marked[i]!, hour));
+    }
+    ui.unmount();
+  });
+
+  test('hours that are all alike are called that: no peak is named, and none stands out', async () => {
+    const level = { ...reading, hours: hours.map((row, i) => ({ ...row, waveHeightM: i % 2 ? 0.46 : 0.54, windKn: 8, tempC: 27, rainChancePct: 0, rainMm: 0, weatherCode: 1 })) };
+    for (const [locale, waves, wind, air] of [
+      ['en', 'Waves 0.5 m in every hour of it', 'Wind 8 kn in every hour of it', '27°C in every hour of it'],
+      ['th', 'คลื่น 0.5 ม. ทุกชั่วโมง', 'ลม 8 นอต ทุกชั่วโมง', '27°C ทุกชั่วโมง'],
+      ['zh', '每小时浪高均为 0.5 米', '每小时风速均为 8 节', '每小时均为 27°C'],
+    ] as const) {
+      const { ui, words } = await opened(level, locale);
+      const none = () => assert.equal(named(ui, 'hour-standout').length, 0);
+      assert.ok(words().includes(waves) && words().includes(wind), words());
+      assert.doesNotMatch(words(), /Highest|สูงสุด|最高|Strongest|แรงสุด|最大/);
+      none();
+      await ui.press(/^(Temp|อุณหภูมิ|气温)/);
+      assert.ok(words().includes(air), words());
+      none();
+      await ui.press(/^(Weather|อากาศ|天气)/);
+      none();
+      await ui.press(/^(Rain|ฝน|降雨)/);
+      none();
+      ui.unmount(); restore?.();
+    }
+  });
+
+  test('“every hour” counts the ones the strip leaves out: a rough start with no wave in it is not calm water', async () => {
+    const { ui, words } = await opened({ ...reading, hours: hours.map((row, i) => ({ ...row, waveHeightM: i < 4 ? null : 0.5, windKn: i < 4 ? 20 : 8, tempC: i < 4 ? null : 27 })) });
+    assert.doesNotMatch(words(), /every hour/);
     await ui.press(/^Temp/);
-    assert.equal(lines(ui), 1);
-    ui.unmount(); restore?.();
-    const gap = await opened({ ...reading, hours: hours.map((row, i) => (i === 6 ? { ...row, tempC: null } : row)) });
-    await gap.ui.press(/^Temp/);
-    assert.equal(lines(gap.ui), 2);
-    gap.ui.unmount();
+    assert.doesNotMatch(words(), /every hour/);
+    ui.unmount();
+  });
+
+  test('the measure behind a bar is one solid colour, in the marked hour too', async () => {
+    const { ui } = await opened(reading);
+    const tracks = named(ui, 'hour-track').map((n) => (Object.assign({}, ...[n.props.style].flat()) as { backgroundColor: string }).backgroundColor);
+    assert.equal(new Set(tracks).size, 1);
+    assert.match(tracks[0]!, /^#/);
+    ui.unmount();
+  });
+
+  test('on any phone the last hour in view is cut in half, which is what says that the strip slides', () => {
+    for (let screen = 320; screen <= 440; screen += 1) {
+      for (const [least, inset] of [[54, 8], [90, 14]] as const) {
+        const room = screen - 56 - inset;
+        const pitch = pitchFor(room, least, 12);
+        const cut = (room / pitch) % 1;
+        assert.ok(pitch >= least && cut > 0.4 && cut < 0.62, `${screen} px: ${pitch}, ${cut}`);
+      }
+    }
+    assert.equal(pitchFor(900, 54, 12), 54, 'all of them fit');
+    assert.equal(pitchFor(200, 54, 2), 54);
+  });
+
+  test('hours missing from the end shorten the title, and what is left can still be level', async () => {
+    const { ui, words } = await opened({ ...reading, hours: hours.map((row, i) => ({ ...row, waveHeightM: i < 8 ? 0.5 : null, windKn: 8 })) });
+    assert.match(words(), /Waves 0\.5 m in every hour of it/);
+    assert.doesNotMatch(words(), /Highest 0\.5 m/);
+    assert.equal(named(ui, 'hour-standout').length, 0);
+    ui.unmount();
+  });
+
+  test('rain that falls evenly has no wettest hour', async () => {
+    const { ui, words } = await opened({ ...reading, hours: hours.map((row) => ({ ...row, rainChancePct: null, rainMm: 1 })) });
+    await ui.press(/^Rain/);
+    assert.match(words(), /Rain 1 mm in every hour of it/);
+    assert.doesNotMatch(words(), /Most rain/);
+    ui.unmount();
+  });
+
+  test('a wind missing from one hour is not the same in every hour', async () => {
+    const { ui, words } = await opened({ ...reading, hours: hours.map((row, i) => ({ ...row, windKn: i === 4 ? null : 8 })) });
+    assert.match(words(), /Strongest wind 8 kn around 02:00/);
+    ui.unmount();
+  });
+
+  test('the pressed button and what it opened are one colour, and no two buttons open the same one', async () => {
+    const { ui } = await opened(reading);
+    const styleOf = (n: { props: { style?: unknown } }) => Object.assign({}, ...[n.props.style].flat(3)) as { backgroundColor?: string };
+    const seen = new Set<string>();
+    for (const button of [/^Waves/, /^Temp/, /^Weather/, /^Rain/]) {
+      await ui.press(button);
+      const pressed = ui.root.findAll((n) => typeof n.type === 'string' && n.props['aria-pressed'] === true)[0]!;
+      const panel = ui.root.findByType(WeatherCategoryPanel).findAll((n) => typeof n.type === 'string' && n.props.role === 'region')[0]!;
+      assert.equal(styleOf(pressed).backgroundColor, styleOf(panel).backgroundColor);
+      seen.add(styleOf(panel).backgroundColor!);
+    }
+    assert.equal(seen.size, 4);
+    ui.unmount();
+  });
+
+  test('the air is in bars as well, from 15 degrees to 35: a fixed measure, so 28 stands as tall tomorrow as today', async () => {
+    const air = [0, 12, 15, 20, 25, 30, 35, 39];
+    const { ui, words } = await opened({ ...reading, hours: hours.slice(0, 8).map((row, i) => ({ ...row, tempC: air[i]! })) });
+    await ui.press(/^Temp/);
+    assert.deepEqual(heights(ui), [8, 8, 21, 42, 63, 84, 84], 'and one at the foot of it is still drawn');
+    assert.equal(new Set(fills(ui)).size, 7);
+    assert.equal(named(ui, 'hour-track').length, 7);
+    assert.match(words(), /Temperature \| ≤15° \| 20° \| 25° \| 30° \| 35°\+$/);
+    ui.unmount();
   });
 });
 
@@ -353,7 +458,7 @@ describe('what it must not say', () => {
   test('a station\'s reading as if it were taken now: it reports every three hours', async () => {
     const station = { ...reading, provider: 'tmd-station', readingKind: 'observation', observedAt: '2026-12-27T15:00:00.000Z', tempC: 24.7, windKn: 4 };
     const { ui, words } = await opened(station);
-    assert.match(words(), /Waves now \| 0\.5 m \| Wave period 2\.8 s · Wind 4 kn at 22:00/, 'the wave is the model\'s for now, the wind the station\'s');
+    assert.match(words(), /Waves now \| 0\.5 m \| Wave period 2\.8 s \| Wind 4 kn at 22:00/, 'the wave is the model\'s for now, the wind the station\'s');
     await ui.press(/^Temp/);
     assert.match(words(), /Temperature at 22:00 \| 24\.7°C/);
     await ui.press(/^Weather/);
