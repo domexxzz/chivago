@@ -1,5 +1,5 @@
 /**
- * ChivaGo API.
+ * ChivarGo API.
  *
  * Implements the backend surface the design implies (handoff section 6), with
  * the two rules the prototype could not enforce:
@@ -2840,7 +2840,7 @@ app.post('/trip-packages/:id/untie', (c) => {
 });
 
 /**
- * Understand one Chivar Bot message with Groq, then answer from ChivaGo data.
+ * Understand one Chivar Bot message with Groq, then answer from ChivarGo data.
  * The client cannot submit a place, score, action or emergency number for the
  * model to repeat. All of those are reconstructed here after classification.
  */
@@ -2862,7 +2862,7 @@ app.post('/concierge/chat', async (c) => {
     return fail(c, 'BAD_REQUEST', 'message must contain 1 to 500 characters', 400);
   }
   if (typeof body?.area !== 'string' || !isAreaKey(body.area)) {
-    return fail(c, 'BAD_REQUEST', 'area is not one ChivaGo knows', 400);
+    return fail(c, 'BAD_REQUEST', 'area is not one ChivarGo knows', 400);
   }
   const conversationId = body.conversationId === undefined || body.conversationId === null
     ? null
@@ -2966,7 +2966,7 @@ const qrSigningSecret = (): string => process.env.CHIVAGO_QR_SIGNING_SECRET ?? '
 app.post('/adventure/qr/verify', async (c) => {
   const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
   if (typeof body.token !== 'string' || body.token.length > 4096) {
-    return fail(c, 'QR_REQUIRED', 'A ChivaGo QR token is required.');
+    return fail(c, 'QR_REQUIRED', 'A ChivarGo QR token is required.');
   }
   if (typeof body.clientRequestId !== 'string' || body.clientRequestId.length < 8 || body.clientRequestId.length > 100) {
     return fail(c, 'REQUEST_ID_REQUIRED', 'A valid request id is required.');

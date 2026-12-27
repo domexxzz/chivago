@@ -43,6 +43,16 @@ beforeEach(() => {
 const movements = (user = USER) =>
   getLedger(db, user).filter((e) => !e.sourceRef.startsWith('test:opening'));
 describe('balance and ledger stay in step', () => {
+  test('a row written under the old name is read out under the new one, and kept as it was', () => {
+    applyMovement(db, {
+      userId: USER, label: 'Party Quest team completion', host: 'ChivaGo Party', amount: 20,
+      currency: 'trip', kind: 'party_reward', sourceRef: 'party-quest:p1:user:u1',
+    });
+    assert.equal(movements()[0]!.host, 'ChivarGo Party');
+    const kept = db.prepare("SELECT host FROM ledger WHERE source_ref = 'party-quest:p1:user:u1'").get() as { host: string };
+    assert.equal(kept.host, 'ChivaGo Party');
+  });
+
   test('a credit moves the balance and writes exactly one ledger row', () => {
     const r = applyMovement(db, {
       userId: USER, label: 'Beach Cleanup', host: 'Samui Municipality',

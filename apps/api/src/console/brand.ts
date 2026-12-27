@@ -1,5 +1,5 @@
 /**
- * The same compact ChivaGo logo used by the traveller-facing web app.
+ * The same compact ChivarGo logo used by the traveller-facing web app.
  *
  * Kept as a data URI because the console is also bundled for Cloudflare
  * Workers, where reading an asset from the repository at request time is not

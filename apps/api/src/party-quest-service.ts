@@ -295,7 +295,7 @@ export function completePartyQuest(db: DB, userId: string, id: string, now = new
     for (const participant of participantsFor(db, id)) {
       if (bonus > 0) applyMovement(db, {
         userId: participant.userId, label: 'Party Quest team completion', subject: String(JSON.parse(found.quest_snapshot).name?.en ?? found.quest_id),
-        host: 'ChivaGo Party', amount: bonus, currency: 'trip', exp: bonus,
+        host: 'ChivarGo Party', amount: bonus, currency: 'trip', exp: bonus,
         kind: 'party_reward', sourceRef: `party-quest:${id}:user:${participant.userId}`, occurredAt: completedAt,
       });
       recordTravelEvent(db, {

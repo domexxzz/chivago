@@ -1,5 +1,5 @@
 /**
- * Interactive presentation for the original ChivaGo Explorer illustrations.
+ * Interactive presentation for the original ChivarGo Explorer illustrations.
  *
  * The supplied PNGs are transparent but flattened: they contain no separate
  * eyelids, head, arm, ear, tongue or tail layers. This renderer therefore
@@ -249,7 +249,7 @@ export const InteractiveTravelDuo = React.memo(function InteractiveTravelDuo({
       <Pressable
         testID="travel-explorer"
         accessibilityRole="button"
-        accessibilityLabel={t({ en: 'Greet the ChivaGo Explorer', th: 'ทักทายนักสำรวจ ChivaGo', zh: '向 ChivaGo 探险家打招呼' })}
+        accessibilityLabel={t({ en: 'Greet the ChivarGo Explorer', th: 'ทักทายนักสำรวจ ChivarGo', zh: '向 ChivarGo 探险家打招呼' })}
         accessibilityHint={t({ en: 'Plays a greeting animation', th: 'เล่นแอนิเมชันทักทาย', zh: '播放问候动画' })}
         accessibilityState={{ busy: boyState !== 'idle' }}
         onPress={() => playBoy('wave')}
@@ -262,7 +262,7 @@ export const InteractiveTravelDuo = React.memo(function InteractiveTravelDuo({
       <Pressable
         testID="travel-dog"
         accessibilityRole="button"
-        accessibilityLabel={t({ en: 'Play with the ChivaGo Explorer Dog', th: 'เล่นกับสุนัขนักสำรวจ ChivaGo', zh: '和 ChivaGo 探险犬玩耍' })}
+        accessibilityLabel={t({ en: 'Play with the ChivarGo Explorer Dog', th: 'เล่นกับสุนัขนักสำรวจ ChivarGo', zh: '和 ChivarGo 探险犬玩耍' })}
         accessibilityHint={t({ en: 'Plays an inquisitive animation', th: 'เล่นแอนิเมชันเอียงตัวอย่างสงสัย', zh: '播放好奇动画' })}
         accessibilityState={{ busy: dogState !== 'idle' }}
         onPress={() => playDog('head_tilt')}

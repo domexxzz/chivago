@@ -371,3 +371,34 @@ describe('the place photographs follow the directory', () => {
     assert.equal(photoOf('ku-park').photo_url, '/media/places/ku-park.jpg');
   });
 });
+
+/**
+ * The app was renamed on 4 November and only the seed was changed. A database
+ * seeded before that still held the old name, and showed it on every quest.
+ */
+describe('names stored before the app was renamed', () => {
+  const nameOf = (id: string) => (db.prepare('SELECT name FROM hosts WHERE id = ?').get(id) as { name: string }).name;
+
+  test('a host of ours and the credit on its photograph take the new name', () => {
+    migrate(db);
+    db.prepare("INSERT INTO hosts (id, name, type) VALUES ('h-sichang-chivago', 'ChivaGo team · Koh Sichang', 'community')").run();
+    db.prepare(
+      `INSERT INTO places (id, name_en, name_th, short, layer, lat, lng, meta, blurb_en, blurb_th, tags,
+         photo_url, photo_credit, safety_label_en, safety_label_th, crowd_density, aqi, safety_index, walkability)
+       VALUES ('p1','p','p','p','Green',1,1,'','','','[]','/media/p.jpg','ChivaGo team · Koh Sichang','x','x',1,20,6,7)`,
+    ).run();
+    assert.ok(migrate(db).some((step) => step.startsWith('app name')));
+    assert.equal(nameOf('h-sichang-chivago'), 'ChivarGo team · Koh Sichang');
+    assert.equal((db.prepare("SELECT photo_credit FROM places WHERE id = 'p1'").get() as { photo_credit: string }).photo_credit, 'ChivarGo team · Koh Sichang');
+    assert.equal(migrate(db).some((step) => step.startsWith('app name')), false, 'nothing is left to do the second time');
+  });
+
+  test('nobody else is renamed, and the ledger stays as it was written', () => {
+    migrate(db);
+    db.prepare("INSERT INTO hosts (id, name, type) VALUES ('h-other', 'ชมรมคนรักเกาะ', 'community')").run();
+    db.prepare("UPDATE ledger SET host = 'ChivaGo' WHERE id = 'l1'").run();
+    migrate(db);
+    assert.equal(nameOf('h-other'), 'ชมรมคนรักเกาะ');
+    assert.equal((db.prepare("SELECT host FROM ledger WHERE id = 'l1'").get() as { host: string }).host, 'ChivaGo');
+  });
+});

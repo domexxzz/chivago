@@ -191,7 +191,7 @@ export function addPartyMessage(db: DB, userId: string, input: { body?: unknown;
   const pingKind = kind === 'ping' && typeof input.pingKind === 'string' && PINGS.has(input.pingKind as PartyPingKind) ? input.pingKind as PartyPingKind : null;
   if (kind === 'ping' && !pingKind) throw new PartyLiveError('INVALID_PING', 'Choose a supported quick ping.');
   const placeId = typeof input.placeId === 'string' && input.placeId ? input.placeId : null;
-  if (placeId && !row(db.prepare('SELECT id FROM places WHERE id=?').get(placeId))) throw new PartyLiveError('UNKNOWN_PLACE', 'That place is not in ChivaGo.', 404);
+  if (placeId && !row(db.prepare('SELECT id FROM places WHERE id=?').get(placeId))) throw new PartyLiveError('UNKNOWN_PLACE', 'That place is not in ChivarGo.', 404);
   const id = randomUUID(); const at = now.toISOString();
   db.prepare('INSERT INTO party_messages(id,party_id,user_id,kind,body,ping_kind,place_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
     .run(id, party.id, userId, kind, body, pingKind, placeId, at);
@@ -224,7 +224,7 @@ export function itinerary(db: DB, userId: string): PartyItineraryItem[] {
 
 export function addItineraryPlace(db: DB, userId: string, placeId: string, now = new Date()): PartyItineraryItem[] {
   const party = requireParty(db, userId);
-  if (!row(db.prepare('SELECT id FROM places WHERE id=?').get(placeId))) throw new PartyLiveError('UNKNOWN_PLACE', 'That place is not in ChivaGo.', 404);
+  if (!row(db.prepare('SELECT id FROM places WHERE id=?').get(placeId))) throw new PartyLiveError('UNKNOWN_PLACE', 'That place is not in ChivarGo.', 404);
   const position = Number(row<{ n: number }>(db.prepare('SELECT COALESCE(MAX(position),-1)+1 AS n FROM party_itinerary WHERE party_id=?').get(party.id))?.n ?? 0);
   try { db.prepare('INSERT INTO party_itinerary(id,party_id,place_id,position,added_by,created_at) VALUES(?,?,?,?,?,?)').run(randomUUID(), party.id, placeId, position, userId, now.toISOString()); }
   catch { throw new PartyLiveError('PLACE_ALREADY_ADDED', 'That place is already in this trip.', 409); }

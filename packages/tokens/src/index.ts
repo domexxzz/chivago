@@ -1,5 +1,5 @@
 /**
- * Chiva Go design tokens - ported from the pitch deck's own system.
+ * ChivarGo design tokens - ported from the pitch deck's own system.
  *
  * Single source of truth for every colour, space, radius, shadow and type step.
  * Never hard-code a hex, a font name or a px value that a token already carries.

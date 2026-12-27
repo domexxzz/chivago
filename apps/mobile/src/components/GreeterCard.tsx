@@ -21,7 +21,7 @@
  * what it was. Nothing is waiting on art for the others.
  *
  * IT SAYS WHAT IT IS. The card carries `made` - that this is a character made
- * for ChivaGo, not a species and not a claim about the animals of the island.
+ * for ChivarGo, not a species and not a claim about the animals of the island.
  * Every other creature surface in this app can point at a Red List entry or a
  * provincial seal; this one cannot, so it says so instead of staying quiet and
  * letting the reader assume.

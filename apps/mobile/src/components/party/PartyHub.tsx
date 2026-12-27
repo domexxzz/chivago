@@ -140,7 +140,7 @@ function PartyHero({ onOpenParty, wide }: { onOpenParty: () => void; wide: boole
       <Image
         source={partyHero}
         resizeMode="cover"
-        accessibilityLabel={t({ en: 'ChivaGo friends exploring Koh Sichang', th: 'เพื่อน ChivaGo เที่ยวเกาะสีชังด้วยกัน', zh: 'ChivaGo 好友结伴探索锡昌岛' })}
+        accessibilityLabel={t({ en: 'ChivarGo friends exploring Koh Sichang', th: 'เพื่อน ChivarGo เที่ยวเกาะสีชังด้วยกัน', zh: 'ChivarGo 好友结伴探索锡昌岛' })}
         style={{ width: '100%', height: '100%' }}
       />
       {!wide ? <View style={{ pointerEvents: 'none', position: 'absolute', inset: 0, borderWidth: 1, borderColor: 'rgba(255,255,255,0.45)', borderRadius: 24 }} /> : null}
@@ -373,7 +373,7 @@ function RecommendedPlaces({ data, loading, error, onRetry, onFindParty }: { dat
           <PartyIcon source={islandMapIcon} size={62} />
           <View style={{ flex: 1 }}>
             <Heading size={14}>{t({ en: 'No open invitations right now', th: 'ตอนนี้ยังไม่มีประกาศเปิดรับ', zh: '目前没有开放邀请' })}</Heading>
-            <Body size={13} colour={color.neutral600} style={{ marginTop: 3 }}>{t({ en: 'Browse a ChivaGo place to start one.', th: 'เลือกสถานที่จริงใน ChivaGo แล้วเริ่มประกาศได้', zh: '浏览 ChivaGo 地点并发起邀请。' })}</Body>
+            <Body size={13} colour={color.neutral600} style={{ marginTop: 3 }}>{t({ en: 'Browse a ChivarGo place to start one.', th: 'เลือกสถานที่จริงใน ChivarGo แล้วเริ่มประกาศได้', zh: '浏览 ChivarGo 地点并发起邀请。' })}</Body>
           </View>
         </View>
       ) : null}
@@ -560,7 +560,7 @@ function NoCurrentParty({ onOpenParty, onFindParty }: { onOpenParty: () => void;
       <View style={{ position: 'absolute', width: 250, height: 250, borderRadius: 125, backgroundColor: '#E9F8FC', top: -82, right: -55 }} />
       <PartyIcon source={partyGroupIcon} size={92} />
       <Heading size={21} style={{ marginTop: 9, textAlign: 'center' }}>{t({ en: 'Your adventure party starts here', th: 'ปาร์ตี้ผจญภัยของคุณเริ่มตรงนี้', zh: '你的冒险队伍从这里开始' })}</Heading>
-      <Body size={13} colour={color.neutral700} style={{ marginTop: 7, textAlign: 'center', maxWidth: 430 }}>{t({ en: 'Create a group, find travellers at a real ChivaGo place, or join with an invite code.', th: 'สร้างกลุ่ม ค้นหาเพื่อนตามสถานที่จริงใน ChivaGo หรือเข้าร่วมด้วยรหัสเชิญ', zh: '创建队伍、在真实 ChivaGo 地点寻找旅伴，或使用邀请码加入。' })}</Body>
+      <Body size={13} colour={color.neutral700} style={{ marginTop: 7, textAlign: 'center', maxWidth: 430 }}>{t({ en: 'Create a group, find travellers at a real ChivarGo place, or join with an invite code.', th: 'สร้างกลุ่ม ค้นหาเพื่อนตามสถานที่จริงใน ChivarGo หรือเข้าร่วมด้วยรหัสเชิญ', zh: '创建队伍、在真实 ChivarGo 地点寻找旅伴，或使用邀请码加入。' })}</Body>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 17 }}>
         <Pressable onPress={onOpenParty} accessibilityRole="button" style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 17, borderRadius: 14, backgroundColor: pressed ? '#00769C' : color.brand, flexDirection: 'row', alignItems: 'center', gap: 7 })}><Plus size={17} color="#FFFFFF" /><Heading size={12} colour="#FFFFFF">{t({ en: 'Create party', th: 'เปิดปาร์ตี้', zh: '创建队伍' })}</Heading></Pressable>
         <Pressable onPress={onFindParty} accessibilityRole="button" style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 17, borderRadius: 14, borderWidth: 1, borderColor: color.brand, backgroundColor: pressed ? '#E7F7FA' : color.surface, flexDirection: 'row', alignItems: 'center', gap: 7 })}><Search size={17} color={color.brand} /><Heading size={12} colour={color.brand}>{t({ en: 'Find a party', th: 'ค้นหาปาร์ตี้', zh: '寻找队伍' })}</Heading></Pressable>

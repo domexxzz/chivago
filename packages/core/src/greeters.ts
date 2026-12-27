@@ -117,9 +117,9 @@ export const GREETERS: Greeter[] = [
       zh: '渔夫帽、一台相机、一个包。昌昌用这个应用建议的方式逛岛：步行，并且好好地看。',
     },
     made: {
-      en: 'A character made for ChivaGo, modelled in 3D. Not a species, and not a claim about the animals of Koh Sichang.',
-      th: 'ตัวละครที่ทำขึ้นสำหรับ ChivaGo ปั้นเป็นโมเดลสามมิติ ไม่ใช่ชนิดพันธุ์จริง และไม่ได้อ้างว่าเป็นสัตว์ที่อยู่บนเกาะสีชัง',
-      zh: '为 ChivaGo 制作的角色，以三维建模。并非真实物种，也不代表锡昌岛的野生动物。',
+      en: 'A character made for ChivarGo, modelled in 3D. Not a species, and not a claim about the animals of Koh Sichang.',
+      th: 'ตัวละครที่ทำขึ้นสำหรับ ChivarGo ปั้นเป็นโมเดลสามมิติ ไม่ใช่ชนิดพันธุ์จริง และไม่ได้อ้างว่าเป็นสัตว์ที่อยู่บนเกาะสีชัง',
+      zh: '为 ChivarGo 制作的角色，以三维建模。并非真实物种，也不代表锡昌岛的野生动物。',
     },
     portrait: '/media/mascots/changchang-greeting.webp',
     mark: '/media/mascots/changchang-mark.png',
