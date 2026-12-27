@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { describe, test } from 'node:test';
 import { NO_WEATHER } from './weather.ts';
 import {
-  HOURS_ASKED, HOURS_SHOWN, highest, hoursAhead, hoursFromOpenMeteo, lowest, skyAhead, type WeatherHour,
+  HOURS_ASKED, HOURS_SHOWN, highest, hoursAhead, hoursFromOpenMeteo, isLevel, lowest, skyAhead, standoutHours, type WeatherHour,
 } from './weather-hours.ts';
 
 const OFFSET = '+07:00';
@@ -123,6 +123,51 @@ describe('what stands out in them', () => {
   test('nothing read is nothing found, never a nought', () => {
     assert.equal(highest(hours, 'rainMm', 1), null);
     assert.equal(lowest([], 'tempC', 0), null);
+  });
+});
+
+describe('the hours worth looking at first', () => {
+  const clocks = ['02:00', '03:00', '04:00', '05:00'];
+  const row = (key: keyof WeatherHour, ...values: (number | null)[]) => values.map((v, i) => hour(clocks[i]!, { [key]: v }));
+
+  test('are the ones the sentences above the strip name', () => {
+    const sea = [0.5, 0.9, 0.94, 0.3].map((waveHeightM, i) => hour(clocks[i]!, { waveHeightM, windKn: [8, 9, 10, 14][i]! }));
+    assert.deepEqual(standoutHours(sea, 'waves', null), [sea[1]!.at, sea[3]!.at], 'the highest wave, and the strongest wind');
+    const together = sea.map((h, i) => ({ ...h, windKn: i === 1 ? 20 : 8 }));
+    assert.deepEqual(standoutHours(together, 'waves', null), [sea[1]!.at], 'once, when they come together');
+    const air = row('tempC', 24, 28.4, 26, 22);
+    assert.deepEqual(standoutHours(air, 'temp', null), [air[1]!.at, air[3]!.at]);
+    const rain = row('rainChancePct', 0, 40, 65, 65);
+    assert.deepEqual(standoutHours(rain, 'rain', null), [rain[2]!.at]);
+    const depth = row('rainMm', 0, 0.2, 4, 1);
+    assert.deepEqual(standoutHours(depth, 'rain', null), [depth[2]!.at], 'by depth when nobody gave a chance');
+  });
+
+  test('are when the sky turns, and when it is worst', () => {
+    const storm = row('weatherCode', 3, 61, 95, 3);
+    assert.deepEqual(standoutHours(storm, 'weather', 1), [storm[1]!.at, storm[2]!.at]);
+    const cloud = row('weatherCode', 1, 3, 3, 3);
+    assert.deepEqual(standoutHours(cloud, 'weather', 1), [cloud[1]!.at]);
+    assert.deepEqual(standoutHours(row('weatherCode', 1, 2, 1, 1), 'weather', 1), []);
+  });
+
+  test('are none where most hours print that same figure: the first of nine alike is not a peak', () => {
+    assert.deepEqual(standoutHours(row('waveHeightM', 0.46, 0.54, 0.5, 0.4), 'waves', null), []);
+    assert.deepEqual(standoutHours(row('rainChancePct', 0, 0, 0, 0), 'rain', null), []);
+    assert.deepEqual(standoutHours(row('tempC', 27), 'temp', null), []);
+    // Counted against the hours that gave a figure: three noughts out of three, not out of four.
+    assert.deepEqual(standoutHours(row('rainChancePct', 0, 0, 0, null), 'rain', null), []);
+    assert.deepEqual(standoutHours(row('windKn', 8, 8, null, null), 'waves', null), []);
+    for (const key of ['waves', 'temp', 'weather', 'rain'] as const) assert.deepEqual(standoutHours([], key, 1), []);
+  });
+
+  test('level means every hour was given, one after the other, and prints alike', () => {
+    assert.equal(isLevel(row('windKn', 8, 8.2, 7.9), 'windKn', 0), true);
+    assert.equal(isLevel(row('windKn', 8, 9, 8), 'windKn', 0), false);
+    assert.equal(isLevel(row('windKn', 8, null, 8), 'windKn', 0), false);
+    assert.equal(isLevel([hour('02:00', { windKn: 8 }), hour('04:00', { windKn: 8 })], 'windKn', 0), false);
+    assert.equal(isLevel(row('windKn', 8), 'windKn', 0), false);
+    assert.equal(isLevel([], 'windKn', 0), false);
   });
 });
 

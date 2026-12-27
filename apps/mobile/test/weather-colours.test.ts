@@ -2,12 +2,13 @@
 import { strict as assert } from 'node:assert';
 import { describe, test } from 'node:test';
 
-import { SCALES, colourAt, type ScaleName } from '../src/components/weather-colours.ts';
-import { curvePath, curvePoints } from '../src/components/WeatherTempCurve.tsx';
+import { CATEGORY_COLOURS, ON_SURFACE, ON_WHITE, SCALES, colourAt, paled, type ScaleName } from '../src/components/weather-colours.ts';
+import { SKY_COLOURS } from '../src/components/weather-icons.ts';
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
 const linear = (c: number) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
 const light = (hex: string) => { const [r, g, b] = rgb(hex).map(linear) as [number, number, number]; return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const contrast = (a: string, b: string) => { const [low, high] = [light(a), light(b)].sort((x, y) => x - y) as [number, number]; return (high + 0.05) / (low + 0.05); };
 const apart = (a: string, b: string) => Math.hypot(...rgb(a).map((c, i) => c - rgb(b)[i]!));
 const hue = (hex: string) => {
   const [r, g, b] = rgb(hex); const top = Math.max(r, g, b); const span = top - Math.min(r, g, b);
@@ -38,10 +39,10 @@ describe('the colour of a figure', () => {
     assert.ok(apart(colourAt('rain', 10), colourAt('rain', 65)) > 60);
   });
 
-  test('only gets darker as the sea, the wind or the rain get up', () => {
+  test('only gets brighter as the sea, the wind or the rain get up: on a dark panel that is what draws the eye', () => {
     for (const name of ['waves', 'wind', 'rain', 'rainDepth'] as const) {
       const shades = SCALES[name].map(([, colour]) => light(colour));
-      for (let i = 1; i < shades.length; i += 1) assert.ok(shades[i]! < shades[i - 1]!, `${name} at ${i}`);
+      for (let i = 1; i < shades.length; i += 1) assert.ok(shades[i]! > shades[i - 1]!, `${name} at ${i}`);
     }
   });
 
@@ -52,32 +53,53 @@ describe('the colour of a figure', () => {
   });
 });
 
-describe('the line of the temperature', () => {
-  const room = { column: 48, height: 56 };
+describe('what stands out from what is behind it', () => {
+  const surfaces = Object.values(CATEGORY_COLOURS);
 
-  test('goes through every hour, warmer higher', () => {
-    const points = curvePoints([22, 21, 24, 28], room);
-    assert.deepEqual(points.map((p) => p.x), [24, 72, 120, 168]);
-    assert.ok(points[3]!.y < points[2]!.y && points[2]!.y < points[0]!.y && points[0]!.y < points[1]!.y);
-    for (const { x, y } of points) assert.ok(curvePath(points).includes(`${x},${y}`), `${x},${y}`);
+  test('the four panels run from the green of the sea to the blue of the rain, and none is purple', () => {
+    const hues = (['waves', 'temp', 'weather', 'rain'] as const).map((key) => hue(CATEGORY_COLOURS[key].surface));
+    for (let i = 1; i < hues.length; i += 1) assert.ok(hues[i]! > hues[i - 1]! + 5, hues.join(' '));
+    assert.ok(hues[0]! >= 190 && hues[3]! <= 230, hues.join(' '));
+    for (const { tile } of Object.values(SKY_COLOURS)) assert.ok(hue(tile) < 235, tile);
+    for (const [, colour] of [...SCALES.waves, ...SCALES.wind, ...SCALES.rain, ...SCALES.rainDepth]) assert.ok(hue(colour) < 235, colour);
   });
 
-  test('is level for a night of one temperature, and a single point for a single hour', () => {
-    assert.equal(new Set(curvePoints([24, 24, 24], room).map((p) => p.y)).size, 1);
-    assert.deepEqual(curvePoints([24], room), [{ x: 24, y: 28 }]);
-    assert.doesNotMatch(curvePath(curvePoints([24, 24, 24], room)), /NaN/);
+  test('the words, on every panel and on the hour that stands out in it', () => {
+    for (const { surface } of surfaces) {
+      assert.ok(contrast('#FFFFFF', surface) >= 10, surface);
+      assert.ok(contrast(ON_SURFACE.soft, surface) >= 7, surface);
+      for (const ink of ['#FFFFFF', ON_SURFACE.soft]) assert.ok(contrast(ink, paled(surface, ON_SURFACE.plate)) >= 4.5, `${ink} on the plate of ${surface}`);
+    }
   });
 
-  test('stays in its room, and does not make a cliff of one degree', () => {
-    for (const { y } of curvePoints([15, 40, 22], room)) assert.ok(y >= 6 && y <= 50);
-    const [cool, warm] = curvePoints([24, 25], room);
-    assert.ok(cool!.y - warm!.y < 15);
+  test('every bar, dot and tag: from its panel, and from the empty part of its own measure', () => {
+    for (const [name, key] of [['waves', 'waves'], ['wind', 'waves'], ['rain', 'rain'], ['rainDepth', 'rain'], ['temp', 'temp']] as const) {
+      const { surface } = CATEGORY_COLOURS[key];
+      for (const [figure, colour] of SCALES[name]) {
+        assert.ok(contrast(colour, surface) >= 4, `${name} ${figure} on its panel`);
+        assert.ok(contrast(colour, paled(surface, ON_SURFACE.track)) >= 2.5, `${name} ${figure} in its measure`);
+      }
+    }
+    for (const [, colour] of SCALES.wind) assert.ok(contrast(CATEGORY_COLOURS.waves.surface, colour) >= 4.5, `ink on the wind's ${colour}`);
   });
 
-  test('never rises above its warmest hour or dips below its coolest between two hours', () => {
-    const points = curvePoints([22, 21, 21, 21, 23, 28, 28], room);
-    const [low, high] = [Math.max(...points.map((p) => p.y)), Math.min(...points.map((p) => p.y))];
-    const ys = [...curvePath(points).matchAll(/-?[\d.]+,(-?[\d.]+)/g)].map((m) => Number(m[1]));
-    for (const y of ys) assert.ok(y <= low + 0.01 && y >= high - 0.01, String(y));
+  test('a measure is a solid colour, so that a bar in the marked hour is as clear as its neighbours', () => {
+    assert.equal(paled('#000000', 0.5), '#808080');
+    assert.equal(paled('#053A50', 0), '#053a50');
+  });
+
+  test('a sky from its card, with its name on it', () => {
+    for (const { tile, mark } of Object.values(SKY_COLOURS)) {
+      assert.ok(contrast('#FFFFFF', tile) >= 4.5, tile);
+      assert.ok(contrast(mark, tile) >= 3, `${mark} on ${tile}`);
+      const panel = CATEGORY_COLOURS.weather.surface;
+      const seen = Math.max(contrast(tile, panel), contrast(paled(tile, ON_SURFACE.edge), panel));
+      assert.ok(seen >= 2.2, `the card ${tile}, or its edge, from the panel: ${seen}`);
+      assert.ok(contrast(mark, CATEGORY_COLOURS.weather.surface) >= 4.5, `the panel's own mark, on ${mark}`);
+    }
+  });
+
+  test('a button from the white it lies on', () => {
+    for (const colour of Object.values(ON_WHITE)) assert.ok(contrast(colour, '#FFFFFF') >= 4.5, colour);
   });
 });

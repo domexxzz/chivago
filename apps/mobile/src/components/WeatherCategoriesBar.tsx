@@ -28,7 +28,7 @@ import {
   type AreaWeather, type Bilingual, type WeatherCategoryKey,
 } from '@chivago/core';
 import { t } from '../i18n/locale.ts';
-import { CATEGORY_COLOURS } from './weather-colours.ts';
+import { CATEGORY_COLOURS, ON_WHITE } from './weather-colours.ts';
 import { WEATHER_ICONS } from './weather-icons.ts';
 
 const LABELS: Record<WeatherCategoryKey, Bilingual> = {
@@ -100,11 +100,12 @@ export function WeatherCategoriesBar({
             // The figure is spoken with the name, so a screen reader does not
             // have to select a tab to learn what it holds.
             accessibilityLabel={line ? `${t(LABELS[key])}, ${line}` : t(LABELS[key])}
-            style={[styles.tabItem, isSelected ? styles.tabItemSelected : styles.tabItemUnselected]}
+            // One colour with the panel under it, so that the two read as one thing.
+            style={[styles.tabItem, isSelected ? [styles.tabItemSelected, { backgroundColor: CATEGORY_COLOURS[key].surface }] : styles.tabItemUnselected]}
           >
             <IconComponent
               size={20}
-              color={isSelected ? '#FFFFFF' : CATEGORY_COLOURS[key].mark}
+              color={isSelected ? '#FFFFFF' : ON_WHITE[key]}
               strokeWidth={isSelected ? 2.4 : 2}
             />
             <Text
@@ -136,15 +137,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   tabItemSelected: {
-    backgroundColor: '#004C7F',
-    borderWidth: 1,
-    borderColor: '#003860',
     ...platformShadow('0 2px 5px rgba(0, 43, 72, 0.22)', { shadowColor: '#002B48', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.22, shadowRadius: 5, elevation: 3 }),
   },
   tabItemUnselected: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#D4E2EE',
+    borderColor: '#A9C0D3',
     ...platformShadow('0 1px 3px rgba(0, 43, 72, 0.05)', { shadowColor: '#002B48', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 3, elevation: 1 }),
   },
   tabLabel: {
@@ -157,7 +155,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   tabLabelUnselected: {
-    color: '#52749D',
+    color: '#2F4F73',
     fontWeight: '600',
   },
 });

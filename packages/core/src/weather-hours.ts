@@ -16,7 +16,7 @@
  * nothing here is estimated.
  */
 
-import type { AreaWeather } from './weather.ts';
+import type { AreaWeather, WeatherCategoryKey } from './weather.ts';
 import { weatherDescription } from './weather.ts';
 import {
   RAIN_MAX_MM, TEMP_MAX_C, TEMP_MIN_C, WAVE_MAX_M, WIND_MAX_KN, figure, wmoCode,
@@ -131,6 +131,13 @@ export const highest = (hours: readonly WeatherHour[], key: HourFigure, digits: 
 export const lowest = (hours: readonly WeatherHour[], key: HourFigure, digits: number): HourPick | null =>
   furthest(hours, key, digits, -1);
 
+/** Whether every hour was given, one after the other, and prints the same figure: then there is no peak to name. */
+export function isLevel(hours: readonly WeatherHour[], key: HourFigure, digits: number): boolean {
+  if (hours.length < 2 || hours.some((hour) => hour[key] === null)) return false;
+  const reach = Date.parse(hours[hours.length - 1]!.at) - Date.parse(hours[0]!.at);
+  return reach === (hours.length - 1) * HOUR_MS && highest(hours, key, digits)!.value === lowest(hours, key, digits)!.value;
+}
+
 /** From here up a WMO code is fog, rain, snow or a storm: something to plan around, not a change of cloud. */
 const NOTABLE_FROM = 45;
 
@@ -167,4 +174,32 @@ export function skyAhead(hours: readonly WeatherHour[], nowCode: number | null):
   const change = known.find((hour) => nowCode === null || !sameSky(hour.code, nowCode));
   if (change) return { kind: 'change', ...change };
   return nowCode === null ? null : { kind: 'same', code: nowCode };
+}
+
+/** Where a figure is reached, unless most of the hours print that same one: marking it then points at a difference that is not there. */
+function marked(hours: readonly WeatherHour[], key: HourFigure, digits: number, pick: HourPick | null): string[] {
+  if (pick === null) return [];
+  const scale = 10 ** digits;
+  const known = hours.flatMap((hour) => (hour[key] === null ? [] : [Math.round(hour[key] * scale) / scale]));
+  return known.filter((value) => value === pick.value).length * 2 > known.length ? [] : [pick.at];
+}
+
+/**
+ * The hours to look at first (ISO), so that a strip of twelve has somewhere to
+ * start: the ones the panel names in words - the highest wave and strongest
+ * wind, the warmest and the coolest, the likeliest rain, the sky's next turn.
+ * A turn is marked however long the new sky lasts, because it is a moment.
+ */
+export function standoutHours(hours: readonly WeatherHour[], key: WeatherCategoryKey, nowCode: number | null): string[] {
+  const top = (figure: HourFigure, digits: number) => marked(hours, figure, digits, highest(hours, figure, digits));
+  switch (key) {
+    case 'waves': return [...new Set([...top('waveHeightM', 1), ...top('windKn', 0)])];
+    case 'temp': return [...top('tempC', 0), ...marked(hours, 'tempC', 0, lowest(hours, 'tempC', 0))];
+    case 'rain': return hours.some((hour) => hour.rainChancePct !== null) ? top('rainChancePct', 0) : top('rainMm', 1);
+    case 'weather': {
+      const next = skyAhead(hours, nowCode);
+      if (next === null || next.kind === 'same') return [];
+      return next.kind === 'change' ? [next.at] : next.moments.map((moment) => moment.at);
+    }
+  }
 }
