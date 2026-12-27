@@ -61,6 +61,27 @@ describe('the map opens flat', () => {
     }
   });
 
+  test('3D ON KO SICHANG IS THE MODELLED ISLAND, with signal or without, until it cannot be drawn', () => {
+    /*
+      A phone that has opened the island once keeps its files, and signal comes
+      and goes all day out there. Whether there is anything to draw is for the
+      island to find out, not for the bar at the top of the phone.
+    */
+    for (const offline of [false, true]) {
+      let seen!: Choice;
+      function Probe() {
+        seen = useMapChoice('koh-sichang', offline, false);
+        return null;
+      }
+      act(() => { create(h(Probe)); });
+      act(() => { seen.setMapChoice('map'); });
+      assert.equal(seen.diorama, true, `offline=${offline}`);
+      act(() => { seen.onIslandFail(); });
+      assert.equal(seen.diorama, false, 'the road map steps in');
+      assert.equal(seen.activeMapChoice, 'map', 'and the menu still says 3D');
+    }
+  });
+
   test('an area with no island drawn still opens on 3D', () => {
     /*
       The flat map hangs off `hasDiorama` too (see `satellite2D`), so an area

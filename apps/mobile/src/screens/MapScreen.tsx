@@ -186,10 +186,10 @@ export function MapScreen({
     pinned to the SCREEN, beside the ones that were already pinned there -
     back, layers, recentre - and reach the map through this handle.
 
-    Null on the web and on the drawn island: neither answers to it, and the
-    buttons are not offered where they would do nothing.
+    Null on the drawn island and the browser's flat photograph: neither answers
+    to it, and the buttons are not offered where they would do nothing.
   */
-  const islandPreload = useIslandPreload(area, !diorama);
+  const islandPreload = useIslandPreload(area, !diorama && !(satellite2D && Platform.OS === 'web'));
   /*
     Whether the expanded map is showing satellite.
 
@@ -386,7 +386,7 @@ export function MapScreen({
   const way = planning.lineFor(route, here, wayTo);
 
   const { tappedQuests, islandProps } = useIslandPins({
-    areaKey: area.key, questMode, places: visible, quests: questsHere,
+    areaKey: area.key, questMode, places: visible, quests: questsHere, marked: recommendedPlaceIds, shop: selectedShop,
     selectedPlaceId: selectedPlace?.id ?? null,
     onSelectPlace: (place) => { setSelectedShop(null); setSelectedPlace(place); },
   });
@@ -412,7 +412,7 @@ export function MapScreen({
         route={way}
         {...islandProps}
         inset={expanded ? { top: fullMapControlTop + 56, bottom: questCard ? 346 : selectedPlace ? 284 : 170 } : { top: barHeight, bottom: bottomClear }} // Expanded: clear of its card and its two buttons at the left.
-        showDrift={expanded}
+        showDrift={expanded && activeMapChoice !== 'map'} // The current was taken off the menu; the 3D map does not bring it back.
         onFail={onIslandFail}
       />
     : <SamuiMap

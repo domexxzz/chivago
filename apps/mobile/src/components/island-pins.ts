@@ -16,6 +16,8 @@ export interface IslandPin {
   /** Where the name's dot stands, in the model's metres. */
   x: number;
   z: number;
+  /** The concierge named it in an answer; it wears gold, as it does on the road map. */
+  marked?: boolean;
 }
 
 export interface IslandQuestPin extends IslandPin {
@@ -58,15 +60,33 @@ const ORDER = new Map(SHORT.map(([id], index) => [id, index]));
 /** Quests this close together are one place to stand, so one pin. */
 const SAME_SPOT_M = 60;
 
-export function islandPlacePins(places: readonly Spot[], island: string): IslandPin[] {
+const NONE: ReadonlySet<string> = new Set();
+
+export function islandPlacePins(places: readonly Spot[], island: string, marked: ReadonlySet<string> = NONE): IslandPin[] {
   if (!areaByKey(island as Parameters<typeof areaByKey>[0])) return [];
   const last = SHORT.length;
   return places
     .flatMap((place) => {
       const at = toIsland(island, place.lng, place.lat);
-      return at ? [{ id: place.id, name: t(SHORT_NAMES.get(place.id) ?? place.name), x: at[0], z: at[1] }] : [];
+      if (!at) return [];
+      const pin: IslandPin = { id: place.id, name: t(SHORT_NAMES.get(place.id) ?? place.name), x: at[0], z: at[1] };
+      return [marked.has(place.id) ? { ...pin, marked: true } : pin];
     })
-    .sort((a, b) => (ORDER.get(a.id) ?? last) - (ORDER.get(b.id) ?? last));
+    .sort((a, b) => Number(b.marked ?? false) - Number(a.marked ?? false)
+      || (ORDER.get(a.id) ?? last) - (ORDER.get(b.id) ?? last));
+}
+
+/**
+ * The one shop somebody picked, in the search or the list. The island names
+ * places and leaves shops to the list under it, so without this a picked shop
+ * opened its card and the map had nothing to show for it.
+ */
+export function islandShopPin(
+  shop: { id: string; name: string; lat: number | null; lng: number | null } | null, island: string,
+): IslandPin | null {
+  if (!shop || shop.lat === null || shop.lng === null) return null;
+  const at = toIsland(island, shop.lng, shop.lat);
+  return at ? { id: shop.id, name: shop.name, x: at[0], z: at[1] } : null;
 }
 
 export function islandQuestPins(quests: readonly Spot[], island: string): IslandQuestPin[] {

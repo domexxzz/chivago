@@ -1,12 +1,105 @@
 # The island diorama
 
-A hand-styled 3D map of Ko Sichang, in the shape the reference board asks for:
-a low-poly island floating in empty sea, its landmarks modelled and labelled.
+A 3D map of Ko Sichang that looks like the island from a low aeroplane: the
+real ground, coast and roads, its landmarks modelled and labelled.
+
+> **Rebuilt in Blender on 27 December 2026.** The island is now made by
+> `scripts/island-blender/` and shipped as `koh-sichang-v2.*`. The section just
+> below is how it is made and what it costs. Everything further down that
+> speaks of `island-terrain.mjs`, of a flat Lambert or of the ×2.6 height
+> describes the first island, kept because its lessons are still true and its
+> file is still served to phones that have the old app open.
 
 This file is the part that has to live in the repository: the numbers, the
 rules a build script enforces, and the reasoning behind both. The full art
 direction - palette swatches, hero-by-hero silhouette briefs, the review
 gates - is a separate document the artist works from.
+
+## The second island, made in Blender
+
+```bash
+python scripts/island-blender/prepare.py <data> <build>       # real grids: height, coast, roads, outlines
+python scripts/island-blender/paint.py <build>                # what the ground is made of, the trees, the houses
+blender -b --python-exit-code 1 -P scripts/island-blender/scene.py -- <build> apps/mobile/public/islands/koh-sichang.anchors.json
+python scripts/island-blender/pack.py <build> apps/mobile/public/islands apps/mobile/public/islands/koh-sichang.anchors.json
+```
+
+`<data>` holds four Terrarium height tiles at z13 and three OpenStreetMap
+extracts (coast and beaches, roads, building outlines). It is not in the
+repository. Two minutes on a laptop with a graphics card; `--fast` on the
+Blender line is half a minute and good enough to judge a shape by.
+
+**The trick is one photograph.** Blender stands the island up with its real
+height, 91,000 trees, every building and one sun, and photographs it from
+straight above. The phone lays that photograph over a light copy of the land.
+Light, shade under the trees and the pale water over the shelf are all in the
+picture, so the phone works out none of it. Buildings and the 1,500 trees
+nearest the places people visit are real shapes on top, with the same light
+baked into their colours. **No satellite picture is used**: Google's, Bing's
+and Esri's licences do not allow one to be baked into a model.
+
+**What is real and what is a guess.** Height, coast, beaches, roads, piers,
+the tank farm and 445 of the 462 mapped buildings are where they are
+mapped, and the other 17 are the landmarks below or stand under one. 83 quiet
+houses along streets inside mapped neighbourhoods are filled in, because the
+map has the street and not the houses. These landmarks were shaped after
+photographs: the green palace house, Ruean Wattana, Atsadang bridge, Wat
+Atsadang Nimit, the Khao Yai shrine, the footprint mondop, Phra Lueang, the
+pier's shops and tower, the hospital, Koniix. These are plausible
+stand-ins, right in place and size and not in detail, until somebody
+photographs them: Kuan Yin, Wat Chuthathit, Wat Tham Yai Prik, Ruean Phongsi,
+Ruean Aphirom, the museum, the hall at Khao Khat. The shapes are in
+`landmarks.py`, one function each; where each stands is in `place.py`.
+
+| | First island | Second island | Ceiling |
+|---|---|---|---|
+| Has to arrive before anything shows | 637 KB | 592 KB | |
+| Everything, sharp picture included | 637 KB | 2.4 MB | 3.5 MB |
+| Triangles | 13,508 | 93,353 | 120,000 |
+| Pieces drawn | 2 | 4 | 60 |
+| Drawn while nobody touches it | every frame | never | |
+| Main thread busy while nobody touches it, processor slowed 6× | all of it | under 1% | |
+| Work per frame while dragged, processor slowed 6× | 32–37 ms | 19–26 ms | |
+
+The last rows were measured on a laptop in a phone-size Chrome, the same drag
+on both, IN TURN: old, new, old, new. That matters. The same page has read
+anywhere from 16 to 48 ms depending on what else the laptop was doing, and one
+run of each on different minutes once made the new page look ten times faster
+than it is. They compare the two pages; they are not a phone's numbers, and no
+phone has been timed.
+
+**"Map 3D" opens it**, since the same day (`use-island.ts`). The tilted road
+map used to be what that entry meant on Ko Sichang; it steps in when the
+island's files cannot be fetched or drawn. What the road map showed and the
+island does not: the score beside each pin, the area's average, the ferry
+lines, and the shops (only the one somebody picked is marked; all of them are
+on the 2D map and in the list).
+
+**It keeps itself.** The road map had a button that saved it for use without
+signal. A browser that has opened the island once has its files, and opens it
+from them the next time, signal or not (`ISLAND_FETCH` in `island-model.ts`).
+The app in a phone's own shell cannot: its page has no origin to keep anything
+under, so there the road map is still the one that works without signal.
+
+Rules that came with it:
+
+- **Height ×1.9**, because light and shade now do the work exaggeration did.
+  Ordinary houses are their mapped size, landmarks ×1.5 to ×3.2 by `place.py`.
+- **A phone that cannot keep up gets a softer picture while it moves**, and the
+  sharp one back when it stops. Slow is judged by the gap from one picture to
+  the next frame, not by the wait since the finger moved (`pace`).
+- **Thirty seconds, then the road map.** A download can hang half way without
+  failing, and a spinner is no map.
+- **A picture is drawn only when something changed.** Everything that can
+  change it calls `ask()`. A new moving part must do the same, or it will not
+  move.
+- **A new model gets a new number** (`MODEL` in `island-model.ts`, and the names
+  `pack.py` writes). A phone that has the files does not ask for them again, so
+  a new model under an old name is one most people would never see.
+- **Light is measured just inside each corner, not at it.** A corner is where a
+  post or a pavilion stands; measured there, Atsadang bridge came out black
+  from end to end.
+- **© OpenStreetMap contributors** stays on the map itself.
 
 ## The brief, and the contradiction in it
 
@@ -315,7 +408,7 @@ It paid for itself immediately. Three things it caught that no test did:
 | Triangles, whole scene | 120,000 |
 | Draw calls | 60 |
 | Materials | 5 |
-| Textures | none - vertex colour only |
+| Textures | one, of the ground from above, in two sizes; none on buildings |
 | File size, compressed | 3.5 MB |
 | First frame on 4G | 2.5 s |
 | Frame rate | 30 fps on a three-year-old mid-range phone |
@@ -377,7 +470,7 @@ Constrained, never free. ±35° of orbit from the default, 24°–60° of pitch.
 default view looks from the south, because that is how the ferry arrives and it
 is the view anyone who has been will recognise.
 
-**Dolly: 1.2 km in, and out to whatever frames the island.** This paragraph
+**Dolly: 700 m in (1.2 km until the second island), and out to whatever frames the island.** This paragraph
 used to say "1.2–3.5 km", a range that did not contain the view the map opens
 on. Measured 17 November from the model itself: the Ko Sichang mesh is 2,871 ×
 5,976 m, and the framing that fits it is 6,872 m back. The far end is therefore

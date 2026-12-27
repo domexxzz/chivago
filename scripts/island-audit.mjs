@@ -3,6 +3,9 @@
  *
  *   node scripts/island-audit.mjs apps/mobile/public/islands/koh-sichang.glb
  *
+ * FOR THE FIRST ISLAND ONLY. The one made in Blender (`koh-sichang-v2.*`) is
+ * indexed and packed, and `apps/mobile/test/island-model.test.ts` reads that.
+ *
  * WHY IT READS THE MODEL AND NOT THE SCRIPTS. The island is assembled from
  * four generators - terrain, landmarks, village, roads - and each one is
  * convincing on its own. What ships is the sum, and the sum is the only thing
