@@ -18,7 +18,7 @@
  *
  * THE DANGEROUS FIELD IS `sponsorship`, NOT `where`.
  *
- * The ticket's own words are "แบรนด์ chivargo สนับสนุนโดย ททท" - ChivaGo,
+ * The ticket's own words are "แบรนด์ chivargo สนับสนุนโดย ททท" - ChivarGo,
  * supported by TAT. TAT is a real government agency and, as of today, has
  * agreed to nothing: docs/87 asks what the status even is. Printing their
  * name under a trap would be this app claiming a public body's backing that

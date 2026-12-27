@@ -282,7 +282,7 @@ export function layout(options: LayoutOptions, body: Raw | string): string {
 <body>
 <header class="bar">
   <div class="brand-lockup">
-    <span class="brand-mark"><img src="${CHIVAGO_FRONTEND_LOGO.replaceAll('+', '%2B')}" alt="ChivaGo"></span>
+    <span class="brand-mark"><img src="${CHIVAGO_FRONTEND_LOGO.replaceAll('+', '%2B')}" alt="ChivarGo"></span>
     <div class="brand-copy">
       <div class="kicker">${esc(options.publicPage ? 'ChivarGo' : tr('brand'))}</div>
       <div class="brand">${esc(hostName ?? tr('signIn'))}</div>

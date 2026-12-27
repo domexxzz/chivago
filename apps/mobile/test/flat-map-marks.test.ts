@@ -49,6 +49,16 @@ describe('the 2D map draws what the 3D map draws', () => {
     assert.match(flat, /`cg-flat-pin\$\{ring\}`/);
   });
 
+  test('the picture in a pin is as easy to see as on the island map', () => {
+    // The icon files are four fifths empty edge. Drawn at 18 px, the picture came out as a dot of 4.
+    const px = (css: string, rule: string) => Number(css.match(new RegExp(`\\.${rule}\\{[^}]*?width:(\\d+)px`))?.[1]);
+    const share = px(flat, 'cg-flat-pin img') / px(flat, 'cg-flat-pin');
+    const onTheIsland = px(island, 'cg-place-pin-core img') / px(island, 'cg-place-pin-core');
+    assert.ok(Math.abs(share - onTheIsland) < 0.1, `the 2D pin draws its picture at ${share.toFixed(2)} of the disc, the island map at ${onTheIsland.toFixed(2)}`);
+    // Bigger than its disc now, so its empty edge must not take a tap meant for the pin beside it.
+    assert.match(flat, /\.cg-flat-pin img\{[^}]*max-width:none[^}]*pointer-events:none/);
+  });
+
   test('the piers come from the area, as on the island map', () => {
     assert.match(flat, /piersIn\(props\.area\.key\)/);
   });

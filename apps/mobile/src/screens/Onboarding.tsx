@@ -85,7 +85,7 @@ function OptionRow({
             justifyContent: 'space-between',
             gap: 12,
             marginTop: 8,
-            paddingVertical: 13,
+            paddingVertical: 11,
             paddingHorizontal: 14,
             borderRadius: radius.md,
             borderWidth: 1,
@@ -292,14 +292,18 @@ export function OnboardingScreen({
               onPress={() => toggle(key)}
             />
           ))}
-
-          {/* PDPA notice, on the screen that actually collects the data. */}
-          {step === 2 ? (
-            <View style={{ paddingVertical: 14, paddingHorizontal: 12 }}>
-              <Body size={13} colour={color.neutral700}>{t(strings.onboarding.consent)}</Body>
-            </View>
-          ) : null}
         </ScrollView>
+
+        {/*
+          PDPA notice, on the screen that actually collects the data - and
+          outside the list, because pressing the button below is the answer to
+          it. As the last thing in the list it lay under that button on a phone.
+        */}
+        {step === 2 ? (
+          <View style={{ paddingTop: 10, paddingHorizontal: 4 }}>
+            <Body size={13} colour={color.neutral700}>{t(strings.onboarding.consent)}</Body>
+          </View>
+        ) : null}
 
         <Animated.View style={slideUp(cta, 46)}>
           <Button label={t(current.cta)} onPress={next} height={52} style={{ marginTop: 14 }} />

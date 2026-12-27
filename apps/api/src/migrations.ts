@@ -10,6 +10,7 @@
  */
 
 import type { DB } from './db.ts';
+import { NAME, OLD_NAME } from './product-name.ts';
 
 interface ColumnInfo {
   name: string;
@@ -5173,6 +5174,20 @@ export function migrate(db: DB): string[] {
     `);
     applied.push('wrong_attempts');
   }
+
+  /*
+    The app was renamed in the seed and never in a database already seeded, so
+    a host of ours and the credit on our photographs kept the old name. Not the
+    ledger (`product-name.ts`), and not a statement already issued: those stay
+    as they were written.
+  */
+  let renamed = 0;
+  for (const [table, column] of [['hosts', 'name'], ['places', 'photo_credit']] as const) {
+    renamed += Number(db.prepare(
+      `UPDATE ${table} SET ${column} = replace(${column}, ?, ?) WHERE instr(${column}, ?) > 0`,
+    ).run(OLD_NAME, NAME, OLD_NAME).changes ?? 0);
+  }
+  if (renamed > 0) applied.push(`app name (${renamed} rows)`);
 
   return applied;
 }

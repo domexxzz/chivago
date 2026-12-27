@@ -67,7 +67,7 @@ describe('the greeter card', () => {
     */
     const ui = mount(h(GreeterCard, { area: 'koh-sichang' }));
     try {
-      assert.match(ui.text(), /made for ChivaGo/i);
+      assert.match(ui.text(), /made for ChivarGo/i);
       assert.match(ui.text(), /[Nn]ot a species/);
     } finally { ui.unmount(); }
   });

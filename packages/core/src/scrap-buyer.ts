@@ -21,7 +21,7 @@
  * and goes quiet by itself (`buyerQuoteStanding`) rather than sitting there
  * looking current forever.
  *
- * CHIVAGO DOES NOT BUY, SELL, WEIGH OR PAY. The same rule `boat.ts` keeps
+ * CHIVARGO DOES NOT BUY, SELL, WEIGH OR PAY. The same rule `boat.ts` keeps
  * about fares: this app introduces two people and gets out of the way. There
  * is no function here that records a sale, no column for an amount paid, and
  * no sentence that puts the app on either side of it.

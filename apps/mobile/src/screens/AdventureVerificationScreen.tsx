@@ -171,7 +171,7 @@ export function AdventureVerificationScreen({ node, onBack, onCompleted }: {
       <View style={styles.cameraShade}>
         <View style={styles.cameraTop}><Pressable onPress={onBack} style={styles.round}><ArrowLeft size={23} color="#fff" /></Pressable><Heading colour="#fff" size={20}>{t({ en: 'Scan activity QR', th: 'สแกน QR กิจกรรม', zh: '扫描活动二维码' })}</Heading><Pressable onPress={() => setTorch((value) => !value)} style={styles.round}><Flashlight size={22} color={torch ? '#FFD75E' : '#fff'} /></Pressable></View>
         <View style={styles.scanFrame}><QrCode size={62} color="#fff" /></View>
-        <Body colour="#fff" style={styles.cameraHelp}>{busy ? t({ en: 'Verifying with server…', th: 'กำลังตรวจสอบกับเซิร์ฟเวอร์…', zh: '正在与服务器验证…' }) : t({ en: 'Place the ChivaGo QR inside the frame', th: 'วาง QR ของ ChivaGo ให้อยู่ในกรอบ', zh: '将 ChivaGo 二维码放入框内' })}</Body>
+        <Body colour="#fff" style={styles.cameraHelp}>{busy ? t({ en: 'Verifying with server…', th: 'กำลังตรวจสอบกับเซิร์ฟเวอร์…', zh: '正在与服务器验证…' }) : t({ en: 'Place the ChivarGo QR inside the frame', th: 'วาง QR ของ ChivarGo ให้อยู่ในกรอบ', zh: '将 ChivarGo 二维码放入框内' })}</Body>
       </View>
     </View>;
   }

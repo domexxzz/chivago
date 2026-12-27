@@ -144,7 +144,7 @@ const encode = (payload: QrPayload, secret: string): string => {
 
 const decode = (token: string, secret: string): QrPayload => {
   const matched = /^chivago:v1:([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(token);
-  if (!matched) throw new ActivityVerificationError('QR_INVALID', 'This is not a ChivaGo activity QR.');
+  if (!matched) throw new ActivityVerificationError('QR_INVALID', 'This is not a ChivarGo activity QR.');
   // Compare the canonical base64url text, not merely decoded bytes. Some
   // decoders accept alternate final characters whose unused trailing bits
   // decode to the same digest; accepting those gives one signature several
@@ -571,8 +571,8 @@ function finalizeActivity(db: DB, args: {
     }
   }
   const host = policy.host_id
-    ? row<{ name: string }>(db.prepare('SELECT name FROM hosts WHERE id=?').get(policy.host_id))?.name ?? 'ChivaGo host'
-    : 'ChivaGo verification engine';
+    ? row<{ name: string }>(db.prepare('SELECT name FROM hosts WHERE id=?').get(policy.host_id))?.name ?? 'ChivarGo host'
+    : 'ChivarGo verification engine';
   const movement = awardActivityReward(db, {
     userId: args.userId, nodeId: node.id, label: node.name_en, host,
     points: policy.reward_points, currency: policy.reward_currency,

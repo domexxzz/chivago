@@ -210,7 +210,7 @@ function PartyItinerary({ onToast }: { onToast: (message: string) => void }) {
   const remove = async (placeId: string) => { const result = await api.removePartyItinerary(placeId); if (!result.ok) onToast(result.error); else setItems(result.data.items); };
   return <View style={panel}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Route size={21} color={color.brand} /><Heading size={17}>{t({ en: 'Shared itinerary', th: 'แผนเที่ยวร่วมกัน', zh: '共享行程' })}</Heading></View>
     {items.map((item, index) => <View key={item.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: color.neutral200 }}><Label size={11} colour={color.brand}>{index + 1}</Label><Body size={13} style={{ flex: 1 }}>{t(item.placeName)}</Body><Pressable onPress={() => remove(item.placeId)}><Label size={10} colour="#B43B32">{t({ en: 'Remove', th: 'ลบ', zh: '移除' })}</Label></Pressable></View>)}
-    <TextInput value={query} onChangeText={setQuery} placeholder={t({ en: 'Search ChivaGo places', th: 'ค้นหาสถานที่ใน ChivaGo', zh: '搜索 ChivaGo 地点' })} style={{ marginTop: 10, borderWidth: 1, borderColor: color.neutral300, borderRadius: 12, minHeight: 43, paddingHorizontal: 12 }} />
+    <TextInput value={query} onChangeText={setQuery} placeholder={t({ en: 'Search ChivarGo places', th: 'ค้นหาสถานที่ใน ChivarGo', zh: '搜索 ChivarGo 地点' })} style={{ marginTop: 10, borderWidth: 1, borderColor: color.neutral300, borderRadius: 12, minHeight: 43, paddingHorizontal: 12 }} />
     {matches.map((place) => <Pressable key={place.id} onPress={() => add(place.id)} style={{ paddingVertical: 8 }}><Body size={13}>＋ {t(place.name)}</Body></Pressable>)}
   </View>;
 }

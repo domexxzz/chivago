@@ -96,7 +96,7 @@ export function MapScreen({
   onClearWay?: () => void;
   /** Opens turn-by-turn for the place the way banner is about. */
   onNavigate?: (place: ScoredPlace) => void;
-  /** All real ChivaGo records returned by the concierge for this result set. */
+  /** All real ChivarGo records returned by the concierge for this result set. */
   recommendedPlaces?: ScoredPlace[];
   onClearRecommendations?: () => void;
   /** A fair lot chosen on the fair screen (docs/66): the map flies to it and marks it among the others. */

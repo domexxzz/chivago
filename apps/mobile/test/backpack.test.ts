@@ -160,8 +160,8 @@ describe('the character and pet collection names only what the traveller holds',
     restore = net.restore;
     const ui = await mountScreen(h(WalletScreen, walletProps));
     try {
-      const boy = 'Greet the ChivaGo Explorer';
-      const dog = 'Play with the ChivaGo Explorer Dog';
+      const boy = 'Greet the ChivarGo Explorer';
+      const dog = 'Play with the ChivarGo Explorer Dog';
 
       assert.equal(ui.find(boy)?.props.accessibilityState.busy, false);
       assert.equal(ui.find(dog)?.props.accessibilityState.busy, false);

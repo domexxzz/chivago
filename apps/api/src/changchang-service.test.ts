@@ -92,6 +92,12 @@ describe('ChangChang is read out of the ledger', () => {
     assert.match(room.keepsakes[0]!.on, /^\d{4}-\d{2}-\d{2}$/);
   });
 
+  test('an item approved before the app was renamed says the name it has now', () => {
+    quest('q-sg-trash-hero');
+    db.prepare("UPDATE ledger SET host = 'ChivaGo team · Koh Sichang' WHERE kind = 'quest_reward'").run();
+    assert.equal(changChangFor(db, 'u1').keepsakes[0]!.approvedBy, 'ChivarGo team · Koh Sichang');
+  });
+
   test('the four kinds of place make it know the island, and eight quests a guardian', () => {
     for (const id of ['q-sg-explorer', 'q-sg-secret-recipe', 'q-sg-trash-hero', 'q-sg-green-journey']) quest(id);
     assert.equal(changChangFor(db, 'u1').stage, 'knowsIsland');

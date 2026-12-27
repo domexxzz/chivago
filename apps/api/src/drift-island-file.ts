@@ -22,7 +22,7 @@ export const UPSTREAM_SOURCE =
 
 /** What a run made by this Worker says about itself. */
 export const HOURLY_SOURCE =
-  'electiction/chivargo-sichang model, run hourly by ChivaGo · Copernicus SMOC and wind via Open-Meteo · coastline © OpenStreetMap contributors';
+  'electiction/chivargo-sichang model, run hourly by ChivarGo · Copernicus SMOC and wind via Open-Meteo · coastline © OpenStreetMap contributors';
 
 export interface IslandDriftSegment {
   id: number;

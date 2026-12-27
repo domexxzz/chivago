@@ -15,7 +15,7 @@
  *   will be one here. "Answered" means the operator replied, and the reply is
  *   theirs.
  *
- *   CHIVAGO IS NOT THE SELLER. Price, availability and terms belong to the
+ *   CHIVARGO IS NOT THE SELLER. Price, availability and terms belong to the
  *   operator, and any figure in an answer is the operator's quote with the
  *   operator as the subject of the sentence.
  *

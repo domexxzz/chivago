@@ -22,6 +22,7 @@ import {
 import { inThree } from './chinese.ts';
 import { rows, type DB } from './db.ts';
 import { notReversed } from './ledger-sql.ts';
+import { underOurName } from './product-name.ts';
 
 const SICHANG = AREAS.find((area) => area.key === 'koh-sichang')!;
 
@@ -120,7 +121,7 @@ export function changChangFor(db: DB, userId: string): ChangChangRoom {
     }] : []),
     ...quests.map(({ quest, site }) => ({
       id: quest.id, kind: keepsakeForQuest(site), on: islandDateKey(new Date(quest.occurred_at)),
-      what: nameOf(quest), approvedBy: quest.host,
+      what: nameOf(quest), approvedBy: underOurName(quest.host),
     })),
   ];
 

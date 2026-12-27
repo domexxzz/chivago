@@ -27,6 +27,7 @@ import { row, rows, transact, type DB } from './db.ts';
 import type { Balances, Currency, LedgerEntry, Wallet } from '@chivago/core';
 import { balanceOf, progressionFor } from '@chivago/core';
 import { invalidateTravelEventsForLedgerSource } from './travel-event-service.ts';
+import { underOurName } from './product-name.ts';
 
 export class InsufficientPoints extends Error {
   balance: number;
@@ -100,7 +101,7 @@ const toLedgerEntry = (r: LedgerRow): LedgerEntry => ({
   label: r.label,
   subject: r.subject,
   occurredAt: r.occurred_at,
-  host: r.host,
+  host: underOurName(r.host),
   amount: r.amount,
   currency: r.currency as Currency,
   exp: r.exp,

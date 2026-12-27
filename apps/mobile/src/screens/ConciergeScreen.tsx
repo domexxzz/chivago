@@ -30,6 +30,9 @@ import { Body, Heading, Label } from '../components/Type.tsx';
 import { OceanBackdrop } from '../components/Shell.tsx';
 import { ErrorState, SkeletonList } from '../components/States.tsx';
 import { t } from '../i18n/locale.ts';
+import { areaWords } from '../i18n/area-words.ts';
+import { evidenceLine, readingAge, recordLine } from '../i18n/concierge-sources.ts';
+import { weatherSource } from '../i18n/weather-source.ts';
 import { useHere } from '../state/here.ts';
 import { photoUri } from '../api/photos.ts';
 import aiGuideRobot from '../../assets/chivargo-ai-robot-v1.webp';
@@ -235,7 +238,7 @@ export function ConciergeScreen({
             <Heading size={18} colour="#FFFFFF">Chivar Bot</Heading>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
               <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#83E48E' }} />
-              <Body size={13} colour="#D5F6FF">{t({ en: 'Hybrid AI · ready to explore', th: 'Hybrid AI · พร้อมช่วยวางแผน', zh: '混合式 AI · 随时为你规划' })}</Body>
+              <Body size={13} colour="#D5F6FF">{t({ en: 'AI helper · ready to explore', th: 'ผู้ช่วย AI · พร้อมช่วยวางแผน', zh: 'AI 助手 · 随时为你规划' })}</Body>
             </View>
           </View>
           {turns.length > 0 ? (
@@ -439,7 +442,7 @@ function Openers({ areaName, onPick }: { areaName: string; onPick: (text: string
       </View>
       <View style={{ alignItems: 'center', paddingTop: 28, paddingBottom: 4 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><ShieldCheck size={16} color={color.neutral600} /><Body size={13} colour={color.neutral600}>{t({ en: 'Your trip information is used safely', th: 'ข้อมูลการเดินทางของคุณถูกใช้อย่างปลอดภัย', zh: '你的旅行信息将被安全使用' })}</Body></View>
-        <Body size={13} colour={color.brand} style={{ marginTop: 4 }}>{t({ en: 'Suggestions come from verified app data', th: 'คำแนะนำมาจากข้อมูลจริงภายในแอป', zh: '建议来自应用内已验证数据' })}</Body>
+        <Body size={13} colour={color.brand} style={{ marginTop: 4 }}>{t({ en: 'Suggestions come from ChivarGo\'s own records', th: 'คำแนะนำมาจากข้อมูลใน ChivarGo', zh: '建议来自 ChivarGo 的数据' })}</Body>
       </View>
     </View>
   );
@@ -477,7 +480,7 @@ function Thinking() {
   return (
     <View style={{ paddingHorizontal: gutter, marginTop: 12 }}>
       <View style={[shadow.card, { maxWidth: '92%', paddingVertical: 12, paddingHorizontal: 14, backgroundColor: color.surface, borderRadius: radius.md, borderWidth: 1, borderColor: '#DCEFF5' }]}>
-        <Body size={14} colour={color.neutral600}>{t({ en: 'Chivar Bot is checking ChivaGo data…', th: 'Chivar Bot กำลังตรวจข้อมูล ChivaGo…', zh: 'Chivar Bot 正在查询 ChivaGo 数据…' })}</Body>
+        <Body size={14} colour={color.neutral600}>{t({ en: 'Chivar Bot is checking ChivarGo data…', th: 'Chivar Bot กำลังตรวจข้อมูล ChivarGo…', zh: 'Chivar Bot 正在查询 ChivarGo 数据…' })}</Body>
       </View>
     </View>
   );
@@ -518,12 +521,14 @@ function Answered({
   onShowRecommendationsOnMap: (placeIds: string[]) => void;
   onAction: (action: NonNullable<Reply['action']>) => void;
 }) {
+  const here = useArea();
   const urgent = reply.intent === 'emergency';
   return (
     <View style={{ paddingHorizontal: gutter, marginTop: 12 }}>
       {source === 'groq' ? (
         <Label size={9} tracking={0.08} colour={color.brand} style={{ marginBottom: 5 }}>
-          {t({ en: 'GROQ AI · CHIVAGO VERIFIED DATA', th: 'GROQ AI · ข้อมูลจริงจาก CHIVAGO', zh: 'GROQ AI · CHIVAGO 已验证数据' })}
+          {/* Whose AI read the message stays named: it is the one place that says so. */}
+          {t({ en: 'Answered by Groq AI from ChivarGo\'s records', th: 'ตอบโดย AI ของ Groq จากข้อมูลใน ChivarGo', zh: '由 Groq AI 根据 ChivarGo 的数据回答' })}
         </Label>
       ) : null}
       <View
@@ -547,7 +552,7 @@ function Answered({
           {retryable ? (
             <Pressable onPress={onRetry} accessibilityRole="button" style={{ marginTop: 7, minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <RotateCw size={14} color={color.brand} />
-              <Heading size={12} colour={color.brand}>{t({ en: 'Try Groq again', th: 'ลองเรียก Groq อีกครั้ง', zh: '重试 Groq' })}</Heading>
+              <Heading size={12} colour={color.brand}>{t({ en: 'Ask the AI again', th: 'ลองถาม AI อีกครั้ง', zh: '再问一次 AI' })}</Heading>
             </Pressable>
           ) : null}
         </View>
@@ -561,11 +566,11 @@ function Answered({
           </View>
           <Body size={13} style={{ marginTop: 7 }}>
             {weather.tempC === null ? '—' : `${weather.tempC.toFixed(1)}°C`}
-            {weather.rainMm === null ? '' : ` · ${t({ en: 'rain', th: 'ฝน', zh: '降雨' })} ${weather.rainMm.toFixed(1)} mm`}
-            {weather.windKn === null ? '' : ` · ${t({ en: 'wind', th: 'ลม', zh: '风' })} ${weather.windKn.toFixed(1)} kn`}
+            {weather.rainMm === null ? '' : ` · ${t({ en: 'rain', th: 'ฝน', zh: '降雨' })} ${weather.rainMm.toFixed(1)} ${t({ en: 'mm', th: 'มม.', zh: '毫米' })}`}
+            {weather.windKn === null ? '' : ` · ${t({ en: 'wind', th: 'ลม', zh: '风' })} ${weather.windKn.toFixed(1)} ${t({ en: 'kn', th: 'นอต', zh: '节' })}`}
           </Body>
           <Label size={9} tracking={0.02} colour={color.neutral600} style={{ marginTop: 7, textTransform: 'none' }}>
-            {weather.source} · {weather.provenance}
+            {weatherSource(weather, false, areaWords(here))} · {t(readingAge(weather.provenance))}
           </Label>
         </View>
       ) : null}
@@ -599,7 +604,7 @@ function Answered({
 
       {tripRecommendation ? (
         <View style={[shadow.card, { marginTop: 10, padding: 14, borderRadius: 18, backgroundColor: '#EAF9F7', borderWidth: 1, borderColor: '#8FD8D3' }]}>
-          <Label size={9} tracking={0.08} colour={color.brand}>{t({ en: 'TRIP RECOMMENDATION', th: 'TRIP RECOMMENDATION', zh: '行程推荐' })}</Label>
+          <Label size={9} tracking={0.08} colour={color.brand}>{t({ en: 'TRIP PLAN', th: 'แผนเที่ยว', zh: '行程' })}</Label>
           <Heading size={17} style={{ marginTop: 4 }}>{t(tripRecommendation.title)}</Heading>
           <Body size={13} colour={color.neutral600} style={{ marginTop: 3 }}>{t(tripRecommendation.durationLabel)}</Body>
           <View style={{ marginTop: 10, gap: 7 }}>
@@ -638,7 +643,7 @@ function Answered({
                 <Body size={13} colour={color.neutral600} style={{ marginTop: 7 }}>{t(item.description)}</Body>
                 <Body size={13} colour={color.brand} style={{ marginTop: 7 }}>{t(item.reason)}</Body>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 8 }}>
-                  {item.distanceKm !== null ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><MapPin size={13} color={color.brand} /><Body size={13}>{item.distanceKm.toFixed(1)} km</Body></View> : null}
+                  {item.distanceKm !== null ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><MapPin size={13} color={color.brand} /><Body size={13}>{item.distanceKm.toFixed(1)} {t(KM)}</Body></View> : null}
                   {item.rating ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Star size={13} color="#D79A19" fill="#F5C451" /><Body size={13}>{item.rating.average.toFixed(1)} ({item.rating.reviewCount})</Body></View> : null}
                 </View>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 11 }}>
@@ -647,7 +652,7 @@ function Answered({
                   <RecommendationAction label={t({ en: 'Navigate', th: 'นำทาง', zh: '导航' })} onPress={() => onNavigatePlace(item.placeId)} filled />
                 </View>
                 <Label size={9} tracking={0.01} colour={color.neutral600} style={{ marginTop: 9, textTransform: 'none' }}>
-                  {item.source.name} · {item.verificationStatus}
+                  {t(recordLine(item.verificationStatus))}
                 </Label>
               </View>
             </View>
@@ -699,7 +704,7 @@ function Answered({
               {t(s.because)}
             </Label>
             {s.distanceKm !== undefined && s.distanceKm !== null ? (
-              <Body size={13} colour={color.brand} style={{ marginTop: 5 }}>{s.distanceKm.toFixed(1)} km</Body>
+              <Body size={13} colour={color.brand} style={{ marginTop: 5 }}>{s.distanceKm.toFixed(1)} {t(KM)}</Body>
             ) : null}
           </View>
           {/*
@@ -739,7 +744,7 @@ function Answered({
         <View style={{ marginTop: 10, gap: 3 }}>
           {evidence.map((item, index) => (
             <Label key={`${item.kind}-${index}`} size={9} tracking={0.02} colour={color.neutral600} style={{ textTransform: 'none' }}>
-              {item.label}: {item.source} · {item.validity}
+              {t(evidenceLine(item))}
             </Label>
           ))}
         </View>
@@ -761,6 +766,8 @@ function Answered({
 function RecommendationAction({ label, onPress, filled = false }: { label: string; onPress: () => void; filled?: boolean }) {
   return <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={{ minHeight: 36, justifyContent: 'center', paddingHorizontal: 11, borderRadius: 18, borderWidth: 1, borderColor: color.brand, backgroundColor: filled ? color.brand : '#FFFFFF' }}><Heading size={11} colour={filled ? onFill.brand : color.brand}>{label}</Heading></Pressable>;
 }
+
+const KM: Bilingual = { en: 'km', th: 'กม.', zh: '公里' };
 
 const ACTION_LABEL: Record<NonNullable<Reply['action']>, Bilingual> = {
   plan: strings.trip.planCta,

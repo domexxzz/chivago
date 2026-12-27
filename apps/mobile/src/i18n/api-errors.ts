@@ -559,7 +559,7 @@ const EXACT: Readonly<Record<string, Localised>> = {
   // stable server contracts; never surface the server's diagnostic sentence.
   NODE_NOT_FOUND: message('This adventure stop was not found.', 'ไม่พบจุดผจญภัยนี้', '未找到此冒险地点。'),
   BAD_GEOFENCE: message('This location boundary is not configured correctly.', 'ขอบเขตสถานที่นี้ตั้งค่าไม่ถูกต้อง', '此地点范围配置不正确。'),
-  QR_INVALID: message('This QR code is not a ChivaGo activity code.', 'QR นี้ไม่ใช่รหัสกิจกรรมของ ChivaGo', '此二维码不是 ChivaGo 活动码。'),
+  QR_INVALID: message('This QR code is not a ChivarGo activity code.', 'QR นี้ไม่ใช่รหัสกิจกรรมของ ChivarGo', '此二维码不是 ChivarGo 活动码。'),
   QR_SIGNATURE_INVALID: message('This QR code could not be verified.', 'ไม่สามารถตรวจสอบลายเซ็นของ QR นี้ได้', '无法验证此二维码的签名。'),
   QR_PAYLOAD_INVALID: message('This QR code is incomplete or damaged.', 'ข้อมูลใน QR นี้ไม่ครบหรือเสียหาย', '此二维码内容不完整或已损坏。'),
   QR_SECRET_UNSAFE: message('QR verification is not safely configured.', 'ระบบตรวจสอบ QR ยังตั้งค่าไม่ปลอดภัย', '二维码验证尚未安全配置。'),

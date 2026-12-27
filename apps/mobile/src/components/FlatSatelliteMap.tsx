@@ -218,7 +218,14 @@ ${MAP_MARKS_CSS}
 .cg-flat-pin{width:30px;height:30px;border-radius:50%;background:var(--marker-colour,#2E7BCB);
   border:2px solid #FFFFFF;box-shadow:0 2px 6px rgba(7,36,58,.45);display:flex;
   align-items:center;justify-content:center;cursor:pointer}
-.cg-flat-pin img{width:18px;height:18px;display:block}
+/*
+  LARGER THAN THE DISC, AS ON THE ISLAND MAP. The icon files are four fifths
+  empty edge, so at the size of the picture they came out as a dot. The edge
+  must not take a tap: it lies over the pins beside this one.
+*/
+.cg-flat-pin img{width:67px;height:67px;max-width:none;display:block;flex:none;pointer-events:none}
+/* A kind of shop with no picture is drawn as a line icon, which has no size of its own. */
+.cg-flat-pin svg{width:15px;height:15px;display:block;flex:none;color:#FFFFFF}
 .cg-flat-pin:focus-visible{outline:3px solid #15C8D8;outline-offset:2px}
 /* The island map's two rings, in this map's size: a story, and a concierge pick. */
 .cg-flat-pin.cg-storied{box-shadow:0 0 0 3px #F2B84B,0 2px 6px rgba(7,36,58,.45)}
