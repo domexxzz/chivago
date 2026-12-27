@@ -78,6 +78,7 @@ export * from './navigation-progress.ts';
 export * from './island-roads.ts';
 export * from './island-router.ts';
 export * from './island-routes.ts';
+export { KOH_SICHANG_ROADS } from './koh-sichang-roads.ts';
 export * from './road-notes.ts';
 export * from './statement.ts';
 export * from './areas.ts';

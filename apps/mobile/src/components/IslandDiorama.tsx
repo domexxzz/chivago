@@ -30,7 +30,6 @@
 
 import * as React from 'react';
 import { ActivityIndicator, Platform, View } from 'react-native';
-import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
 import { color, space } from '@chivago/tokens';
 
@@ -39,26 +38,13 @@ import { Body } from './Type.tsx';
 import { coastalDriftExpired, coastalDriftExpiresIn } from './coastal-drift.ts';
 import { t } from '../i18n/locale.ts';
 import { toIsland } from './island-metres.ts';
-import { ISLAND_FETCH, ISLAND_MODEL, islandFiles } from './island-model.ts';
+import { IslandFrame, type IslandFrameHandle } from './IslandFrame.tsx';
+import { islandFiles } from './island-model.ts';
+import { ISLAND_PACE, ISLAND_RIBBON, islandBoot, islandRest, islandStage, pageBase } from './island-page.ts';
 import type { IslandPin, IslandQuestPin } from './island-pins.ts';
 
 export { metresPerDegree, toIsland } from './island-metres.ts';
-
-/**
- * three.js, from our own origin.
- *
- * IT CAME FROM A CDN AND THAT WAS THE REST OF THE WAIT. 675 KB over a fresh
- * DNS lookup and TLS handshake to a host that is not ours, before a single
- * byte of island. Served from here it rides the connection the app already
- * has open, and the version in the filename lets it be cached for a year.
- *
- * GLTFLOADER IS GONE, which is another 107 KB. It reads a format this
- * repository also WRITES (`scripts/island-blender/pack.py`), and forty lines
- * of `island-model.ts` read that; the general-purpose loader was carrying
- * animation, skinning, cameras, materials and a dozen extensions for a file
- * that has none.
- */
-const VENDOR = '/vendor/three-0.170.0.min.js';
+export { pageBase } from './island-page.ts';
 
 /** docs/76 §camera: constrained, never free. */
 export const CAMERA = {
@@ -168,27 +154,6 @@ export interface IslandDioramaProps {
   /** The island could not be drawn, so something else has to be. */
   onFail?: () => void;
 }
-
-/**
- * Where the island's own files are asked for.
- *
- * `/islands/` and `/vendor/` are static assets served beside the web build in
- * every deployment, so ON THE WEB the page needs no host at all - a relative
- * path resolves against whatever origin served the page, which is right for
- * the live site and right for the demo without either knowing its own name.
- *
- * ON NATIVE there is no origin to be relative to: the WebView is handed bare
- * HTML with no document url, so only an absolute host will do, and that is
- * the API.
- *
- * This was `API_BASE` for both. The public demo is built with
- * EXPO_PUBLIC_API_URL=http://localhost:8787 - its in-process server answers
- * the APP's calls from a snapshot - and the island page is not the app: it
- * runs in an iframe of its own, whose requests that server never sees. So the
- * demo asked the VISITOR'S OWN MACHINE for a megabyte of island, and the link
- * a judge opens had never once shown the island to anybody.
- */
-export const pageBase = (os: string, apiBase: string): string => (os === 'web' ? '' : apiBase);
 
 export function dioramaPage(island: string, base: string): string {
   const files = islandFiles(island, base);
@@ -303,90 +268,9 @@ export function dioramaPage(island: string, base: string): string {
 <div id="scale"><div class="bar" style="width:60px"></div><span id="scaleText">—</span><small>© OpenStreetMap contributors</small></div>
 <div id="fail"></div>
 <script>
-  /*
-    THE ISLAND STARTS DOWNLOADING BEFORE three DOES, and this is worth more
-    than either file's size.
-
-    A module import blocks the module body, so the page was doing this in
-    series: fetch 675 KB of three, parse it, and only then ask for the 602 KB
-    island. Two downloads that have nothing to say to each other were waiting
-    for one another - on a phone that is the difference between one wait and
-    two. This is a classic script on purpose: it runs the moment the parser
-    reaches it, while the module below is still being fetched.
-  */
-  window.__t0 = Date.now();
-  /*
-    A WATCHDOG, because the failure that cost today could not speak.
-
-    If the module script itself is refused - a CORS header missing, a file
-    404, a parse error - none of the code below ever runs, so none of it can
-    say so. The page just waits. This is the only line guaranteed to execute,
-    so it is the one that has to notice the silence.
-  */
-  window.__say = function (m) {
-    try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); return; } catch (e) {}
-    try { window.parent.postMessage(JSON.stringify(m), '*'); } catch (e) {}
-  };
-  window.addEventListener('error', function (e) {
-    window.__say({ type: 'error', why: 'script: ' + (e.message || 'failed to load') });
-  }, true);
-  setTimeout(function () {
-    if (!window.__started) {
-      window.__say({ type: 'error', why: 'the island did not start in 10 seconds' });
-    }
-  }, 10000);
-  /* And signal that gives out half way: a download can hang for minutes without failing. */
-  setTimeout(function () {
-    if (!window.__drawn) window.__say({ type: 'error', why: 'the island did not arrive in 30 seconds' });
-  }, 30000);
-  ${ISLAND_FETCH}
-  window.__island = Promise.all([
-    window.__get('${files.land}').then(function (r) { return r.arrayBuffer(); }),
-    window.__get('${files.small}').then(function (r) { return r.blob(); }),
-    window.__get('${files.anchors}')
-      .then(function (r) { return r.json(); })
-      .catch(function () { window.__forget('${files.anchors}'); return []; }),
-  ]);
-</script>
+${islandBoot(files)}</script>
 <script type="module">
-import * as THREE from '${base}${VENDOR}';
-
-/*
-  WHERE THE TIME GOES, reported rather than guessed.
-
-  Three rounds of this were spent making files smaller on the theory that
-  size was the wait. It helped, and the answer stayed "still slow", because
-  nothing here can open a browser and nobody could see which leg was long.
-  The page times its own four legs and says so; the overlay shows them while
-  it waits. A number from the phone that is slow beats an hour of reasoning
-  about a phone that is not here.
-*/
-const tick = (what) => post({ type: 'tick', what, ms: Date.now() - window.__t0 });
-const post = (m) => {
-  try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); return; } catch (e) {}
-  try { window.parent.postMessage(JSON.stringify(m), '*'); } catch (e) {}
-};
-const fail = (why) => {
-  const el = document.getElementById('fail');
-  el.style.display = 'flex';
-  el.textContent = why;
-  post({ type: 'error', why });
-};
-
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-/* As sharp as is worth drawing. While the island moves it may be less: see draw. */
-const SHARP = Math.min(2, window.devicePixelRatio || 1);
-renderer.setPixelRatio(SHARP);
-renderer.setSize(window.innerWidth, window.innerHeight);
-document.body.appendChild(renderer.domElement);
-
-const scene = new THREE.Scene();
-/* NO BACKTICKS IN HERE: this whole program is a template literal in the
-   .tsx that builds it, and one in a comment ends the string early. */
-${ISLAND_MODEL}
-/* Past the far edge of the water, where a low camera can just see. */
-scene.background = new THREE.Color(HAZE);
-
+${islandStage(base)}
 const camera = new THREE.PerspectiveCamera(32, window.innerWidth / window.innerHeight, 50, 80000);
 const target = new THREE.Vector3();
 /* The middle of the island, and what the app covers of this page. */
@@ -514,35 +398,7 @@ scene.add(hereGroup);
   somebody following it, so what the land hides is still drawn, faintly.
 */
 let routeMesh = null;
-/* Short enough steps that the ribbon follows a slope instead of cutting through it. */
-const STEP = 14;
-function alongGround(points) {
-  const out = [];
-  points.forEach((b, i) => {
-    const a = points[i - 1];
-    const n = a ? Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / STEP)) : 1;
-    for (let k = a ? 1 : 0; k <= (a ? n : 0); k += 1) {
-      const t = k / n, x = a ? a[0] + (b[0] - a[0]) * t : b[0], z = a ? a[1] + (b[1] - a[1]) * t : b[1];
-      out.push([x, groundAt(x, z) + 8, z]);
-    }
-  });
-  return out;
-}
-function ribbon(line, half) {
-  const pos = [], index = [];
-  line.forEach((p, i) => {
-    const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)];
-    const dx = b[0] - a[0], dz = b[2] - a[2], len = Math.hypot(dx, dz) || 1;
-    const nx = (-dz / len) * half, nz = (dx / len) * half;
-    pos.push(p[0] - nx, p[1], p[2] - nz, p[0] + nx, p[1], p[2] + nz);
-    if (i) index.push(i * 2 - 2, i * 2, i * 2 + 1, i * 2 - 2, i * 2 + 1, i * 2 - 1);
-  });
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setIndex(index);
-  return geo;
-}
-function drawRoute(points) {
+${ISLAND_RIBBON}function drawRoute(points) {
   if (routeMesh) { scene.remove(routeMesh); routeMesh.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); routeMesh = null; }
   if (!points || points.length < 2) return;
   const line = alongGround(points);
@@ -685,52 +541,7 @@ function fly() {
   whole.hidden = isWhole();
 }
 
-/*
-  DRAWN WHEN SOMETHING CHANGED, and not otherwise. It was drawn sixty times a
-  second for as long as the page was open, with nobody touching it: that is a
-  warm phone and a flat battery on an island with few sockets. Whatever can
-  change the picture asks for one, and a flight asks for the next itself.
-*/
-let asked = false;
-function ask() {
-  if (asked || !island) return;
-  asked = true;
-  requestAnimationFrame(draw);
-}
-/*
-  SMOOTH FIRST, SHARP A MOMENT LATER. A phone that cannot keep up while the
-  island moves is given fewer pixels to fill until it stops, and then one
-  frame at full sharpness. Nobody reads a name in the middle of a turn.
-*/
-let moving = SHARP, sharp = SHARP, late = 0, fine = 0, patience = 120, rest = 0;
-function sharpen(to) {
-  if (to === sharp) return;
-  sharp = to;
-  renderer.setPixelRatio(to);
-}
-/*
-  LATE is how long the screen took to be ready again after a picture, never how
-  long since the last one: a slow finger asks seldom, and that is not a slow
-  phone. 40 ms leaves alone a phone that saves its battery by drawing thirty a
-  second; a whole second is a page that was put away and brought back.
-*/
-function pace(gap) {
-  if (gap > 1000) return;
-  if (gap > 40) { late += 1; fine = 0; } else { fine += 1; late = Math.max(0, late - 1); }
-  if (late > 8 && moving > 1) { moving = Math.max(1, moving - 0.5); late = 0; patience *= 2; }
-  if (fine > patience && moving < SHARP) { moving = Math.min(SHARP, moving + 0.5); fine = 0; }
-}
-function draw(now) {
-  asked = false;
-  requestAnimationFrame((next) => pace(next - now));
-  sharpen(moving);
-  clearTimeout(rest);
-  if (moving < SHARP) rest = setTimeout(() => { sharpen(SHARP); paint(); }, 220);
-  fly();
-  paint();
-  if (flight) ask();
-}
-
+${ISLAND_PACE}
 function paint() {
   place();
   if (routeMesh) routeMesh.children.forEach((group, i) => { group.visible = (i === 1) === (distance > AFAR); });
@@ -1041,26 +852,7 @@ window.addEventListener('message', (e) => {
   if (m.type === 'drift') window.__chivago.setDrift(m.segments, m.max, m.title, m.note);
 });
 
-/* The buildings, then the sharp picture: each arrives on an island that is already there, and may fail alone. */
-async function addTheRest(land, sea, picture) {
-  try {
-    const { meshes } = readGlb(await (await window.__get('${files.things}')).arrayBuffer());
-    scene.add(...meshes);
-    tick('things');
-    ask();
-  } catch (e) { window.__forget('${files.things}'); tick('no things: ' + e.message); }
-  if (!roomForMore()) return;
-  try {
-    const sharper = await readPicture(await (await window.__get('${files.full}')).blob());
-    const old = land.material.map;
-    land.material.map = sharper;
-    sea.material.uniforms.map.value = sharper;
-    old.dispose();
-    tick('full');
-    ask();
-  } catch (e) { window.__forget('${files.full}'); tick('no full: ' + e.message); }
-}
-
+${islandRest(files)}
 /* Started before this module was even fetched. */
 window.__started = true;
 tick('three');
@@ -1113,8 +905,7 @@ export function IslandDiorama({ island = 'koh-sichang', height, here, route, pin
     it.
   */
   const [failure, setFailure] = React.useState<string | null>(null);
-  const web = React.useRef<WebView>(null);
-  const frame = React.useRef<HTMLIFrameElement | null>(null);
+  const frame = React.useRef<IslandFrameHandle>(null);
   /*
     THE ISLAND'S FILES COME FROM THE APP'S OWN ORIGIN, NOT THE API'S.
 
@@ -1136,14 +927,7 @@ export function IslandDiorama({ island = 'koh-sichang', height, here, route, pin
   const base = pageBase(Platform.OS, API_BASE);
   const html = React.useMemo(() => dioramaPage(island, base), [island, base]);
 
-  const send = React.useCallback((message: Record<string, unknown>) => {
-    const payload = JSON.stringify(message);
-    if (Platform.OS === 'web') {
-      frame.current?.contentWindow?.postMessage(payload, '*');
-      return;
-    }
-    web.current?.injectJavaScript(`window.dispatchEvent(new MessageEvent('message',{data:${JSON.stringify(payload)}}));true;`);
-  }, []);
+  const send = React.useCallback((message: object) => frame.current?.send(message), []);
 
   const handle = React.useCallback((raw: string) => {
     type Note = { type?: string; id?: string | null; what?: string; ms?: number; why?: string };
@@ -1156,17 +940,6 @@ export function IslandDiorama({ island = 'koh-sichang', height, here, route, pin
     if (message?.type === 'ready' || message?.type === 'error') setReady(true);
     if (message?.type === 'select') onSelect?.(message.id ?? null);
   }, [onSelect, onFail]);
-
-  React.useEffect(() => {
-    if (Platform.OS !== 'web') return undefined;
-    const listener = (event: MessageEvent) => {
-      // Its own page only: the full-screen island is a second frame over this one.
-      if (event.source !== frame.current?.contentWindow) return;
-      if (typeof event.data === 'string') handle(event.data);
-    };
-    window.addEventListener('message', listener);
-    return () => window.removeEventListener('message', listener);
-  }, [handle]);
 
   /* Position and route are pushed in, never rebuilt into the page. */
   React.useEffect(() => {
@@ -1246,27 +1019,7 @@ export function IslandDiorama({ island = 'koh-sichang', height, here, route, pin
 
   return (
     <View style={{ height, borderRadius: 18, overflow: 'hidden', backgroundColor: color.brand }}>
-      {Platform.OS === 'web'
-        ? React.createElement('iframe', {
-            ref: frame,
-            srcDoc: html,
-            title: 'Ko Sichang',
-            style: { border: 0, width: '100%', height: '100%' },
-          })
-        : (
-          // `<WebView<object>` - see WebTerrainMap.tsx: the library's default
-          // type argument makes every prop `never`.
-          <WebView<object>
-            ref={web}
-            originWhitelist={['*']}
-            source={{ html }}
-            onMessage={(event: WebViewMessageEvent) => handle(event.nativeEvent.data)}
-            style={{ backgroundColor: color.brand }}
-            javaScriptEnabled
-            domStorageEnabled={false}
-            allowsInlineMediaPlayback
-          />
-        )}
+      <IslandFrame html={html} title="Ko Sichang" onMessage={handle} handleRef={frame} />
       {ready ? null : (
         <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', gap: space.s2 }}>
           <ActivityIndicator color="#ffffff" />

@@ -481,8 +481,11 @@ export function advance(
   );
   // The road running out counts as arriving even when the pin is across a
   // car park: the route ends where the router could get to, and standing at
-  // its end having been told nothing is the failure this prevents.
-  const atDestination = toDestinationM <= circle || remainingM <= tuning.endOfRouteM;
+  // its end having been told nothing is the failure this prevents. Only for
+  // somebody who IS at its end, though: lost in the next street, the last bit
+  // of the road can be the nearest bit, and that is not arriving.
+  const atEndOfRoad = remainingM <= tuning.endOfRouteM && match.offRouteM <= tuning.arriveMaxM;
+  const atDestination = toDestinationM <= circle || atEndOfRoad;
   const arrivedStreak = confident && atDestination ? (previous?.arrivedStreak ?? 0) + 1 : 0;
 
   const offRouteNow = confident && match.offRouteM > tuning.offRouteM;

@@ -57,6 +57,9 @@ const SHORT: [string, { en: string; th: string; zh: string }][] = [
 const SHORT_NAMES = new Map(SHORT);
 const ORDER = new Map(SHORT.map(([id], index) => [id, index]));
 
+/** Every landmark's short name in the reader's language, most wanted first. The model knows where each one stands. */
+export const landmarkNames = (): { id: string; name: string }[] => SHORT.map(([id, name]) => ({ id, name: t(name) }));
+
 /** Quests this close together are one place to stand, so one pin. */
 const SAME_SPOT_M = 60;
 

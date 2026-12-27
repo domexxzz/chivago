@@ -314,6 +314,17 @@ describe('deciding somebody has arrived', () => {
     assert.equal(state.arrived, true);
   });
 
+  test('LOST IN THE NEXT STREET IS NOT ARRIVED, even when the end is the nearest bit of the road', () => {
+    // Seen on a walk to Tham Phang: 200 m off the line, on another road, and
+    // the closest point of the route was its last one.
+    const state = drive(STRAIGHT, STRAIGHT_END, [
+      fixAt(900, 0, { timestamp: 1_000 }),
+      fixAt(1000, 200, { timestamp: 2_000 }),
+      fixAt(1005, 205, { timestamp: 3_000 }),
+    ]);
+    assert.equal(state.arrived, false);
+  });
+
   test('a destination off the end of the route - the far side of a car park - still arrives', () => {
     const pin = { lat: at(1000, 70)[1], lng: at(1000, 70)[0] };
     const state = drive(STRAIGHT, pin, [
