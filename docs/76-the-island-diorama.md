@@ -101,6 +101,52 @@ Rules that came with it:
   from end to end.
 - **© OpenStreetMap contributors** stays on the map itself.
 
+## The navigator runs on it too
+
+Since 27 December 2026 "Navigate" on Ko Sichang stays on this island. It used
+to move somebody off the island they had just been looking at and onto the
+older tilted road map, which is a different picture with none of the
+landmarks on it. `NavigationMap.tsx` picks: the island when the destination is
+on Ko Sichang, the road map everywhere else, and the road map on Ko Sichang
+too when the island's files cannot be fetched or drawn.
+
+| File | What it holds |
+|---|---|
+| `island-page.ts` | What both pages share: loading, the watchdogs, the stage, the pace |
+| `navigation-island-page.ts` | The navigator's own page: camera, way, arrow, names, fingers |
+| `navigation-island.ts` | The app's map commands turned into island metres, and events back |
+| `use-map-driver.ts` | What the screen tells whichever map is listening, and who holds the camera |
+
+The screen speaks the same commands to both maps (`navigation-bridge.ts`), so
+nothing above the map knows which one it has.
+
+- **The way is as wide on the screen near as far**, orange with a white edge,
+  and still shows faintly where a hill or a roof stands in front of it. The part
+  already walked turns grey.
+- **The camera stands a third further back than on the road map** (`STEP_BACK`).
+  The ground is a photograph with 1.7 m to a dot. Leaves are drawn over it close
+  up, and any nearer than this it is still only dots.
+- **The camera rises over a hill, not through it.** Between the camera and the
+  traveller the ground is measured, and the camera is lifted when it is in the
+  way.
+- **Nothing is drawn while nobody moves.** Standing still, two seconds draw no
+  picture at all.
+- **Planned from the mainland, it is the island that is framed.** Both ends
+  together would be a dot in an empty sea.
+- **+ and - keep following.** They used to let go of the traveller, and letting
+  go asks for the whole way, so "closer" went as far out as there is. A map moved
+  by hand now stays where it was put, until "Re-centre" or "Overview" is pressed.
+- **Not on the island yet, not followed yet.** From the mainland or the ferry the
+  whole island is shown; the camera follows from the pier on.
+- **A page the phone threw away is an island that cannot be drawn.** A phone short
+  of memory empties a WebView while the app is out of sight. `IslandFrame` says
+  so, and the road map takes over.
+
+Found on the same walk, and true on every map: somebody off the route was told
+they had arrived when the nearest bit of road happened to be its last one, once
+from 200 m away. The end of the road now counts only within 60 m of it
+(`navigation-progress.ts`).
+
 ## The brief, and the contradiction in it
 
 Somebody who has never been to Ko Sichang should look for ten seconds and want

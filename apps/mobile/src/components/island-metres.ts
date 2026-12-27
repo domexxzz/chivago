@@ -1,4 +1,4 @@
-/** Longitude and latitude into the drawn island's own metres. */
+/** Longitude and latitude into the drawn island's own metres, and back. */
 
 import { areaByKey } from '@chivago/core';
 
@@ -15,14 +15,23 @@ export function metresPerDegree(lat: number): { lat: number; lng: number } {
   };
 }
 
-/** Longitude and latitude into the model's own metres. Y is left to the page. */
-export function toIsland(island: string, lng: number, lat: number): [number, number] | null {
+/** The middle of an island's frame, which is where its model has its zero. */
+function frameOf(island: string) {
   const area = areaByKey(island as Parameters<typeof areaByKey>[0]);
   if (!area?.bbox) return null;
   const { bbox } = area;
-  const perDeg = metresPerDegree((bbox.minLat + bbox.maxLat) / 2);
-  return [
-    (lng - (bbox.minLng + bbox.maxLng) / 2) * perDeg.lng,
-    -(lat - (bbox.minLat + bbox.maxLat) / 2) * perDeg.lat,
-  ];
+  const lat = (bbox.minLat + bbox.maxLat) / 2;
+  return { lat, lng: (bbox.minLng + bbox.maxLng) / 2, perDeg: metresPerDegree(lat) };
+}
+
+/** Longitude and latitude into the model's own metres. Y is left to the page. */
+export function toIsland(island: string, lng: number, lat: number): [number, number] | null {
+  const frame = frameOf(island);
+  return frame && [(lng - frame.lng) * frame.perDeg.lng, -(lat - frame.lat) * frame.perDeg.lat];
+}
+
+/** The model's metres back into a place on the globe, for a finger that touched the drawn ground. */
+export function fromIsland(island: string, x: number, z: number): { lng: number; lat: number } | null {
+  const frame = frameOf(island);
+  return frame && { lng: frame.lng + x / frame.perDeg.lng, lat: frame.lat - z / frame.perDeg.lat };
 }

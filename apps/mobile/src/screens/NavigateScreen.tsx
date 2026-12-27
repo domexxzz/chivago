@@ -24,8 +24,7 @@ import React from 'react';
 import { Linking, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { ArrowLeft, Crosshair, ExternalLink, Footprints, MapPin, Minus, Plus, Route as RouteIcon } from 'lucide-react-native';
 import {
-  arrivalAt, formatDistance, formatDuration, hazardAhead, isOnKohSichang, mapsDirectionsUrl, maneuverPoint,
-  remainingLine, strings, travelledLine,
+  arrivalAt, formatDistance, formatDuration, hazardAhead, isOnKohSichang, mapsDirectionsUrl, strings,
   type IslandRoute, type Maneuver, type RouteMode, type RouteRefusal,
 } from '@chivago/core';
 
@@ -37,11 +36,8 @@ import { useAsync } from '../state/store.tsx';
 import { useNavigator } from '../navigation/use-navigation.ts';
 import { isCameraOwned } from '../navigation/machine.ts';
 import type { NavDestination } from '../navigation/session.ts';
+import { ARRIVED_H, PANEL_H, isPreviewing, useMapDriver } from '../navigation/use-map-driver.ts';
 import { NavigationMap, type NavigationMapHandle } from '../components/NavigationMap.tsx';
-import {
-  ACCURACY_RING_FROM_M, accuracyRadius, navigationCamera, navigationPadding,
-  pointsFeature, routeBounds,
-} from '../components/navigation-layers.ts';
 import { NavigationBanner } from '../components/NavigationBanner.tsx';
 import { NavigationPanel } from '../components/NavigationPanel.tsx';
 import { RouteChoices } from '../components/RouteChoices.tsx';
@@ -51,9 +47,6 @@ import { color, gutter, onFill, radius, shadow } from '../theme/index.ts';
 import { t } from '../i18n/locale.ts';
 import { formatTime } from '../i18n/format.ts';
 
-/** Room the banner and the panel take, for the camera's padding. */
-const BANNER_H = 96;
-const PANEL_H = 150;
 // The preview card is taller than the active-navigation panel because it now
 // includes both A/B endpoint rows. The preview map ends behind the opaque
 // card instead of continuing beneath it, so both endpoint markers remain in
@@ -80,32 +73,6 @@ export function NavigateScreen({
   const { width, height } = useWindowDimensions();
   const map = React.useRef<NavigationMapHandle>(null);
   const [mapFailed, setMapFailed] = React.useState<string | null>(null);
-  /*
-    WHETHER THE MAP IS THERE TO BE TOLD ANYTHING.
-
-    This is not belt-and-braces over the queue inside the map component; it
-    is the thing the queue cannot do. On the web the map is behind a lazy
-    import, so for the first few hundred milliseconds `map.current` is NULL -
-    there is no component yet to queue into - and every send in that window
-    is simply dropped. The effects below have no reason to run again
-    afterwards, because their inputs have not changed, so the result was a
-    map that drew the island and nothing else: no route, no arrow, and a
-    camera still sitting where it opened.
-
-    Making every send depend on this turns the map's arrival into a change
-    the effects can see, which re-runs each of them exactly once.
-
-    IT IS A COUNTER, NOT A FLAG, and that is not fussiness - a boolean was
-    the first version and it was wrong twice over. A map can report ready
-    more than once: the style is rebuilt when the island's hour changes, a
-    WebView that crashed comes back, and in development every save
-    re-creates it. The second map starts EMPTY, and with a flag already
-    true nothing re-ran, so the screen sat over an island with no route,
-    no arrow and a camera that had stopped following. Counting the readies
-    makes each new map a change the effects can see.
-  */
-  const [mapGeneration, setMapGeneration] = React.useState(0);
-  const onMapReady = React.useCallback(() => setMapGeneration((n) => n + 1), []);
   const [previewPanelHeight, setPreviewPanelHeight] = React.useState(PREVIEW_PANEL_H);
   const onPreviewPanelLayout = React.useCallback((event: { nativeEvent: { layout: { height: number } } }) => {
     const measured = Math.ceil(event.nativeEvent.layout.height);
@@ -184,140 +151,13 @@ export function NavigateScreen({
   const previewRoute = islandRoutes?.[chosenRoute] ?? preview.route;
   const nav = useNavigator(destination, mode, origin, islandRoutes ? islandRoutes[chosenRoute]!.edgeIds : null);
 
-  // The machine's own answer, not a list repeated here: a state added there
-  // and forgotten here is a camera that silently stops following.
   const following = isCameraOwned(nav.status);
-  const previewing = nav.status === 'idle' || nav.status === 'preview'
-    || nav.status === 'acquiring-location' || nav.status === 'routing';
-  const zoomMap = React.useCallback((delta: 1 | -1) => {
-    if (following) nav.releaseCamera();
-    map.current?.send({ type: 'ZOOM', delta });
-  }, [following, nav.releaseCamera]);
-
-  /*
-    WHICH LINE IS ON THE MAP.
-
-    Before setting off it is the preview's - the same line the map screen
-    draws, straight when the router said nothing. Once following it is the
-    navigator's own, split at the traveller's position so the road behind
-    can be drawn differently from the road ahead.
-  */
-  const drawn = React.useMemo(() => {
-    if (nav.route) {
-      return {
-        remaining: remainingLine(nav.route.line, nav.progress),
-        travelled: travelledLine(nav.route.line, nav.progress),
-        whole: nav.route.line,
-      };
-    }
-    const line = previewRoute?.line
-      ?? (previewOrigin && destination
-        ? [[previewOrigin.lng, previewOrigin.lat], [destination.lng, destination.lat]] as [number, number][]
-        : []);
-    return { remaining: line, travelled: [] as [number, number][], whole: line };
-  }, [nav.route, nav.progress, previewRoute, previewOrigin, destination]);
-
-  const maneuverPoints = React.useMemo(() => {
-    if (!nav.route) return [];
-    return nav.route.maneuvers
-      .map((_, index) => maneuverPoint(nav.route!, index))
-      .filter((point): point is { lat: number; lng: number } => point !== null);
-  }, [nav.route]);
-  const routeStart = React.useMemo(
-    () => (drawn.whole[0]
-      ? { lng: drawn.whole[0][0], lat: drawn.whole[0][1] }
-      : previewOrigin),
-    [drawn.whole, previewOrigin],
-  );
-
-  // -- Driving the map ------------------------------------------------------
-
-  // The route, sent when the route changes - NOT once per fix. The two lines
-  // do change per fix (the split moves), which is why this is keyed on their
-  // lengths and endpoints rather than on the route object alone.
-  const routeKey = `${drawn.whole.length}:${drawn.travelled.length}:${drawn.remaining.length}`;
-  React.useEffect(() => {
-    map.current?.send({
-      type: 'SET_ROUTE',
-      remaining: drawn.remaining,
-      travelled: drawn.travelled,
-      points: pointsFeature(maneuverPoints, destination, routeStart),
-    });
-  }, [mapGeneration, routeKey, drawn.remaining, drawn.travelled, maneuverPoints, destination, routeStart]);
-
-  // The arrow and its ring, once per fix. The one message that is allowed to
-  // be frequent, and the one that must never touch the document.
-  React.useEffect(() => {
-    const fix = nav.fix;
-    if (!fix) return;
-    const ring = fix.accuracyM !== null && fix.accuracyM >= ACCURACY_RING_FROM_M
-      ? accuracyRadius(fix.accuracyM, fix.lat)
-      : 0;
-    map.current?.send({
-      type: 'UPDATE_POSITION',
-      lng: fix.lng,
-      lat: fix.lat,
-      bearing: nav.progress?.bearingDeg ?? fix.headingDeg ?? 0,
-      accuracyM: fix.accuracyM,
-      radius: ring,
-    });
-  }, [mapGeneration, nav.fix, nav.progress]);
-
-  const padding = React.useMemo(
-    () => navigationPadding(width, height, BANNER_H, PANEL_H),
-    [width, height],
-  );
-
-  // The following camera. Skipped entirely in `overview`, which is the
-  // traveller's camera - the progress underneath it keeps running.
-  const camera = following ? navigationCamera(nav.progress, nav.fix) : null;
-  const firstFrame = React.useRef(true);
-  // A new map opens wherever it was built, not where the traveller is. The
-  // first frame onto it is a jump, as it was at the start of the trip.
-  React.useEffect(() => { firstFrame.current = true; }, [mapGeneration]);
-  React.useEffect(() => {
-    if (!camera) return;
-    map.current?.send({
-      type: 'CAMERA',
-      centre: camera.centre,
-      bearing: camera.bearing,
-      zoom: camera.zoom,
-      pitch: camera.pitch,
-      padding,
-      // The first frame jumps; every frame after it eases over roughly the
-      // gap between fixes, which is what makes the map glide rather than
-      // step. A longer ease than the gap would still be running when the
-      // next one replaced it.
-      duration: firstFrame.current ? 0 : 900,
-    });
-    firstFrame.current = false;
-  }, [mapGeneration, camera?.centre[0], camera?.centre[1], camera?.bearing, camera?.zoom, camera?.pitch, padding]);
-
-  // The overview, and the preview, both frame the whole route.
-  // Router geometry may stop at the nearest walkable road instead of the
-  // exact place coordinate. Frame the endpoint markers as well as the road,
-  // otherwise B can sit just beyond the fitted line and under the panel.
-  const framedCoordinates = React.useMemo(() => [
-    ...drawn.whole,
-    ...(routeStart ? [[routeStart.lng, routeStart.lat] as [number, number]] : []),
-    ...(destination ? [[destination.lng, destination.lat] as [number, number]] : []),
-  ], [drawn.whole, routeStart, destination]);
-  const bounds = React.useMemo(() => routeBounds(framedCoordinates), [framedCoordinates]);
-  const framed = nav.status === 'overview' || previewing || nav.status === 'arrived';
-  const boundsKey = bounds ? bounds.flat().join(',') : '';
-  React.useEffect(() => {
-    if (!framed || !bounds) return;
-    firstFrame.current = true;
-    map.current?.send({
-      type: 'FIT',
-      bounds,
-      padding: {
-        top: previewing ? 70 : BANNER_H,
-        bottom: previewing ? 24 : PANEL_H,
-        left: 40, right: 40,
-      },
-    });
-  }, [mapGeneration, framed, boundsKey, previewing, previewPanelHeight]);
+  const previewing = isPreviewing(nav.status);
+  const driver = useMapDriver({
+    map, nav, previewLine: previewRoute?.line ?? null, origin: previewOrigin, destination,
+    previewPanelHeight, width, height,
+  });
+  const showsWhole = nav.status === 'overview' && !driver.isMovedByHand;
 
   // -- What the banner says -------------------------------------------------
 
@@ -381,8 +221,8 @@ export function NavigateScreen({
           <NavigationMap
             handleRef={map}
             centre={{ lat: destination.lat, lng: destination.lng }}
-            onReady={onMapReady}
-            onUserMovedMap={nav.releaseCamera}
+            onReady={driver.onMapReady}
+            onUserMovedMap={driver.onUserMovedMap}
             onPressCoordinate={chooseMapOrigin}
             onFailed={setMapFailed}
           />
@@ -422,10 +262,11 @@ export function NavigateScreen({
           position: 'absolute', right: gutter, zIndex: 5, gap: 8,
           bottom: pickingOrigin ? 22
             : previewing ? previewPanelHeight + 16
-              : (following || nav.status === 'overview') ? PANEL_H + 82 : PANEL_H + 16,
+              : (following || nav.status === 'overview') ? PANEL_H + 82
+                : nav.status === 'arrived' ? ARRIVED_H + 16 : PANEL_H + 16,
         }}>
           <Pressable
-            onPress={() => zoomMap(1)}
+            onPress={() => driver.zoom(1)}
             accessibilityRole="button"
             accessibilityLabel={t({ en: 'Zoom in', th: 'ซูมเข้า', zh: '放大' })}
             style={[shadow.card, {
@@ -436,7 +277,7 @@ export function NavigateScreen({
             <Plus size={24} color={color.brand} strokeWidth={2.8} />
           </Pressable>
           <Pressable
-            onPress={() => zoomMap(-1)}
+            onPress={() => driver.zoom(-1)}
             accessibilityRole="button"
             accessibilityLabel={t({ en: 'Zoom out', th: 'ซูมออก', zh: '缩小' })}
             style={[shadow.card, {
@@ -482,8 +323,8 @@ export function NavigateScreen({
               remainingM={remainingM}
               remainingSeconds={remainingSeconds}
               arriveAt={arrivalAt(Date.now(), remainingSeconds)}
-              overviewActive={nav.status === 'overview'}
-              onOverview={nav.status === 'overview' ? nav.recentre : nav.releaseCamera}
+              overviewActive={showsWhole}
+              onOverview={showsWhole ? nav.recentre : driver.showWhole}
               onStop={() => { nav.stop(); onBack(); }}
             />
           </View>
@@ -591,19 +432,16 @@ export function NavigateScreen({
             <Body size={13} colour={color.neutral700} style={{ marginTop: 4 }}>
               {formatTime(new Date())}
             </Body>
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+            {/* One above the other: side by side, the Thai for the first is cut to its middle line. */}
+            <View style={{ gap: 10, marginTop: 14 }}>
               {destination.id && onOpenPlace ? (
-                <View style={{ flex: 1 }}>
-                  <Button label={t(strings.navigate.seePlace)} onPress={() => onOpenPlace(destination.id!)} />
-                </View>
+                <Button label={t(strings.navigate.seePlace)} onPress={() => onOpenPlace(destination.id!)} />
               ) : null}
-              <View style={{ flex: 1 }}>
-                <Button
-                  label={t(strings.navigate.done)}
-                  variant="secondary"
-                  onPress={() => { nav.stop(); onBack(); }}
-                />
-              </View>
+              <Button
+                label={t(strings.navigate.done)}
+                variant="secondary"
+                onPress={() => { nav.stop(); onBack(); }}
+              />
             </View>
           </Sheet>
         </View>
