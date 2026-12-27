@@ -18,20 +18,20 @@
  *
  *   quiet    checked, nothing to say   the sky's own icon and the temperature,
  *                                      and NOTHING on the page
- *   warned   an official warning       a warning mark on the bar AND a band
- *                                      across the page - never behind a press
+ *   warned   an official warning       a warning mark on the bar AND a notice
+ *                                      on the page - never behind a press
  *   unknown  could not read, or could  a struck-through cloud, no temperature,
- *            not check the warnings    AND a band saying which of the two
+ *            not check the warnings    AND a notice saying which of the two
  *   loading  nothing known yet         a dashed ring; judges nothing either way
  *
  * A stale reading keeps its temperature but goes grey: it is a reading, so it
  * is not "unknown", and the sheet behind the press dates it the way the card
- * always did. It earns no band, the same way the card only ever gave it a chip.
+ * always did. It earns no notice, the same way the card only ever gave it a chip.
  *
  * WHO FETCHES. `useWeatherAction` is called once by the screen, and the mark
- * and the band share that one answer, so the bar and the page can never
- * disagree about what is known. The sheet mounts the real `SeaAndSkyCard`,
- * which reads for itself - on demand, when somebody actually asks.
+ * and the notice (WeatherNotice.tsx) share that one answer, so the bar and the
+ * page can never disagree about what is known. The sheet mounts the real
+ * `SeaAndSkyCard`, which reads for itself - on demand, when somebody actually asks.
  */
 
 import React from 'react';
@@ -49,13 +49,6 @@ import { areaWords } from '../i18n/area-words.ts';
 import { formatDecimal } from '../i18n/format.ts';
 
 /*
-  THE WARNED PAIR. `packages/tokens` has `accent2` for the red line and the
-  red border, but no red-soft fill and no red ink dark enough to read on one:
-  gold has `goldSoft`/`goldDeep`, red does not. Named here rather than left
-  inline, so the day the tokens grow a red pair there are two places to
-  change and a grep that finds them.
-*/
-/*
   WHAT THE MARK COSTS THE BAR. Exported because `top-bar.test.ts` adds them up
   against the row's budget: this pill sits next to a name of unbounded length,
   and a roomier pill is a shorter name rather than a wider bar.
@@ -71,8 +64,8 @@ export const WEATHER_PILL_WIDTH = WEATHER_PILL_PAD * 2 + 2 + 19 + WEATHER_PILL_G
  */
 export const WEATHER_PILL_ICON_WIDTH = WEATHER_PILL_PAD * 2 + 2 + 19;
 
-const WARNED_FILL = '#FFECEB';
-const WARNED_INK = '#8A1B14';
+/** Red dark enough to read as words. `packages/tokens` has a red for fills and lines, and none for this. */
+export const WARNED_INK = '#8A1B14';
 
 type OfficialAlert = NonNullable<AreaWeather['officialAlerts']>[number];
 
@@ -124,7 +117,7 @@ export function useWeatherAction(area: AreaKey, liveForMs: number = LIVE_FOR_MS)
   const fresh = live && Date.now() - receivedAt < liveForMs;
   /*
     NO READING AT ALL, decided the way the card decides it - `categoriesFor`
-    included. Two answers to "is anything known?" would let the band say the
+    included. Two answers to "is anything known?" would let the notice say the
     forecast could not be reached while the sheet behind it dated a reading,
     or the other way round, and the pair of them is the whole design.
   */
@@ -208,7 +201,7 @@ export function WeatherPill({ state, onOpen }: { state: WeatherAction; onOpen: (
     already gone. `topBarShowsMarkFace` is the bar's rule, not this pill's: the
     pill sits in a row with a name of unbounded length and it is the row that
     knows when there is no width left. Everything the face said is one tap
-    away in the sheet, the band under the bar still interrupts for a warning
+    away in the sheet, the notice under it still interrupts for a warning
     or a reading that could not be taken, and the spoken label is unchanged -
     which is the same trade this file already made when the warned face
     stopped saying the word "Alert".
@@ -228,9 +221,9 @@ export function WeatherPill({ state, onOpen }: { state: WeatherAction; onOpen: (
     BOTH the warning and where you are was the state that mangled the name.
 
     Nothing is lost by dropping the word: the mark turns red and carries a
-    warning triangle, the band directly under the bar says it in full
-    sentences, and the spoken label here still opens with the warning. A
-    fourth telling, two characters wide, was not worth the name.
+    warning triangle, the notice under the bar says what it is, and the
+    spoken label here still opens with the warning. A fourth telling, two
+    characters wide, was not worth the name.
   */
   const face = unsure ? '—' : state.temp ?? '—';
 
@@ -269,42 +262,6 @@ export function WeatherPill({ state, onOpen }: { state: WeatherAction; onOpen: (
           fontWeight: '800',
         }}>{face}</Text>
       ) : null}
-    </Pressable>
-  );
-}
-
-/**
- * The band across the page, for the two things a mark in the corner is too
- * small to carry: a warning, and not knowing.
- *
- * It draws NOTHING when the check ran and found nothing, which is the whole
- * point of the move. When it does draw it is full width, above everything
- * else on the page, and it opens the same sheet the mark does.
- */
-export function WeatherBand({ state, onOpen }: { state: WeatherAction; onOpen: () => void }) {
-  const { reading, alerts } = state.mustSay;
-  if (reading === null && alerts === null) return null;
-  const warned = state.alert !== null;
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={[state.alertsTitle, alerts, reading].filter(Boolean).join(' · ')}
-      onPress={onOpen}
-      style={({ pressed }) => ({
-        marginHorizontal: 16, marginTop: 12, padding: 12, borderRadius: 16,
-        backgroundColor: warned ? WARNED_FILL : color.goldSoft,
-        borderWidth: 1.5, borderColor: warned ? color.accent2 : color.gold,
-        flexDirection: 'row', alignItems: 'flex-start', gap: 10,
-        opacity: pressed ? 0.85 : 1,
-      })}
-    >
-      <AlertTriangle size={20} color={warned ? color.accent2 : color.goldDeep} strokeWidth={2.3} style={{ marginTop: 1 }} />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Heading size={13} colour={warned ? WARNED_INK : color.goldDeep}>{state.alertsTitle}</Heading>
-        {alerts ? <Body size={13} colour={color.neutral800} style={{ marginTop: 2 }}>{alerts}</Body> : null}
-        {reading ? <Body size={13} colour={color.neutral800} style={{ marginTop: 2 }}>{reading}</Body> : null}
-      </View>
     </Pressable>
   );
 }

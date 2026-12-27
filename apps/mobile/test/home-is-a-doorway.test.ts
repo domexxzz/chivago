@@ -21,11 +21,11 @@ import { fileURLToPath } from 'node:url';
  *
  * THE ONE EXCEPTION, AND WHY IT IS NOT A HOLE IN THE RULE. A condition that
  * changes what the reader does next is not a readout, it is an interruption,
- * and `WeatherBand` draws itself unasked for exactly the three cases that
+ * and `WeatherNotice` draws itself unasked for exactly the three cases that
  * qualify: a warning is out, the warnings could not be checked, or the weather
  * could not be read. On a calm day it draws nothing. `home-answers-now.test.ts`
  * pins that behaviour; this file only records that the exception is deliberate
- * and bounded, and that even the band opens the sheet when pressed.
+ * and bounded, and that even the notice opens the sheet when pressed.
  *
  * A rule in a comment lasts until somebody is in a hurry. This test is the
  * rule: a new block on Home must be listed here with the door it opens, and a
@@ -42,7 +42,7 @@ const DOORWAYS: Record<string, string> = {
   RiseRows: 'how the rows inside it arrive; it draws nothing of its own',
   TopBar: 'the area switcher, the language, the profile - and the weather icon',
   WeatherPill: 'opens the full sea-and-sky card in a sheet',
-  WeatherBand: 'the one interruption: a warning, or the fact it could not be read. Also opens the sheet',
+  WeatherNotice: 'the one interruption: a warning, or the fact it could not be read. Also opens the sheet',
   Hero: 'the search box, the concierge, and the room of your own ChangChang',
   TopCards: 'order-ahead, the fair, the campus, the building directory',
   Doors: 'Map, Quests, Wallet, Impact, Safety, Party, Stays, Boats, Summon, Community, Market',
@@ -50,7 +50,7 @@ const DOORWAYS: Record<string, string> = {
   Shore: 'reporting debris on the beach',
   Places: 'a place - the one longest without a check-in first - or the map',
   Bus: 'how to get here by road',
-  WeatherSheet: 'the sheet the icon and the band open',
+  WeatherSheet: 'the sheet the icon and the notice open',
 };
 
 /** The tags in Home's returned markup, which is everything after `return (`. */
