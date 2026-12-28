@@ -1,6 +1,8 @@
 import React from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
-import { AlertCircle, BedDouble, Building2, CalendarDays, CheckCircle2, UserRound, Users } from 'lucide-react-native';
+import {
+  AlertCircle, BedDouble, Building2, CalendarDays, CheckCircle2, ChevronRight, UserRound, Users,
+} from 'lucide-react-native';
 import { api } from '../api/client.ts';
 import type { Shop } from '../api/shops.ts';
 import {
@@ -74,6 +76,8 @@ const copy = {
   account: { en: 'My account', th: 'บัญชีของฉัน', zh: '我的账户' },
   boardTitle: { en: '14-day availability', th: 'ปฏิทินห้องว่าง 14 วัน', zh: '14天房态' },
   manage: { en: 'Manage', th: 'จัดการ', zh: '管理' },
+  /* On the line itself, so the press is visible without having to try it. */
+  fixHere: { en: 'Tap to fix', th: 'กดเพื่อไปแก้', zh: '点击前往处理' },
   manageRooms: { en: 'Manage rooms', th: 'จัดการห้อง', zh: '管理房型' },
   seeAll: { en: 'See all', th: 'ดูทั้งหมด', zh: '查看全部' },
   lead: {
@@ -173,6 +177,39 @@ const BLOCKER_TEXT: Record<StayBlocker, { en: string; th: string; zh: string }> 
   room_availability: { en: 'Some rooms still have no nights open.', th: 'บางห้องยังไม่ได้เปิดคืนขาย', zh: '部分房型尚未开放日期。' },
   rate_price: { en: 'Some open nights still have no price.', th: 'บางคืนที่เปิดขายยังไม่มีราคา', zh: '部分已开放日期尚未定价。' },
   policies: { en: 'Fill in your property policies.', th: 'กรอกนโยบายของที่พัก', zh: '填写住宿政策。' },
+};
+
+/*
+  WHERE EACH BLOCKER IS FIXED.
+
+  The list on the dashboard has always named the problem correctly. What it
+  never did was say where to go, so an owner read "บางคืนที่เปิดขายยังไม่มีราคา",
+  agreed, and then had to guess which of ten sections held the prices. Naming
+  the fault and hiding the remedy is the shape of the original complaint -
+  "ตั้งหมดแล้วก็ยังจองไม่ได้" - repeated one level up.
+
+  Every blocker now carries the section that answers it, so the line is a
+  press rather than a sentence.
+
+  THREE OF THEM LAND ON A SECTION THAT CANNOT YET EDIT: description, location
+  and property_photo are console-only, and the settings page says so in those
+  words. Sending them there is still better than leaving them nowhere, because
+  the page tells the operator what the dashboard cannot - that this one is not
+  theirs to fix on a phone yet. When those become editable in the app, the map
+  does not change; only the page it points at does.
+*/
+const BLOCKER_SECTION: Record<StayBlocker, StaySection> = {
+  description: 'settings',
+  location: 'settings',
+  property_photo: 'settings',
+  policies: 'settings',
+  no_room_type: 'rooms',
+  room_count: 'rooms',
+  room_photo: 'rooms',
+  rate_plan: 'rates',
+  no_availability: 'rates',
+  room_availability: 'rates',
+  rate_price: 'rates',
 };
 
 /** The first unmet gate, said plainly. Order matches how an operator fixes them. */
@@ -584,13 +621,27 @@ function Desk({ view, onGo, listing, listingLoaded, onPromote }: {
             </View>
           )
           : view.blockers.map((blocker) => (
-            <View key={blocker} style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
+            <Pressable
+              key={blocker}
+              accessibilityRole="button"
+              accessibilityLabel={`${t(BLOCKER_TEXT[blocker])} · ${t(copy.fixHere)}`}
+              onPress={() => onGo(BLOCKER_SECTION[blocker])}
+              style={{
+                flexDirection: 'row', gap: 8, alignItems: 'flex-start',
+                paddingVertical: 8, paddingHorizontal: 10, marginHorizontal: -10,
+                borderRadius: radius.md, backgroundColor: '#FFF9EF',
+              }}
+            >
               <AlertCircle size={17} color="#C77700" />
-              <Body size={13} style={{ flex: 1 }}>{t(BLOCKER_TEXT[blocker])}</Body>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Body size={13}>{t(BLOCKER_TEXT[blocker])}</Body>
+                <Label size={10} colour="#C77700">{t(copy.fixHere)}</Label>
+              </View>
               {view.blockerStep[blocker] === undefined ? null : (
                 <Label size={10} colour="#7B8FA3">{t(copy.step(view.blockerStep[blocker]!))}</Label>
               )}
-            </View>
+              <ChevronRight size={16} color="#C77700" />
+            </Pressable>
           ))}
       </View>
 
