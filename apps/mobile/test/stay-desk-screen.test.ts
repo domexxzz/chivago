@@ -229,6 +229,18 @@ describe('the stay desk once there is a property', () => {
   the rooms had no price and then left the owner to guess which of ten
   sections held the prices. Each line now goes where it is fixed.
 */
+const openPageName = (ui: { find: (l: RegExp) => { props: Record<string, unknown> } | undefined }) => {
+  for (const [name, label] of Object.entries({
+    overview: /^ภาพรวม$/, bookings: /^การจอง$/, rooms: /^ห้องพัก$/,
+    calendar: /^ราคาและปฏิทิน$/, guests: /^ผู้เข้าพัก$/,
+  })) {
+    const tab = ui.find(label);
+    const state = tab?.props.accessibilityState as { selected?: boolean } | undefined;
+    if (state?.selected) return name;
+  }
+  return 'none';
+};
+
 describe('getting from the blocker to the fix', () => {
   const RATES = { plans: [], roomNames: {}, calendar: { total: { days: [] } }, today: '2026-12-18' };
   const ROOMS = { rooms: [], today: '2026-12-18' };
@@ -253,18 +265,6 @@ describe('getting from the blocker to the fix', () => {
     "ราคาและห้องว่าง" passed whether or not the press had gone anywhere. The
     selected chip is the one thing that moves.
   */
-  const openSectionName = (ui: { find: (l: RegExp) => { props: Record<string, unknown> } | undefined }) => {
-    for (const [name, label] of Object.entries({
-      desk: /^หน้าหลัก$/, frontdesk: /^แผนกต้อนรับ$/, board: /^สถานะห้อง$/, bookings: /^การจอง$/,
-      rooms: /^ห้องพัก$/, rates: /^ราคาและห้องว่าง$/, guests: /^ทะเบียนผู้เข้าพัก$/,
-      messages: /^ข้อความจากลูกค้า/, reports: /^รายงาน$/, settings: /^ตั้งค่าที่พัก$/,
-    })) {
-      const chip = ui.find(label);
-      const state = chip?.props.accessibilityState as { selected?: boolean } | undefined;
-      if (state?.selected) return name;
-    }
-    return 'none';
-  };
 
   test('every blocker says it can be pressed, rather than only naming the fault', async () => {
     restore = deskWith(['rate_plan', 'policies']).restore;
@@ -280,11 +280,11 @@ describe('getting from the blocker to the fix', () => {
     restore = deskWith(['rate_plan']).restore;
     const ui = await mountScreen(h(StayDeskScreen, { onBack: noop, onOpenAccount: noop }));
 
-    assert.equal(openSectionName(ui), 'desk', 'it starts on the dashboard');
+    assert.equal(openPageName(ui), 'overview', 'it starts on the dashboard');
     await ui.press(/เพิ่มแพ็กเกจราคา.*กดเพื่อไปแก้/);
     await settle();
 
-    assert.equal(openSectionName(ui), 'rates');
+    assert.equal(openPageName(ui), 'calendar');
     assert.doesNotMatch(ui.text(), /สิ่งที่ยังต้องทำ/, 'and the dashboard is behind it');
     ui.unmount();
   });
@@ -296,7 +296,7 @@ describe('getting from the blocker to the fix', () => {
     await ui.press(/เพิ่มห้องพักอย่างน้อย.*กดเพื่อไปแก้/);
     await settle();
 
-    assert.equal(openSectionName(ui), 'rooms');
+    assert.equal(openPageName(ui), 'rooms');
     ui.unmount();
   });
 
@@ -307,7 +307,7 @@ describe('getting from the blocker to the fix', () => {
     await ui.press(/กรอกนโยบายของที่พัก.*กดเพื่อไปแก้/);
     await settle();
 
-    assert.equal(openSectionName(ui), 'settings');
+    assert.equal(openPageName(ui), 'none', 'settings has a screen but no tab, so no tab is lit');
     ui.unmount();
   });
 
@@ -323,7 +323,7 @@ describe('getting from the blocker to the fix', () => {
     await ui.press(/เขียนคำอธิบายที่พัก.*กดเพื่อไปแก้/);
     await settle();
 
-    assert.equal(openSectionName(ui), 'settings');
+    assert.equal(openPageName(ui), 'none', 'settings has a screen but no tab, so no tab is lit');
     assert.match(ui.text(), /คอมพิวเตอร์/, 'and that page is the one that says where it is done');
     ui.unmount();
   });
@@ -338,23 +338,47 @@ describe('getting from the blocker to the fix', () => {
 });
 
 /*
-  THE SECTION BAR SHOWS ALL TEN SECTIONS AT ONCE.
+  FIVE DESTINATIONS ON THE BAR, AND NOTHING LOST.
 
-  It used to scroll sideways, which on a phone meant about three were visible
-  and the last - "ตั้งค่าที่พัก" - could only be found by dragging the row and
-  reading as it went past.
+  The bar used to carry all ten sections in a row that scrolled sideways, so
+  on a phone about three were visible and the last could only be found by
+  dragging. Five fits across the bottom of a 375pt screen with room for a
+  word under each icon. The other five did not disappear - they are offered
+  on the overview, which this mounts on.
 */
-describe('the section bar', () => {
-  test('every section is on screen, the last one included', async () => {
+describe('the bar', () => {
+  const TABS = [/^ภาพรวม$/, /^การจอง$/, /^ห้องพัก$/, /^ราคาและปฏิทิน$/, /^ผู้เข้าพัก$/];
+  const OFF_BAR = [/ทะเบียนผู้เข้าพัก/, /สถานะห้อง/, /ข้อความจากลูกค้า/, /รายงาน/, /ตั้งค่าที่พัก/];
+
+  test('the five daily ones are each a button of their own', async () => {
     restore = server({ '/stay': desk({}) }).restore;
     const ui = await mountScreen(h(StayDeskScreen, { onBack: noop, onOpenAccount: noop }));
 
-    for (const label of [
-      /^หน้าหลัก$/, /^แผนกต้อนรับ$/, /^สถานะห้อง$/, /^การจอง$/, /^ห้องพัก$/,
-      /^ราคาและห้องว่าง$/, /^ทะเบียนผู้เข้าพัก$/, /^ข้อความจากลูกค้า/, /^รายงาน$/, /^ตั้งค่าที่พัก$/,
-    ]) {
-      assert.ok(ui.find(label), `${label} is reachable without scrolling sideways`);
-    }
+    for (const label of TABS) assert.ok(ui.find(label), `${label} is on the bar`);
+    ui.unmount();
+  });
+
+  test('AND NOTHING WAS LOST: the other five open from the overview', async () => {
+    restore = server({ '/stay': desk({}) }).restore;
+    const ui = await mountScreen(h(StayDeskScreen, { onBack: noop, onOpenAccount: noop }));
+
+    for (const label of OFF_BAR) assert.ok(ui.find(label), `${label} can still be opened`);
+    ui.unmount();
+  });
+
+  /*
+    The bar is for the five, so a section that left it must not light one up.
+    Without this the aside could quietly re-select a tab and the screen would
+    say it was somewhere it is not.
+  */
+  test('opening one that left the bar lights no tab', async () => {
+    restore = server({ '/stay': desk({}), '/stay/report': { lines: [], today: '2026-12-18' } }).restore;
+    const ui = await mountScreen(h(StayDeskScreen, { onBack: noop, onOpenAccount: noop }));
+
+    assert.equal(openPageName(ui), 'overview');
+    await ui.press(/รายงาน/);
+    await settle();
+    assert.equal(openPageName(ui), 'none');
     ui.unmount();
   });
 });

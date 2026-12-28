@@ -58,13 +58,32 @@ async function openSection(label: RegExp, routes: Record<string, unknown>) {
 }
 
 describe('the section bar', () => {
-  test('IT OFFERS EVERY SECTION THE CONSOLE SIDEBAR OFFERS', async () => {
+  /*
+    FIVE ON THE BAR, THE REST ON THE PAGE.
+
+    The bar used to carry all ten sections and this test asked for six of them
+    by name. Five is the whole point of the change - see `pages.ts` - so what
+    it has to hold now is that every section is still REACHABLE, not that
+    every section is on the bar. The ones that left the bar are offered on the
+    overview, which is the page this mounts on.
+  */
+  test('THE FIVE DAILY DESTINATIONS ARE ON THE BAR', async () => {
+    restore = server({ '/stay': DESK, '/stay/calendar': CALENDAR }).restore;
+    const ui = await mountScreen(h(StayDeskScreen, { onBack: noop, onOpenAccount: noop }));
+
+    for (const label of [/^ภาพรวม$/, /^การจอง$/, /^ห้องพัก$/, /^ราคาและปฏิทิน$/, /^ผู้เข้าพัก$/]) {
+      assert.ok(ui.find(label), `${label} is on the bar`);
+    }
+    ui.unmount();
+  });
+
+  test('AND THE FIVE THAT ARE NOT DAILY ARE STILL REACHABLE, FROM THE OVERVIEW', async () => {
     restore = server({ '/stay': DESK, '/stay/calendar': CALENDAR }).restore;
     const ui = await mountScreen(h(StayDeskScreen, { onBack: noop, onOpenAccount: noop }));
     const text = ui.text();
 
-    for (const section of ['หน้าหลัก', 'การจอง', 'ห้องพัก', 'ราคาและห้องว่าง', 'ข้อความจากลูกค้า', 'ตั้งค่าที่พัก']) {
-      assert.ok(text.includes(section), `"${section}" is on the bar`);
+    for (const section of ['ทะเบียนผู้เข้าพัก', 'สถานะห้อง', 'ข้อความจากลูกค้า', 'รายงาน', 'ตั้งค่าที่พัก']) {
+      assert.ok(text.includes(section), `"${section}" can still be opened`);
     }
     ui.unmount();
   });
@@ -98,13 +117,14 @@ describe('the section bar', () => {
     restore = server({ '/stay': DESK, '/stay/calendar': CALENDAR }).restore;
     const ui = await mountScreen(h(StayDeskScreen, { onBack: noop, onOpenAccount: noop }));
 
-    for (const label of [/^แผนกต้อนรับ$/, /^สถานะห้อง$/, /^ทะเบียนผู้เข้าพัก$/, /^รายงาน$/]) {
+    for (const label of [/^ผู้เข้าพัก$/, /^สถานะห้อง$/, /^ทะเบียนผู้เข้าพัก$/, /^รายงาน$/]) {
       assert.ok(ui.find(label), `the row offers ${label.source}`);
     }
     ui.unmount();
   });
 
-  test('the count of unanswered questions rides on the messages tab', async () => {
+  /* It rides on the link that opens the messages, which is now on the overview. */
+  test('the count of unanswered questions rides on the messages link', async () => {
     restore = server({ '/stay': DESK, '/stay/calendar': CALENDAR }).restore;
     const ui = await mountScreen(h(StayDeskScreen, { onBack: noop, onOpenAccount: noop }));
     assert.ok(ui.find(/ข้อความจากลูกค้า · 3/), 'the badge says how many are waiting');
@@ -121,7 +141,7 @@ describe('the section bar', () => {
     const text = ui.text();
 
     assert.match(text, /เปิดที่พักของคุณ/, 'the opener is what they get');
-    assert.doesNotMatch(text, /ราคาและห้องว่าง/, 'and no sections they cannot use');
+    assert.doesNotMatch(text, /ราคาและปฏิทิน/, 'and no destinations they cannot use');
     ui.unmount();
   });
 });
@@ -258,7 +278,7 @@ describe('the rooms section', () => {
 
 describe('the rates section', () => {
   test('a plan is shown against its room name, never a bare id', async () => {
-    const ui = await openSection(/ราคาและห้องว่าง/, {
+    const ui = await openSection(/ราคาและปฏิทิน/, {
       '/stay/rates': {
         plans: [{
           id: 'rp-1', roomTypeId: 'rt-1', name: 'รวมอาหารเช้า',

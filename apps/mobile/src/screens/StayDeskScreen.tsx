@@ -1,7 +1,9 @@
 import React from 'react';
-import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import {
-  AlertCircle, BedDouble, Building2, CalendarDays, CheckCircle2, ChevronRight, UserRound, Users,
+  AlertCircle, BedDouble, Building2, CalendarDays, CheckCircle2, ChevronRight, MessageSquare,
+  Settings, Sparkles, TrendingUp,
+  UserRound, Users,
 } from 'lucide-react-native';
 import { api } from '../api/client.ts';
 import type { Shop } from '../api/shops.ts';
@@ -9,7 +11,8 @@ import {
   STAY_TYPES,
   type StayBlocker, type StayDeskView, type StayRoomLine, type StaySection, type StayType,
 } from '../api/stay.ts';
-import { StayNav } from './stay/ui.tsx';
+import { RAIL_FROM, StayRail, StayTabs } from './stay/ui.tsx';
+import { ASIDE, PAGES, PAGE_OF, type StayPage } from './stay/pages.ts';
 import {
   BookingsSection, MessagesSection, RatesSection, RoomsSection, SettingsSection,
 } from './stay/sections.tsx';
@@ -212,6 +215,26 @@ const BLOCKER_SECTION: Record<StayBlocker, StaySection> = {
   rate_price: 'rates',
 };
 
+/** The ones that have a screen but no tab. See the comment where they are drawn. */
+const ASIDE_TEXT: Record<string, { en: string; th: string; zh: string }> = {
+  guests: { en: 'Guest book', th: 'ทะเบียนผู้เข้าพัก', zh: '住客名册' },
+  board: { en: 'Room board', th: 'สถานะห้อง', zh: '房态板' },
+  messages: { en: 'Guest messages', th: 'ข้อความจากลูกค้า', zh: '住客消息' },
+  reports: { en: 'Reports', th: 'รายงาน', zh: '报表' },
+  settings: { en: 'Property settings', th: 'ตั้งค่าที่พัก', zh: '住宿设置' },
+};
+/** The count rides on the words, so a screen reader hears it too. */
+const asideLabel = (key: string, waiting: number): string =>
+  `${t(ASIDE_TEXT[key]!)}${key === 'messages' && waiting > 0 ? ` · ${formatInteger(waiting)}` : ''}`;
+
+const ASIDE_ICON: Record<string, typeof BedDouble> = {
+  guests: Users,
+  board: Sparkles,
+  messages: MessageSquare,
+  reports: TrendingUp,
+  settings: Settings,
+};
+
 /** The first unmet gate, said plainly. Order matches how an operator fixes them. */
 function roomStatus(room: StayRoomLine): { text: string; good: boolean } {
   if (room.sellable) return { text: t(copy.roomOnSale), good: true };
@@ -223,7 +246,20 @@ function roomStatus(room: StayRoomLine): { text: string; good: boolean } {
 }
 
 /** How wide the desk is allowed to get before it stops being readable. */
+/*
+  HOW WIDE THE PAGE IS ALLOWED TO GET.
+
+  860 is a reading width: on a phone it is the whole screen, and on a laptop
+  it stops a line of text from running the full span, which is unreadable.
+
+  But once the rail is beside it the page is no longer the window - it is the
+  window minus 188pt - and 860 left a third of a 1440 screen empty while the
+  14-day calendar wrapped onto two rows for want of room it had. So the cap
+  rises with the rail, far enough for a fortnight across and a row of figures
+  beside each other, and no further.
+*/
 const DESK_WIDTH = 860;
+const DESK_WIDTH_WIDE = 1180;
 
 /*
   radius.md, NOT radius.lg. `lg` is 999 - a pill, meant for buttons and chips,
@@ -288,8 +324,34 @@ export function StayDeskScreen({ onBack, onOpenAccount, onPromote }: {
     somebody in a section with no way home. One key, one back button that
     always means "leave the desk", and the section is just what is on screen.
   */
-  const [section, setSection] = React.useState<StaySection>('desk');
+  /*
+    THE PAGE IS WHAT THE BAR SELECTS; THE SECTION IS STILL HOW ANYTHING LINKS.
+
+    Five destinations, each a group of the sections that answer one question
+    - see `pages.ts`. Keeping the section as the unit of linking means every
+    "go and fix it" in this file still names the thing it means, and the bar
+    works out which of the five that lands on.
+
+    `aside` holds reports and settings, which have screens but no tab. They
+    are opened from the overview and take over the page while they are on,
+    which is why going to a page clears it.
+  */
+  const [page, setPage] = React.useState<StayPage>('overview');
+  const [aside, setAside] = React.useState<StaySection | null>(null);
+  const goSection = React.useCallback((next: StaySection) => {
+    const home = PAGE_OF[next];
+    if (home) { setAside(null); setPage(home); return; }
+    setAside(next);
+  }, []);
+  const goPage = React.useCallback((next: StayPage) => { setAside(null); setPage(next); }, []);
   const open = desk.data?.property != null;
+  /*
+    A laptop at the front desk gets the console's sidebar; a phone in a hand
+    gets a tab bar it can reach. One number decides, and nothing else in this
+    file has to know which shape is on screen.
+  */
+  const { width } = useWindowDimensions();
+  const wide = width >= RAIL_FROM;
 
   return (
     <View style={{ flex: 1, backgroundColor: color.bg }}>
@@ -313,13 +375,7 @@ export function StayDeskScreen({ onBack, onOpenAccount, onPromote }: {
         property first" is six ways of saying the one thing the screen below
         already says.
       */}
-      {open ? (
-        <StayNav
-          section={section}
-          waiting={desk.data?.counts.waitingNights ?? 0}
-          onGo={setSection}
-        />
-      ) : null}
+
       {/*
         A CEILING ON THE WIDTH, because this screen also runs in a browser.
 
@@ -329,25 +385,59 @@ export function StayDeskScreen({ onBack, onOpenAccount, onPromote }: {
         Capped and centred, the same markup reads as a dashboard on a laptop
         and as a column on a phone, with no second layout to keep in step.
       */}
-      <ScrollView
-        contentContainerStyle={{
-          padding: gutter, gap: gutter, paddingBottom: CLIPS_DOOR_CLEAR,
-          width: '100%', maxWidth: DESK_WIDTH, alignSelf: 'center',
-        }}
-      >
-        {desk.loading ? <LoadingState />
-          : desk.error ? <ErrorState message={desk.error} onRetry={desk.reload} />
-            : !desk.data?.property
-                ? <Opener suggestedName={desk.data?.suggestedName ?? ''} onOpened={desk.reload} />
-                : section === 'desk' ? <Desk
-                  view={desk.data}
-                  onGo={setSection}
-                  listing={(listings.data ?? []).find((shop) => shop.category === 'ที่พัก') ?? null}
-                  listingLoaded={listings.data !== null}
-                  onPromote={onPromote}
-                />
-                  : React.createElement(SECTIONS[section])}
-      </ScrollView>
+      {/*
+        THE RAIL SITS BESIDE THE PAGE, NOT ABOVE IT.
+
+        On a laptop the console's sections stay put while the page scrolls,
+        which is what a sidebar is for: the row holds the rail and the page
+        side by side, and only the page scrolls. On a phone there is no side
+        to spare, so the row has one child and the tab bar goes under it.
+
+        No bar at all until there is a property to manage. On day one every
+        destination would refuse, and five ways of saying "open your property
+        first" is five more than the screen below already says.
+      */}
+      <View style={{ flex: 1, flexDirection: 'row' }}>
+        {open && wide ? (
+          <StayRail
+            page={aside === null ? page : null}
+            onGo={goPage}
+          />
+        ) : null}
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{
+            padding: gutter, gap: gutter, paddingBottom: CLIPS_DOOR_CLEAR,
+            width: '100%', maxWidth: wide ? DESK_WIDTH_WIDE : DESK_WIDTH, alignSelf: 'center',
+          }}
+        >
+          {desk.loading ? <LoadingState />
+            : desk.error ? <ErrorState message={desk.error} onRetry={desk.reload} />
+              : !desk.data?.property
+                  ? <Opener suggestedName={desk.data?.suggestedName ?? ''} onOpened={desk.reload} />
+                  : (() => {
+                    const showing = aside ?? PAGES[page];
+                    if (showing !== 'desk') {
+                      return React.createElement(SECTIONS[showing as Exclude<StaySection, 'desk'>]);
+                    }
+                    return (
+                      <Desk
+                        view={desk.data!}
+                        onGo={goSection}
+                        listing={(listings.data ?? []).find((shop) => shop.category === 'ที่พัก') ?? null}
+                        listingLoaded={listings.data !== null}
+                        onPromote={onPromote}
+                      />
+                    );
+                  })()}
+        </ScrollView>
+      </View>
+      {open && !wide ? (
+        <StayTabs
+          page={aside === null ? page : null}
+          onGo={goPage}
+        />
+      ) : null}
     </View>
   );
 }
@@ -597,6 +687,42 @@ function Desk({ view, onGo, listing, listingLoaded, onPromote }: {
           label={t(copy.onSale)}
           value={`${formatInteger(view.counts.roomsOnSale)}/${formatInteger(view.counts.roomsTotal)}`}
         />
+      </View>
+
+      {/*
+        THE TWO THAT ARE NOT DAILY.
+
+        Reports and settings have screens but no tab, because the bar is for
+        the five things an owner opens while running the place and these are
+        not among them: a report is read at the end of a month, and settings
+        are touched when something changes. They are here, on the page
+        somebody looking for them would start from, rather than taking two of
+        the five places a thumb can reach.
+      */}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        {ASIDE.map((key) => {
+          const Icon = ASIDE_ICON[key];
+          return (
+            <Pressable
+              key={key}
+              accessibilityRole="button"
+              accessibilityLabel={asideLabel(key, view.counts.waitingNights)}
+              onPress={() => onGo(key)}
+              style={{
+                flexGrow: 1, flexBasis: 150, flexDirection: 'row', alignItems: 'center', gap: 8,
+                minHeight: 44, paddingHorizontal: 14, paddingVertical: 10,
+                borderRadius: radius.md, backgroundColor: '#fff',
+                borderWidth: 1, borderColor: '#CFE3F1',
+              }}
+            >
+              <Icon size={17} color={color.brand} />
+              <Label size={11} colour="#2B5876" style={{ flex: 1 }}>
+                {asideLabel(key, view.counts.waitingNights)}
+              </Label>
+              <ChevronRight size={15} color="#7B8FA3" />
+            </Pressable>
+          );
+        })}
       </View>
 
       {/*
