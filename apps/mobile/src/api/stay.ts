@@ -196,6 +196,8 @@ export interface StaySettingsView {
   policies: StayPolicies | null;
   blockers: StayBlocker[];
   published: boolean;
+  /** Whether this property takes bookings made in the app. Not the same as published. */
+  takesBookings: boolean;
   info: {
     name: string;
     description: string;

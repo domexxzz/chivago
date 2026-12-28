@@ -40,6 +40,8 @@ import {
 import type { DB } from './db.ts';
 import { answerInquiry, inquiriesForOperator } from './inquiry-service.ts';
 import { StayDeskRefused, stayHostFor } from './stay-desk-service.ts';
+import { startTakingBookings, stopTakingBookings } from './accommodation-opening.ts';
+import { propertyTakesBookings } from './accommodation-booking-policy.ts';
 
 /** The one property this operator owns, or a refusal naming what to do first. */
 function theProperty(db: DB, userId: string, now: Date): { hostId: string; propertyId: string } {
@@ -214,6 +216,8 @@ export interface StaySettingsView {
   policies: AccommodationPolicies | null;
   blockers: PublishBlocker[];
   published: boolean;
+  /** Whether the property takes bookings made in the app. Not the same as published. */
+  takesBookings: boolean;
   /* Everything the phone cannot edit, shown so the operator can check it. */
   info: { name: string; description: string; province: string; propertyType: string; photoCount: number };
 }
@@ -226,6 +230,13 @@ export function staySettings(db: DB, userId: string, now = new Date()): StaySett
     policies: policiesOf(db, hostId, property.id),
     blockers: publishProblems(db, hostId, property.id),
     published: property.status === 'published',
+    /*
+      Published and taking bookings are NOT the same thing, and the screen
+      has to be able to say so. A published property is visible and can be
+      asked a question; it takes a booking only once somebody at the desk
+      has said they will honour one.
+    */
+    takesBookings: propertyTakesBookings(db, property.id),
     info: {
       name: property.nameTh || property.nameEn,
       description: property.descriptionTh || property.descriptionEn || '',
@@ -250,5 +261,43 @@ export function saveStayPolicies(
 ): StaySettingsView {
   const { hostId, propertyId } = theProperty(db, userId, now);
   savePolicies(db, hostId, propertyId, input, now);
+  return staySettings(db, userId, now);
+}
+
+/* ------------------------------------------------- taking bookings, or not */
+
+/**
+ * The property's own switch for app bookings, reachable from the phone.
+ *
+ * WHY THIS IS NEW AND THE RULE BEHIND IT IS NOT. `startTakingBookings` has
+ * been in `accommodation-opening.ts` the whole time, with the promises an
+ * operator makes and the published-first check, and one caller: the web
+ * console (console/accommodation-routes.ts, `/accommodations/:id/take-
+ * bookings`). An operator who runs their hotel from the app could not reach
+ * it, so the second of the two switches stayed off for them however ready
+ * they were - and the app is where the extranet now lives.
+ *
+ * The rule stays where it is, and the console keeps its own door. This adds
+ * the one the phone can reach, and it is the operator's own session:
+ * `theProperty` resolves the one hotel they own, so nobody can open or close
+ * somebody else's.
+ */
+export function setStayTakesBookings(
+  db: DB, userId: string, input: Record<string, unknown>, now = new Date(),
+): StaySettingsView {
+  const { propertyId } = theProperty(db, userId, now);
+  const hostId = stayHostFor(db, userId, now);
+  if (input.open === true || input.open === '1') {
+    /*
+      The three promises are passed through as the operator ticked them.
+      startTakingBookings refuses unless all three are there, and that
+      refusal is the point: each one is a way a guest ends up at a desk with
+      no room, so a form that skipped one would be opening on a promise
+      nobody made.
+    */
+    startTakingBookings(db, hostId, propertyId, input, now);
+  } else {
+    stopTakingBookings(db, hostId, propertyId, now);
+  }
   return staySettings(db, userId, now);
 }

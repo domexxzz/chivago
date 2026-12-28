@@ -3,13 +3,15 @@ import { beforeEach, describe, test } from 'node:test';
 
 import { openTestDb, type DB } from './db-node.ts';
 import {
-  addRatePlan, addRoomType, cancelReservation, confirmRoomCount, createReservation,
-  setRateAndAvailability,
+  addRatePlan, addRoomType, cancelReservation, confirmRoomCount, createReservation, publishProperty,
+  savePolicies, setRateAndAvailability, updateFacilities, updateLocation, updatePropertyInfo,
 } from './accommodation-service.ts';
 import { addListing, sendInquiry } from './inquiry-service.ts';
+import { propertyTakesBookings } from './accommodation-booking-policy.ts';
 import { StayDeskRefused, openStay, stayHostFor } from './stay-desk-service.ts';
 import {
-  answerStayMessage, saveStayPolicies, stayBookings, stayMessages, stayRates, stayRooms, staySettings,
+  answerStayMessage, saveStayPolicies, setStayTakesBookings, stayBookings, stayMessages, stayRates,
+  stayRooms, staySettings,
 } from './stay-sections.ts';
 
 let db: DB;
@@ -60,6 +62,44 @@ function priced(hostId: string, propertyId: string, roomTypeId: string) {
     roomTypeId, ratePlanId, startDate: TODAY, endDate: '2027-01-10', priceTHB: 1800, roomsForSale: 4, minStay: 1,
   });
   return ratePlanId;
+}
+
+/**
+ * Everything `publishProblems` asks for, so the property can actually go out.
+ *
+ * `openStay` deliberately opens a thin draft - a name and a type - because an
+ * operator on a phone should not have to finish a hotel before seeing their
+ * desk. Publishing wants the rest, and this fills it.
+ */
+function readyToPublish(hostId: string, propertyId: string) {
+  updateLocation(db, hostId, propertyId, {
+    country: 'Thailand', province: 'ชลบุรี', district: 'เกาะสีชัง', subdistrict: 'ท่าเทววงษ์',
+    addressLine: '1 ถนนริมทะเล', postalCode: '20120', lat: 13.159, lng: 100.805,
+    phone: '0812345678', email: 'stay@example.com',
+  }, NOW);
+  updatePropertyInfo(db, hostId, propertyId, {
+    nameTh: 'บ้านสวนสีชัง', nameEn: 'Baan Suan Sichang', propertyType: 'resort',
+    descriptionTh: 'ที่พักริมทะเลบนเกาะสีชัง', descriptionEn: 'A seaside stay on Ko Sichang.',
+  }, NOW);
+  updateFacilities(db, hostId, propertyId, {
+    checkInFrom: '14:00', checkInUntil: '23:00', checkOutUntil: '12:00', staffLanguages: 'ไทย',
+    photoUrl: 'https://example.com/p.webp', photoCategory: 'exterior', photoAlt: 'ด้านนอก',
+  }, NOW);
+  const rooms = 4;
+  const roomTypeId = addRoomType(db, hostId, propertyId, {
+    name: 'ห้องวิวทะเล', internalName: 'SEA', externalCode: 'R01', totalRooms: rooms,
+    minRateTHB: 1200, maxRateTHB: 3000, maxAdults: 2, maxChildren: 1, freeChildren: 1,
+    maxExtraBeds: 1, sizeSqm: 28, bathrooms: 1, bedType: 'Double', bedCount: 1, amenity_wifi: '1',
+    photoUrl: 'https://example.com/r.webp', photoCategory: 'wide', photoAlt: 'ห้องพัก',
+  }, NOW);
+  confirmRoomCount(db, hostId, propertyId, roomTypeId, rooms, NOW);
+  priced(hostId, propertyId, roomTypeId);
+  savePolicies(db, hostId, propertyId, {
+    cancellation: 'ยกเลิกฟรี 7 วัน', payment: 'ชำระที่ที่พัก', children: 'เด็กต่ำกว่า 6 ปีพักฟรี',
+    extraBed: 'เตียงเสริม 500 บาท', pets: 'ไม่รับสัตว์เลี้ยง', smoking: 'ห้ามสูบบุหรี่',
+    deposit: 'มัดจำ 1,000 บาท',
+  }, NOW);
+  return roomTypeId;
 }
 
 /* ---------------------------------------------------------------- bookings */
@@ -296,5 +336,57 @@ describe('the property settings section', () => {
     const { user } = openedStay();
     assert.throws(() => saveStayPolicies(db, user, { cancellation: 'ยกเลิกฟรี 7 วัน' }, NOW));
     assert.equal(staySettings(db, user, NOW).policies, null, 'and nothing was written');
+  });
+});
+
+describe('the property says for itself whether it takes bookings', () => {
+  /*
+    The rules themselves are covered in accommodation-opening.test.ts, and
+    the web console has had its own door to them for a while. These cover the
+    door an operator on a phone can reach, which is where the extranet now
+    lives - and in particular that it refuses exactly what the console's
+    refuses, rather than being a quieter way in.
+  */
+  const PROMISES = { checksDaily: '1', paidAtDesk: '1', roomsAreReal: '1' };
+
+  test('an unpublished property cannot be opened, however the form is filled', () => {
+    const { user } = openedStay();
+    assert.throws(
+      () => setStayTakesBookings(db, user, { open: true, ...PROMISES }, NOW),
+      /Publish the property before taking bookings/,
+    );
+  });
+
+  test('a published one needs all three promises', () => {
+    const { user, hostId, propertyId } = openedStay();
+    readyToPublish(hostId, propertyId);
+    publishProperty(db, hostId, propertyId, NOW);
+    assert.throws(
+      () => setStayTakesBookings(db, user, { open: true, checksDaily: '1', paidAtDesk: '1' }, NOW),
+      /Confirm all three points/,
+    );
+    assert.equal(propertyTakesBookings(db, propertyId), false);
+  });
+
+  test('with all three, the property is open', () => {
+    const { user, hostId, propertyId } = openedStay();
+    readyToPublish(hostId, propertyId);
+    publishProperty(db, hostId, propertyId, NOW);
+    setStayTakesBookings(db, user, { open: true, ...PROMISES }, NOW);
+    assert.equal(propertyTakesBookings(db, propertyId), true);
+  });
+
+  test('and closing it again stops new bookings', () => {
+    const { user, hostId, propertyId } = openedStay();
+    readyToPublish(hostId, propertyId);
+    publishProperty(db, hostId, propertyId, NOW);
+    setStayTakesBookings(db, user, { open: true, ...PROMISES }, NOW);
+    setStayTakesBookings(db, user, { open: false }, NOW);
+    assert.equal(propertyTakesBookings(db, propertyId), false);
+  });
+
+  test('somebody with no property of their own is told to open one first', () => {
+    const user = account('u-no-stay', 'operator');
+    assert.throws(() => setStayTakesBookings(db, user, { open: true, ...PROMISES }, NOW), StayDeskRefused);
   });
 });

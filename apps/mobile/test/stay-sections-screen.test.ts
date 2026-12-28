@@ -344,6 +344,7 @@ describe('the settings section', () => {
     policies: null,
     blockers: ['policies', 'rate_plan'],
     published: false,
+    takesBookings: false,
     info: {
       name: 'บ้านสวนสีชัง', description: '', province: 'ชลบุรี',
       propertyType: 'resort', photoCount: 2,
@@ -399,6 +400,69 @@ describe('the settings section', () => {
       },
     });
     assert.match(ui.text(), /ยกเลิกฟรี 7 วัน/);
+    ui.unmount();
+  });
+});
+
+/*
+  PUBLISHED IS NOT THE SAME AS TAKING BOOKINGS, and the screen's job is to
+  keep those two apart. Published means a traveller can find the rooms and
+  ask about them; taking bookings means somebody here will be at the desk
+  when one arrives. An operator who reads the first as the second has
+  promised a stranger a room without knowing it.
+*/
+describe('the switch that opens the rooms to app bookings', () => {
+  const SHUT = {
+    policies: null,
+    blockers: [],
+    published: true,
+    takesBookings: false,
+    info: {
+      name: 'บ้านสวนสีชัง', description: '', province: 'ชลบุรี',
+      propertyType: 'resort', photoCount: 2,
+    },
+  };
+
+  test('a published property that is not taking bookings says exactly that', async () => {
+    const ui = await openSection(/ตั้งค่าที่พัก/, { '/stay/settings': SHUT });
+    const text = ui.text();
+
+    assert.match(text, /เผยแพร่แล้ว/, 'it is published');
+    assert.match(text, /ยังไม่รับจอง/, 'and still not taking bookings');
+    assert.match(text, /สอบถามได้ แต่ยังกดจองไม่ได้/);
+    ui.unmount();
+  });
+
+  test('all three promises are on screen, each one in full', async () => {
+    const ui = await openSection(/ตั้งค่าที่พัก/, { '/stay/settings': SHUT });
+    const text = ui.text();
+
+    assert.match(text, /เปิดดูการจองใหม่ทุกวัน/);
+    assert.match(text, /ชำระเงินที่ที่พัก/);
+    assert.match(text, /ตรงกับที่ขายจริง/);
+    ui.unmount();
+  });
+
+  test('an UNPUBLISHED property is told to publish first, and gets no promises to tick', async () => {
+    const ui = await openSection(/ตั้งค่าที่พัก/, {
+      '/stay/settings': { ...SHUT, published: false, blockers: ['policies'] },
+    });
+    const text = ui.text();
+
+    assert.match(text, /เผยแพร่ที่พักก่อน/);
+    assert.doesNotMatch(text, /เปิดดูการจองใหม่ทุกวัน/, 'nothing to promise yet');
+    ui.unmount();
+  });
+
+  test('a property already taking bookings is offered the way back out', async () => {
+    const ui = await openSection(/ตั้งค่าที่พัก/, {
+      '/stay/settings': { ...SHUT, takesBookings: true },
+    });
+    const text = ui.text();
+
+    assert.match(text, /เปิดรับจอง/);
+    assert.match(text, /หยุดรับจอง/, 'closing again is one press away');
+    assert.doesNotMatch(text, /ยังกดจองไม่ได้/);
     ui.unmount();
   });
 });

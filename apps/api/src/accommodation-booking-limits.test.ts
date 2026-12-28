@@ -12,7 +12,7 @@ import { beforeEach, describe, test } from 'node:test';
 import { FIXTURE_NOW as NOW, hotelFixture, type HotelFixture } from './accommodation-fixture.ts';
 import {
   MAX_HOLDS_PER_HOUR, MAX_ROOMS_PER_BOOKING, MAX_UPCOMING_BOOKINGS, STALE_HOLD_DAYS,
-  purgeStaleHolds, stayBookingIsOpen,
+  purgeStaleHolds, bookingConfigProblems, stayBookingIsOpen,
 } from './accommodation-booking-policy.ts';
 import {
   HOLD_MINUTES, InvalidBooking, cancelTravellerBooking, holdStay, openHolds, quoteStay, settlePayment,
@@ -211,5 +211,44 @@ describe('what an unfinished booking leaves behind', () => {
     const mine = travellerBookings(hotel.db, 'ben')[0]!;
     assert.equal(mine.reservationId, kept.reservationId);
     assert.ok(mine.payment, 'how it was paid is still known');
+  });
+});
+
+describe('what a deployment is told about its own booking settings', () => {
+  /*
+    These two settings disagree quietly, and in opposite directions, and both
+    disagreements only become visible at the moment a guest tries to pay. The
+    check runs at startup (server-node.ts) so the console says it first.
+  */
+  test('a closed deployment has nothing to warn about', () => {
+    assert.deepEqual(bookingConfigProblems({}), []);
+    assert.deepEqual(bookingConfigProblems({ CHIVAGO_DEMO_PAYMENTS: '1', NODE_ENV: 'production' }), []);
+  });
+
+  test('booking open with demo payments IN PRODUCTION is the dangerous one', () => {
+    const problems = bookingConfigProblems({
+      CHIVAGO_STAY_BOOKING: '1', CHIVAGO_DEMO_PAYMENTS: '1', NODE_ENV: 'production',
+    });
+    assert.equal(problems.length, 1);
+    assert.match(problems[0]!, /production/);
+    assert.match(problems[0]!, /pretend/, 'it must say what actually happens to the money');
+  });
+
+  test('CHIVAGO_ENV counts as production too, not only NODE_ENV', () => {
+    const problems = bookingConfigProblems({ CHIVAGO_STAY_BOOKING: '1', CHIVAGO_ENV: 'production' });
+    assert.match(problems[0]!, /production/);
+  });
+
+  test('a pilot is told its payments are pretend, without being called broken', () => {
+    const problems = bookingConfigProblems({ CHIVAGO_STAY_BOOKING: '1' });
+    assert.equal(problems.length, 1);
+    assert.match(problems[0]!, /DEMO/);
+    assert.doesNotMatch(problems[0]!, /production/);
+  });
+
+  test('demo off with no provider is reported as a dead end, not a danger', () => {
+    const problems = bookingConfigProblems({ CHIVAGO_STAY_BOOKING: '1', CHIVAGO_DEMO_PAYMENTS: '0' });
+    assert.equal(problems.length, 1);
+    assert.match(problems[0]!, /pay-at-property/);
   });
 });

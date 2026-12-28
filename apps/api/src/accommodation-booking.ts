@@ -385,6 +385,35 @@ const assertMethodIsOffered = (method: string): void => {
 };
 
 /**
+ * WHO IS ALLOWED TO SAY A PAYMENT LANDED.
+ *
+ * Not the person who owes it. `cash_on_arrival` is the one method a traveller
+ * may settle from their own session, and the reason is that it claims NOTHING
+ * about money: the row is worth zero, the balance stays owing on the
+ * reservation, and the desk is the one that will be handed the cash. The
+ * worst a forged one does is reserve a room the guest then has to pay for in
+ * person - which is exactly what it says on the screen.
+ *
+ * Every other method claims money arrived. In a built-out deployment that
+ * claim comes from the provider, over a signed webhook, and never from the
+ * device that owes the money. There is no provider here yet, so the claim
+ * comes from the team's own door instead (`x-host-secret`, see server.ts) -
+ * which is not a payment rail and is not pretending to be one. It is the
+ * seam the webhook will be wired into, kept out of the traveller's reach from
+ * the first day so that wiring it is a change of caller and not a change of
+ * trust model.
+ *
+ * Before this, the app posted {outcome:'paid'} to settle its own online
+ * payment and got a confirmed booking back. Anybody who could reach the
+ * endpoint could book a room and have the hotel's own desk screens report it
+ * as paid for.
+ */
+export const settledByTraveller = (method: string): boolean => method === 'cash_on_arrival';
+
+/** What a traveller is told when they try to settle money they have not handed over. */
+export const NOT_YOURS_TO_SETTLE = 'This payment is confirmed by the payment provider, not by the app.';
+
+/**
  * Begin paying for a hold.
  *
  * `cash_on_arrival` records an amount of zero because nothing is collected
@@ -463,6 +492,15 @@ type Settlement = { booking: BookingView } | { refused: InvalidBooking };
 
 const refuse = (message: string, code: string): Settlement => ({ refused: new InvalidBooking(message, code) });
 
+/**
+ * Who is saying the money arrived. See `settledByTraveller`.
+ *
+ * It defaults to 'provider' because every caller inside this file and in the
+ * tests is standing in for one; the single place it must be 'traveller' is
+ * the route a device reaches, and that route names it.
+ */
+export type Settler = 'traveller' | 'provider';
+
 /** The reservation itself, and the payment and hold that now point at it. */
 const writeBooking = (db: DB, hold: HoldRow, paymentId: string, now: Date): BookingView => {
   const reservationId = randomUUID();
@@ -485,6 +523,7 @@ const writeBooking = (db: DB, hold: HoldRow, paymentId: string, now: Date): Book
 
 const settleWithin = (
   db: DB, userId: string, paymentId: string, outcome: 'paid' | 'failed', now: Date,
+  by: Settler = 'provider',
 ): Settlement => {
   const payment = row<PaymentRow>(db.prepare(`SELECT p.* FROM accommodation_payments p
     JOIN accommodation_booking_holds h ON h.id=p.hold_id
@@ -501,6 +540,19 @@ const settleWithin = (
   const closed = whyClosed(db, hold);
   if (closed) return { refused: closed };
   if (payment.status !== 'pending') return refuse('That payment is closed. Start a new one.', 'PAYMENT_CLOSED');
+
+  /*
+    Checked AFTER the hold and the payment are known to be real and open, so
+    a traveller poking at the endpoint learns nothing from the order of the
+    refusals, and BEFORE anything is written.
+
+    Giving up on a payment is theirs to do whatever the method: walking away
+    from a card form is not a claim that money moved, and refusing it would
+    strand the hold until it timed out.
+  */
+  if (outcome === 'paid' && by === 'traveller' && !settledByTraveller(payment.method)) {
+    return refuse(NOT_YOURS_TO_SETTLE, 'PAYMENT_NOT_CONFIRMED_HERE');
+  }
 
   if (outcome === 'failed') {
     failPayment(db, payment.id, 'Declined in demo flow.');
@@ -545,8 +597,9 @@ const settleWithin = (
  */
 export function settlePayment(
   db: DB, userId: string, paymentId: string, outcome: 'paid' | 'failed' = 'paid', now = new Date(),
+  by: Settler = 'provider',
 ): BookingView {
-  const settled = transact(db, () => settleWithin(db, userId, paymentId, outcome, now));
+  const settled = transact(db, () => settleWithin(db, userId, paymentId, outcome, now, by));
   if ('refused' in settled) throw settled.refused;
   return settled.booking;
 }
