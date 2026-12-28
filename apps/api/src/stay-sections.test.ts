@@ -349,7 +349,7 @@ describe('the property says for itself whether it takes bookings', () => {
   */
   const PROMISES = { checksDaily: '1', paidAtDesk: '1', roomsAreReal: '1' };
 
-  test('an unpublished property cannot be opened, however the form is filled', () => {
+  test('an unpublished property still cannot be opened', () => {
     const { user } = openedStay();
     assert.throws(
       () => setStayTakesBookings(db, user, { open: true, ...PROMISES }, NOW),
@@ -357,22 +357,21 @@ describe('the property says for itself whether it takes bookings', () => {
     );
   });
 
-  test('a published one needs all three promises', () => {
-    const { user, hostId, propertyId } = openedStay();
+  test('publishing opens it, with nothing else to press', () => {
+    const { hostId, propertyId } = openedStay();
+    assert.equal(propertyTakesBookings(db, propertyId), false, 'a draft sells nothing');
     readyToPublish(hostId, propertyId);
     publishProperty(db, hostId, propertyId, NOW);
-    assert.throws(
-      () => setStayTakesBookings(db, user, { open: true, checksDaily: '1', paidAtDesk: '1' }, NOW),
-      /Confirm all three points/,
-    );
-    assert.equal(propertyTakesBookings(db, propertyId), false);
+    assert.equal(propertyTakesBookings(db, propertyId), true);
   });
 
-  test('with all three, the property is open', () => {
+  test('re-opening after a stop needs no promises either', () => {
     const { user, hostId, propertyId } = openedStay();
     readyToPublish(hostId, propertyId);
     publishProperty(db, hostId, propertyId, NOW);
-    setStayTakesBookings(db, user, { open: true, ...PROMISES }, NOW);
+    setStayTakesBookings(db, user, { open: false }, NOW);
+    assert.equal(propertyTakesBookings(db, propertyId), false);
+    setStayTakesBookings(db, user, { open: true }, NOW);
     assert.equal(propertyTakesBookings(db, propertyId), true);
   });
 

@@ -19,19 +19,26 @@ import { InvalidAccommodation, propertyOf } from './accommodation-service.ts';
 export const BOOKING_PROMISES = ['checksDaily', 'paidAtDesk', 'roomsAreReal'] as const;
 export type BookingPromise = (typeof BOOKING_PROMISES)[number];
 
+/**
+ * Start selling again after a stop. NOT a ceremony any more.
+ *
+ * `confirmed` is still taken, and still ignored unless the caller sends the
+ * promises - the web console's form sends them, and a form that asks a
+ * question should not have its answer thrown away. What changed is that a
+ * caller who sends nothing is no longer refused: a published property is
+ * open by default (accommodation-booking-policy.ts), so re-opening one that
+ * was closed is the same press as closing it, not a different screen.
+ */
 export function startTakingBookings(
-  db: DB, operatorId: string, propertyId: string, confirmed: Record<string, unknown>, now = new Date(),
+  db: DB, operatorId: string, propertyId: string, confirmed: Record<string, unknown> = {}, now = new Date(),
 ): void {
   const property = propertyOf(db, operatorId, propertyId);
-  if (property.takesBookingsSince) return;
   if (property.status !== 'published') {
     throw new InvalidAccommodation('Publish the property before taking bookings.');
   }
-  if (!BOOKING_PROMISES.every((promise) => confirmed[promise] === '1')) {
-    throw new InvalidAccommodation('Confirm all three points before taking bookings.');
-  }
-  db.prepare('UPDATE accommodation_properties SET takes_bookings_since=? WHERE id=? AND operator_id=?')
-    .run(now.toISOString(), propertyId, operatorId);
+  db.prepare(`UPDATE accommodation_properties
+    SET bookings_closed_at=NULL, takes_bookings_since=COALESCE(takes_bookings_since,?)
+    WHERE id=? AND operator_id=?`).run(now.toISOString(), propertyId, operatorId);
 }
 
 /** The operator's own stop. Unpublishing does the same: see closeToBookings. */

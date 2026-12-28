@@ -108,6 +108,7 @@ interface PropertyRow {
   phone: string; email: string; website: string; check_in_from: string; check_in_until: string;
   check_out_until: string; staff_languages: string; created_at: string; updated_at: string; published_at: string | null;
   takes_bookings_since: string | null;
+  bookings_closed_at: string | null;
   operator_name: string;
   photo_count: number; room_count: number; rate_count: number; inventory_count: number;
 }
@@ -145,6 +146,7 @@ function toProperty(db: DB, r: PropertyRow): AccommodationProperty {
     photoCount: r.photo_count, roomTypeCount: r.room_count, ratePlanCount: r.rate_count,
     inventoryDayCount: r.inventory_count, createdAt: r.created_at, updatedAt: r.updated_at,
     publishedAt: r.published_at, takesBookingsSince: r.takes_bookings_since,
+    takesBookings: r.status === 'published' && r.bookings_closed_at === null,
   };
 }
 
@@ -678,7 +680,18 @@ export function publishProperty(db:DB,operatorId:string,propertyId:string,now=ne
     if(p.listingId) db.prepare(`UPDATE listings SET title_en=?,title_th=?,where_label=?,from_thb=?,active=1 WHERE id=? AND operator_id=?`).run(p.nameEn,p.nameTh,where,from,listingId,operatorId);
     else db.prepare(`INSERT INTO listings (id,operator_id,kind,title_en,title_th,where_label,from_thb,licence_no,active,created_at)
       VALUES (?,?, 'stay', ?,?,?,?,NULL,1,?)`).run(listingId,operatorId,p.nameEn,p.nameTh,where,from,at);
-    db.prepare(`UPDATE accommodation_properties SET listing_id=?,status='published',published_at=COALESCE(published_at,?),updated_at=? WHERE id=? AND operator_id=?`).run(listingId,at,at,propertyId,operatorId);
+    /*
+      PUBLISHING IS WHAT OPENS THE ROOMS, so it clears any earlier stop:
+      `bookings_closed_at` back to null, and `takes_bookings_since` set the
+      first time as the record of when this property first became sellable.
+
+      That means an operator who stopped selling, then edited the listing and
+      published again, is selling again. Said plainly because it is a real
+      consequence - but a listing is published to be booked, and the
+      alternative is the trap this replaced: a property out there with prices
+      and no way to book it, and nothing on the operator's screen saying why.
+    */
+    db.prepare(`UPDATE accommodation_properties SET listing_id=?,status='published',published_at=COALESCE(published_at,?),takes_bookings_since=COALESCE(takes_bookings_since,?),bookings_closed_at=NULL,updated_at=? WHERE id=? AND operator_id=?`).run(listingId,at,at,at,propertyId,operatorId);
   }); return propertyOf(db,operatorId,propertyId);
 }
 

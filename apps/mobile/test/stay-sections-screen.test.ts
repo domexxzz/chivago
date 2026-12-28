@@ -423,34 +423,33 @@ describe('the switch that opens the rooms to app bookings', () => {
     },
   };
 
-  test('a published property that is not taking bookings says exactly that', async () => {
+  test('a published property that was STOPPED says so, and offers one press back', async () => {
     const ui = await openSection(/ตั้งค่าที่พัก/, { '/stay/settings': SHUT });
     const text = ui.text();
 
     assert.match(text, /เผยแพร่แล้ว/, 'it is published');
-    assert.match(text, /ยังไม่รับจอง/, 'and still not taking bookings');
-    assert.match(text, /สอบถามได้ แต่ยังกดจองไม่ได้/);
+    assert.match(text, /ยังไม่รับจอง/);
+    assert.match(text, /คุณหยุดรับจองไว้/, 'it was a decision, not something left undone');
+    assert.match(text, /ยังสอบถามได้/);
     ui.unmount();
   });
 
-  test('all three promises are on screen, each one in full', async () => {
+  test('there is nothing to tick anywhere on the screen', async () => {
     const ui = await openSection(/ตั้งค่าที่พัก/, { '/stay/settings': SHUT });
     const text = ui.text();
 
-    assert.match(text, /เปิดดูการจองใหม่ทุกวัน/);
-    assert.match(text, /ชำระเงินที่ที่พัก/);
-    assert.match(text, /ตรงกับที่ขายจริง/);
+    assert.doesNotMatch(text, /เปิดดูการจองใหม่ทุกวัน/);
+    assert.doesNotMatch(text, /ตรงกับที่ขายจริง/);
     ui.unmount();
   });
 
-  test('an UNPUBLISHED property is told to publish first, and gets no promises to tick', async () => {
+  test('an UNPUBLISHED property is told publishing is what opens the rooms', async () => {
     const ui = await openSection(/ตั้งค่าที่พัก/, {
       '/stay/settings': { ...SHUT, published: false, blockers: ['policies'] },
     });
     const text = ui.text();
 
-    assert.match(text, /เผยแพร่ที่พักก่อน/);
-    assert.doesNotMatch(text, /เปิดดูการจองใหม่ทุกวัน/, 'nothing to promise yet');
+    assert.match(text, /เผยแพร่ที่พักก่อน แล้วห้องจะเปิดให้จองทันที/);
     ui.unmount();
   });
 

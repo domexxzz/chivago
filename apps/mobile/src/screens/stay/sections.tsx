@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { TextInput, View } from 'react-native';
 import {
   BedDouble, CalendarDays, MessageSquare, Settings, Wallet,
 } from 'lucide-react-native';
@@ -102,15 +102,20 @@ const copy = {
     th: 'ผู้เข้าพักจองห้องที่นี่ได้แล้ว อย่าลืมเปิดดูการจองใหม่ทุกวัน',
     zh: '旅客现在可以在此预订房间。请每天查看新预订。',
   },
+  bookingStoppedNote: {
+    en: 'You stopped taking bookings. The rooms are still listed and guests can still ask.',
+    th: 'คุณหยุดรับจองไว้ ห้องยังแสดงอยู่และผู้เข้าพักยังสอบถามได้',
+    zh: '您已停止接受预订。房间仍在展示，客人仍可咨询。',
+  },
   bookingShutNote: {
     en: 'Travellers can see your rooms and ask questions, but cannot book one yet.',
     th: 'ผู้เข้าพักเห็นห้องและสอบถามได้ แต่ยังกดจองไม่ได้',
     zh: '旅客可以查看房间并咨询，但还不能预订。',
   },
   publishFirst: {
-    en: 'Publish the property first, then you can open bookings.',
-    th: 'เผยแพร่ที่พักก่อน แล้วจึงเปิดรับจองได้',
-    zh: '请先发布住宿，然后才能开启预订。',
+    en: 'Publish the property, and the rooms open for booking straight away.',
+    th: 'เผยแพร่ที่พักก่อน แล้วห้องจะเปิดให้จองทันที',
+    zh: '发布住宿后，房间即可立即接受预订。',
   },
   startBookings: { en: 'Start taking bookings', th: 'เปิดรับจอง', zh: '开始接受预订' },
   stopBookings: { en: 'Stop taking bookings', th: 'หยุดรับจอง', zh: '停止接受预订' },
@@ -521,48 +526,12 @@ const POLICY_FIELDS = [
   { key: 'deposit', label: { en: 'Deposit', th: 'เงินมัดจำ', zh: '押金' } },
 ] as const;
 
-/**
- * What an operator promises when they open their rooms to app bookings.
- *
- * Each one is a way a guest ends up at a desk with no room: nobody saw the
- * booking, everybody thought it was already paid for, or the room had been
- * sold somewhere else that morning. The server refuses unless all three are
- * sent (accommodation-opening.ts), so this list and that one must agree.
- */
-const BOOKING_PROMISES = [
-  {
-    key: 'checksDaily',
-    label: {
-      en: 'Somebody here checks new bookings every day.',
-      th: 'มีคนที่นี่เปิดดูการจองใหม่ทุกวัน',
-      zh: '每天都有人查看新预订。',
-    },
-  },
-  {
-    key: 'paidAtDesk',
-    label: {
-      en: 'Guests pay at the property. Nothing is collected online.',
-      th: 'ผู้เข้าพักชำระเงินที่ที่พัก ไม่มีการเก็บเงินผ่านแอพ',
-      zh: '客人在住宿处付款，应用内不收款。',
-    },
-  },
-  {
-    key: 'roomsAreReal',
-    label: {
-      en: 'The rooms and prices here match what we really sell.',
-      th: 'ห้องและราคาที่ลงไว้ตรงกับที่ขายจริง',
-      zh: '此处的房型和价格与实际销售一致。',
-    },
-  },
-] as const;
-
 export function SettingsSection() {
   const data = useAsync(() => api.staySettings(), []);
   const [draft, setDraft] = React.useState<Record<string, string> | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [problem, setProblem] = React.useState<string | null>(null);
   const [saved, setSaved] = React.useState(false);
-  const [promises, setPromises] = React.useState<Record<string, boolean>>({});
 
   const view = data.data;
   /*
@@ -589,18 +558,16 @@ export function SettingsSection() {
   };
 
   /*
-    The promises are sent as the operator ticked them and are NOT remembered
-    between openings: closing and re-opening asks again, because what is
-    being promised is about today's desk, not about a box ticked last month.
+    One press each way. The server treats a published property as open
+    unless it has been stopped, so re-opening is the same shape as stopping
+    and neither asks for anything extra.
   */
   const setBookings = async (open: boolean) => {
     setBusy(true);
     setProblem(null);
-    const result = await api.setStayTakesBookings(open
-      ? { open: true, ...Object.fromEntries(BOOKING_PROMISES.map((p) => [p.key, '1'])) }
-      : { open: false });
+    const result = await api.setStayTakesBookings({ open });
     setBusy(false);
-    if (result.ok) { setPromises({}); data.reload(); return; }
+    if (result.ok) { data.reload(); return; }
     setProblem(result.error);
   };
 
@@ -640,13 +607,13 @@ export function SettingsSection() {
       </Panel>
 
       {/*
-        THE SWITCH THE DESK OWNS.
+        WHAT PUBLISHING MEANS, SAID OUT LOUD.
 
-        Published means a traveller can find the rooms and ask about them.
-        This means a traveller can BOOK one, and somebody here will be
-        standing at the desk when they arrive - which is why the three
-        promises are ticked by hand each time it is turned on, and why it is
-        a separate panel rather than a line in the one above.
+        Publishing is what opens the rooms to bookings now - there is no
+        second screen and nothing to tick. That makes this panel's job to
+        say what is already true rather than to ask for a decision, and to
+        keep the one press that stops the selling without taking the
+        listing down.
       */}
       <Panel title={t(copy.takeBookings)}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -660,46 +627,21 @@ export function SettingsSection() {
             <Note>{t(copy.bookingOpenNote)}</Note>
             <Button
               label={t(copy.stopBookings)}
+              variant="secondary"
               onPress={() => { void setBookings(false); }}
               disabled={busy}
             />
           </>
         ) : (
           <>
-            <Note>{t(copy.bookingShutNote)}</Note>
+            <Note>{view.published ? t(copy.bookingStoppedNote) : t(copy.publishFirst)}</Note>
             {view.published ? (
-              <View style={{ gap: 8 }}>
-                {BOOKING_PROMISES.map((promise) => (
-                  <Pressable
-                    key={promise.key}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: promises[promise.key] === true }}
-                    accessibilityLabel={t(promise.label)}
-                    onPress={() => setPromises({
-                      ...promises, [promise.key]: !promises[promise.key],
-                    })}
-                    style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}
-                  >
-                    <View style={{
-                      width: 18,
-                      height: 18,
-                      borderRadius: 5,
-                      borderWidth: 1.5,
-                      marginTop: 1,
-                      borderColor: promises[promise.key] ? color.brand : '#9FBDD2',
-                      backgroundColor: promises[promise.key] ? color.brand : '#fff',
-                    }}
-                    />
-                    <Body size={13}>{t(promise.label)}</Body>
-                  </Pressable>
-                ))}
-                <Button
-                  label={t(copy.startBookings)}
-                  onPress={() => { void setBookings(true); }}
-                  disabled={busy || !BOOKING_PROMISES.every((p) => promises[p.key] === true)}
-                />
-              </View>
-            ) : <Note>{t(copy.publishFirst)}</Note>}
+              <Button
+                label={t(copy.startBookings)}
+                onPress={() => { void setBookings(true); }}
+                disabled={busy}
+              />
+            ) : null}
           </>
         )}
         {problem ? <Label size={11} colour={color.coralDeep}>{problem}</Label> : null}

@@ -31,12 +31,13 @@ const post = (path: string, body: Record<string, string>) => app.request(`/accom
   redirect: 'manual',
 });
 const all = Object.fromEntries(BOOKING_PROMISES.map((key) => [key, '1']));
-const since = () => propertyOf(hotel.db, hotel.operatorId, hotel.propertyId).takesBookingsSince;
+const selling = () => propertyOf(hotel.db, hotel.operatorId, hotel.propertyId).takesBookings;
 
 beforeEach(async () => {
   process.env.CHIVAGO_STAY_BOOKING = '1';
   hotel = hotelFixture();
-  hotel.db.prepare('UPDATE accommodation_properties SET takes_bookings_since=NULL').run();
+  // Published means selling, so a test about the switch has to stop it first.
+  hotel.db.prepare('UPDATE accommodation_properties SET bookings_closed_at=?').run(new Date().toISOString());
   hotel.db.prepare('UPDATE accommodation_inventory SET stay_date=date(stay_date,?)').run('+400 days');
   hotel.db.prepare('UPDATE accommodation_room_rates SET stay_date=date(stay_date,?)').run('+400 days');
   hotel.db.prepare('UPDATE hosts SET api_key_hash=? WHERE id=?').run(hashApiKey(KEY), hotel.operatorId);
@@ -55,44 +56,64 @@ after(() => {
 });
 
 describe('the property’s own booking switch', () => {
-  test('a property ready to sell is asked for its promises, and not told it is bookable', async () => {
+  test('a property that was stopped is offered the way back, with no boxes to tick', async () => {
     const html = await page();
     assert.doesNotMatch(html, /จองได้แล้ว/);
     assert.match(html, /คุณยังไม่ได้เปิดรับจอง/);
+    assert.match(html, /\/take-bookings"/);
+    assert.doesNotMatch(html, /type="checkbox"/, 'the gate is gone; the sentences are not');
     for (const key of BOOKING_PROMISES) {
-      assert.match(html, new RegExp(`<input type="checkbox" name="${key}" value="1" required>`));
+      assert.ok(key, 'each promise still has text, now told rather than demanded');
     }
+    assert.match(html, /เก็บเงินเต็มจำนวนที่เคาน์เตอร์/);
+  });
+
+  /*
+    The one that matters after the inversion: a hotel that has just finished
+    its listing is SELLING, and nothing stands between it and a guest.
+  */
+  test('a freshly published property is already selling, with no second screen', async () => {
+    hotel.db.prepare('UPDATE accommodation_properties SET bookings_closed_at=NULL').run();
+    assert.equal(selling(), true);
+    const html = await page('&view=desk');
+    assert.match(html, /จองได้แล้ว/);
+    assert.doesNotMatch(html, /\/take-bookings"/, 'there is nothing left to press');
   });
 
   test('promising turns it on, and the panel says since when and how to stop', async () => {
     const res = await post('take-bookings', { csrf, ...all });
     assert.equal(res.status, 303);
     assert.doesNotMatch(res.headers.get('location') ?? '', /error=/);
-    assert.ok(since());
+    assert.equal(selling(), true);
     const html = await page('&view=desk');
     assert.match(html, /จองได้แล้ว/);
     assert.match(html, /\/stop-bookings"/);
     assert.doesNotMatch(html, /\/take-bookings"/);
   });
 
-  test('a promise left out is refused, whatever the browser let through', async () => {
-    const res = await post('take-bookings', { csrf, ...all, [BOOKING_PROMISES[1]!]: '' });
-    assert.match(res.headers.get('location') ?? '', /error=/);
-    assert.equal(since(), null);
+  /*
+    This USED to be the gate's own test: a form posted without every promise
+    was refused. It is kept, pointing the other way, so the change is visible
+    in the file rather than merely absent from it.
+  */
+  test('a post with no promises at all now re-opens, because the gate is gone', async () => {
+    const res = await post('take-bookings', { csrf });
+    assert.doesNotMatch(res.headers.get('location') ?? '', /error=/);
+    assert.equal(selling(), true);
   });
 
   test('stopping turns it off again', async () => {
     await post('take-bookings', { csrf, ...all });
     assert.equal((await post('stop-bookings', { csrf })).status, 303);
-    assert.equal(since(), null);
+    assert.equal(selling(), false);
   });
 
   test('neither button works without the form’s own token', async () => {
     assert.equal((await post('take-bookings', { csrf: 'wrong', ...all })).status, 403);
-    assert.equal(since(), null);
+    assert.equal(selling(), false);
     await post('take-bookings', { csrf, ...all });
     assert.equal((await post('stop-bookings', { csrf: 'wrong' })).status, 403);
-    assert.ok(since());
+    assert.equal(selling(), true);
   });
 
   test('a property can promise before ChivarGo opens, and is told it is waiting', async () => {

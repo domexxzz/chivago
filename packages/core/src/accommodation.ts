@@ -51,8 +51,13 @@ export interface AccommodationProperty {
   createdAt: string;
   updatedAt: string;
   publishedAt: string | null;
-  /** When the property said it takes bookings made in the app. Null: it has not. */
+  /** When this property first became sellable. A record, not the rule. */
   takesBookingsSince: string | null;
+  /**
+   * Whether travellers can book a room here now: published, and not turned
+   * off. THIS is the rule - see accommodation-booking-policy.ts.
+   */
+  takesBookings: boolean;
 }
 
 export interface AccommodationRoomType {

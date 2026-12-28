@@ -4708,6 +4708,26 @@ export function migrate(db: DB): string[] {
   }
 
   /*
+    WHEN THE PROPERTY TURNED BOOKINGS OFF, which is now the only thing worth
+    recording, because taking them is what publishing means.
+
+    `takes_bookings_since` above was an opt-IN: a property finished its
+    listing, went out to travellers, and then sat there not taking bookings
+    until somebody made three promises on a second screen. In practice that
+    second screen was where every property stopped, and an operator who had
+    just filled in rooms, rates, nights, photos and policies had no idea they
+    were not open. So the rule is inverted: published and not closed means
+    open, and this column is how a property that wants to stay listed while
+    it stops selling says so.
+
+    Null for everything that exists, which is what the inversion intends:
+    anything already published starts open.
+  */
+  if (addColumn(db, 'accommodation_properties', 'bookings_closed_at', 'TEXT')) {
+    applied.push('accommodation_properties.bookings_closed_at');
+  }
+
+  /*
     A CLIP CAN BE REPORTED FOR SOMEBODY ELSE'S SONG OR FILM IN IT.
 
     Since clips can be filmed to other clips' sounds, a song somebody played

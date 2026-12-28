@@ -83,12 +83,30 @@ export function bookingConfigProblems(env: Env = process.env): string[] {
 }
 
 /**
- * Whether this property has said, for itself, that it takes bookings made in
- * the app (accommodation-opening.ts). ChivarGo's switch above is not enough:
- * the person at the desk is the one who has to expect the guest.
+ * Whether this property takes bookings made in the app: PUBLISHED, AND NOT
+ * TURNED OFF.
+ *
+ * It used to be an opt-in on a screen of its own, with three promises to
+ * tick, and that is where every property stopped. An operator who had
+ * already filled in rooms, rates, nights, photos and policies, and pressed
+ * publish, was still not open, and nothing on their screen said so - the
+ * rooms were out there with prices and no way to book them.
+ *
+ * So publishing is the decision now. It is not a weak one: `publishProblems`
+ * refuses until the property has a description, an address, a photograph,
+ * room types with their counts confirmed, a photograph of each, a rate plan
+ * with prices, nights open for sale, and all seven policies written. A
+ * listing that passes that is a hotel that means to sell rooms.
+ *
+ * What is lost, said plainly: nobody is asked, in those words, whether
+ * somebody will be at the desk to read the booking. That question moves to
+ * the screen that shows what publishing will do.
+ *
+ * Turning it off keeps the listing up and stops the selling, which is the
+ * state a hotel wants when it is full or short-staffed.
  */
 export const propertyTakesBookings = (db: DB, propertyId: string): boolean => row(db.prepare(
-  'SELECT 1 FROM accommodation_properties WHERE id=? AND takes_bookings_since IS NOT NULL',
+  "SELECT 1 FROM accommodation_properties WHERE id=? AND status='published' AND bookings_closed_at IS NULL",
 ).get(propertyId)) !== undefined;
 
 /**
@@ -98,7 +116,8 @@ export const propertyTakesBookings = (db: DB, propertyId: string): boolean => ro
  */
 export function closeToBookings(db: DB, propertyId: string, now: Date): void {
   transact(db, () => {
-    db.prepare('UPDATE accommodation_properties SET takes_bookings_since=NULL WHERE id=?').run(propertyId);
+    db.prepare('UPDATE accommodation_properties SET bookings_closed_at=? WHERE id=?')
+      .run(now.toISOString(), propertyId);
     db.prepare(`UPDATE accommodation_payments SET status='failed',failure_reason=?
       WHERE status='pending' AND hold_id IN
         (SELECT id FROM accommodation_booking_holds WHERE property_id=? AND status='pending')`)
