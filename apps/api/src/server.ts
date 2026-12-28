@@ -158,6 +158,7 @@ import {
   stayRecordPayment, stayRefund, stayReport, stayRoomChoices, stayUnassignRoom, stayUndoCheckIn,
   stayWalkIn,
 } from './stay-operations.ts';
+import { stayAddRoomType, stayEditRoomType, stayRemoveRoomType } from './stay-setup.ts';
 import {
   InvalidBooking, cancelTravellerBooking, holdStay, openHolds, quoteStay, settlePayment,
   startPayment, travellerBookings,
@@ -4400,6 +4401,14 @@ stayPost('/stay/no-show', (c, body) => stayNoShow(db, userId(c), body));
 stayGet('/stay/ledger', (c) => stayLedger(db, userId(c)));
 stayPost('/stay/walk-in', (c, body) => stayWalkIn(db, userId(c), body));
 stayPost('/stay/edit-booking', (c, body) => stayEditBooking(db, userId(c), body));
+
+/*
+  SETTING THE PLACE UP, from the same phone that runs it. See stay-setup.ts:
+  the rules are the web console's own, reached through a second door.
+*/
+stayPost('/stay/rooms/add', (c, body) => stayAddRoomType(db, userId(c), body));
+stayPost('/stay/rooms/edit', (c, body) => stayEditRoomType(db, userId(c), body));
+stayPost('/stay/rooms/remove', (c, body) => stayRemoveRoomType(db, userId(c), body));
 
 stayGet('/stay/board', (c) => stayBoard(db, userId(c), c.req.query('date')));
 stayPost('/stay/housekeeping', (c, body) => stayHousekeeping(db, userId(c), body));

@@ -52,6 +52,18 @@ const copy = {
   // rooms
   rooms: { en: 'Room types', th: 'ประเภทห้องพัก', zh: '房型' },
   noRooms: { en: 'No room types yet', th: 'ยังไม่มีประเภทห้อง', zh: '尚无房型' },
+  addRoom: { en: 'Add a room type', th: 'เพิ่มประเภทห้อง', zh: '新增房型' },
+  editRoom: { en: 'Edit', th: 'แก้ไข', zh: '编辑' },
+  removeRoom: { en: 'Remove this room type', th: 'ลบประเภทห้องนี้', zh: '删除此房型' },
+  roomName: { en: 'Room type name', th: 'ชื่อประเภทห้อง', zh: '房型名称' },
+  bedTypeWord: { en: 'Bed', th: 'ประเภทเตียง', zh: '床型' },
+  howManyRooms: { en: 'Rooms', th: 'จำนวนห้อง', zh: '房间数' },
+  howManyPeople: { en: 'Guests', th: 'รับได้กี่คน', zh: '可住人数' },
+  nightlyPrice: { en: 'Price per night (THB)', th: 'ราคาต่อคืน (บาท)', zh: '每晚价格（泰铢）' },
+  noPriceYet: { en: 'no price yet', th: 'ยังไม่ตั้งราคา', zh: '尚未定价' },
+  bahtPerNight: { en: 'THB/night', th: 'บาท/คืน', zh: '泰铢/晚' },
+  save: { en: 'Save', th: 'บันทึก', zh: '保存' },
+  cancel: { en: 'Cancel', th: 'ยกเลิก', zh: '取消' },
   onSale: { en: 'On sale', th: 'เปิดขายแล้ว', zh: '在售' },
   needsRate: { en: 'Needs a price', th: 'ยังไม่มีราคา', zh: '缺少价格' },
   needsNights: { en: 'No nights open', th: 'ยังไม่เปิดคืนไหน', zh: '未开放日期' },
@@ -228,8 +240,123 @@ function roomGate(line: StayRoomFull): string | null {
   return null;
 }
 
+/*
+  THE ROOM TYPE FORM.
+
+  Five fields, and they are the five an owner can answer from memory while
+  standing in the room: what it is called, what the bed is, how many of them
+  there are, how many people fit, what a night costs. The web console asks
+  for about thirty, which is the right number for somebody at a desk with
+  the brochure open and the wrong number for somebody on a phone who just
+  wants the room listed.
+
+  Everything it does not ask is filled in server-side with the values the
+  console's own inputs start at - see stay-setup.ts. So this is a SHORTER
+  form onto the same room type, not a lesser kind of room type: the console
+  opens it afterwards and finds a normal room with the rest left at its
+  defaults, ready to be filled in.
+
+  It is also the editor. The same five fields, with the current values in
+  them, is what "แก้ไข" opens - one form to build and to maintain, so the
+  two cannot drift apart.
+*/
+type RoomForm = { name: string; bedType: string; totalRooms: string; maxAdults: string; minRateTHB: string };
+
+const EMPTY_ROOM_FORM: RoomForm = { name: '', bedType: '', totalRooms: '', maxAdults: '', minRateTHB: '' };
+
+const formFor = (line: StayRoomFull): RoomForm => ({
+  name: line.room.name,
+  bedType: line.room.bedType,
+  totalRooms: String(line.room.totalRooms),
+  maxAdults: String(line.room.maxAdults),
+  /* Never '' for a room that has a price: saving would wipe it. */
+  minRateTHB: line.room.minRateTHB === null ? '' : String(line.room.minRateTHB),
+});
+
+function RoomFields({ form, onChange }: { form: RoomForm; onChange: (next: RoomForm) => void }) {
+  const field = (
+    key: keyof RoomForm,
+    label: { en: string; th: string; zh: string },
+    numeric: boolean,
+  ) => (
+    <View style={{ flexGrow: 1, flexBasis: numeric ? 96 : 200, gap: 4 }}>
+      <Label size={10} colour="#5E7A92">{t(label)}</Label>
+      <TextInput
+        accessibilityLabel={t(label)}
+        value={form[key]}
+        onChangeText={(next) => onChange({ ...form, [key]: next })}
+        keyboardType={numeric ? 'number-pad' : 'default'}
+        style={{
+          minHeight: 44, paddingHorizontal: 12, borderRadius: radius.sm,
+          backgroundColor: '#fff', borderWidth: 1, borderColor: '#CFE3F1', color: '#123',
+        }}
+      />
+    </View>
+  );
+
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+      {field('name', copy.roomName, false)}
+      {field('bedType', copy.bedTypeWord, false)}
+      {field('totalRooms', copy.howManyRooms, true)}
+      {field('maxAdults', copy.howManyPeople, true)}
+      {field('minRateTHB', copy.nightlyPrice, true)}
+    </View>
+  );
+}
+
 export function RoomsSection() {
   const data = useAsync(() => api.stayRooms(), []);
+  /*
+    `editing` is a room type id, or '' for the add form, or null for neither.
+    One piece of state rather than two booleans, so the add form and an
+    editor can never both be open and disagree about what is being saved.
+  */
+  const [editing, setEditing] = React.useState<string | null>(null);
+  const [form, setForm] = React.useState<RoomForm>(EMPTY_ROOM_FORM);
+  const [saving, setSaving] = React.useState(false);
+  const [failed, setFailed] = React.useState<string | null>(null);
+
+  const open = (line: StayRoomFull | null) => {
+    setFailed(null);
+    setEditing(line ? line.room.id : '');
+    setForm(line ? formFor(line) : EMPTY_ROOM_FORM);
+  };
+
+  const save = async () => {
+    setSaving(true);
+    setFailed(null);
+    /*
+      The numbers go over as numbers, and a blank price goes over as null
+      rather than 0 - 0 is a free room, which is a different claim from "I
+      have not set a price yet". The server validates all of it again.
+    */
+    const draft = {
+      name: form.name.trim(),
+      bedType: form.bedType.trim(),
+      totalRooms: Number(form.totalRooms),
+      maxAdults: Number(form.maxAdults),
+      minRateTHB: form.minRateTHB.trim() === '' ? null : Number(form.minRateTHB),
+    };
+    const res = editing
+      ? await api.editStayRoomType({ ...draft, roomTypeId: editing })
+      : await api.addStayRoomType(draft);
+    setSaving(false);
+    if (!res.ok) { setFailed(res.error); return; }
+    setEditing(null);
+    data.reload();
+  };
+
+  const remove = async (roomTypeId: string) => {
+    setSaving(true);
+    setFailed(null);
+    const res = await api.removeStayRoomType({ roomTypeId });
+    setSaving(false);
+    if (!res.ok) { setFailed(res.error); return; }
+    setEditing(null);
+    data.reload();
+  };
+
   if (data.loading) return <LoadingState />;
   if (data.error) return <ErrorState message={data.error} onRetry={data.reload} />;
   const view = data.data;
@@ -237,7 +364,23 @@ export function RoomsSection() {
 
   return (
     <Panel title={t(copy.rooms)} icon={BedDouble}>
-      <Note>{t(copy.onComputer)}</Note>
+      {editing !== null ? (
+        <View style={{ gap: 10, padding: 12, borderRadius: radius.md, backgroundColor: '#F2F8FD', borderWidth: 1, borderColor: '#CFE3F1' }}>
+          <Body size={14}>{t(editing ? copy.editRoom : copy.addRoom)}</Body>
+          <RoomFields form={form} onChange={setForm} />
+          {failed ? <Note>{failed}</Note> : null}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <Button label={t(copy.save)} onPress={() => { void save(); }} disabled={saving} />
+            <Button label={t(copy.cancel)} variant="secondary" onPress={() => setEditing(null)} disabled={saving} />
+            {editing ? (
+              <Button label={t(copy.removeRoom)} variant="ghost" onPress={() => { void remove(editing); }} disabled={saving} />
+            ) : null}
+          </View>
+        </View>
+      ) : (
+        <Button label={t(copy.addRoom)} onPress={() => open(null)} />
+      )}
+      {failed && editing === null ? <Note>{failed}</Note> : null}
       {view.rooms.length === 0 ? <Empty title={t(copy.noRooms)} /> : (
         <View style={{ gap: 10 }}>
           {view.rooms.map((line) => {
@@ -260,6 +403,23 @@ export function RoomsSection() {
                     tone={gate ? 'wait' : 'good'}
                   />
                 </View>
+                {/*
+                  The edit opens on the room it names, so a property with
+                  five room types does not need the owner to re-pick which
+                  one they meant after the form opens.
+                */}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${t(copy.editRoom)} · ${line.room.name}`}
+                  onPress={() => open(line)}
+                  style={{
+                    alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center',
+                    paddingHorizontal: 12, borderRadius: radius.sm,
+                    backgroundColor: '#fff', borderWidth: 1, borderColor: '#CFE3F1',
+                  }}
+                >
+                  <Label size={10} colour={color.brand}>{t(copy.editRoom)}</Label>
+                </Pressable>
                 <Note>
                   {`${formatInteger(line.room.totalRooms)} ${t(copy.roomsWord)}`}
                   {line.unitsListed > 0
@@ -267,6 +427,15 @@ export function RoomsSection() {
                     : ''}
                   {` · ${formatInteger(line.room.maxAdults)} ${t(copy.people)}`}
                   {` · ${formatInteger(line.room.bedCount)} × ${line.room.bedType}`}
+                  {/*
+                    The price last, because it is the figure an owner scans
+                    the list for. "No price yet" is said in words rather than
+                    shown as a dash: a dash reads like a missing value, and
+                    this one is a thing they still have to do.
+                  */}
+                  {line.room.minRateTHB === null
+                    ? ` · ${t(copy.noPriceYet)}`
+                    : ` · ${formatInteger(line.room.minRateTHB)} ${t(copy.bahtPerNight)}`}
                 </Note>
               </View>
             );

@@ -46,8 +46,15 @@ import { dashboard, periodReport } from './accommodation-reports.ts';
 import { paymentSummary, recordPayment, refundPayment } from './accommodation-payments.ts';
 import { StayDeskRefused, stayHostFor } from './stay-desk-service.ts';
 
-/** The caller's own property, or a refusal telling them to open one first. */
-function theirs(db: DB, userId: string, now: Date): { hostId: string; propertyId: string } {
+/**
+ * The caller's own property, or a refusal telling them to open one first.
+ *
+ * Exported because the setup routes need exactly the same answer: an owner
+ * with a phone never names a property id, and there must be ONE place that
+ * decides which property a signed-in operator means. Two would eventually
+ * disagree, and the one that disagreed would be an ownership hole.
+ */
+export function stayPropertyOf(db: DB, userId: string, now: Date): { hostId: string; propertyId: string } {
   const hostId = stayHostFor(db, userId, now);
   const property = propertiesOf(db, hostId)[0];
   if (!property) {
@@ -77,7 +84,7 @@ const reservationIdOf = (input: { reservationId?: unknown }): string => {
  * with it rather than making the phone ask twice for the same morning.
  */
 export function stayFrontDesk(db: DB, userId: string, date?: unknown, now = new Date()) {
-  const { hostId, propertyId } = theirs(db, userId, now);
+  const { hostId, propertyId } = stayPropertyOf(db, userId, now);
   const day = dayOf(date, now);
   return { day, ...deskDay(db, hostId, propertyId, day) };
 }
@@ -132,7 +139,7 @@ export function stayNoShow(
 export function stayWalkIn(
   db: DB, userId: string, input: Record<string, unknown>, now = new Date(),
 ) {
-  const { hostId, propertyId } = theirs(db, userId, now);
+  const { hostId, propertyId } = stayPropertyOf(db, userId, now);
   // One transaction: a price that is refused takes the booking with it, so
   // the desk pressing again after the error cannot hold the room twice.
   return transact(db, () => {
@@ -153,7 +160,7 @@ export function stayEditBooking(
 }
 
 export function stayLedger(db: DB, userId: string, now = new Date()) {
-  const { hostId, propertyId } = theirs(db, userId, now);
+  const { hostId, propertyId } = stayPropertyOf(db, userId, now);
   return { entries: reservationLedger(db, hostId, propertyId, 200) };
 }
 
@@ -166,7 +173,7 @@ export interface StayBoardView {
 }
 
 export function stayBoard(db: DB, userId: string, date?: unknown, now = new Date()): StayBoardView {
-  const { hostId, propertyId } = theirs(db, userId, now);
+  const { hostId, propertyId } = stayPropertyOf(db, userId, now);
   const day = dayOf(date, now);
   return {
     day,
@@ -179,7 +186,7 @@ export function stayBoard(db: DB, userId: string, date?: unknown, now = new Date
 export function stayHousekeeping(
   db: DB, userId: string, input: { unitId?: unknown; state?: unknown }, now = new Date(),
 ) {
-  const { hostId, propertyId } = theirs(db, userId, now);
+  const { hostId, propertyId } = stayPropertyOf(db, userId, now);
   const unitId = typeof input.unitId === 'string' ? input.unitId.trim() : '';
   if (!unitId) throw new StayDeskRefused('ROOM_REQUIRED', 'เลือกห้องก่อน', 400);
   const state = input.state === 'cleaning' ? 'cleaning' : input.state === 'ready' ? 'ready' : null;
@@ -191,7 +198,7 @@ export function stayHousekeeping(
 export function stayRoomChoices(
   db: DB, userId: string, reservationId: unknown, now = new Date(),
 ) {
-  const { hostId, propertyId } = theirs(db, userId, now);
+  const { hostId, propertyId } = stayPropertyOf(db, userId, now);
   const id = reservationIdOf({ reservationId });
   const held = roomsOf(db, id);
   /*
@@ -264,7 +271,7 @@ export function stayRefund(
 
 /** Today and the month so far: occupancy, ADR, RevPAR, and who is in. */
 export function stayDashboard(db: DB, userId: string, date?: unknown, now = new Date()) {
-  const { hostId, propertyId } = theirs(db, userId, now);
+  const { hostId, propertyId } = stayPropertyOf(db, userId, now);
   const day = dayOf(date, now);
   return { day, ...dashboard(db, hostId, propertyId, day) };
 }
@@ -273,7 +280,7 @@ export function stayDashboard(db: DB, userId: string, date?: unknown, now = new 
 export function stayReport(
   db: DB, userId: string, from?: unknown, to?: unknown, now = new Date(),
 ) {
-  const { hostId, propertyId } = theirs(db, userId, now);
+  const { hostId, propertyId } = stayPropertyOf(db, userId, now);
   const end = dayOf(to, now);
   const asked = typeof from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(from.trim())
     ? from.trim()
@@ -283,7 +290,7 @@ export function stayReport(
 
 /** Everyone who has stayed, newest first. `search` narrows by name or phone. */
 export function stayGuests(db: DB, userId: string, search?: unknown, now = new Date()) {
-  const { hostId, propertyId } = theirs(db, userId, now);
+  const { hostId, propertyId } = stayPropertyOf(db, userId, now);
   const term = typeof search === 'string' ? search.trim() : '';
   return { guests: guestBook(db, hostId, propertyId, term, 200) };
 }

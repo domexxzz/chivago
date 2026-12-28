@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, test } from 'node:test';
 import { createElement as h } from 'react';
 
 import { StayDeskScreen } from '../src/screens/StayDeskScreen.tsx';
-import { mountScreen, server } from './interact.ts';
+import { mountScreen, refuses, server, settle } from './interact.ts';
 import { __setLocaleForTests } from '../src/i18n/locale.ts';
 
 /*
@@ -228,6 +228,7 @@ describe('the rooms section', () => {
     room: {
       id: 'rt-1', name: 'ห้องวิวทะเล', totalRooms: 4, roomCountVerified: true,
       maxAdults: 2, maxChildren: 1, bedType: 'Double', bedCount: 1, sizeSqm: 28, photoCount: 2,
+      minRateTHB: null,
     },
     sellable: true, needsRatePlan: false, needsOpenNights: false, needsPublish: false,
     openNights: 14, unitsListed: 4, unitsActive: 3, ...over,
@@ -267,11 +268,155 @@ describe('the rooms section', () => {
     ui.unmount();
   });
 
-  test('it says plainly that rooms are added on a computer', async () => {
+  /*
+    THIS USED TO SAY THE OPPOSITE.
+
+    The section was a reader, and the test held it to saying so: it asserted
+    the words "on a computer" were on screen, so that a screen which could
+    not add a room type at least did not leave the owner hunting for a
+    button that was not there.
+
+    It can add one now. So the test is turned around rather than deleted -
+    what must not come back is the dead end, and the way to prove there
+    isn't one is that the button exists and really writes.
+  */
+  test('A ROOM TYPE CAN BE ADDED HERE, not only on a computer', async () => {
     const ui = await openSection(/ห้องพัก/, {
       '/stay/rooms': { rooms: [], today: '2026-12-18' },
     });
-    assert.match(ui.text(), /คอมพิวเตอร์/, 'no silent dead end');
+
+    assert.ok(ui.find(/^เพิ่มประเภทห้อง$/), 'the button is on screen');
+    assert.doesNotMatch(ui.text(), /คอมพิวเตอร์/, 'and it no longer sends them away');
+    ui.unmount();
+  });
+
+  test('the form sends what was typed, and the numbers go over as numbers', async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const ui = await openSection(/ห้องพัก/, {
+      '/stay/rooms': { rooms: [], today: '2026-12-18' },
+      '/stay/rooms/add': (body: Record<string, unknown>) => {
+        sent.push(body);
+        return { roomTypeId: 'rt-new', rooms: [], today: '2026-12-18' };
+      },
+    });
+
+    await ui.press(/^เพิ่มประเภทห้อง$/);
+    await ui.type('ห้องวิวทะเล', /^ชื่อประเภทห้อง$/);
+    await ui.type('เตียงใหญ่', /^ประเภทเตียง$/);
+    await ui.type('4', /^จำนวนห้อง$/);
+    await ui.type('2', /^รับได้กี่คน$/);
+    await ui.type('1200', /^ราคาต่อคืน \(บาท\)$/);
+    await ui.press(/^บันทึก$/);
+    await settle();
+
+    assert.equal(sent.length, 1, 'it really called the server');
+    assert.deepEqual(sent[0], {
+      name: 'ห้องวิวทะเล', bedType: 'เตียงใหญ่',
+      totalRooms: 4, maxAdults: 2, minRateTHB: 1200,
+    }, 'numbers as numbers, not as the strings the fields hold');
+    ui.unmount();
+  });
+
+  /*
+    A blank price is not a free room. 0 would be a claim about the price;
+    null is the absence of one, and the two lead to different screens for
+    the traveller.
+  */
+  test('A BLANK PRICE GOES OVER AS NOTHING, NOT AS ZERO', async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const ui = await openSection(/ห้องพัก/, {
+      '/stay/rooms': { rooms: [], today: '2026-12-18' },
+      '/stay/rooms/add': (body: Record<string, unknown>) => {
+        sent.push(body);
+        return { roomTypeId: 'rt-new', rooms: [], today: '2026-12-18' };
+      },
+    });
+
+    await ui.press(/^เพิ่มประเภทห้อง$/);
+    await ui.type('ห้องสวน', /^ชื่อประเภทห้อง$/);
+    await ui.type('เตียงเดี่ยว', /^ประเภทเตียง$/);
+    await ui.type('2', /^จำนวนห้อง$/);
+    await ui.type('2', /^รับได้กี่คน$/);
+    await ui.press(/^บันทึก$/);
+    await settle();
+
+    assert.equal(sent[0]!.minRateTHB, null, 'no price yet is null, never 0');
+    ui.unmount();
+  });
+
+  /*
+    A REFUSAL REACHES THE OWNER.
+
+    Note what it says. The server's own sentence - "Enter the room type
+    name" - does not get through: the app translates by error CODE, so every
+    INVALID_STAY becomes the one general sentence below, in the reader's
+    language. That is the app's standing policy and not something this form
+    should break on its own, but it does mean a form with five fields can
+    only say "check the details" and not which field. Worth fixing by giving
+    the setup refusals codes of their own; until then, what matters is that
+    the save does not silently do nothing.
+  */
+  test('a refusal from the server is shown, not swallowed', async () => {
+    const ui = await openSection(/ห้องพัก/, {
+      '/stay/rooms': { rooms: [], today: '2026-12-18' },
+      '/stay/rooms/add': refuses('INVALID_STAY', 'Enter the room type name.'),
+    });
+
+    await ui.press(/^เพิ่มประเภทห้อง$/);
+    await ui.type('  ', /^ชื่อประเภทห้อง$/);
+    await ui.press(/^บันทึก$/);
+    await settle();
+
+    assert.match(ui.text(), /ตรวจสอบรายละเอียดที่พัก/, 'the owner is told it did not save');
+    ui.unmount();
+  });
+
+  test('editing opens on the room it names, with its values already in', async () => {
+    const ui = await openSection(/ห้องพัก/, {
+      '/stay/rooms': {
+        rooms: [line()],
+        today: '2026-12-18',
+      },
+    });
+
+    await ui.press(/^แก้ไข · ห้องวิวทะเล$/);
+
+    const field = ui.find(/^ชื่อประเภทห้อง$/);
+    assert.equal(field?.props.value, 'ห้องวิวทะเล', 'the form opened on that room, not an empty one');
+    ui.unmount();
+  });
+
+  /*
+    A REAL BUG, CAUGHT BY WALKING IT RATHER THAN BY A TEST.
+
+    The form was built before the price was on the room view, so it opened
+    with the price box empty - and an empty box saves as null. Changing the
+    number of rooms from 6 to 8 therefore also deleted the 1,450 baht. The
+    owner is given no hint: the field looks empty because the room has no
+    price, not because the form forgot it.
+
+    So this holds BOTH halves. The box must open with the real figure in it,
+    and a save that did not touch the price must send that same figure back.
+  */
+  test('EDITING THE ROOM COUNT DOES NOT WIPE THE PRICE', async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const ui = await openSection(/ห้องพัก/, {
+      '/stay/rooms': { rooms: [line({ room: { ...line().room, minRateTHB: 1450 } })], today: '2026-12-18' },
+      '/stay/rooms/edit': (body: Record<string, unknown>) => {
+        sent.push(body);
+        return { rooms: [], today: '2026-12-18' };
+      },
+    });
+
+    await ui.press(/^แก้ไข · ห้องวิวทะเล$/);
+    assert.equal(ui.find(/^ราคาต่อคืน \(บาท\)$/)?.props.value, '1450', 'the price is in the box to begin with');
+
+    await ui.type('8', /^จำนวนห้อง$/);
+    await ui.press(/^บันทึก$/);
+    await settle();
+
+    assert.equal(sent[0]!.totalRooms, 8, 'the change went');
+    assert.equal(sent[0]!.minRateTHB, 1450, 'AND THE PRICE SURVIVED IT');
     ui.unmount();
   });
 });

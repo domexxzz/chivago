@@ -124,6 +124,13 @@ export interface StayRoomFull {
     bedCount: number;
     sizeSqm: number;
     photoCount: number;
+    /*
+      The server has always sent this; the type did not declare it, so the
+      edit form opened with the price box empty and saving put that emptiness
+      back - an edit to the room COUNT silently cleared the PRICE. Declared
+      here so the form can start from the real value.
+    */
+    minRateTHB: number | null;
   };
   sellable: boolean;
   needsRatePlan: boolean;
@@ -135,6 +142,22 @@ export interface StayRoomFull {
 }
 
 export interface StayRoomsView { rooms: StayRoomFull[]; today: string }
+
+/*
+  WHAT THE PHONE ASKS FOR WHEN IT ADDS A ROOM TYPE.
+
+  Five fields, not the thirty the web console collects. The rest - extra
+  beds, bathrooms, the free children allowance - are filled in server-side
+  with the same values the console's own inputs start at, so this can grow
+  a field later without the server changing. See `stay-setup.ts`.
+*/
+export interface StayRoomDraft {
+  name: string;
+  bedType: string;
+  totalRooms: number;
+  maxAdults: number;
+  minRateTHB: number | null;
+}
 
 export interface StayRatePlan {
   id: string;
