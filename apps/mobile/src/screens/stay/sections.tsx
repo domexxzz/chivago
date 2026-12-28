@@ -139,7 +139,7 @@ const copy = {
 } as const;
 
 /** The publish blockers, in the operator's language. Same codes as the desk. */
-const BLOCKER_TEXT: Record<string, { en: string; th: string; zh: string }> = {
+export const BLOCKER_TEXT: Record<string, { en: string; th: string; zh: string }> = {
   description: { en: 'Property description', th: 'คำอธิบายที่พัก', zh: '住宿简介' },
   location: { en: 'Location on the map', th: 'ตำแหน่งบนแผนที่', zh: '地图位置' },
   property_photo: { en: 'A photo of the property', th: 'รูปภาพที่พัก', zh: '住宿照片' },

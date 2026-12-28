@@ -159,8 +159,9 @@ import {
   stayWalkIn,
 } from './stay-operations.ts';
 import {
-  stayAddRatePlan, stayAddRoomType, stayEditRoomType, stayRemoveRatePlan,
-  stayRemoveRoomType, staySetRates,
+  stayAddRatePlan, stayAddRoomType, stayEditRoomType, stayProfile, stayPublish,
+  stayRemoveRatePlan, stayRemoveRoomType, staySaveFacilities, staySaveInfo,
+  staySaveLocation, staySetRates,
 } from './stay-setup.ts';
 import {
   InvalidBooking, cancelTravellerBooking, holdStay, openHolds, quoteStay, settlePayment,
@@ -4415,6 +4416,18 @@ stayPost('/stay/rooms/remove', (c, body) => stayRemoveRoomType(db, userId(c), bo
 stayPost('/stay/rates/plan', (c, body) => stayAddRatePlan(db, userId(c), body));
 stayPost('/stay/rates/set', (c, body) => staySetRates(db, userId(c), body));
 stayPost('/stay/rates/plan/remove', (c, body) => stayRemoveRatePlan(db, userId(c), body));
+
+/*
+  The six-step editor. Steps four and five reuse the room and rate routes
+  above, so only the property's own details need doors of their own.
+*/
+app.get('/stay/profile', (c) => {
+  try { return ok(c, stayProfile(db, userId(c))); } catch (err) { return stayFailure(c, err); }
+});
+stayPost('/stay/profile/info', (c, body) => staySaveInfo(db, userId(c), body));
+stayPost('/stay/profile/location', (c, body) => staySaveLocation(db, userId(c), body));
+stayPost('/stay/profile/facilities', (c, body) => staySaveFacilities(db, userId(c), body));
+stayPost('/stay/publish', (c) => stayPublish(db, userId(c)));
 
 stayGet('/stay/board', (c) => stayBoard(db, userId(c), c.req.query('date')));
 stayPost('/stay/housekeeping', (c, body) => stayHousekeeping(db, userId(c), body));

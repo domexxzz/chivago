@@ -738,3 +738,234 @@ describe('the settings section', () => {
     ui.unmount();
   });
 });
+
+describe('the six-step editor', () => {
+  const PROFILE = {
+    property: {
+      id: 'p-1', operatorId: 'h-1', listingId: null, status: 'draft',
+      nameTh: 'บ้านสวนสีชัง', nameEn: 'Baan Suan Sichang', propertyType: 'resort',
+      descriptionTh: '', descriptionEn: '',
+      country: 'Thailand', province: 'ชลบุรี', district: '', subdistrict: '',
+      addressLine: '', postalCode: '', lat: null, lng: null,
+      phone: '', email: '', website: '',
+      checkInFrom: '', checkInUntil: '', checkOutUntil: '',
+      staffLanguages: [], amenities: [], photoCount: 0,
+      roomTypeCount: 0, ratePlanCount: 0, inventoryDayCount: 0,
+      createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z',
+      publishedAt: null, takesBookingsSince: null,
+    },
+    blockers: ['description', 'location', 'policies'],
+    published: false,
+  };
+
+  const profile = (over: Record<string, unknown> = {}) => ({ ...PROFILE, ...over });
+
+  const openEditor = async (routes: Record<string, unknown> = {}) =>
+    openSection(/แก้ไขข้อมูลที่พัก/, { '/stay/profile': profile(), ...routes });
+
+  test('it is reachable from the overview, and opens on step one', async () => {
+    const ui = await openEditor();
+
+    assert.ok(ui.find(/^ชื่อที่พัก \(ภาษาไทย\)$/), 'the first step is on screen');
+    ui.unmount();
+  });
+
+  test('the property details go over in both languages', async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const ui = await openEditor({
+      '/stay/profile/info': (body: Record<string, unknown>) => { sent.push(body); return profile(); },
+    });
+
+    await ui.type('บ้านใหม่', /^ชื่อที่พัก \(ภาษาไทย\)$/);
+    await ui.type('ริมทะเล', /^คำอธิบาย \(ภาษาไทย\)$/);
+    await ui.press(/^บันทึก$/);
+    await settle();
+
+    assert.equal(sent[0]!.nameTh, 'บ้านใหม่');
+    assert.equal(sent[0]!.nameEn, 'Baan Suan Sichang', 'the untouched field is sent back, not wiped');
+    assert.equal(sent[0]!.descriptionTh, 'ริมทะเล');
+    ui.unmount();
+  });
+
+  /*
+    A field the form did not seed is a field the form will wipe. Every
+    version of this screen's data shape that trimmed the property lost one,
+    so this walks to a later step and checks a field it never typed in.
+  */
+  test('A FIELD ON ANOTHER STEP IS NOT WIPED BY SAVING THIS ONE', async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const ui = await openEditor({
+      '/stay/profile': profile({
+        property: { ...PROFILE.property, phone: '0812345678', province: 'ชลบุรี' },
+      }),
+      '/stay/profile/location': (body: Record<string, unknown>) => { sent.push(body); return profile(); },
+    });
+
+    await ui.press(/^2 ทำเลและติดต่อ$/);
+    await ui.type('1 หมู่ 1', /^ที่อยู่$/);
+    await ui.press(/^บันทึก$/);
+    await settle();
+
+    assert.equal(sent[0]!.phone, '0812345678', 'the phone it never asked about survived');
+    assert.equal(sent[0]!.province, 'ชลบุรี');
+    ui.unmount();
+  });
+
+  /*
+    A pin at 0,0 is a point in the Atlantic, and the publish check only asks
+    whether lat and lng are SET - it would read that as a located property.
+  */
+  test('AN EMPTY MAP PIN GOES OVER AS NOTHING, NOT AS ZERO', async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const ui = await openEditor({
+      '/stay/profile/location': (body: Record<string, unknown>) => { sent.push(body); return profile(); },
+    });
+
+    await ui.press(/^2 ทำเลและติดต่อ$/);
+    await ui.press(/^บันทึก$/);
+    await settle();
+
+    assert.equal(sent[0]!.lat, undefined);
+    assert.equal(sent[0]!.lng, undefined);
+    ui.unmount();
+  });
+
+  test('half a pin is said before the save, not after the refusal', async () => {
+    const ui = await openEditor();
+
+    await ui.press(/^2 ทำเลและติดต่อ$/);
+    await ui.type('13.1562', /^ละติจูด$/);
+    await settle();
+
+    assert.match(ui.text(), /ใส่ละติจูดและลองจิจูดให้ครบคู่/);
+    ui.unmount();
+  });
+
+  /*
+    The service counts an amenity as wanted when the key is merely PRESENT,
+    so an unticked one must be LEFT OUT of the body - sending it as false
+    would turn it on. There is a server test pinning that behaviour.
+  */
+  test('AN UNTICKED AMENITY IS LEFT OUT OF THE BODY, never sent as false', async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const ui = await openEditor({
+      '/stay/profile/facilities': (body: Record<string, unknown>) => { sent.push(body); return profile(); },
+    });
+
+    await ui.press(/^3 สิ่งอำนวยความสะดวก$/);
+    await ui.press(/^ไวไฟ$/);
+    await ui.press(/^บันทึก$/);
+    await settle();
+
+    assert.equal(sent[0]!.amenity_wifi, true, 'the ticked one is there');
+    assert.ok(!('amenity_pool' in sent[0]!), 'and the unticked one is absent, not false');
+    ui.unmount();
+  });
+
+  test('the times are filled in, because the server refuses a blank one', async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const ui = await openEditor({
+      '/stay/profile/facilities': (body: Record<string, unknown>) => { sent.push(body); return profile(); },
+    });
+
+    await ui.press(/^3 สิ่งอำนวยความสะดวก$/);
+    await ui.press(/^บันทึก$/);
+    await settle();
+
+    assert.match(String(sent[0]!.checkInFrom), /^\d{2}:\d{2}$/);
+    assert.match(String(sent[0]!.checkOutUntil), /^\d{2}:\d{2}$/);
+    ui.unmount();
+  });
+
+  /*
+    Steps four and five are the existing pages. If the wizard ever grew its
+    own copy of the room form, this would still pass - but the room form's
+    own tests are what guard it, and they run against that one component.
+    What this proves is that the step reaches it at all.
+  */
+  test('step four is the room page itself, not a second copy of it', async () => {
+    const ui = await openEditor({ '/stay/rooms': { rooms: [], today: '2026-12-18' } });
+
+    await ui.press(/^4 ประเภทห้องพัก$/);
+    await settle();
+
+    assert.ok(ui.find(/^เพิ่มประเภทห้อง$/), 'the rooms page button is here');
+    ui.unmount();
+  });
+
+  /*
+    THIS ASSERTS WHAT THE SCREEN SAYS, NOT WHAT PRESSING DOES.
+
+    A first version pressed the greyed button and checked no request went
+    out. It failed, and the reason matters: this harness calls `onPress`
+    straight off the node and never looks at `disabled`, so the press it
+    performed is one a real finger cannot perform. The test was proving
+    something about the harness.
+
+    What the screen is actually responsible for is SAYING the button is not
+    available - which is also what a screen reader reads out. The guard
+    that matters is the server's, and `stayPublish` has its own test that
+    refuses while the checklist has anything on it.
+  */
+  test('THE PUBLISH BUTTON REPORTS ITSELF UNAVAILABLE WHILE ANYTHING IS OUTSTANDING', async () => {
+    const ui = await openEditor();
+
+    await ui.press(/^6 นโยบายและเผยแพร่$/);
+    await settle();
+
+    assert.equal(ui.find(/^เผยแพร่$/)?.props.accessibilityState?.disabled, true);
+    ui.unmount();
+  });
+
+  test('and reports itself available once the checklist is empty', async () => {
+    const ui = await openEditor({ '/stay/profile': profile({ blockers: [] }) });
+
+    await ui.press(/^6 นโยบายและเผยแพร่$/);
+    await settle();
+
+    assert.equal(ui.find(/^เผยแพร่$/)?.props.accessibilityState?.disabled, false);
+    ui.unmount();
+  });
+
+  test('and works once the checklist is empty', async () => {
+    let asked = 0;
+    const ui = await openEditor({
+      '/stay/profile': profile({ blockers: [] }),
+      '/stay/publish': () => { asked += 1; return profile({ blockers: [], published: true }); },
+    });
+
+    await ui.press(/^6 นโยบายและเผยแพร่$/);
+    await ui.press(/^เผยแพร่$/);
+    await settle();
+
+    assert.equal(asked, 1);
+    ui.unmount();
+  });
+
+  /*
+    The checklist is the way back to the work. A row that says a thing is
+    missing and cannot be pressed leaves the owner to find the step.
+  */
+  test('A CHECKLIST ROW OPENS THE STEP THAT FIXES IT', async () => {
+    const ui = await openEditor();
+
+    await ui.press(/^6 นโยบายและเผยแพร่$/);
+    await ui.press(/^คำอธิบายที่พัก · ข้อมูลที่พัก$/);
+    await settle();
+
+    assert.ok(ui.find(/^ชื่อที่พัก \(ภาษาไทย\)$/), 'it went to step one');
+    ui.unmount();
+  });
+
+  test('a refusal from the server is shown, not swallowed', async () => {
+    const ui = await openEditor({
+      '/stay/profile/info': refuses('INVALID_STAY', 'Property name is required in Thai and English.'),
+    });
+
+    await ui.press(/^บันทึก$/);
+    await settle();
+
+    assert.match(ui.text(), /ตรวจสอบรายละเอียดที่พัก/);
+    ui.unmount();
+  });
+});

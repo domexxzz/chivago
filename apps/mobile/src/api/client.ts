@@ -23,6 +23,7 @@ import type {
   StayBoardView, StayBookingsView, StayCalendarDay, StayDashboardView, StayDeskEntry, StayDeskView,
   StayFolio, StayFrontDeskView, StayGuestsView, StayMessage, StayMessagesView, StayProperty,
   StayRateEdit,
+  StayProfileView,
   StayRatesView, StayReportView, StayRoomUnit, StayRoomDraft, StayRoomsView, StaySettingsView, StayType,
 } from './stay.ts';
 import { adoptKey, forgetKey, loadDeviceKey, registrationRefused } from './account.ts';
@@ -876,6 +877,11 @@ export const api = {
   answerStayMessage: (body: { inquiryId: string; answer: string; quoteTHB: number | null }) =>
     post<StayMessage>('/stay/messages', body),
   staySettings: () => get<StaySettingsView>('/stay/settings'),
+  stayProfile: () => get<StayProfileView>('/stay/profile'),
+  saveStayInfo: (body: Record<string, unknown>) => post<StayProfileView>('/stay/profile/info', body),
+  saveStayLocation: (body: Record<string, unknown>) => post<StayProfileView>('/stay/profile/location', body),
+  saveStayFacilities: (body: Record<string, unknown>) => post<StayProfileView>('/stay/profile/facilities', body),
+  publishStay: () => post<StayProfileView>('/stay/publish', {}),
   saveStayPolicies: (body: Record<string, string>) =>
     post<StaySettingsView>('/stay/settings/policies', body),
 
