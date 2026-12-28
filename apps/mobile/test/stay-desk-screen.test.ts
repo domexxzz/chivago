@@ -242,7 +242,11 @@ const openPageName = (ui: { find: (l: RegExp) => { props: Record<string, unknown
 };
 
 describe('getting from the blocker to the fix', () => {
-  const RATES = { plans: [], roomNames: {}, calendar: { total: { days: [] } }, today: '2026-12-18' };
+  /* The board's shape as the server really sends it: a row per room type too. */
+  const RATES = {
+    plans: [], roomNames: {}, prices: {}, today: '2026-12-18',
+    calendar: { dates: [], total: { roomTypeId: null, roomTypeName: 'ทั้งหมด', verified: true, days: [] }, rooms: [] },
+  };
   const ROOMS = { rooms: [], today: '2026-12-18' };
   const SETTINGS = {
     info: { name: 'บ้านสวนสีชัง', province: 'ชลบุรี', photoCount: 0 },

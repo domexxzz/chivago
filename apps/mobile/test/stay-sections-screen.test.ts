@@ -33,13 +33,26 @@ const DESK = {
   stays: [], today: '2026-12-18', suggestedName: 'บ้านสวนสีชัง',
 };
 
-const CALENDAR = {
-  total: {
-    days: [
-      { date: '2026-12-18', state: 'available', available: 3, totalRooms: 4 },
-      { date: '2026-12-19', state: 'full', available: 0, totalRooms: 4 },
-    ],
+/*
+  The board now carries a row per room type as well as the total, because
+  that is what the server has always sent and what pricing one room type at
+  a time needs. The total stays: the desk still reads it.
+*/
+const NIGHTS = [
+  {
+    date: '2026-12-18', state: 'available', available: 3, totalRooms: 4,
+    manualBooked: 1, channelBooked: 0, stopSell: false,
   },
+  {
+    date: '2026-12-19', state: 'full', available: 0, totalRooms: 4,
+    manualBooked: 4, channelBooked: 0, stopSell: false,
+  },
+];
+
+const CALENDAR = {
+  dates: ['2026-12-18', '2026-12-19'],
+  total: { roomTypeId: null, roomTypeName: 'ทั้งหมด', verified: true, days: NIGHTS },
+  rooms: [{ roomTypeId: 'rt-1', roomTypeName: 'ห้องวิวทะเล', verified: true, days: NIGHTS }],
 };
 
 const stay = (over: Record<string, unknown> = {}) => ({
@@ -431,6 +444,7 @@ describe('the rates section', () => {
         }],
         roomNames: { 'rt-1': 'ห้องวิวทะเล' },
         calendar: CALENDAR,
+        prices: { 'rp-1': { '2026-12-18': 1500 } },
         today: '2026-12-18',
       },
     });
@@ -440,6 +454,163 @@ describe('the rates section', () => {
     assert.match(text, /ห้องวิวทะเล/, 'the plan names its room');
     assert.doesNotMatch(text, /rt-1/, 'and never shows the raw id');
     ui.unmount();
+  });
+
+  const PLAN = {
+    id: 'rp-1', roomTypeId: 'rt-1', name: 'ราคาปกติ',
+    breakfastIncluded: false, includedGuests: 2, minNights: 1, maxNights: 14,
+  };
+
+  const rates = (over: Record<string, unknown> = {}) => ({
+    plans: [PLAN], roomNames: { 'rt-1': 'ห้องวิวทะเล' }, calendar: CALENDAR,
+    prices: { 'rp-1': { '2026-12-18': 1500 } }, today: '2026-12-18', ...over,
+  });
+
+  /*
+    THIS PAGE USED TO BE A READER. It said "edited on a computer" and that
+    was the whole of it, which for an owner on the island meant the rooms
+    stayed unpriced - and an unpriced room cannot be published.
+  */
+  test('PRICES CAN BE SET HERE, not only on a computer', async () => {
+    const ui = await openSection(/ราคาและปฏิทิน/, { '/stay/rates': rates() });
+
+    assert.ok(ui.find(/^แก้ราคาและห้องว่าง$/), 'the button is on screen');
+    assert.doesNotMatch(ui.text(), /คอมพิวเตอร์/, 'and it no longer sends them away');
+    ui.unmount();
+  });
+
+  test('the board shows each room type, with the night price beside the free rooms', async () => {
+    const ui = await openSection(/ราคาและปฏิทิน/, { '/stay/rates': rates() });
+    const text = ui.text();
+
+    assert.ok(ui.find(/ห้องวิวทะเล 2026-12-18/), 'the row is per room type, not only a total');
+    assert.match(text, /1,500/, 'and the night carries its price');
+    ui.unmount();
+  });
+
+  /*
+    A night nobody priced must not read as a night that costs nothing. The
+    fixture prices the 18th and not the 19th, so the 19th is the test.
+  */
+  test('AN UNPRICED NIGHT SHOWS A DASH, NEVER ZERO', async () => {
+    const ui = await openSection(/ราคาและปฏิทิน/, { '/stay/rates': rates() });
+
+    const text = ui.text();
+    assert.match(text, /—/, 'the unpriced night is a dash');
+    assert.doesNotMatch(text, /\b0 บาท\b/, 'and never reads as free');
+    ui.unmount();
+  });
+
+  test('the form sends the range and the numbers as numbers', async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const ui = await openSection(/ราคาและปฏิทิน/, {
+      '/stay/rates': rates(),
+      '/stay/rates/set': (body: Record<string, unknown>) => {
+        sent.push(body);
+        return { nights: 5, ...rates() };
+      },
+    });
+
+    await ui.press(/^แก้ราคาและห้องว่าง$/);
+    await ui.type('2026-12-18', /^ตั้งแต่/);
+    await ui.type('2026-12-22', /^ถึง/);
+    await ui.type('1500', /^ราคาต่อคืน$/);
+    await ui.type('4', /^เปิดขายกี่ห้อง$/);
+    await ui.press(/^บันทึก$/);
+    await settle();
+
+    assert.deepEqual(sent[0], {
+      roomTypeId: 'rt-1', ratePlanId: 'rp-1',
+      startDate: '2026-12-18', endDate: '2026-12-22',
+      roomsForSale: 4, priceTHB: 1500, minStay: 1, stopSell: false,
+    });
+    ui.unmount();
+  });
+
+  /*
+    The difference between pricing three nights and three hundred is one
+    typed character, so the screen says which it did rather than only that
+    it worked.
+  */
+  test('IT SAYS HOW MANY NIGHTS IT WROTE', async () => {
+    const ui = await openSection(/ราคาและปฏิทิน/, {
+      '/stay/rates': rates(),
+      '/stay/rates/set': () => ({ nights: 5, ...rates() }),
+    });
+
+    await ui.press(/^แก้ราคาและห้องว่าง$/);
+    await ui.type('2026-12-18', /^ตั้งแต่/);
+    await ui.type('2026-12-22', /^ถึง/);
+    await ui.type('1500', /^ราคาต่อคืน$/);
+    await ui.type('4', /^เปิดขายกี่ห้อง$/);
+    await ui.press(/^บันทึก$/);
+    await settle();
+
+    assert.match(ui.text(), /บันทึกแล้ว 5 คืน/, 'five nights, said plainly');
+    ui.unmount();
+  });
+
+  test('closing a run for sale rides along with the price', async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const ui = await openSection(/ราคาและปฏิทิน/, {
+      '/stay/rates': rates(),
+      '/stay/rates/set': (body: Record<string, unknown>) => {
+        sent.push(body);
+        return { nights: 1, ...rates() };
+      },
+    });
+
+    await ui.press(/^แก้ราคาและห้องว่าง$/);
+    await ui.type('1500', /^ราคาต่อคืน$/);
+    await ui.type('4', /^เปิดขายกี่ห้อง$/);
+    await ui.press(/^ปิดขายช่วงนี้$/);
+    await ui.press(/^บันทึก$/);
+    await settle();
+
+    assert.equal(sent[0]!.stopSell, true, 'the nights go over closed');
+    assert.equal(sent[0]!.priceTHB, 1500, 'and keep their price for when they reopen');
+    ui.unmount();
+  });
+
+  test('a refusal from the server is shown, not swallowed', async () => {
+    const ui = await openSection(/ราคาและปฏิทิน/, {
+      '/stay/rates': rates(),
+      '/stay/rates/set': refuses('INVALID_STAY', 'Rooms for sale cannot exceed total rooms.'),
+    });
+
+    await ui.press(/^แก้ราคาและห้องว่าง$/);
+    await ui.type('99', /^เปิดขายกี่ห้อง$/);
+    await ui.press(/^บันทึก$/);
+    await settle();
+
+    assert.match(ui.text(), /ตรวจสอบรายละเอียดที่พัก/, 'the owner is told it did not save');
+    ui.unmount();
+  });
+
+  describe('when there is no price plan yet', () => {
+    test('it offers to make one', async () => {
+      const ui = await openSection(/ราคาและปฏิทิน/, {
+        '/stay/rates': rates({ plans: [], prices: {} }),
+      });
+
+      assert.ok(ui.find(/^เพิ่มแผนราคา$/), 'the way forward is on screen');
+      ui.unmount();
+    });
+
+    /*
+      A price plan hangs off a room type. With no room type there is nothing
+      to hang one on, so the screen says which job comes first rather than
+      offering a button that can only refuse.
+    */
+    test('WITH NO ROOM TYPE IT SAYS TO ADD ONE FIRST, instead of offering a button that must fail', async () => {
+      const ui = await openSection(/ราคาและปฏิทิน/, {
+        '/stay/rates': rates({ plans: [], prices: {}, roomNames: {} }),
+      });
+
+      assert.match(ui.text(), /เพิ่มประเภทห้องก่อน/, 'it names the job that comes first');
+      assert.equal(ui.find(/^เพิ่มแผนราคา$/), undefined, 'and does not offer one that cannot work');
+      ui.unmount();
+    });
   });
 });
 
