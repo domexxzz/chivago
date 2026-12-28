@@ -75,6 +75,11 @@ const copy = {
     th: `ยังไม่ต้องจ่ายตอนนี้ จ่าย ฿${amount} ที่ที่พักตอนไปถึง การจองเป็นจริง หากเปลี่ยนแผนกรุณายกเลิก`,
     zh: `现在无需付款，到店时支付 ฿${amount}。预订是真实的，如行程有变请取消。`,
   }),
+  fromAccount: {
+    en: 'Filled in from your account. Change any of it - the room can be in somebody else\u2019s name.',
+    th: 'กรอกให้จากบัญชีของคุณ แก้ได้ทุกช่อง จองในชื่อคนอื่นก็ได้',
+    zh: '已根据您的账户填写。可随意修改，也可以用他人姓名预订。',
+  },
   shared: {
     en: 'The property receives this name, phone number and email with your dates, so it can prepare the room.',
     th: 'ที่พักจะได้รับชื่อ เบอร์โทร อีเมล และวันที่เข้าพักของคุณ เพื่อเตรียมห้องให้',
@@ -177,6 +182,40 @@ export function StayBookingScreen({ stay, propertyName, roomName, onBack, onDone
     return () => { live = false; };
   }, [stay, attempt]);
 
+  /*
+    THE FORM STARTS WITH WHAT THEY ALREADY TOLD US, AND IS STILL A FORM.
+
+    They typed their name, phone and email when they signed up; asking again
+    at the moment they are trying to hold a room is three chances to mistype
+    and one more reason to give up. So the boxes open filled in.
+
+    Filled in, NOT fixed: the room is often for somebody else - a parent, a
+    friend, the one person in the group who is not on their phone - and that
+    name is what the desk needs on the booking, not the account holder's. So
+    every box stays editable and nothing here is sent anywhere by itself.
+
+    It only writes into a box that is still EMPTY. Running twice, or arriving
+    late while somebody is already typing, must never overwrite what they
+    put there; `setX((current) => current || value)` is how that is kept
+    true without naming the fields in this effect's dependencies.
+
+    A failure is silence on purpose. Not being able to read the account is a
+    reason to leave the form blank, which is where it started, and never a
+    reason to stop somebody booking a room.
+  */
+  React.useEffect(() => {
+    let live = true;
+    void api.account().then((res) => {
+      if (!live || !res.ok) return;
+      const { fullName, displayName, phone, email } = res.data;
+      const name = (fullName ?? displayName ?? '').trim();
+      if (name) setGuestName((current) => current || name);
+      if (phone) setGuestPhone((current) => current || phone);
+      if (email) setGuestEmail((current) => current || email);
+    });
+    return () => { live = false; };
+  }, []);
+
   /** Back to the room, with the reason on screen and today's price under it. */
   const startOver = React.useCallback((reason: string) => {
     setHold(null);
@@ -268,6 +307,15 @@ export function StayBookingScreen({ stay, propertyName, roomName, onBack, onDone
         /> : null}
 
         {step === 'guest' ? <View style={[shadow.card, card]}>
+          {/*
+            Said only when something was actually filled in, because on an
+            empty form it would be a lie, and because the one thing somebody
+            booking for a friend needs to know is that these boxes are theirs
+            to change.
+          */}
+          {guestName || guestPhone || guestEmail
+            ? <Notice tone="info">{t(copy.fromAccount)}</Notice>
+            : null}
           <Field label={t(copy.name)} value={guestName} onChange={setGuestName} />
           <Field label={t(copy.phone)} value={guestPhone} onChange={setGuestPhone} keyboard="phone-pad" />
           <Field label={t(copy.email)} value={guestEmail} onChange={setGuestEmail} keyboard="email-address" />
