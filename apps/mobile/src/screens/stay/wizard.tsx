@@ -31,9 +31,10 @@ import { ErrorState, LoadingState } from '../../components/States.tsx';
 import { useAsync } from '../../state/store.tsx';
 import { color, radius } from '../../theme/index.ts';
 import { t } from '../../i18n/locale.ts';
-import type { StayBlocker, StayProfileView } from '../../api/stay.ts';
+import type { StayBlocker, StayPhotosView, StayProfileView } from '../../api/stay.ts';
 import { Panel } from './ui.tsx';
 import { BLOCKER_TEXT, RatesSection, RoomsSection } from './sections.tsx';
+import { StayPhotoStrip } from './photos.tsx';
 
 const copy = {
   editor: { en: 'Edit property', th: 'แก้ไขข้อมูลที่พัก', zh: '编辑住宿信息' },
@@ -46,6 +47,8 @@ const copy = {
   back: { en: 'Back', th: 'ย้อนกลับ', zh: '上一步' },
   next: { en: 'Next', th: 'ถัดไป', zh: '下一步' },
   save: { en: 'Save', th: 'บันทึก', zh: '保存' },
+  photos: { en: 'Photos', th: 'รูปภาพที่พัก', zh: '住宿照片' },
+  roomPhotos: { en: 'Room photos', th: 'รูปของแต่ละห้อง', zh: '房型照片' },
   saved: { en: 'Saved', th: 'บันทึกแล้ว', zh: '已保存' },
   nameTh: { en: 'Name (Thai)', th: 'ชื่อที่พัก (ภาษาไทย)', zh: '住宿名称（泰文）' },
   nameEn: { en: 'Name (English)', th: 'ชื่อที่พัก (ภาษาอังกฤษ)', zh: '住宿名称（英文）' },
@@ -225,8 +228,12 @@ export function StayWizard({ onOpenSettings }: { onOpenSettings?: () => void }) 
   const [busy, setBusy] = React.useState(false);
   const [failed, setFailed] = React.useState<string | null>(null);
   const [saved, setSaved] = React.useState(false);
+  const photos = useAsync(() => api.stayPhotos(), []);
+  const [shots, setShots] = React.useState<StayPhotosView | null>(null);
 
   const view = data.data;
+  /* The server’s answer until an upload replaces it, then whatever that returned. */
+  const gallery = shots ?? photos.data;
   /*
     Seeded once from the server's answer and then left alone, so that
     anything else re-rendering does not wipe what is being typed.
@@ -362,6 +369,21 @@ export function StayWizard({ onOpenSettings }: { onOpenSettings?: () => void }) 
             <Field label={copy.aboutTh} value={values.descriptionTh} onText={set('descriptionTh')} multiline />
             <Field label={copy.aboutEn} value={values.descriptionEn} onText={set('descriptionEn')} multiline />
           </View>
+          {/*
+            The property's photographs sit on step one, with its name and
+            its description, because they are the same question: what is
+            this place? They save on their own the moment one is chosen -
+            there is no half-uploaded photograph to press Save for.
+          */}
+          <Label size={10} colour="#5E7A92">{t(copy.photos)}</Label>
+          {gallery ? (
+            <StayPhotoStrip
+              photos={gallery.property}
+              kind="property"
+              category="exterior"
+              onChanged={(next) => { setShots(next); data.reload(); }}
+            />
+          ) : null}
           {foot(() => { void saveInfo(); })}
         </Panel>
       ) : null}
@@ -417,7 +439,32 @@ export function StayWizard({ onOpenSettings }: { onOpenSettings?: () => void }) 
       ) : null}
 
       {/* The existing pages, not copies of them. */}
-      {step === 4 ? <><RoomsSection />{foot()}</> : null}
+      {step === 4 ? (
+        <>
+          <RoomsSection />
+          {/*
+            A photograph belongs to one room type, so this can only be
+            offered once the room types exist. Before that the rooms page
+            above is the whole of the step.
+          */}
+          {gallery && Object.keys(gallery.roomNames).length > 0 ? (
+            <Panel title={t(copy.roomPhotos)}>
+              {Object.entries(gallery.roomNames).map(([id, name]) => (
+                <View key={id} style={{ gap: 4 }}>
+                  <Label size={11} colour="#2B5876">{name}</Label>
+                  <StayPhotoStrip
+                    photos={gallery.rooms.filter((photo) => photo.roomTypeId === id)}
+                    kind="room"
+                    roomTypeId={id}
+                    onChanged={(next) => { setShots(next); data.reload(); }}
+                  />
+                </View>
+              ))}
+            </Panel>
+          ) : null}
+          {foot()}
+        </>
+      ) : null}
       {step === 5 ? <><RatesSection />{foot()}</> : null}
 
       {step === 6 ? (

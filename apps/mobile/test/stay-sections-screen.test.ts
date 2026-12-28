@@ -5,6 +5,7 @@ import { createElement as h } from 'react';
 import { StayDeskScreen } from '../src/screens/StayDeskScreen.tsx';
 import { mountScreen, refuses, server, settle } from './interact.ts';
 import { __setLocaleForTests } from '../src/i18n/locale.ts';
+import { control, resetControl } from './stubs/native.mjs';
 
 /*
   THE REST OF THE EXTRANET, IN THE APP.
@@ -760,8 +761,12 @@ describe('the six-step editor', () => {
 
   const profile = (over: Record<string, unknown> = {}) => ({ ...PROFILE, ...over });
 
+  const NO_PHOTOS = { property: [], rooms: [], roomNames: {} };
+
   const openEditor = async (routes: Record<string, unknown> = {}) =>
-    openSection(/แก้ไขข้อมูลที่พัก/, { '/stay/profile': profile(), ...routes });
+    openSection(/แก้ไขข้อมูลที่พัก/, {
+      '/stay/profile': profile(), '/stay/photos': NO_PHOTOS, ...routes,
+    });
 
   test('it is reachable from the overview, and opens on step one', async () => {
     const ui = await openEditor();
@@ -966,6 +971,199 @@ describe('the six-step editor', () => {
     await settle();
 
     assert.match(ui.text(), /ตรวจสอบรายละเอียดที่พัก/);
+    ui.unmount();
+  });
+});
+
+describe('putting up a photograph', () => {
+  const PROFILE = {
+    property: {
+      id: 'p-1', operatorId: 'h-1', listingId: null, status: 'draft',
+      nameTh: 'บ้านสวนสีชัง', nameEn: 'Baan Suan Sichang', propertyType: 'resort',
+      descriptionTh: '', descriptionEn: '',
+      country: 'Thailand', province: '', district: '', subdistrict: '',
+      addressLine: '', postalCode: '', lat: null, lng: null,
+      phone: '', email: '', website: '',
+      checkInFrom: '', checkInUntil: '', checkOutUntil: '',
+      staffLanguages: [], amenities: [], photoCount: 0,
+      roomTypeCount: 0, ratePlanCount: 0, inventoryDayCount: 0,
+      createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z',
+      publishedAt: null, takesBookingsSince: null,
+    },
+    blockers: ['property_photo'],
+    published: false,
+  };
+
+  const SHOT = {
+    id: 'ph-1', url: '/accommodation-media/aaa.jpg', category: 'exterior',
+    roomTypeId: null, roomName: null,
+  };
+
+  const open = async (photos: Record<string, unknown>, routes: Record<string, unknown> = {}) =>
+    openSection(/แก้ไขข้อมูลที่พัก/, { '/stay/profile': PROFILE, '/stay/photos': photos, ...routes });
+
+  afterEach(() => { resetControl(); });
+
+  test('the way to add one is on step one, beside the name', async () => {
+    const ui = await open({ property: [], rooms: [], roomNames: {} });
+
+    assert.ok(ui.find(/^เพิ่มรูป$/));
+    ui.unmount();
+  });
+
+  test('a photo already up is shown, with a way to take it down', async () => {
+    const ui = await open({ property: [SHOT], rooms: [], roomNames: {} });
+
+    assert.ok(ui.find(/^ลบรูปนี้ · ph-1$/));
+    ui.unmount();
+  });
+
+  /*
+    A PHOTOGRAPH ON THIS PHONE IS AN ADDRESS, and the address means nothing
+    to the server. What has to go is the bytes, in a multipart body - this
+    checks the request was a form rather than a path in JSON, which is the
+    mistake that sent every quest proof to its reviewer with no photo.
+  */
+  test('THE BYTES GO, NOT THE PATH ON THE PHONE', async () => {
+    const sent: unknown[] = [];
+    control.camera = {
+      canceled: false,
+      assets: [{ uri: 'file:///phone/photo.jpg', mimeType: 'image/jpeg', fileSize: 1024 }],
+    };
+    const ui = await open(
+      { property: [], rooms: [], roomNames: {} },
+      {
+        '/stay/photos/property': (body: unknown) => {
+          sent.push(body);
+          return { property: [SHOT], rooms: [], roomNames: {} };
+        },
+      },
+    );
+
+    await ui.press(/^เพิ่มรูป$/);
+    await settle();
+
+    assert.equal(sent.length, 1, 'it uploaded');
+    const body = sent[0] as Record<string, unknown>;
+    assert.ok(typeof body.photo !== 'string',
+      'the photo field carries bytes; a string would be the phone-local path');
+    ui.unmount();
+  });
+
+  test('a cancelled picker sends nothing', async () => {
+    let asked = 0;
+    control.camera = { canceled: true, assets: [] };
+    const ui = await open(
+      { property: [], rooms: [], roomNames: {} },
+      { '/stay/photos/property': () => { asked += 1; return { property: [], rooms: [], roomNames: {} }; } },
+    );
+
+    await ui.press(/^เพิ่มรูป$/);
+    await settle();
+
+    assert.equal(asked, 0);
+    ui.unmount();
+  });
+
+  /*
+    Said before the upload, not after it. Sending eight megabytes over
+    island signal only to be told it was too big is the worst place to
+    learn it. The server checks again regardless.
+  */
+  test('AN OVERSIZED PHOTO IS REFUSED BEFORE IT IS SENT, and says the limit', async () => {
+    let asked = 0;
+    control.camera = {
+      canceled: false,
+      assets: [{ uri: 'file:///phone/huge.jpg', mimeType: 'image/jpeg', fileSize: 9 * 1024 * 1024 }],
+    };
+    const ui = await open(
+      { property: [], rooms: [], roomNames: {} },
+      { '/stay/photos/property': () => { asked += 1; return { property: [], rooms: [], roomNames: {} }; } },
+    );
+
+    await ui.press(/^เพิ่มรูป$/);
+    await settle();
+
+    assert.equal(asked, 0, 'nothing was sent');
+    assert.match(ui.text(), /8 MB/, 'and the limit is named');
+    ui.unmount();
+  });
+
+  test('refusing the library is said plainly, not swallowed', async () => {
+    control.permission = { granted: false, status: 'denied' };
+    const ui = await open({ property: [], rooms: [], roomNames: {} });
+
+    await ui.press(/^เพิ่มรูป$/);
+    await settle();
+
+    assert.match(ui.text(), /อนุญาตให้เข้าถึงรูปภาพ/);
+    ui.unmount();
+  });
+
+  test('a server refusal is shown, not swallowed', async () => {
+    control.camera = {
+      canceled: false,
+      assets: [{ uri: 'file:///phone/photo.jpg', mimeType: 'image/jpeg', fileSize: 1024 }],
+    };
+    const ui = await open(
+      { property: [], rooms: [], roomNames: {} },
+      { '/stay/photos/property': refuses('INVALID_STAY', 'Unsupported image type.') },
+    );
+
+    await ui.press(/^เพิ่มรูป$/);
+    await settle();
+
+    assert.match(ui.text(), /ตรวจสอบรายละเอียดที่พัก/);
+    ui.unmount();
+  });
+
+  /*
+    A room photo belongs to one room type, so the step can only offer it
+    once room types exist. Before that there is nothing to attach one to.
+  */
+  test('ROOM PHOTOS ARE OFFERED PER ROOM TYPE, once there are any', async () => {
+    const ui = await open(
+      { property: [], rooms: [], roomNames: { 'rt-1': 'ห้องวิวทะเล' } },
+      { '/stay/rooms': { rooms: [], today: '2026-12-18' } },
+    );
+
+    await ui.press(/^4 ประเภทห้องพัก$/);
+    await settle();
+
+    assert.match(ui.text(), /ห้องวิวทะเล/);
+    ui.unmount();
+  });
+
+  test('and not offered at all while there are no room types', async () => {
+    const ui = await open(
+      { property: [], rooms: [], roomNames: {} },
+      { '/stay/rooms': { rooms: [], today: '2026-12-18' } },
+    );
+
+    await ui.press(/^4 ประเภทห้องพัก$/);
+    await settle();
+
+    assert.doesNotMatch(ui.text(), /รูปของแต่ละห้อง/);
+    ui.unmount();
+  });
+
+  test('taking a photo down asks the server and redraws from its answer', async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const ui = await open(
+      { property: [SHOT], rooms: [], roomNames: {} },
+      {
+        '/stay/photos/remove': (body: Record<string, unknown>) => {
+          sent.push(body);
+          return { property: [], rooms: [], roomNames: {} };
+        },
+      },
+    );
+
+    await ui.press(/^ลบรูปนี้ · ph-1$/);
+    await settle();
+
+    assert.deepEqual(sent[0], { photoId: 'ph-1', scope: 'property' });
+    assert.equal(ui.find(/^ลบรูปนี้ · ph-1$/), undefined, 'and it is gone from the strip');
     ui.unmount();
   });
 });

@@ -159,7 +159,9 @@ import {
   stayWalkIn,
 } from './stay-operations.ts';
 import {
-  stayAddRatePlan, stayAddRoomType, stayEditRoomType, stayProfile, stayPublish,
+  stayAddPropertyPhoto, stayAddRatePlan, stayAddRoomPhoto, stayAddRoomType,
+  stayEditRoomType, stayPhotos, stayProfile, stayPublish, stayRemovePhoto,
+  type StayPhotosView,
   stayRemoveRatePlan, stayRemoveRoomType, staySaveFacilities, staySaveInfo,
   staySaveLocation, staySetRates,
 } from './stay-setup.ts';
@@ -4428,6 +4430,67 @@ stayPost('/stay/profile/info', (c, body) => staySaveInfo(db, userId(c), body));
 stayPost('/stay/profile/location', (c, body) => staySaveLocation(db, userId(c), body));
 stayPost('/stay/profile/facilities', (c, body) => staySaveFacilities(db, userId(c), body));
 stayPost('/stay/publish', (c) => stayPublish(db, userId(c)));
+
+/*
+  PHOTOGRAPHS.
+
+  Multipart, bounded by the same MAX_BYTES every other upload in this
+  server uses - 8 MB, enforced while the body is still being read rather
+  than after it is all in memory. What the file IS gets decided by its own
+  magic bytes inside the service, never by the name or the content-type
+  the phone sent.
+*/
+app.get('/stay/photos', (c) => {
+  try { return ok(c, stayPhotos(db, userId(c))); } catch (err) { return stayFailure(c, err); }
+});
+
+const PHOTO_LIMIT_TH = 'รูปต้องไม่เกิน 8 MB เลือกรูปที่เล็กกว่านี้';
+
+/*
+  A FILE THAT IS NOT A PHOTOGRAPH IS A REFUSAL, NOT A CRASH.
+
+  `sniff` throws `UnsupportedUpload` - "Only JPEG, PNG and WebP photos are
+  accepted" - and `stayFailure` knew nothing of that class, so it fell
+  through to the generic handler and an owner who picked a PDF was told
+  "Something went wrong on our side." The refusal was right; the words
+  were a lie about whose fault it was. Found by sending a PHP file, not by
+  a test; the unit tests only asserted that it threw, and it did.
+*/
+const stayPhotoFailure = (c: Context, err: unknown) =>
+  (err instanceof UnsupportedUpload
+    ? fail(c, 'INVALID_PHOTO', 'ใช้ได้เฉพาะไฟล์ JPG, PNG หรือ WebP', 415)
+    : stayFailure(c, err));
+
+const stayPhotoUpload = (
+  path: string,
+  save: (c: Context, bytes: Buffer, form: FormData) => Promise<StayPhotosView>,
+) => app.post(path, async (c) => {
+  /*
+    THE BOUND IS 8 MB PLUS THE FORM'S OWN OVERHEAD, and the refusal names
+    8, not the bound. `BodyTooLarge` writes the number it was given, so
+    passing the bound straight through told an owner their photo had to be
+    "under 9 MB" - a limit that is not the limit. Caught by sending a 9 MB
+    file, not by a test.
+  */
+  let form: FormData;
+  try {
+    form = await boundedForm(c, MAX_BYTES + 64 * 1024);
+  } catch (err) {
+    if (err instanceof BodyTooLarge) return fail(c, 'PHOTO_TOO_BIG', PHOTO_LIMIT_TH, 413);
+    return handleError(c, err);
+  }
+  const file = form.get('photo');
+  if (!(file instanceof File)) return fail(c, 'PHOTO_REQUIRED', 'เลือกรูปก่อน', 400);
+  const bytes = Buffer.from(await file.arrayBuffer());
+  if (bytes.length > MAX_BYTES) return fail(c, 'PHOTO_TOO_BIG', PHOTO_LIMIT_TH, 413);
+  try { return ok(c, await save(c, bytes, form)); } catch (err) { return stayPhotoFailure(c, err); }
+});
+
+stayPhotoUpload('/stay/photos/property', (c, bytes, form) =>
+  stayAddPropertyPhoto(db, userId(c), bytes, form.get('category')));
+stayPhotoUpload('/stay/photos/room', (c, bytes, form) =>
+  stayAddRoomPhoto(db, userId(c), form.get('roomTypeId'), bytes));
+stayPost('/stay/photos/remove', (c, body) => stayRemovePhoto(db, userId(c), body));
 
 stayGet('/stay/board', (c) => stayBoard(db, userId(c), c.req.query('date')));
 stayPost('/stay/housekeeping', (c, body) => stayHousekeeping(db, userId(c), body));

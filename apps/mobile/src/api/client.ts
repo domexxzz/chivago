@@ -23,6 +23,7 @@ import type {
   StayBoardView, StayBookingsView, StayCalendarDay, StayDashboardView, StayDeskEntry, StayDeskView,
   StayFolio, StayFrontDeskView, StayGuestsView, StayMessage, StayMessagesView, StayProperty,
   StayRateEdit,
+  StayPhotosView,
   StayProfileView,
   StayRatesView, StayReportView, StayRoomUnit, StayRoomDraft, StayRoomsView, StaySettingsView, StayType,
 } from './stay.ts';
@@ -882,6 +883,34 @@ export const api = {
   saveStayLocation: (body: Record<string, unknown>) => post<StayProfileView>('/stay/profile/location', body),
   saveStayFacilities: (body: Record<string, unknown>) => post<StayProfileView>('/stay/profile/facilities', body),
   publishStay: () => post<StayProfileView>('/stay/publish', {}),
+
+  stayPhotos: () => get<StayPhotosView>('/stay/photos'),
+  /*
+    A photograph is an ADDRESS on this phone and means nothing to anyone
+    else, so it is read into the form here rather than sent as a path. The
+    web and native branches are the same split every other upload in this
+    file makes.
+  */
+  uploadStayPhoto: async (
+    what: { uri: string; mimeType?: string; roomTypeId?: string; category?: string },
+  ) => {
+    const form = new FormData();
+    const name = `stay-photo.${(what.mimeType ?? 'image/jpeg').split('/')[1] ?? 'jpg'}`;
+    try {
+      if (Platform.OS === 'web') {
+        form.append('photo', await fetch(what.uri).then((r) => r.blob()), name);
+      } else {
+        form.append('photo', { uri: what.uri, name, type: what.mimeType ?? 'image/jpeg' } as any);
+      }
+    } catch (err) { return photoUnreadable(err); }
+    if (what.roomTypeId) form.append('roomTypeId', what.roomTypeId);
+    if (what.category) form.append('category', what.category);
+    return upload<StayPhotosView>(
+      what.roomTypeId ? '/stay/photos/room' : '/stay/photos/property', form,
+    );
+  },
+  removeStayPhoto: (body: { photoId: string; scope: 'property' | 'room' }) =>
+    post<StayPhotosView>('/stay/photos/remove', body),
   saveStayPolicies: (body: Record<string, string>) =>
     post<StaySettingsView>('/stay/settings/policies', body),
 
