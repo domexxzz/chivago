@@ -12,11 +12,12 @@
  */
 
 import React from 'react';
-import { Image, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
-import { BadgeCheck, ChevronLeft, ChevronRight, Footprints, MapPin, Shirt, Wallet, type LucideIcon } from 'lucide-react-native';
+import { Animated, Easing, Image, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { BadgeCheck, Check, ChevronLeft, ChevronRight, Footprints, MapPin, Shirt, Wallet, type LucideIcon } from 'lucide-react-native';
 import {
-  CHANGCHANG_STAGES, CHANGCHANG_STAGE_NAME, KEEPSAKE_NAME, greeterFor,
-  type ChangChangKeepsake, type ChangChangRoom, type Greeter, type Localised,
+  CHANGCHANG_KINDS_OF_PLACE, CHANGCHANG_LADDER, CHANGCHANG_STAGES, CHANGCHANG_STAGE_NAME, KEEPSAKE_NAME,
+  changChangHave, changChangRung, greeterFor,
+  type ChangChangEvidence, type ChangChangKeepsake, type ChangChangRoom, type ChangChangRung, type Greeter, type Localised,
 } from '@chivago/core';
 import { api } from '../../api/client.ts';
 import { photoUri } from '../../api/photos.ts';
@@ -26,6 +27,7 @@ import { ErrorState, LoadingState } from '../../components/States.tsx';
 import { Body, Heading, Label } from '../../components/Type.tsx';
 import { formatDate } from '../../i18n/format.ts';
 import { t } from '../../i18n/locale.ts';
+import { useReduceMotion } from '../../components/reduce-motion.ts';
 import { useAsync } from '../../state/store.tsx';
 import { color, gutter, onFill, radius, shadow } from '../../theme/index.ts';
 import { RoomScene } from './RoomScene.tsx';
@@ -37,6 +39,12 @@ const COLUMN = 560;
 const NAMES_FIT = 360;
 const WOOD = '#4A3520';
 const WOOD_SOFT = '#75593A';
+/** The unclimbed part of any bar on this screen: the room's own wood, not a grey. */
+const UNCLIMBED = '#F0DCC0';
+/** Long enough to read as a climb, short enough that nobody waits for it. */
+const CLIMB_MS = 850;
+/** Past this, the pips are thinner than the gaps between them and stop helping. */
+const PIPS_MAX = 10;
 
 export function ChangChangRoomScreen({ onBack, onFindQuest, onOpenFashion, onOpenMascots }: {
   onBack: () => void;
@@ -98,12 +106,35 @@ const card = { backgroundColor: color.surface, borderWidth: 1, borderColor: '#F0
 
 function GrowthCard({ room, greeter, onFindQuest }: { room: ChangChangRoom; greeter: Greeter; onFindQuest: () => void }) {
   const { width, fontScale } = useWindowDimensions();
+  const still = useReduceMotion();
   const reached = CHANGCHANG_STAGES.indexOf(room.stage);
+  const { next } = room;
+
+  // Where this traveller stands, measured in segments of the five-stage track:
+  // one whole segment per stage reached, plus however far up the next rung they
+  // have come. At the top it lands on five and the track is full.
+  const target = reached + 1 + (next && next.need > 0 ? next.have / next.need : 0);
+  const left = next ? changChangRung(next.stage)?.left(Math.max(1, next.need - next.have)) : null;
+
+  // ONE value drives the whole card, so the track, the pips and the rung bars
+  // sweep as a single movement rather than four that nearly agree. Width cannot
+  // go on the native driver; this runs once on mount and never loops.
+  const climb = React.useRef(new Animated.Value(0)).current;
+  React.useEffect(() => {
+    if (still) { climb.setValue(1); return undefined; }
+    climb.setValue(0);
+    const run = Animated.timing(climb, {
+      toValue: 1, duration: CLIMB_MS, easing: Easing.out(Easing.cubic), useNativeDriver: false,
+    });
+    run.start();
+    return () => run.stop();
+  }, [still, climb, target]);
+
   // Five names side by side break mid-word on a small phone or in large type.
   // There the two ends are named, and the chip and the next step name the rest.
   const roomy = width / fontScale >= NAMES_FIT;
   const named = CHANGCHANG_STAGES.filter((_, i) => roomy || i === 0 || i === CHANGCHANG_STAGES.length - 1);
-  const { next } = room;
+
   return (
     <View style={[shadow.card, card]}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 4 }}>
@@ -112,8 +143,9 @@ function GrowthCard({ room, greeter, onFindQuest }: { room: ChangChangRoom; gree
           <Body size={13} colour="#FFFFFF">{t(CHANGCHANG_STAGE_NAME[room.stage])}</Body>
         </View>
       </View>
+      {left ? <Heading size={16} colour="#1F7A44" style={{ marginTop: 8 }}>{t(left)}</Heading> : null}
       {room.stage === 'egg' ? (
-        <Body size={13} colour={WOOD_SOFT} style={{ marginTop: 6 }}>
+        <Body size={13} colour={WOOD_SOFT} style={{ marginTop: 4 }}>
           {t({
             en: 'The ChangChang on Home guides everybody. This egg is yours, and it hatches from what you do on Koh Sichang.',
             th: 'ชังชังที่หน้าแรกเป็นไกด์ของทุกคน ส่วนไข่ใบนี้เป็นของคุณ และจะฟักจากสิ่งที่คุณทำบนเกาะสีชัง',
@@ -121,9 +153,28 @@ function GrowthCard({ room, greeter, onFindQuest }: { room: ChangChangRoom; gree
           })}
         </Body>
       ) : null}
-      <View style={{ flexDirection: 'row', gap: 5, marginTop: 14 }}>
+
+      <View
+        accessible
+        accessibilityRole="progressbar"
+        accessibilityLabel={t({ en: 'Growth', th: 'ความคืบหน้าของน้อง', zh: '成长进度' })}
+        accessibilityValue={{ min: 0, max: CHANGCHANG_STAGES.length, now: Math.round(target * 10) / 10 }}
+        style={{ flexDirection: 'row', gap: 5, marginTop: 14 }}
+      >
         {CHANGCHANG_STAGES.map((stage, i) => (
-          <View key={stage} style={{ flex: 1, height: 7, borderRadius: 4, backgroundColor: i <= reached ? color.accent : '#F0DCC0' }} />
+          <View key={stage} style={{ flex: 1, height: 12, borderRadius: 6, backgroundColor: UNCLIMBED, overflow: 'hidden' }}>
+            <Animated.View
+              style={{
+                height: '100%',
+                borderRadius: 6,
+                backgroundColor: color.accent,
+                width: climb.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: ['0%', `${Math.max(0, Math.min(1, target - i)) * 100}%`],
+                }),
+              }}
+            />
+          </View>
         ))}
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 5, marginTop: 5 }}>
@@ -137,18 +188,11 @@ function GrowthCard({ room, greeter, onFindQuest }: { room: ChangChangRoom; gree
           </Label>
         ))}
       </View>
-      {next ? (
-        <View style={{ marginTop: 14, backgroundColor: '#FFF6E8', borderRadius: 14, padding: 13 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-            <Heading size={14} colour={WOOD} style={{ flex: 1 }}>
-              {t({ en: 'Next: ', th: 'ขั้นต่อไป · ', zh: '下一阶段：' })}{t(CHANGCHANG_STAGE_NAME[next.stage])}
-            </Heading>
-            <Heading size={14} colour={color.accent}>{`${next.have} / ${next.need}`}</Heading>
-          </View>
-          <Body size={13} colour={WOOD_SOFT} style={{ marginTop: 4 }}>{t(next.how)}</Body>
-        </View>
-      ) : (
-        <Body size={13} colour={WOOD_SOFT} style={{ marginTop: 14 }}>
+
+      <Ladder room={room} reached={reached} climb={climb} />
+
+      {next ? null : (
+        <Body size={13} colour={WOOD_SOFT} style={{ marginTop: 12 }}>
           {t({ en: 'The highest stage there is. New quests still add to the shelf.', th: 'ถึงขั้นสูงสุดแล้ว ภารกิจใหม่ยังได้ของขึ้นชั้นเหมือนเดิม', zh: '已达到最高阶段。新任务仍会为架子添上物品。' })}
         </Body>
       )}
@@ -162,6 +206,184 @@ function GrowthCard({ room, greeter, onFindQuest }: { room: ChangChangRoom; gree
           zh: '昌昌不会饿、不会难过，也不会生病。离开两个月，它仍在原来的阶段等你。',
         })}
       </Body>
+    </View>
+  );
+}
+
+/**
+ * The whole climb, written down before anybody has climbed it.
+ *
+ * The screen used to name only the next step, so the fourth rung was a surprise
+ * three rungs away. A person deciding whether to spend a Saturday on this is
+ * owed the whole price list, so every rung carries its number AND the unit that
+ * number is counted in - days, approvals, kinds of place. There is no single
+ * score to add them up with, and one would have to invent an exchange rate
+ * between a habitat and a day that nothing honest supports.
+ */
+function Ladder({ room, reached, climb }: { room: ChangChangRoom; reached: number; climb: Animated.Value }) {
+  return (
+    <View style={{ marginTop: 18 }}>
+      <Heading size={14} colour={WOOD} style={{ marginBottom: 6 }}>
+        {t({ en: 'The whole climb', th: 'ทั้งเส้นทางกว่าน้องจะโต', zh: '完整的成长路线' })}
+      </Heading>
+      {CHANGCHANG_LADDER.map((rung, i) => {
+        const at = CHANGCHANG_STAGES.indexOf(rung.stage);
+        return (
+          <Rung
+            key={rung.stage} rung={rung} index={i + 1} last={i === CHANGCHANG_LADDER.length - 1}
+            evidence={room.evidence} climb={climb}
+            state={at <= reached ? 'done' : at === reached + 1 ? 'now' : 'ahead'}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+/** Where the middle of a rung's number sits, measured from the top of its row. The path runs through it. */
+const NODE = { size: 26, top: 9 } as const;
+
+/** One rung. The one being climbed says more than the others, because it is the one somebody can act on today. */
+function Rung({ rung, index, last, evidence, state, climb }: {
+  rung: ChangChangRung; index: number; last: boolean; evidence: ChangChangEvidence;
+  state: 'done' | 'now' | 'ahead'; climb: Animated.Value;
+}) {
+  const done = state === 'done';
+  const now = state === 'now';
+  const have = Math.min(changChangHave(evidence, rung.stage), rung.need);
+  const count = `${have} / ${rung.need} ${t(rung.unit)}`;
+  const reachedWord = t({ en: 'Reached', th: 'ถึงแล้ว', zh: '已达成' });
+  const places = now && rung.stage === 'knowsIsland';
+  return (
+    <View
+      accessible
+      accessibilityLabel={[
+        t(CHANGCHANG_STAGE_NAME[rung.stage]),
+        done ? reachedWord : now ? `${count} · ${t(rung.how)}` : t(rung.price),
+        places ? t({ en: 'Done: ', th: 'ผ่านแล้ว: ', zh: '已完成：' }) + (kindsDone(evidence).map((k) => t(k.name)).join(', ') || '0') : '',
+      ].filter(Boolean).join(' · ')}
+      style={{ flexDirection: 'row', gap: 10 }}
+    >
+      <View style={{ width: NODE.size, alignItems: 'center' }}>
+        {index > 1 ? <Path from={0} height={NODE.top} walked={done || now} /> : null}
+        {last ? null : <Path from={NODE.top + NODE.size} walked={done} />}
+        <View
+          style={{
+            width: NODE.size, height: NODE.size, borderRadius: NODE.size / 2, marginTop: NODE.top,
+            alignItems: 'center', justifyContent: 'center',
+            backgroundColor: done ? color.accent : color.surface,
+            borderWidth: done ? 0 : 2, borderColor: now ? color.accent : UNCLIMBED,
+          }}
+        >
+          {done
+            ? <Check size={16} color="#FFFFFF" strokeWidth={3} />
+            : <Label size={11} tracking={0} colour={now ? '#1F7A44' : WOOD_SOFT}>{String(index)}</Label>}
+        </View>
+      </View>
+      <View
+        style={{
+          flex: 1, minWidth: 0, borderRadius: 14, paddingVertical: now ? 11 : 10, paddingHorizontal: now ? 13 : 2,
+          marginVertical: now ? 3 : 0, backgroundColor: now ? '#FFF6E8' : 'transparent',
+        }}
+      >
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 8 }}>
+          <Heading size={now ? 16 : 14} colour={done || now ? WOOD : WOOD_SOFT}>{t(CHANGCHANG_STAGE_NAME[rung.stage])}</Heading>
+          {now
+            ? <Heading size={16} colour="#1F7A44">{count}</Heading>
+            : <Body size={13} colour={done ? '#1F7A44' : WOOD_SOFT}>{done ? reachedWord : t(rung.price)}</Body>}
+        </View>
+        {now ? <PipBar have={have} need={rung.need} climb={climb} /> : null}
+        {places ? <PlacesToGo evidence={evidence} /> : null}
+        {now ? (
+          <Body size={13} colour={WOOD_SOFT} style={{ marginTop: 8 }}>
+            {/* The four places are ticked off above, so the sentence that lists them would say it twice. */}
+            {places
+              ? t({ en: 'The host has to approve each one. A stretch of shoreline counts as the beach.', th: 'ผู้จัดต้องตรวจผ่าน ภารกิจเก็บขยะชายฝั่งนับเป็นชายหาด', zh: '每项都需主办方审核通过。海岸清洁任务算作海滩。' })
+              : t(rung.how)}
+          </Body>
+        ) : null}
+        {state === 'ahead' && have > 0 ? (
+          // Work already behind this rung, counted before it is the one in front.
+          // Somebody three rungs from guardian has still done some of it, and a
+          // price list that hid that would be reading them the wrong total.
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
+            <View style={{ flex: 1 }}><PipBar have={have} need={rung.need} climb={climb} slim /></View>
+            <Label size={11} tracking={0} colour={WOOD_SOFT}>{`${have} / ${rung.need}`}</Label>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** The path between two rungs: green where it has been walked. */
+function Path({ from, height, walked }: { from: number; height?: number; walked: boolean }) {
+  return (
+    <View
+      style={{
+        position: 'absolute', top: from, width: 3, backgroundColor: walked ? color.accent : UNCLIMBED,
+        ...(height === undefined ? { bottom: 0 } : { height }),
+      }}
+    />
+  );
+}
+
+const kindsDone = (e: ChangChangEvidence) => CHANGCHANG_KINDS_OF_PLACE.filter((k) => e.habitatsVerified.includes(k.layer));
+
+/** Which kinds of place are done and which are still to go. The number alone never said where to go next. */
+function PlacesToGo({ evidence }: { evidence: ChangChangEvidence }) {
+  const been = kindsDone(evidence);
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+      {CHANGCHANG_KINDS_OF_PLACE.map((kind) => {
+        const done = been.includes(kind);
+        return (
+          <View
+            key={kind.layer}
+            style={{
+              flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 4, borderRadius: radius.lg,
+              // Two and two, so no kind of place is ever left alone on a line of its own.
+              flexGrow: 1, flexBasis: '45%',
+              borderWidth: 1.5, borderColor: done ? color.accent : '#D9BE97', borderStyle: done ? 'solid' : 'dashed',
+              backgroundColor: done ? color.accent : 'transparent',
+            }}
+          >
+            {done ? <Check size={13} color="#FFFFFF" strokeWidth={3} /> : null}
+            <Body size={13} colour={done ? '#FFFFFF' : WOOD_SOFT}>{t(kind.name)}</Body>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/**
+ * The bar for the rung being climbed, divided into the units it is counted in.
+ *
+ * The divisions are the point: two days reads as two boxes, one of them filled,
+ * which is countable at a glance in a way that "1 / 2" under a smooth bar is
+ * not. Past ten the divisions are thinner than the gaps and the bar goes plain.
+ */
+function PipBar({ have, need, climb, slim }: { have: number; need: number; climb: Animated.Value; slim?: boolean }) {
+  const pips = need > 1 && need <= PIPS_MAX ? need : 0;
+  const h = slim ? 6 : 10;
+  return (
+    <View style={{ height: h, borderRadius: h / 2, backgroundColor: UNCLIMBED, overflow: 'hidden', marginTop: slim ? 6 : 9 }}>
+      <Animated.View
+        style={{
+          height: '100%', borderRadius: h / 2, backgroundColor: slim ? '#9BC4A8' : color.accent,
+          width: climb.interpolate({ inputRange: [0, 1], outputRange: ['0%', `${(have / need) * 100}%`] }),
+        }}
+      />
+      {Array.from({ length: Math.max(0, pips - 1) }).map((_, k) => (
+        <View
+          key={k}
+          style={{
+            position: 'absolute', top: 0, bottom: 0, width: 2,
+            left: `${((k + 1) / need) * 100}%`, backgroundColor: '#FFF8EE',
+          }}
+        />
+      ))}
     </View>
   );
 }

@@ -43,6 +43,35 @@ describe('the room', () => {
     ui.unmount();
   });
 
+  test('the whole climb is priced before anybody has climbed it, each number with its unit', async () => {
+    const ui = await open(changChangRoom({ ...none, visitDays: 1 }, []));
+    const said = ui.text();
+    assert.match(said, /1 more day on the island and the egg hatches/);
+    assert.match(said, /1 \/ 2 days/);
+    assert.match(said, /1 approved quest.*4 kinds of place.*8 approved quests/s);
+    assert.doesNotMatch(said, /Reached/, 'nothing has been climbed yet');
+    ui.unmount();
+  });
+
+  test('knowing the island ticks off the kinds of place that are done, and only those', async () => {
+    const ui = await open(changChangRoom({ ...none, visitDays: 3, questsVerified: 2, habitatsVerified: ['Green', 'Food'] }, []));
+    const said = ui.text();
+    assert.match(said, /2 \/ 4 kinds/);
+    for (const place of ['Beach', 'Palace', 'Shops', 'Pier']) assert.ok(said.includes(place), place);
+    assert.ok(ui.labels().some((l) => /Knows the island.*Done: Beach, Shops$/.test(l)), JSON.stringify(ui.labels()));
+    assert.match(said, /2 \/ 8/, 'work already done towards the last rung is shown before it is the next one');
+    ui.unmount();
+  });
+
+  test('a guardian has every rung behind it and is asked for nothing more', async () => {
+    const ui = await open(changChangRoom({ visitDays: 9, walkedLegs: 4, questsVerified: 9, habitatsVerified: ['Green', 'Wellness', 'Food', 'Quest'] }, []));
+    const said = ui.text();
+    assert.equal(said.match(/Reached/g)?.length, 4);
+    assert.match(said, /highest stage there is/);
+    assert.doesNotMatch(said, / more /);
+    ui.unmount();
+  });
+
   test('an earned item carries its day, its place and who approved it', async () => {
     const ui = await open(changChangRoom({ ...none, visitDays: 1, questsVerified: 1, habitatsVerified: ['Green'] }, [
       beach, { id: 'first-visit', kind: 'postcard', on: '2026-12-19', what: { en: 'Pier', th: 'ท่าเรือ' }, approvedBy: null },
