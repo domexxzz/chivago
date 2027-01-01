@@ -422,35 +422,29 @@ export function detailPage(
 
 // ---------------------------------------------------------------------------
 
-export function historyPage(
-  locale: Locale,
-  hostName: string,
-  reviewer: string | null,
-  decisions: DecidedItem[],
-  pendingCount: number,
-  canModerate = false,
-): string {
+/** What was decided, and by whom. The sample (sample.ts) shows its made-up rows with this too. */
+export function decisionTable(decisions: DecidedItem[], locale: Locale): Raw {
   const tr = (k: Parameters<typeof t>[0]) => t(k, locale);
-  const body = html`
+  return html`
     <h3>${tr('recentDecisions')}</h3>
     <p class="muted">${tr('recentDecisionsBlurb')}</p>
     ${
       decisions.length === 0
         ? html`<div class="empty"><p class="muted">${tr('noDecisions')}</p></div>`
-        : html`<table class="table" style="width:100%;margin-top:16px">
-            <thead>
-              <tr>
-                <th>${tr('colQuest')}</th><th>${tr('colVolunteer')}</th>
-                <th>${tr('colDecision')}</th><th>${tr('colReviewer')}</th><th>${tr('colWhen')}</th>
+        : html`<table class="table stack" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader">${tr('colQuest')}</th><th role="columnheader">${tr('colVolunteer')}</th>
+                <th role="columnheader">${tr('colDecision')}</th><th role="columnheader">${tr('colReviewer')}</th><th role="columnheader">${tr('colWhen')}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               ${decisions.map(
                 (d) => html`
-                  <tr>
-                    <td>${questNameFor(d, locale)}</td>
-                    <td dir="ltr">${d.userId}</td>
-                    <td style="color:${d.approved ? 'var(--color-ok-700)' : 'var(--color-accent-700)'}">
+                  <tr role="row">
+                    <td role="cell">${questNameFor(d, locale)}</td>
+                    <td role="cell" data-label="${tr('colVolunteer')}"><span dir="ltr">${d.userId}</span></td>
+                    <td role="cell" data-label="${tr('colDecision')}"><div style="color:${d.approved ? 'var(--color-ok-700)' : 'var(--color-accent-700)'}">
                       ${
                         d.approved
                           ? html`${tr('approved')} <span>${rewardText(d, locale)}</span>`
@@ -464,9 +458,9 @@ export function historyPage(
                           : ''
                       }
                       ${d.reviewNote ? html`<div class="muted">${d.reviewNote}</div>` : ''}
-                    </td>
-                    <td>${d.reviewedBy ?? '—'}</td>
-                    <td>${formatDateTime(d.reviewedAt, locale)}</td>
+                    </div></td>
+                    <td role="cell" data-label="${tr('colReviewer')}">${d.reviewedBy ?? '—'}</td>
+                    <td role="cell" data-label="${tr('colWhen')}">${formatDateTime(d.reviewedAt, locale)}</td>
                   </tr>
                 `,
               )}
@@ -474,13 +468,24 @@ export function historyPage(
           </table>`
     }
   `;
+}
+
+export function historyPage(
+  locale: Locale,
+  hostName: string,
+  reviewer: string | null,
+  decisions: DecidedItem[],
+  pendingCount: number,
+  canModerate = false,
+): string {
+  const tr = (k: Parameters<typeof t>[0]) => t(k, locale);
   return layout(
     {
       title: tr('history'), locale, hostName, reviewer,
       signedIn: true, activeNav: 'history', pendingCount, path: '/console/history',
       canModerate,
     },
-    body,
+    decisionTable(decisions, locale),
   );
 }
 

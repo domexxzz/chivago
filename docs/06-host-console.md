@@ -56,6 +56,11 @@ in `console/html.ts`.
   for whom, and what each line is for. Who is looking is decided once a
   request (`console/viewer.ts`), so a page cannot show its own version of it.
   `menu.test.ts` walks every line as each kind of account.
+- **The sample**, `/console/sample`, is this console with work in it: made-up
+  jobs, decisions and coupons, drawn by the real pages' own functions. An empty
+  queue offers it. Its rows live in `console/sample-data.ts` and nowhere else;
+  nothing there reads or writes the database, every page carries a band that
+  stays on the screen, and every shop and person in it is called a sample.
 - **The pictures** are small copies of the app's, in `public/console-art`.
   Change one there and run `node scripts/build-console-art.mjs`.
 - **The names** of the lines are on printed sheets reviewers hold. Change a

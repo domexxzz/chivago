@@ -13,6 +13,7 @@
 
 import type { Localised } from '@chivago/core';
 import type { ConsoleArt } from './console-art.ts';
+import { SAMPLE_PATH, SAMPLE_WORDS } from './sample-words.ts';
 import type { Viewer } from './viewer.ts';
 
 export type Seen = Pick<Viewer, 'canModerate' | 'canAdmin' | 'debrisDesk' | 'area'>;
@@ -42,6 +43,10 @@ const PRACTICE: MenuItem = {
   key: 'practice', href: '/console/practice', label: w('ฝึกตรวจงาน', 'Practise reviewing', '练习审核'),
   hint: w('งานสมมติ 5 งาน ไม่มีอะไรถูกบันทึก', 'Five made-up jobs, nothing is kept', '五个虚构任务，不会保存'),
 };
+const SAMPLE: MenuItem = {
+  key: 'sample', href: SAMPLE_PATH, label: SAMPLE_WORDS.title,
+  hint: w('หน้าตาตอนมีงานเข้า ข้อมูลสมมติทั้งหมด', 'What it looks like with work in it, all made up', '有任务时的样子，内容均为虚构'),
+};
 const ACTIVITIES: MenuItem = {
   key: 'questDesk', href: '/console/quest-desk', label: w('สร้างกิจกรรม', 'Write activities', '创建活动'),
   hint: w('ชวนคนมาร่วมงานที่มีวันและเวลา', 'Invite people to something with a date', '邀请大家参加有日期的活动'),
@@ -63,7 +68,7 @@ export const MENU: readonly MenuGroup[] = [
   {
     key: 'daily', art: 'checked', label: w('งานประจำ', 'Everyday', '日常工作'),
     items: [
-      QUEUE, HISTORY, ACTIVITIES, PRACTICE,
+      QUEUE, HISTORY, ACTIVITIES, PRACTICE, SAMPLE,
       {
         key: 'debris', href: '/console/debris', label: w('รายงานขยะ', 'Debris', '垃圾报告'),
         hint: w('จุดที่คนแจ้งว่ามีขยะติดฝั่ง', 'Where people reported washed-up rubbish', '海岸垃圾报告地点'), show: (who) => who.canModerate || who.debrisDesk,

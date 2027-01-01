@@ -8,8 +8,9 @@
  * page's own address.
  */
 
-import { SEED_QUESTS, isRejectionReasonKey, type RejectionReasonKey } from '@chivago/core';
-import { geotagCheck, timingCheck, type ReviewItem, type ReviewPhoto } from '../review-service.ts';
+import { isRejectionReasonKey, type RejectionReasonKey } from '@chivago/core';
+import type { ReviewItem } from '../review-service.ts';
+import { madeUpItem, MINUTE } from './made-up-job.ts';
 import { line } from './review-practice-words.ts';
 
 export type Answer = 'approve' | RejectionReasonKey;
@@ -22,7 +23,6 @@ export interface PracticeJob extends Lesson { item: ReviewItem }
 /** Minutes before the page is opened; null is a phone that kept nothing. */
 interface Sample extends Lesson { arrived: number; taken: number | null; sent: number; distanceM: number | null }
 
-const MINUTE = 60_000;
 const QUEST_CODE = 'SG-12';
 /** More than a day, so it is another date whatever the hour the page is opened. */
 const A_DAY_BEFORE = 24 * 60 + 35;
@@ -113,31 +113,10 @@ function countedFrom(now: Date): number {
   return sinceMidnight < LONGEST_JOB * MINUTE ? now.getTime() - sinceMidnight - MINUTE : now.getTime();
 }
 
-function itemFor(sample: Sample, index: number, now: Date): ReviewItem {
-  const quest = SEED_QUESTS.find((q) => q.code === QUEST_CODE);
-  if (!quest) throw new Error(`no quest ${QUEST_CODE} to practise on`);
-  const from = countedFrom(now);
-  const ago = (minutes: number): string => new Date(from - minutes * MINUTE).toISOString();
-  const arrivedAt = ago(sample.arrived);
-  const submittedAt = ago(sample.sent);
-  const photo: ReviewPhoto = {
-    id: `practice-${index + 1}`, url: `/media/practice/job-${index + 1}.webp`, lat: null, lng: null,
-    takenAt: sample.taken === null ? null : ago(sample.taken), distanceM: sample.distanceM, locationFromFile: false,
-  };
-  return {
-    proofId: photo.id, questId: quest.id, questCode: quest.code,
-    questName: quest.name.en, questNameTh: quest.name.th, questWhere: quest.where.en, questWhereTh: quest.where.th,
-    rewardPoints: quest.rewardPoints, rewardCurrency: quest.rewardCurrency, rewardExp: quest.rewardExp ?? quest.rewardPoints,
-    geofenceRadiusM: quest.geofenceRadiusM, userId: photo.id, submittedAt, weightKg: null, photos: [photo],
-    // The first two are worked out by the same code as a real job's.
-    checks: [
-      geotagCheck([photo], quest.geofenceRadiusM), timingCheck([photo], arrivedAt),
-      { key: 'reuse', status: 'pass', detailKey: 'reuseNone', params: {} },
-      { key: 'source', status: 'unknown', detailKey: 'sourceNone', params: {} },
-    ],
-    waitingHours: (now.getTime() - Date.parse(submittedAt)) / (60 * MINUTE), overdue: false, priorRejections: 0, priorApprovals: 0, arrivedAt, partyPresent: [], assist: null,
-  };
-}
+const itemFor = (sample: Sample, index: number, now: Date): ReviewItem => madeUpItem({
+  id: `practice-${index + 1}`, questCode: QUEST_CODE, arrived: sample.arrived, sent: sample.sent,
+  photos: [{ url: `/media/practice/job-${index + 1}.webp`, taken: sample.taken, distanceM: sample.distanceM }],
+}, now, countedFrom(now));
 
 export const practiceJobs = (now: Date): PracticeJob[] => SAMPLES.map((sample, i) => ({
   item: itemFor(sample, i, now), right: sample.right, because: sample.because, lesson: sample.lesson,

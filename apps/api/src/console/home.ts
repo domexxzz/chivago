@@ -10,6 +10,7 @@ import { layout } from './html.ts';
 import { formatNumber, formatWaiting, loc, t, type Locale } from './i18n.ts';
 import type { ConsoleArt } from './console-art.ts';
 import { PRACTICE_PATH, PRACTICE_WORDS } from './review-practice-words.ts';
+import { SAMPLE_PATH, SAMPLE_WORDS } from './sample-words.ts';
 import { art, menuBody, SHELL_WORDS } from './shell.ts';
 import { checkLabel, questNameFor, questWhereFor, rewardText } from './views.ts';
 import type { Viewer } from './viewer.ts';
@@ -37,7 +38,7 @@ const fill = (words: string, values: Record<string, string>): string =>
 interface Stats { pending: number; overdue: number }
 
 /** `oldest` is the first of the queue, so the hero and that job's own card tell the same time. */
-function hero(locale: Locale, name: string, stats: Stats, oldest?: ReviewItem): Raw {
+export function hero(locale: Locale, name: string, stats: Stats, oldest?: ReviewItem): Raw {
   const isWaiting = stats.pending > 0;
   return html`<section class="wave-hero">
     <p>${loc(WORDS.hello, locale)} ${name}</p>
@@ -49,7 +50,7 @@ function hero(locale: Locale, name: string, stats: Stats, oldest?: ReviewItem): 
 }
 
 /** One job, all of it one press. Its picture first: that is what gets judged. */
-function jobCard(item: ReviewItem, locale: Locale): Raw {
+export function jobCard(item: ReviewItem, locale: Locale, href = `/console/proof/${item.proofId}`): Raw {
   const [photo] = item.photos;
   const facts = [
     item.questCode,
@@ -57,7 +58,7 @@ function jobCard(item: ReviewItem, locale: Locale): Raw {
     ...(item.weightKg === null ? [] : [`${formatNumber(item.weightKg, locale)} kg`]),
     rewardText(item, locale),
   ].filter(Boolean);
-  return html`<a class="job" href="/console/proof/${item.proofId}">
+  return html`<a class="job" href="${href}">
     ${photo ? html`<img class="job-photo" src="${photo.url}" alt="" loading="lazy">` : html`<span class="job-photo job-none">${t('noPhotos', locale)}</span>`}
     <span class="job-words">
       <b>${questNameFor(item, locale)}</b>
@@ -70,6 +71,13 @@ function jobCard(item: ReviewItem, locale: Locale): Raw {
     <span class="job-go" aria-hidden="true">›</span>
   </a>`;
 }
+
+/** An empty queue says nothing about what this page is for. This does, with made-up work (sample.ts). */
+const sampleOffer = (locale: Locale): Raw => html`<a class="job" href="${SAMPLE_PATH}">
+  <img class="job-photo" src="/media/places/sc-palace.jpg" alt="" loading="lazy">
+  <span class="job-words"><b>${loc(SAMPLE_WORDS.offer, locale)}</b><span class="muted">${loc(SAMPLE_WORDS.offerHint, locale)}</span></span>
+  <span class="job-go" aria-hidden="true">›</span>
+</a>`;
 
 const tile = (href: string, picture: ConsoleArt, title: string, hint: string | Raw): Raw =>
   html`<a class="tile" href="${href}">${art(picture, 44)}<b>${title}</b>${typeof hint === 'string' ? html`<small>${hint}</small>` : hint}</a>`;
@@ -88,7 +96,7 @@ export function homePage({ locale, hostName, reviewer, items, stats, others, ale
   const body = html`
     ${alarm(alerts, locale)}
     ${hero(locale, reviewer ?? hostName, stats, items[0])}
-    ${items.map((item) => jobCard(item, locale))}
+    ${stats.pending === 0 ? sampleOffer(locale) : items.map((item) => jobCard(item, locale))}
     ${others.length === 0 ? '' : html`<h2>${loc(WORDS.others, locale)}</h2>
       <div class="tiles">${others.map((w) => tile(w.href, w.art, loc(w.label, locale), html`<span class="count">${formatNumber(w.count, locale)}${w.isFull ? '+' : ''}</span>`))}</div>`}
     <h2 style="margin-top:20px">${loc(WORDS.often, locale)}</h2>
