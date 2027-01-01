@@ -11,7 +11,7 @@
  */
 import { QUEST_COUPON_DAYS, QUEST_COUPON_LIMIT, type Bilingual, type Sponsor } from '@chivago/core';
 
-import type { OfferableReward, QuestCouponLine, QuestCouponReport } from '../quest-coupon-service.ts';
+import type { OfferableReward, QuestCouponLine, QuestCouponReport, ShopMonth } from '../quest-coupon-service.ts';
 import { html, layout, type Raw } from './html.ts';
 import type { Locale } from './i18n.ts';
 
@@ -26,6 +26,68 @@ export const EMPTY_COUPON_FORM: QuestCouponForm = {
 
 const baht = (value: number | null): string => (value === null ? '' : ` · ฿${value}`);
 
+// Chinese reads the English here, as on the other pages only the team opens.
+const sayIn = (locale: Locale) => (th: string, en: string): string => (locale === 'th' ? th : en);
+
+function statusOf(line: QuestCouponLine, say: ReturnType<typeof sayIn>): string {
+  if (line.giving) return say('กำลังแจก', 'Giving');
+  if (!line.current) return say('หยุดแล้ว', 'Stopped');
+  return line.limit !== null && line.given >= line.limit
+    ? say('แจกครบแล้ว', 'Limit reached')
+    : say('แจกไม่ได้ตอนนี้: ร้านซ่อนของรางวัลหรือปิดหน้าร้านอยู่', 'Not giving: the shop hid the reward or is offline');
+}
+
+/** What is tied, and what came of it. Without `stop` it is only read: the sample (sample.ts) has nothing to stop. */
+export function couponSettings(
+  lines: readonly QuestCouponLine[], locale: Locale, funders: ReadonlyMap<string, string> = new Map(), stop?: (line: QuestCouponLine) => Raw,
+): Raw {
+  const say = sayIn(locale);
+  const named = (name: Bilingual): string => say(name.th, name.en);
+  const settingRow = (line: QuestCouponLine): Raw => html`
+    <tr>
+      <td><strong>${named(line.questName)}</strong></td>
+      <td data-label="${say('ร้านและของรางวัล', 'Shop and reward')}"><div>${line.shopName}<br><span class="muted">${line.rewardName}${baht(line.valueTHB)}</span></div></td>
+      <td data-label="${say('ออกแล้ว', 'Given')}"><div>${line.issued}${line.limit === null ? '' : ` / ${line.limit}`}${line.given > line.issued ? html`<br><span class="muted">${say(
+        `หักจากจำนวนที่ตกลงแล้ว ${line.given} ใบ รวมใบของเจ้าของร้านและบัญชีที่ลบไปแล้ว`,
+        `${line.given} off the limit, with the owner’s own and deleted accounts’`)}</span>` : ''}</div></td>
+      <td data-label="${say('ใช้แล้ว', 'Used')}">${line.used}</td>
+      <td data-label="${say('ใครออกเงิน', 'Who pays')}">${line.fundedByOrg === null ? say('ร้านออกเอง', 'The shop') : funders.get(line.fundedByOrg) ?? line.fundedByOrg}</td>
+      <td data-label="${say('สถานะ', 'Status')}"><div>${statusOf(line, say)}${line.setBy ? html`<br><span class="muted">${line.setBy} · ${line.setAt?.slice(0, 10) ?? ''}</span>` : ''}</div></td>
+      ${stop ? html`<td>${line.current ? stop(line) : ''}</td>` : ''}
+    </tr>`;
+  return html`
+    <h2>${say('ที่ตั้งไว้ และผลที่ได้', 'What is set, and what came of it')}</h2>
+    ${lines.length === 0 ? html`<p class="empty muted">${say('ยังไม่ได้ผูกภารกิจไหน', 'Nothing is tied yet.')}</p>` : html`
+    <div style="overflow-x:auto"><table class="table stack">
+      <thead><tr>
+        <th>${say('ภารกิจ', 'Quest')}</th><th>${say('ร้านและของรางวัล', 'Shop and reward')}</th>
+        <th>${say('ออกแล้ว', 'Given')}</th><th>${say('ใช้แล้ว', 'Used')}</th>
+        <th>${say('ใครออกเงิน', 'Who pays')}</th><th>${say('สถานะ', 'Status')}</th>${stop ? html`<th></th>` : ''}
+      </tr></thead>
+      <tbody>${lines.map(settingRow)}</tbody>
+    </table></div>`}`;
+}
+
+/** Coupons used, by month and shop. */
+export function couponMonths(months: readonly ShopMonth[], locale: Locale): Raw {
+  const say = sayIn(locale);
+  return html`
+    <h2>${say('คูปองที่ใช้จริง รายเดือน', 'Coupons used, by month')}</h2>
+    <p class="muted">${say(
+      'นับเฉพาะใบที่ร้านกดรับ ไม่นับใบที่เจ้าของร้านใช้เอง ตัวเลขนี้ยังไม่ได้บอกว่าถ้าไม่มีคูปองลูกค้าจะมาหรือไม่ และถ้าคนที่ใช้คูปองลบบัญชี ยอดของคนนั้นจะหายไป',
+      'Only coupons a shop marked used, and never the owner’s own. It does not say whether the customer would have come without one, and a person who deletes their account takes theirs off the count.')}</p>
+    ${months.length === 0 ? html`<p class="empty muted">${say('ยังไม่มีใบไหนถูกใช้', 'None used yet.')}</p>` : html`
+    <div style="overflow-x:auto"><table class="table whole">
+      <thead><tr>
+        <th>${say('เดือน', 'Month')}</th><th>${say('ร้าน', 'Shop')}</th>
+        <th>${say('ใช้แล้ว (ใบ)', 'Used')}</th><th>${say('มูลค่าหน้าคูปอง (บาท)', 'Face value (baht)')}</th>
+      </tr></thead>
+      <tbody>${months.map((m) => html`<tr>
+        <td style="white-space:nowrap">${m.month}</td><td>${m.shopName}</td><td>${m.used}</td><td>${m.valueTHB}</td>
+      </tr>`)}</tbody>
+    </table></div>`}`;
+}
+
 export function questCouponsPage(args: {
   locale: Locale;
   hostName: string;
@@ -38,8 +100,7 @@ export function questCouponsPage(args: {
   form?: QuestCouponForm;
   problem?: Bilingual | null;
 }): string {
-  // Chinese reads the English here, as on the other pages only the team opens.
-  const say = (th: string, en: string): string => (args.locale === 'th' ? th : en);
+  const say = sayIn(args.locale);
   const named = (name: Bilingual): string => say(name.th, name.en);
   const form = args.form ?? EMPTY_COUPON_FORM;
   const funderName = new Map(args.funders.map((f) => [f.id, named(f.name)] as const));
@@ -59,32 +120,13 @@ export function questCouponsPage(args: {
              min="${bounds.min}" max="${bounds.max}" step="1" required style="width:180px">
     </div>`;
 
-  const status = (line: QuestCouponLine): string => {
-    if (line.giving) return say('กำลังแจก', 'Giving');
-    if (!line.current) return say('หยุดแล้ว', 'Stopped');
-    return line.limit !== null && line.given >= line.limit
-      ? say('แจกครบแล้ว', 'Limit reached')
-      : say('แจกไม่ได้ตอนนี้: ร้านซ่อนของรางวัลหรือปิดหน้าร้านอยู่', 'Not giving: the shop hid the reward or is offline');
-  };
-  const settingRow = (line: QuestCouponLine): Raw => html`
-    <tr>
-      <td><strong>${named(line.questName)}</strong></td>
-      <td>${line.shopName}<br><span class="muted">${line.rewardName}${baht(line.valueTHB)}</span></td>
-      <td>${line.issued}${line.limit === null ? '' : ` / ${line.limit}`}${line.given > line.issued ? html`<br><span class="muted">${say(
-        `หักจากจำนวนที่ตกลงแล้ว ${line.given} ใบ รวมใบของเจ้าของร้านและบัญชีที่ลบไปแล้ว`,
-        `${line.given} off the limit, with the owner’s own and deleted accounts’`)}</span>` : ''}</td>
-      <td>${line.used}</td>
-      <td>${line.fundedByOrg === null ? say('ร้านออกเอง', 'The shop') : funderName.get(line.fundedByOrg) ?? line.fundedByOrg}</td>
-      <td>${status(line)}${line.setBy ? html`<br><span class="muted">${line.setBy} · ${line.setAt?.slice(0, 10) ?? ''}</span>` : ''}</td>
-      <td>${line.current ? html`
-        <form method="post" action="/console/quest-coupons/${encodeURIComponent(line.questId)}/stop">
-          <input type="hidden" name="csrf" value="${args.csrf}">
-          <button type="submit" class="danger">${say('หยุดแจก', 'Stop')}</button>
-        </form>` : ''}</td>
-    </tr>`;
+  const stopForm = (line: QuestCouponLine): Raw => html`
+    <form method="post" action="/console/quest-coupons/${encodeURIComponent(line.questId)}/stop">
+      <input type="hidden" name="csrf" value="${args.csrf}">
+      <button type="submit" class="btn danger">${say('หยุดแจก', 'Stop')}</button>
+    </form>`;
 
   const body = html`
-    <style>.coupons td, .coupons th { padding:8px 18px 8px 0; text-align:left; vertical-align:top; } h2 { margin-top:28px; }</style>
     <h1>${say('คูปองภารกิจ', 'Quest coupons')}</h1>
     <p>${say(
       'เลือกว่าภารกิจไหนแจกของรางวัลของร้านไหน คูปองออกให้เมื่อผู้รับรองอนุมัติงานแล้วเท่านั้น คนละ 1 ใบต่อภารกิจ และมีแต่ร้านที่กดใช้ได้',
@@ -119,31 +161,8 @@ export function questCouponsPage(args: {
       </form>`}
     </section>
 
-    <h2>${say('ที่ตั้งไว้ และผลที่ได้', 'What is set, and what came of it')}</h2>
-    ${args.report.settings.length === 0 ? html`<p class="empty muted">${say('ยังไม่ได้ผูกภารกิจไหน', 'Nothing is tied yet.')}</p>` : html`
-    <div style="overflow-x:auto"><table class="coupons">
-      <thead><tr>
-        <th>${say('ภารกิจ', 'Quest')}</th><th>${say('ร้านและของรางวัล', 'Shop and reward')}</th>
-        <th>${say('ออกแล้ว', 'Given')}</th><th>${say('ใช้แล้ว', 'Used')}</th>
-        <th>${say('ใครออกเงิน', 'Who pays')}</th><th>${say('สถานะ', 'Status')}</th><th></th>
-      </tr></thead>
-      <tbody>${args.report.settings.map(settingRow)}</tbody>
-    </table></div>`}
-
-    <h2>${say('คูปองที่ใช้จริง รายเดือน', 'Coupons used, by month')}</h2>
-    <p class="muted">${say(
-      'นับเฉพาะใบที่ร้านกดรับ ไม่นับใบที่เจ้าของร้านใช้เอง ตัวเลขนี้ยังไม่ได้บอกว่าถ้าไม่มีคูปองลูกค้าจะมาหรือไม่ และถ้าคนที่ใช้คูปองลบบัญชี ยอดของคนนั้นจะหายไป',
-      'Only coupons a shop marked used, and never the owner’s own. It does not say whether the customer would have come without one, and a person who deletes their account takes theirs off the count.')}</p>
-    ${args.report.months.length === 0 ? html`<p class="empty muted">${say('ยังไม่มีใบไหนถูกใช้', 'None used yet.')}</p>` : html`
-    <div style="overflow-x:auto"><table class="coupons">
-      <thead><tr>
-        <th>${say('เดือน', 'Month')}</th><th>${say('ร้าน', 'Shop')}</th>
-        <th>${say('ใช้แล้ว (ใบ)', 'Used')}</th><th>${say('มูลค่าหน้าคูปอง (บาท)', 'Face value (baht)')}</th>
-      </tr></thead>
-      <tbody>${args.report.months.map((m) => html`<tr>
-        <td>${m.month}</td><td>${m.shopName}</td><td>${m.used}</td><td>${m.valueTHB}</td>
-      </tr>`)}</tbody>
-    </table></div>`}
+    ${couponSettings(args.report.settings, args.locale, funderName, stopForm)}
+    ${couponMonths(args.report.months, args.locale)}
     <p style="margin-top:16px">
       <a href="/console/quest-coupons/monthly.csv" download>${say('ดาวน์โหลดคูปองของเกาะสีชัง แยกร้าน รายเดือน', 'Download Koh Sichang’s coupons by shop and month')}</a>
       <span class="muted">${say('เปิดใน Excel ได้ นับเฉพาะคูปองจากงานที่เช็กตำแหน่งแล้ว เหมือนหน้าผลของเกาะ มีชื่อร้าน จึงให้เฉพาะคนที่ควรเห็น', 'Opens in Excel. It counts only coupons from jobs whose location was checked, as the island’s results do. It names shops, so give it only to people who should see them.')}</span>

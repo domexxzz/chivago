@@ -33,6 +33,7 @@ import { questsPage } from './quests.ts';
 import { mountQuestDesk } from './quest-desk-routes.ts';
 import { mountQuestCoupons } from './quest-coupon-routes.ts';
 import { mountReviewPractice } from './review-practice-routes.ts';
+import { mountSample } from './sample-routes.ts';
 import { mountDebrisDesk } from './debris-desk-routes.ts';
 import { debrisDeskScope } from '../debris-desk-service.ts';
 import { reviewDeclaredPage } from './review-declared.ts';
@@ -1387,6 +1388,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
   mountQuestDesk(app, { db, currentSession, localeFor, canModerate, csrfFor, csrfValid });
   mountQuestCoupons(app, { db, currentSession, localeFor, canModerate, csrfFor, csrfValid });
   mountReviewPractice(app, { db, currentSession, localeFor, canModerate });
+  mountSample(app, { db, currentSession, localeFor, canModerate });
   // The debris desk: the island's municipality and the platform's moderators (debris-desk-service.ts).
   mountDebrisDesk(app, { db, currentSession, localeFor, canModerate, csrfFor, csrfValid });
   mountAccommodationRoutes(app, { db, currentSession, localeFor, canModerate, marketplaceOnly, csrfFor, csrfValid });

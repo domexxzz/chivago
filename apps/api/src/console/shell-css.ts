@@ -99,6 +99,16 @@ export const SHELL_CSS = `
   .job-words { flex:1; min-width:0; } .job-words b { display:block; font-size:17px; line-height:1.4; } .job-words .badge { margin:6px 4px 0 0; }
   .job-go { flex:none; font-size:26px; color:var(--color-brand-600); }
 
+  /* Under the top bar and never scrolled away: see sample.ts. */
+  .sample-band { position:sticky; top:66px; z-index:20; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:2px 16px; margin:0 0 14px; padding:8px 16px;
+                 border-radius:14px; background:var(--color-warn-500); color:var(--color-text); font-size:15px; line-height:1.5; box-shadow:0 4px 14px rgba(14,42,79,.16); }
+  .sample-band a { color:inherit; font-weight:600; }
+  .desk .sample-band + .nav { border:0; padding:0; margin:0 0 14px; }
+
+  /* A table on a white card. On a phone each row of a .stack is a card of its own, and says what each figure is. */
+  .desk .table.stack, .desk .table.whole { width:100%; margin:12px 0 20px; border-collapse:separate; border-spacing:0; border-radius:18px; background:#ffffff; box-shadow:0 2px 12px rgba(14,42,79,.06); }
+  .desk :is(.stack, .whole) :is(th, td) { padding:12px 14px; text-align:left; vertical-align:top; } .desk :is(.stack, .whole) tr:last-child td { border-bottom:0; } .desk .stack td:first-child { font-weight:800; }
+
   .tiles { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:12px 0 20px; }
   .tile { display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:14px; border-radius:20px; background:#ffffff; color:var(--color-text); text-decoration:none; box-shadow:0 2px 12px rgba(14,42,79,.06); }
   .tile b { font-size:15.5px; line-height:1.4; } .tile small { font-size:13px; line-height:1.5; color:var(--color-neutral-700); }
@@ -153,7 +163,15 @@ export const SHELL_CSS = `
   .door-foot { margin-top:26px; padding:14px 16px; border-radius:16px; background:var(--color-brand-100); font-size:14.5px; }
   .door-foot p { margin:0 0 4px; }
 
-  @media (max-width:620px) { .desk .sheet .actions .btn { flex:1 1 100%; min-height:52px; } }
+  @media (max-width:620px) {
+    .desk .sheet .actions .btn { flex:1 1 100%; min-height:52px; }
+    .desk .table.stack { display:block; background:none; box-shadow:none; }
+    .desk .stack thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    .desk .stack tbody { display:block; } .desk .stack tr { display:block; margin:0 0 12px; padding:12px 16px; border-radius:18px; background:#ffffff; box-shadow:0 2px 12px rgba(14,42,79,.06); }
+    .desk .stack td { display:flex; gap:12px; padding:3px 0; border:0; } .desk .stack td:first-child { font-size:17px; } .desk .stack td:empty { display:none; }
+    .desk .stack td[data-label]::before { content:attr(data-label); flex:0 0 92px; color:var(--color-neutral-700); font-size:14px; font-weight:400; }
+    .desk .stack td > div { min-width:0; }
+  }
   @media (min-width:1000px) {
     body.desk { padding-bottom:40px; }
     .top { padding:10px 28px; } .top-tools { display:flex; } .tabs { display:none; }

@@ -47,7 +47,7 @@ interface LayoutOptions {
     | 'boatChecks'
     | 'admin' | 'debris'
     /* Pages with a line in the menu (menu.ts) and no tab of their own before. */
-    | 'menu' | 'practice' | 'sos' | 'adventure' | 'guides' | 'shopReviews' | 'adventureCms' | 'seasonCms';
+    | 'menu' | 'practice' | 'sample' | 'sos' | 'adventure' | 'guides' | 'shopReviews' | 'adventureCms' | 'seasonCms';
   pendingCount?: number;
   /** Shows the Reviews tab. Moderators only - see place-review-service.ts. */
   canModerate?: boolean;

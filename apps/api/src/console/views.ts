@@ -422,22 +422,16 @@ export function detailPage(
 
 // ---------------------------------------------------------------------------
 
-export function historyPage(
-  locale: Locale,
-  hostName: string,
-  reviewer: string | null,
-  decisions: DecidedItem[],
-  pendingCount: number,
-  canModerate = false,
-): string {
+/** What was decided, and by whom. The sample (sample.ts) shows its made-up rows with this too. */
+export function decisionTable(decisions: DecidedItem[], locale: Locale): Raw {
   const tr = (k: Parameters<typeof t>[0]) => t(k, locale);
-  const body = html`
+  return html`
     <h3>${tr('recentDecisions')}</h3>
     <p class="muted">${tr('recentDecisionsBlurb')}</p>
     ${
       decisions.length === 0
         ? html`<div class="empty"><p class="muted">${tr('noDecisions')}</p></div>`
-        : html`<table class="table" style="width:100%;margin-top:16px">
+        : html`<table class="table stack">
             <thead>
               <tr>
                 <th>${tr('colQuest')}</th><th>${tr('colVolunteer')}</th>
@@ -449,8 +443,8 @@ export function historyPage(
                 (d) => html`
                   <tr>
                     <td>${questNameFor(d, locale)}</td>
-                    <td dir="ltr">${d.userId}</td>
-                    <td style="color:${d.approved ? 'var(--color-ok-700)' : 'var(--color-accent-700)'}">
+                    <td data-label="${tr('colVolunteer')}"><span dir="ltr">${d.userId}</span></td>
+                    <td data-label="${tr('colDecision')}"><div style="color:${d.approved ? 'var(--color-ok-700)' : 'var(--color-accent-700)'}">
                       ${
                         d.approved
                           ? html`${tr('approved')} <span>${rewardText(d, locale)}</span>`
@@ -464,9 +458,9 @@ export function historyPage(
                           : ''
                       }
                       ${d.reviewNote ? html`<div class="muted">${d.reviewNote}</div>` : ''}
-                    </td>
-                    <td>${d.reviewedBy ?? '—'}</td>
-                    <td>${formatDateTime(d.reviewedAt, locale)}</td>
+                    </div></td>
+                    <td data-label="${tr('colReviewer')}">${d.reviewedBy ?? '—'}</td>
+                    <td data-label="${tr('colWhen')}">${formatDateTime(d.reviewedAt, locale)}</td>
                   </tr>
                 `,
               )}
@@ -474,13 +468,24 @@ export function historyPage(
           </table>`
     }
   `;
+}
+
+export function historyPage(
+  locale: Locale,
+  hostName: string,
+  reviewer: string | null,
+  decisions: DecidedItem[],
+  pendingCount: number,
+  canModerate = false,
+): string {
+  const tr = (k: Parameters<typeof t>[0]) => t(k, locale);
   return layout(
     {
       title: tr('history'), locale, hostName, reviewer,
       signedIn: true, activeNav: 'history', pendingCount, path: '/console/history',
       canModerate,
     },
-    body,
+    decisionTable(decisions, locale),
   );
 }
 
