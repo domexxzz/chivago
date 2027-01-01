@@ -18,7 +18,7 @@
 import { randomUUID } from 'node:crypto';
 import { IN_LIST, asList, rows, transact, type DB } from './db.ts';
 import { awardStands, notReversed } from './ledger-sql.ts';
-import { isRejectionReasonKey, rejectionMessage, QUEST_MIN_DWELL_MIN, type Fix, type QuestCounts, type ProofPhoto, type Balances, type Currency, type QuestProgress, type QuestStage, type Voucher,
+import { isRejectionReasonKey, rejectionMessage, verifierRole, QUEST_MIN_DWELL_MIN, type Fix, type QuestCounts, type ProofPhoto, type Balances, type Currency, type QuestProgress, type QuestStage, type Voucher,
   provedOneByOne, inEveryLanguage, questEventArrivable, questEventState, weighsRubbish, type RejectionReasonKey } from '@chivago/core';
 import { inThree } from './chinese.ts';
 import { assertPresence, recordFix } from './presence-service.ts';
@@ -107,7 +107,13 @@ interface ProgressRow {
   rejection_reason: string | null;
   rejection_reason_key: string | null;
   weight_kg: number | null;
+  verifier_id: string | null;
+  verifier_type: string | null;
 }
+
+/** The role behind a decision, or null when nobody wrote down who decided. */
+const toVerifier = (r: ProgressRow) =>
+  verifierRole(r.verifier_id && r.verifier_type ? { id: r.verifier_id, type: r.verifier_type } : null);
 
 /**
  * Build the bilingual rejection message the app shows.
@@ -127,8 +133,10 @@ export function getProgress(db: DB, userId: string, questId: string): QuestProgr
               rejected_at, rejection_reason, rejection_reason_key,
               (SELECT p.weight_kg FROM proofs p
                 WHERE p.user_id = qp.user_id AND p.quest_id = qp.quest_id AND p.approved = 1
-                ORDER BY p.reviewed_at DESC LIMIT 1) AS weight_kg
-       FROM quest_progress qp WHERE qp.user_id = ? AND qp.quest_id = ?`,
+                ORDER BY p.reviewed_at DESC LIMIT 1) AS weight_kg,
+              h.id AS verifier_id, h.type AS verifier_type
+       FROM quest_progress qp LEFT JOIN hosts h ON h.id = qp.verified_by_host
+       WHERE qp.user_id = ? AND qp.quest_id = ?`,
     )
     .get(userId, questId) as unknown as ProgressRow | undefined;
   if (!row) return null;
@@ -140,6 +148,7 @@ export function getProgress(db: DB, userId: string, questId: string): QuestProgr
     arrivedAt: row.arrived_at,
     proofSubmittedAt: row.proof_submitted_at,
     verifiedAt: row.verified_at,
+    verifiedBy: toVerifier(row),
     weightKg: row.weight_kg ?? null,
     rejectedAt: row.rejected_at,
     rejectionReason: toRejection(row),
@@ -155,8 +164,10 @@ export function getAllProgress(db: DB, userId: string): Record<string, QuestProg
                 rejected_at, rejection_reason, rejection_reason_key,
               (SELECT p.weight_kg FROM proofs p
                 WHERE p.user_id = qp.user_id AND p.quest_id = qp.quest_id AND p.approved = 1
-                ORDER BY p.reviewed_at DESC LIMIT 1) AS weight_kg
-         FROM quest_progress qp WHERE qp.user_id = ?`,
+                ORDER BY p.reviewed_at DESC LIMIT 1) AS weight_kg,
+              h.id AS verifier_id, h.type AS verifier_type
+         FROM quest_progress qp LEFT JOIN hosts h ON h.id = qp.verified_by_host
+         WHERE qp.user_id = ?`,
       )
       .all(userId),
   );
@@ -171,6 +182,7 @@ export function getAllProgress(db: DB, userId: string): Record<string, QuestProg
       arrivedAt: r.arrived_at,
       proofSubmittedAt: r.proof_submitted_at,
       verifiedAt: r.verified_at,
+      verifiedBy: toVerifier(r),
       weightKg: r.weight_kg ?? null,
       rejectedAt: r.rejected_at,
       rejectionReason: toRejection(r),
@@ -568,6 +580,8 @@ export function resolveVerification(
     reasonKey?: RejectionReasonKey | null;
     /** Named person who decided. Written to the audit trail. */
     reviewedBy?: string | null;
+    /** The organisation deciding, as it is now. Left out, the phone names no one. */
+    reviewedByHost?: string | null;
     /** The reviewer's free-text note. Shown as typed, never translated. */
     reviewNote?: string | null;
   },
@@ -590,9 +604,9 @@ export function resolveVerification(
   if (!args.approved) {
     transact(db, () => {
       db.prepare(
-        `UPDATE proofs SET reviewed_at = ?, approved = 0, reviewed_by = ?,
+        `UPDATE proofs SET reviewed_at = ?, approved = 0, reviewed_by = ?, reviewed_by_host = ?,
            review_note = ?, reason_key = ? WHERE id = ?`,
-      ).run(now, args.reviewedBy ?? null, args.reviewNote ?? null, args.reasonKey ?? null, args.proofId);
+      ).run(now, args.reviewedBy ?? null, args.reviewedByHost ?? null, args.reviewNote ?? null, args.reasonKey ?? null, args.proofId);
       // Back to proof_submitted so the user can retake and resubmit. Their
       // arrival still stands - they were there. The party that rode this
       // proof goes back with them: one proof, one decision.
@@ -628,13 +642,13 @@ export function resolveVerification(
 
   const movement = transact(db, () => {
     db.prepare(
-      `UPDATE proofs SET reviewed_at = ?, approved = 1, reviewed_by = ?,
+      `UPDATE proofs SET reviewed_at = ?, approved = 1, reviewed_by = ?, reviewed_by_host = ?,
          review_note = ?, reason_key = NULL WHERE id = ?`,
-    ).run(now, args.reviewedBy ?? null, args.reviewNote ?? null, args.proofId);
+    ).run(now, args.reviewedBy ?? null, args.reviewedByHost ?? null, args.reviewNote ?? null, args.proofId);
     db.prepare(
-      `UPDATE quest_progress SET stage = 'complete', verified_at = ?
+      `UPDATE quest_progress SET stage = 'complete', verified_at = ?, verified_by_host = ?
        WHERE user_id = ? AND quest_id = ?`,
-    ).run(now, args.userId, args.questId);
+    ).run(now, args.reviewedByHost ?? null, args.userId, args.questId);
 
     const result = awardQuestReward(db, {
       userId: args.userId,
@@ -659,8 +673,8 @@ export function resolveVerification(
     for (const uid of partyOnProof(db, args.proofId)) {
       const theirs = getProgress(db, uid, args.questId);
       if (!theirs || theirs.stage !== 'host_verification') continue;
-      db.prepare(`UPDATE quest_progress SET stage = 'complete', verified_at = ? WHERE user_id = ? AND quest_id = ?`)
-        .run(now, uid, args.questId);
+      db.prepare(`UPDATE quest_progress SET stage = 'complete', verified_at = ?, verified_by_host = ? WHERE user_id = ? AND quest_id = ?`)
+        .run(now, args.reviewedByHost ?? null, uid, args.questId);
       const theirReward = awardQuestReward(db, {
         userId: uid, questId: args.questId, questName: quest.name_en, host: quest.host_name,
         points: quest.reward_points, exp: quest.reward_exp ?? quest.reward_points,

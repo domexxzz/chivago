@@ -10,6 +10,7 @@
 // back from here. A value import would be a cycle; this is not.
 import type { Progression } from './progression.ts';
 import type { QuestCoupon } from './quest-coupon.ts';
+import type { VerifierRole } from './verifier-role.ts';
 
 /**
  * A string in every language the product speaks.
@@ -369,6 +370,11 @@ export interface QuestProgress {
   arrivedAt: string | null;
   proofSubmittedAt: string | null;
   verifiedAt: string | null;
+  /**
+   * Who checked it, as a role. Never the reviewer's name. Null on work passed
+   * before this was kept, and the screen then says nothing.
+   */
+  verifiedBy?: VerifierRole | null;
   /**
    * The weight on the proof the host approved, in kg, when the quest records
    * one. Read from the ledger so the success panel prints the real figure or

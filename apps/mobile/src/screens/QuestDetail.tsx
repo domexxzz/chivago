@@ -22,7 +22,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { ArrowLeft, Camera, Send } from 'lucide-react-native';
 import {
   questEventState, questWalk, strings, weighsRubbish,
-  type Bilingual, type Fix, type ProofPhoto, type Quest, type QuestProgress, type QuestStage,
+  type Bilingual, type Fix, type ProofPhoto, type Quest, type QuestProgress, type QuestStage, type VerifierRole,
 } from '@chivago/core';
 import { API_BASE, api, type FiledStatement, type Result } from '../api/client.ts';
 import { useAsync } from '../state/store.tsx';
@@ -370,6 +370,7 @@ export function QuestDetailScreen({
                 points={quest.rewardPoints}
                 exp={quest.rewardExp ?? null}
                 weightKg={progress?.weightKg ?? null}
+                verifiedBy={progress?.verifiedBy ?? null}
                 onOpenWallet={onOpenWallet}
               />
             ) : null}
@@ -656,10 +657,12 @@ function VerifyingPanel({ host }: { host: string }) {
  * to the only place it runs as a field.)
  */
 function SuccessPanel({
-  points, exp, weightKg, onOpenWallet,
-}: { points: number; exp: number | null; weightKg: number | null; onOpenWallet: () => void }) {
+  points, exp, weightKg, verifiedBy, onOpenWallet,
+}: { points: number; exp: number | null; weightKg: number | null; verifiedBy: VerifierRole | null; onOpenWallet: () => void }) {
   // A quest that pays no points pays EXP, and "+0" under a green field reads as nothing earned.
   const paid = points > 0 || exp === null ? 'points' : 'exp';
+  // A page left open can meet a role from a newer server. It says nothing then, rather than failing.
+  const checkedBy = verifiedBy ? strings.quest.verifiedBy[verifiedBy] : undefined;
   return (
     <View style={{ backgroundColor: color.accent, padding: 20, borderRadius: radius.md }}>
       <Label size={10} tracking={0.16} colour={onFill.accent} style={{ opacity: 0.85 }}>
@@ -671,6 +674,7 @@ function SuccessPanel({
       <Body size={13} colour={onFill.accent} style={{ marginTop: 8 }}>
         {t(strings.quest.verifiedDetail(weightKg, paid))}
       </Body>
+      {checkedBy ? <Body size={13} colour={onFill.accent} style={{ marginTop: 4 }}>{t(checkedBy)}</Body> : null}
       <Button
         label={t(strings.quest.ctaWallet)}
         onPress={onOpenWallet}
