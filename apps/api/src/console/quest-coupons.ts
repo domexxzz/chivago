@@ -113,6 +113,9 @@ export function questCouponsPage(args: {
           ${say('ถามร้านแล้ว ร้านตกลงแจกของนี้ตามจำนวนข้างบน', 'The shop was asked, and agreed to give this many')}
         </label></p>
         <p class="muted">${say('ถ้าภารกิจนี้ผูกอยู่แล้ว การบันทึกจะเปลี่ยนเป็นค่าใหม่', 'If the quest is already tied, saving replaces what it gives.')}</p>
+        <p class="muted">${say(
+          'ของที่ผูกแล้วจะแลกด้วยแต้มทริปไม่ได้อีก แม้หยุดแจกแล้ว จึงไม่มีใครใช้แต้มมาแลกเกินจำนวนข้างบน ถ้าร้านอยากให้แลกแต้มด้วย ให้ร้านเพิ่มของรางวัลอีกรายการ',
+          'Once tied, this reward can no longer be bought with Trip Points, even after you stop, so points cannot take more than the number above. A shop that wants to sell it for points too adds a second reward.')}</p>
         <button type="submit" class="btn btn-primary">${say('บันทึกและเริ่มแจก', 'Save and start giving')}</button>
       </form>`}
     </section>

@@ -5,12 +5,14 @@
 import { strict as assert } from 'node:assert';
 import { afterEach, describe, test } from 'node:test';
 import { createElement as h } from 'react';
+import { TextInput } from 'react-native';
 import { progressionFor } from '@chivago/core';
 
 import { QuestDetailScreen } from '../src/screens/QuestDetail.tsx';
 import { QuestRow } from '../src/screens/MissionsScreen.tsx';
 import { WalletScreen } from '../src/screens/WalletScreen.tsx';
 import { ShopQuestCouponsPanel } from '../src/components/ShopQuestCouponsPanel.tsx';
+import { ShopRewardsPanel } from '../src/components/ShopRewardsPanel.tsx';
 import { __setLocaleForTests } from '../src/i18n/locale.ts';
 import { mount, mountScreen, server } from './interact.ts';
 import * as fx from './fixtures.ts';
@@ -152,6 +154,41 @@ describe('what the shop reads', () => {
   test('a stopped one says it has stopped', () => {
     const ui = mount(h(ShopQuestCouponsPanel, { lines: [{ ...line, giving: false }] }));
     assert.match(ui.text(), /Not being given now/);
+    ui.unmount();
+  });
+});
+
+describe('the shop’s own list of rewards', () => {
+  const reward = (over = {}) => ({
+    id: 'r1', shopId: 'shop-1', name: 'กาแฟเย็น 1 แก้ว', costPoints: 120, valueTHB: 45, currency: 'trip', available: true, questOnly: false, ...over,
+  });
+  const openRewards = async (rewards: unknown[]) => {
+    __setLocaleForTests('th');
+    const net = server({ '/shops/shop-1/rewards': rewards, 'PUT /shops/shop-1/rewards/r1': reward({ questOnly: true }) });
+    restore = net.restore;
+    return { ui: await mountScreen(h(ShopRewardsPanel, { shopId: 'shop-1' })), calls: net.calls };
+  };
+  const boxes = (ui: Awaited<ReturnType<typeof openRewards>>['ui']) =>
+    ui.root.findAllByType(TextInput).map((n) => String(n.props.placeholder ?? ''));
+
+  test('a reward a quest gives shows no price in points, and has no box to set one', async () => {
+    const { ui, calls } = await openRewards([reward({ questOnly: true })]);
+    assert.match(ui.text(), /เฉพาะคนทำภารกิจ แลกแต้มไม่ได้ · ฿45/);
+    assert.doesNotMatch(ui.text(), /120 แต้มทริป/);
+    await ui.pressText(/^แก้ไข$/);
+    assert.ok(!boxes(ui).some((p) => /แต้มทริป/.test(p)), 'no price box');
+    assert.ok(boxes(ui).some((p) => /มูลค่า/.test(p)), 'its worth in baht can still change');
+    await ui.pressText(/^บันทึกของรางวัล$/);
+    const sent = calls.find((c) => c.method === 'PUT')!.body as { costPoints: number };
+    assert.equal(sent.costPoints, 120, 'the price it had is kept, so the server takes the save');
+    ui.unmount();
+  });
+
+  test('any other reward still shows its price, and a box for it', async () => {
+    const { ui } = await openRewards([reward()]);
+    assert.match(ui.text(), /120 แต้มทริป · ฿45/);
+    await ui.pressText(/^แก้ไข$/);
+    assert.ok(boxes(ui).some((p) => /แต้มทริป/.test(p)));
     ui.unmount();
   });
 });

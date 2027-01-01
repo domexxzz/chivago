@@ -24,6 +24,7 @@ process.env.CHIVAGO_DB = ':memory:';
 process.env.CHIVAGO_REGISTRATIONS_PER_HOUR = '0';
 const { app, db } = await import('./server-node.ts');
 const { applyMovement } = await import('./wallet-service.ts');
+const { setQuestCoupon, stopQuestCoupon } = await import('./quest-coupon-service.ts');
 
 const parse = async (res: Response): Promise<any> => res.json();
 
@@ -225,6 +226,30 @@ test('a reward the owner switches off leaves the market and cannot be redeemed, 
   assert.equal(ownerView.data[0].available, false);
   const publicView = await parse(await request(`/shops/${shopId}/rewards`, 'GET', traveller.key));
   assert.equal(publicView.data.length, 0);
+});
+
+test('a reward tied to a quest is not sold for points, and a page opened before the tie costs nobody any', async () => {
+  const { traveller, shopId, offerId } = await setUp();
+  const held = await redeemAsTraveller(traveller, offerId);
+  const questId = 'q-reward-tie';
+  db.prepare("INSERT INTO hosts(id,name,type) VALUES('h-reward-tie','Island team','community')").run();
+  db.prepare(`INSERT INTO quests(id,code,name_en,name_th,where_label,duration,reward_points,reward_currency,host_id,kind,lat,lng,geofence_radius_m)
+    VALUES(?,'SG-99','Own cup','พกแก้วไปเอง','Pier','1h',0,'trip','h-reward-tie','today',13.15,100.8,100)`).run(questId);
+  setQuestCoupon(db, { questId, offerId, expiresDays: 30, limit: 1, fundedByOrg: null, shopAgreed: true }, 'Nok');
+
+  const balance = () => (db.prepare('SELECT trip_points AS n FROM wallets WHERE user_id = ?').get(traveller.userId) as { n: number }).n;
+  const before = balance();
+  assert.ok(before >= reward.costPoints, 'enough points to buy another');
+  const refused = await parse(await request(`/offers/${offerId}/redeem`, 'POST', traveller.key));
+  assert.equal(refused.code, 'UNAVAILABLE');
+  assert.equal(balance(), before);
+  assert.ok(!(await parse(await request('/offers', 'GET', traveller.key))).data.some((o: any) => o.id === offerId));
+  assert.deepEqual((await parse(await request(`/shops/${shopId}/rewards`, 'GET', traveller.key))).data, []);
+
+  // What points already bought is still good: it was paid for before the tie.
+  const status = () => (db.prepare('SELECT status FROM vouchers WHERE code = ?').get(held.code) as { status: string }).status;
+  assert.equal(status(), 'active');
+  stopQuestCoupon(db, questId, 'Nok');
 });
 
 test('a shop taken offline takes its rewards with it', async () => {

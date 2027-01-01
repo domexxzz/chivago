@@ -17,6 +17,9 @@
  * not who drank it - the same rule `local-business-stats.test.ts` holds for
  * views.
  *
+ * A REWARD A QUEST GIVES IS NOT SOLD. The shop agreed to a number of those, and
+ * nothing counts what points buy. See `GIVEN_BY_QUEST`.
+ *
  * NO CHANCE ANYWHERE. A deed earns the points, the points buy a named thing at
  * a named price. That is why a shop's coupons live here and not in the box
  * (docs/68, "Judge-proof").
@@ -25,6 +28,7 @@
 import { randomUUID } from 'node:crypto';
 import { row, rows, transact, type DB } from './db.ts';
 import { ShopError, ownedShop } from './local-business-service.ts';
+import { GIVEN_BY_QUEST } from './quest-coupon-service.ts';
 
 /** The published bounds on a reward a shop sets. */
 export const SHOP_REWARD_MIN_POINTS = 50;
@@ -42,15 +46,21 @@ export interface ShopReward {
   valueTHB: number | null;
   currency: 'trip';
   available: boolean;
+  /** Given by a quest, so points cannot buy it. Only the owner is ever sent one of these. */
+  questOnly: boolean;
 }
 
 interface RewardRow {
   id: string; shop_id: string; name: string; cost_points: number; value_thb: number | null; available: number;
+  given_by_quest: number;
 }
+
+const REWARDS = `SELECT o.*, ${GIVEN_BY_QUEST} AS given_by_quest FROM offers o`;
 
 const rewardFrom = (r: RewardRow): ShopReward => ({
   id: r.id, shopId: r.shop_id, name: r.name, costPoints: r.cost_points,
   valueTHB: r.value_thb ?? null, currency: 'trip', available: r.available === 1,
+  questOnly: r.given_by_quest === 1,
 });
 
 const isOwner = (db: DB, uid: string | undefined, shopId: string): boolean =>
@@ -60,9 +70,9 @@ const isOwner = (db: DB, uid: string | undefined, shopId: string): boolean =>
 export function listShopRewards(db: DB, viewer: string | undefined, shopId: string): ShopReward[] {
   const owner = isOwner(db, viewer, shopId);
   const sql = owner
-    ? 'SELECT o.* FROM offers o WHERE o.shop_id = ? ORDER BY o.cost_points, o.id'
-    : `SELECT o.* FROM offers o JOIN local_shops s ON s.id = o.shop_id
-       WHERE o.shop_id = ? AND o.available = 1 AND s.active = 1 ORDER BY o.cost_points, o.id`;
+    ? `${REWARDS} WHERE o.shop_id = ? ORDER BY o.cost_points, o.id`
+    : `${REWARDS} JOIN local_shops s ON s.id = o.shop_id
+       WHERE o.shop_id = ? AND o.available = 1 AND s.active = 1 AND NOT ${GIVEN_BY_QUEST} ORDER BY o.cost_points, o.id`;
   return rows<RewardRow>(db.prepare(sql).all(shopId)).map(rewardFrom);
 }
 
@@ -109,7 +119,7 @@ export function saveShopReward(
       ).run(rewardId, 'local', parsed.name, shop.name, shop.name.slice(0, 24), parsed.costPoints,
         parsed.available ? 1 : 0, parsed.valueTHB, shopId);
     }
-    return rewardFrom(row<RewardRow>(db.prepare('SELECT * FROM offers WHERE id = ?').get(rewardId))!);
+    return rewardFrom(row<RewardRow>(db.prepare(`${REWARDS} WHERE o.id = ?`).get(rewardId))!);
   });
 }
 
