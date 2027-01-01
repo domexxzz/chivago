@@ -93,6 +93,12 @@ describe('tying a quest to a shop’s reward', () => {
     assert.equal((await app.request('/quest-coupons')).status, 303);
   });
 
+  test('says, before the tie is saved, that the reward stops being sold for points', async () => {
+    const team = await signIn(KEY.team);
+    assert.match(await page(team), /can no longer be bought with Trip Points, even after you stop/);
+    assert.match(await page(team, 'th'), /แลกด้วยแต้มทริปไม่ได้อีก แม้หยุดแจกแล้ว/);
+  });
+
   test('says so when no shop has a reward up', async () => {
     db.prepare('UPDATE offers SET available = 0').run();
     assert.match(await page(await signIn(KEY.team), 'th'), /ยังไม่มีร้านไหนเปิดของรางวัล/);

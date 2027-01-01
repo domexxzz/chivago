@@ -25,6 +25,7 @@ import { getAir, type AirReading } from './air.ts';
 import { cachedPlaceList } from './place-list-cache.ts';
 import { checkinsLastHour, lastCheckins } from './crowd-service.ts';
 import { summariesFor } from './place-review-service.ts';
+import { GIVEN_BY_QUEST } from './quest-coupon-service.ts';
 import { communityTreesPlanted, treeImpactForUser } from './tree-impact-service.ts';
 
 interface PlaceRow {
@@ -370,18 +371,19 @@ interface OfferRow {
   id: string; category: string; name: string; merchant: string; merchant_short: string;
   cost_points: number; value_thb: number | null; currency: string;
   image_url: string | null; available: number; example?: number;
-  shop_id?: string | null; shop_active?: number | null;
+  shop_id?: string | null; shop_active?: number | null; given_by_quest: number;
 }
 
 /**
  * Every offer, with a shop's reward counted as available only while its shop
  * is online - a reward is the shop's promise, and an offline shop is not at
- * the counter to keep it.
+ * the counter to keep it - and only while no quest gives it, because then the
+ * shop agreed to a number and points would go past it.
  */
 function allOffers(db: DB): Offer[] {
   const offerRows = rows<OfferRow>(
     db.prepare(
-      `SELECT o.*, s.active AS shop_active FROM offers o
+      `SELECT o.*, s.active AS shop_active, ${GIVEN_BY_QUEST} AS given_by_quest FROM offers o
          LEFT JOIN local_shops s ON s.id = o.shop_id
         ORDER BY o.cost_points ASC`,
     ).all(),
@@ -396,7 +398,7 @@ function allOffers(db: DB): Offer[] {
     valueTHB: r.value_thb ?? null,
     currency: r.currency as Offer['currency'],
     imageUrl: r.image_url,
-    available: r.available === 1 && (!r.shop_id || r.shop_active === 1),
+    available: r.available === 1 && (!r.shop_id || (r.shop_active === 1 && r.given_by_quest !== 1)),
     ...(r.example === 1 ? { example: true } : {}),
     ...(r.shop_id ? { shopId: r.shop_id } : {}),
   }));

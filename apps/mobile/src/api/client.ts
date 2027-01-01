@@ -146,6 +146,8 @@ export interface ShopReward {
   valueTHB: number | null;
   currency: 'trip';
   available: boolean;
+  /** A quest gives this one, so points cannot buy it. Only its owner is sent one. */
+  questOnly: boolean;
 }
 
 export interface ShopRewardInput {

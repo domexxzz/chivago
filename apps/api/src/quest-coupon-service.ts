@@ -23,6 +23,11 @@
  * price. Counting live vouchers alone, somebody deleting their account would
  * have handed the shop one more to give; reading the reward's price alone, a
  * shop could have changed what an organisation is paying after it said yes.
+ *
+ * AND IT IS ALL THAT IS GIVEN. A shop's reward is on sale for Trip Points from
+ * the minute it is saved, and points have no ceiling: a shop that agreed to
+ * ten was handing over an eleventh to whoever had walked enough. So a reward a
+ * quest gives is not sold (`GIVEN_BY_QUEST`).
  */
 import {
   QUEST_COUPON_DAYS, QUEST_COUPON_LIMIT, type Bilingual, type QuestCoupon, type ShopQuestCoupons,
@@ -44,6 +49,16 @@ const refuse = (en: string, th: string): never => { throw new QuestCouponRefused
 
 /** What a coupon's `source_ref` says about the quest it came from. */
 export const questSourceRef = (questId: string): string => `quest:${questId}`;
+
+/**
+ * SQL: does reward `o` belong to a quest? Then it is not for sale for points.
+ *
+ * Tied now, stopped, or ever given by one. Stopping a coupon must not quietly
+ * open the same reward to everybody, which is the opposite of what was asked.
+ * A shop that wants to sell it too puts up a second reward.
+ */
+export const GIVEN_BY_QUEST = `(o.id IN (SELECT offer_id FROM quest_coupon_rewards)
+  OR o.id IN (SELECT offer_id FROM vouchers WHERE source_kind = 'quest'))`;
 
 interface LineRow {
   quest_id: string; quest_en: string; quest_th: string;
