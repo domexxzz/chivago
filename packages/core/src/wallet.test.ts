@@ -9,6 +9,8 @@ import {
   formatLedgerDate,
   inQuietHours,
   islandDateKey,
+  islandYear,
+  islandYearStart,
   nextQuietHoursEnd,
   shortfall,
 } from './wallet.ts';
@@ -101,6 +103,13 @@ describe('island date key', () => {
     // 2026-10-13 22:00 UTC is already 05:00 on 14 Oct in Bangkok.
     assert.equal(islandDateKey(new Date('2026-10-13T22:00:00Z')), '2026-10-14');
     assert.equal(islandDateKey(new Date('2026-10-13T16:00:00Z')), '2026-10-13');
+  });
+
+  test('the year turns at the island midnight, seven hours before the UTC one', () => {
+    assert.equal(islandYear(new Date('2026-12-31T16:59:59.999Z')), 2026);
+    assert.equal(islandYear(new Date('2026-12-31T17:00:00.000Z')), 2027);
+    assert.equal(islandYearStart(2027), '2026-12-31T17:00:00.000Z');
+    assert.equal(islandYear(new Date(islandYearStart(2027))), 2027, 'the two agree on the same instant');
   });
 
   test('does not move with the device timezone', () => {

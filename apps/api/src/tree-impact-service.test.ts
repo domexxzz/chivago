@@ -110,6 +110,22 @@ describe('physical planting needs proof and a live approval', () => {
     assert.equal(communityTreesPlanted(db, 2025, now), 0);
   });
 
+  test('a planting belongs to the island year it happened in, however its time was typed', () => {
+    const later = new Date('2028-02-01T00:00:00.000Z');
+    const yearsOf = (plantedAt: string): number[] => {
+      db.exec('DELETE FROM tree_plantings');
+      recordTreePlanting(db, evidence({ plantedAt }), 'moderator', later);
+      return [2026, 2027, 2028].filter((year) => communityTreesPlanted(db, year, later) > 0);
+    };
+    assert.deepEqual(yearsOf('2026-12-31T16:59:59.000Z'), [2026]);
+    assert.deepEqual(yearsOf('2026-12-31T17:00:00.000Z'), [2027]);
+    assert.deepEqual(yearsOf('2026-12-31T23:30:00+07:00'), [2026]);
+    assert.deepEqual(yearsOf('2027-01-01T00:30:00+07:00'), [2027]);
+    assert.deepEqual(yearsOf('2027-12-31T23:00:00+07:00'), [2027]);
+    assert.deepEqual(yearsOf('2026-12-31'), [2026]);
+    assert.deepEqual(yearsOf('31 Dec 2026 12:00 GMT+0700'), [2026]);
+  });
+
   test('missing evidence, pre-approval planting and over-attribution are refused', () => {
     assert.throws(() => recordTreePlanting(db, evidence({ partner: '' }), 'moderator', now), InvalidTreeRecord);
     assert.throws(() => recordTreePlanting(db, evidence({ photo: { url: '', credit: '', licence: '' } }), 'moderator', now), InvalidTreeRecord);

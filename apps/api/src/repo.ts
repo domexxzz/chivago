@@ -16,7 +16,7 @@ import type {
   ShieldService,
   WellnessProfile,
 } from '@chivago/core';
-import { ACTIVE_QUEST_CODES, computeHealthyScore, daysSinceCheckin, EMPTY_PROFILE, isBookingLink, questIsOn, RETIRED_CODE_PREFIX } from '@chivago/core';
+import { ACTIVE_QUEST_CODES, computeHealthyScore, daysSinceCheckin, EMPTY_PROFILE, isBookingLink, islandYearStart, questIsOn, RETIRED_CODE_PREFIX } from '@chivago/core';
 import type { AirStation } from '@chivago/core';
 import { inThree } from './chinese.ts';
 import { row, rows, type DB } from './db.ts';
@@ -509,7 +509,7 @@ function communityActuals(db: DB, year: number): Record<string, number> {
           AND qp.verified_at >= ? AND qp.verified_at < ?
           AND ${awardStands('qp')}
           AND ${signedUp('qp')}`,
-    ).all(`${year}-01-01T00:00:00.000Z`, `${year + 1}-01-01T00:00:00.000Z`),
+    ).all(islandYearStart(year), islandYearStart(year + 1)),
   );
   return {
     wasteCollected: round1(done.reduce((n, d) => n + d.kg, 0)),
@@ -528,10 +528,16 @@ function communityActuals(db: DB, year: number): Record<string, number> {
  * column held the design's placeholders (2,500 kg, 1,200 hours, 500 people,
  * 20 activities) and the app showed them as achievements. Every actual is now
  * counted, and a metric nothing counts reads zero rather than a stored guess.
+ *
+ * A TARGET STANDS UNTIL A NEWER ONE REPLACES IT. There is one row a figure,
+ * stamped with the year it was set in. Asking for that year exactly left the
+ * block blank from 1 January 2027, in the middle of the pilot, until somebody
+ * remembered to write new rows. Only the target carries over: each year's
+ * actuals are its own. A year before the first target still has no figures.
  */
 export function getCommunityImpact(db: DB, year: number): CommunityMetric[] {
   const metrics = db
-    .prepare('SELECT key, label_en, label_th, target, unit FROM community_metrics WHERE year = ?')
+    .prepare('SELECT key, label_en, label_th, target, unit FROM community_metrics WHERE year <= ?')
     .all(year) as
     { key: string; label_en: string; label_th: string; target: number; unit: string }[];
   if (metrics.length === 0) return [];

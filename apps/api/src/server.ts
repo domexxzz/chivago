@@ -176,7 +176,7 @@ import {
 import { AREAS, DEFAULT_AREA, areaByKey, inArea, isAreaKey, isHostQuestArea, piersIn, type AreaKey, type TravelLocation } from '@chivago/core';
 import { openArea, pinsBehindSeed, refreshPhotos, refreshPins, refreshText } from './area-opening.ts';
 import { TEN_PULL_SIZE } from '@chivago/core';
-import { isLang } from '@chivago/core';
+import { isLang, islandYear } from '@chivago/core';
 import { DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, UNNAMED, cleanDisplayName } from '@chivago/core';
 import { statementMissingPage, verifyPage } from './console/statement.ts';
 import { usesOf } from './statement-use-service.ts';
@@ -5213,9 +5213,15 @@ app.get('/impact/trees', (c) => {
  * The design's bar percentages (83%, 67%, 74%, 50%, 40%) are placeholders. The
  * client computes actual/target from this payload, so correcting a target is a
  * database update, not an app release.
+ *
+ * The app never sends a year, so the default is what everybody sees: the
+ * island's year, not the server's. Anything that is not a year gone by is
+ * answered with this one, and the answer says which year it is.
  */
 app.get('/impact/community', (c) => {
-  const year = num(c.req.query('year'), new Date().getFullYear());
+  const thisYear = islandYear(new Date());
+  const asked = num(c.req.query('year'), thisYear);
+  const year = Number.isInteger(asked) && asked > 0 && asked <= thisYear ? asked : thisYear;
   return ok(c, { year, metrics: getCommunityImpact(db, year) });
 });
 

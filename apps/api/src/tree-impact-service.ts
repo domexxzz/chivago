@@ -5,7 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import {
-  hasPlantingEvidence, treeImpactFor,
+  hasPlantingEvidence, islandYear, treeImpactFor,
   type TreeCommitment, type TreeImpact, type TreePlanting, type VerifiedTreeQuest,
 } from '@chivago/core';
 import { row, rows, transact, type DB } from './db.ts';
@@ -151,12 +151,21 @@ export function recordTreePlanting(
   });
 }
 
-/** Physical batches remain counted even if a traveller erases their account. */
+/**
+ * Physical batches remain counted even if a traveller erases their account.
+ *
+ * The year is decided by the instant, not by comparing text in the query: a
+ * moderator types when a batch was planted, so the column holds `+07:00` and
+ * plain dates beside UTC ones, and those do not sort by time.
+ */
 export function communityTreesPlanted(db: DB, year: number, now = new Date()): number {
   const batches = rows<Omit<PlantingRow, 'user_id'>>(db.prepare(
     `SELECT id, org_id, quest_id, trees, partner, planted_at, lat, lng,
-            photo_url, photo_credit, photo_licence FROM tree_plantings
-     WHERE planted_at >= ? AND planted_at < ?`,
-  ).all(`${year}-01-01`, `${year + 1}-01-01`));
-  return batches.reduce((n, r) => n + (hasPlantingEvidence(planting({ ...r, user_id: '' }), now) ? r.trees : 0), 0);
+            photo_url, photo_credit, photo_licence FROM tree_plantings`,
+  ).all());
+  return batches
+    // The evidence first: it is what refuses a date that cannot be read.
+    .filter((r) => hasPlantingEvidence(planting({ ...r, user_id: '' }), now)
+      && islandYear(new Date(r.planted_at)) === year)
+    .reduce((n, r) => n + r.trees, 0);
 }
