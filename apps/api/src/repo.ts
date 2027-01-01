@@ -20,7 +20,7 @@ import { ACTIVE_QUEST_CODES, computeHealthyScore, daysSinceCheckin, EMPTY_PROFIL
 import type { AirStation } from '@chivago/core';
 import { inThree } from './chinese.ts';
 import { row, rows, type DB } from './db.ts';
-import { awardStands } from './ledger-sql.ts';
+import { awardStands, signedUp } from './ledger-sql.ts';
 import { getAir, type AirReading } from './air.ts';
 import { cachedPlaceList } from './place-list-cache.ts';
 import { checkinsLastHour, lastCheckins } from './crowd-service.ts';
@@ -479,14 +479,6 @@ function parseDurationHours(duration: string): number {
   if (hr) return Number(hr[1]);
   return 0;
 }
-
-/**
- * A person the app itself signed up. Every real account is created as `u_…`
- * (account-service.ts, user-account-service.ts); the demo scripts insert fixed
- * ids such as `demo-user` and `showcase-demo`, whose seeded approvals are not
- * work anybody did and must not reach a community total.
- */
-const signedUp = (alias: string): string => `${alias}.user_id LIKE 'u\\_%' ESCAPE '\\'`;
 
 /**
  * The year's community actuals, counted from approvals that stand.

@@ -114,3 +114,11 @@ export function awardStands(progressAlias: string): string {
        AND ${AWARD}.source_ref = 'quest:' || ${p}.quest_id || ':user:' || ${p}.user_id
        AND NOT (${notReversed(AWARD)}))`;
 }
+
+/**
+ * A person the app itself signed up. Every real account is created as `u_…`
+ * (account-service.ts, user-account-service.ts); the demo scripts insert fixed
+ * ids such as `demo-user` and `showcase-demo`, whose seeded approvals are not
+ * work anybody did and must not reach a community total.
+ */
+export const signedUp = (alias: string): string => `${alias}.user_id LIKE 'u\\_%' ESCAPE '\\'`;

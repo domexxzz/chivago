@@ -142,6 +142,11 @@ export function questCouponsPage(args: {
         <td>${m.month}</td><td>${m.shopName}</td><td>${m.used}</td><td>${m.valueTHB}</td>
       </tr>`)}</tbody>
     </table></div>`}
+    <p style="margin-top:16px">
+      <a href="/console/quest-coupons/monthly.csv" download>${say('ดาวน์โหลดคูปองของเกาะสีชัง แยกร้าน รายเดือน', 'Download Koh Sichang’s coupons by shop and month')}</a>
+      <span class="muted">${say('เปิดใน Excel ได้ นับเฉพาะคูปองจากงานที่เช็กตำแหน่งแล้ว เหมือนหน้าผลของเกาะ มีชื่อร้าน จึงให้เฉพาะคนที่ควรเห็น', 'Opens in Excel. It counts only coupons from jobs whose location was checked, as the island’s results do. It names shops, so give it only to people who should see them.')}</span>
+    </p>
+    <p><a href="/results/${say('th', 'en')}">${say('เปิดหน้าผลของเกาะที่ทุกคนดูได้', 'Open the island’s results, which anybody can read')}</a></p>
   `;
 
   return layout({

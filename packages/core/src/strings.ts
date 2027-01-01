@@ -1306,6 +1306,8 @@ export const strings = {
       'ชั่วโมงที่เจ้าภาพรับรองแล้วจะถูกรวมในรายงานผลกระทบ ESG ที่ผู้สนับสนุนนำไปใช้ได้',
       '经主办方核实的时长会计入赞助方可提交的 ESG 成效报告。',
     ),
+    /** Opens the island's own page, outside the app. It is written in Thai and English only. */
+    islandResults: t('What was done on Koh Sichang', 'ดูผลของเกาะสีชัง รายเดือน', '查看锡昌岛每月成果（英文）'),
     exportCard: t('Export my impact card', 'ส่งออกการ์ดผลลัพธ์', '导出我的成效卡'),
     exported: t('Impact card exported', 'ส่งออกการ์ดแล้ว', '成效卡已导出'),
     stats: {

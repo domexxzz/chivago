@@ -3,7 +3,7 @@ import { strict as assert } from 'node:assert';
 
 import { areaByKey } from './areas.ts';
 import { metresBetween } from './presence.ts';
-import { provedOneByOne, questWalk, weighsRubbish } from './quest-proof.ts';
+import { deedOf, provedOneByOne, questWalk, weighsRubbish } from './quest-proof.ts';
 import { ACTIVE_QUESTS, SEED_PLACES } from './seed.ts';
 
 const quest = (code: string) => ACTIVE_QUESTS.find((q) => q.code === code)!;
@@ -18,6 +18,16 @@ describe('what a proof is asked for', () => {
   test('a quest nobody here wrote is still asked, because it may be a clean-up', () => {
     assert.ok(weighsRubbish({ code: 'HQ-1' }));
     assert.ok(weighsRubbish({ code: 'BC-04' }));
+  });
+
+  test('a job is counted as the thing it was: a cup, a walk, a clean-up, or something else', () => {
+    assert.deepEqual(ACTIVE_QUESTS.map((q) => `${q.code} ${deedOf(q.code)}`), [
+      'SG-01 other', 'SG-02 other', 'SG-03 cleanup', 'SG-04 other', 'SG-05 other',
+      'SG-06 cleanup', 'SG-07 cleanup', 'SG-08 cleanup', 'SG-09 cleanup', 'SG-10 cleanup', 'SG-11 cleanup',
+      'SG-12 cup', 'SG-13 walk',
+    ]);
+    assert.equal(deedOf('sg-12'), 'cup');
+    assert.equal(deedOf('HQ-1'), 'other', 'a host\'s own quest is not called a clean-up on a guess');
   });
 
   test('a cup and a walk are one person\'s, and nothing else is', () => {

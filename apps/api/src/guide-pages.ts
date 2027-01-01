@@ -295,7 +295,7 @@ a:focus-visible,.cta:focus-visible{outline:2px solid var(--teal);outline-offset:
  * of this place; the site's own card is not one, and claiming it there would
  * be telling a search engine something untrue to fill a slot.
  */
-const SHARE_CARD = '/th/img/og.jpg';
+export const SHARE_CARD = '/th/img/og.jpg';
 
 interface Shell {
   origin: string;
