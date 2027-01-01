@@ -223,6 +223,7 @@ import {
   GUIDE_AREA, GUIDE_DEFAULT_LANG, GUIDE_LANGS, guideIndexPage, guideIndexPath,
   guideSitemap, inGuide, isGuideLang, placePage, type GuidePlace,
 } from './guide-pages.ts';
+import { mountIslandResults } from './island-results-routes.ts';
 import { bootstrapKohSichangAdventure } from './adventure-bootstrap.ts';
 import { adventureOverviewFor } from './adventure-service.ts';
 import {
@@ -1089,6 +1090,10 @@ app.get('/guide/:lang/:id', (c) => {
   return c.html(placePage(guideOrigin(c), lang, place), 200, GUIDE_HEADERS);
 });
 
+// What was done on the island: `/results`. Read through a function, because
+// the database is assigned after this line runs.
+mountIslandResults(app, () => db);
+
 /**
  * AN AREA'S ADDRESS FOR A READER, rather than for the app.
  *
@@ -1296,6 +1301,8 @@ const PUBLIC_PREFIXES = [
     robots.txt itself used to answer 401 for want of being on a list.
   */
   '/guide',
+  // The island's results, for the same strangers: offices, shops, sponsors.
+  '/results',
   /*
     A summon receipt is checkable BY A STRANGER or it is not checkable at all
     (docs/68). The route said "public, deliberately" in a comment above it and

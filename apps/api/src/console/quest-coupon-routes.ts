@@ -3,7 +3,10 @@
 import type { Context, Hono } from 'hono';
 import type { Bilingual } from '@chivago/core';
 import type { DB } from '../db.ts';
+import { fenceOff } from '../fence.ts';
 import type { HostSession } from '../host-auth.ts';
+import { shopMonthsCsv } from '../island-results-csv.ts';
+import { islandShopMonths } from '../island-results-service.ts';
 import { listOrganisations } from '../organisation-service.ts';
 import {
   QuestCouponRefused, offerableRewards, questCouponReport, setQuestCoupon, stopQuestCoupon,
@@ -62,6 +65,16 @@ export function mountQuestCoupons(app: Hono, deps: Deps): void {
   app.get('/quest-coupons', (c) => {
     const session = currentSession(c)!;
     return canModerate(session) ? draw(c, session) : c.text('Not found', 404);
+  });
+
+  app.get('/quest-coupons/monthly.csv', (c) => {
+    const session = currentSession(c)!;
+    if (!canModerate(session)) return c.text('Not found', 404);
+    return c.body(shopMonthsCsv(islandShopMonths(db, { countUnchecked: fenceOff() }), localeFor(c) === 'th' ? 'th' : 'en'), 200, {
+      'content-type': 'text/csv; charset=utf-8',
+      'content-disposition': 'attachment; filename="koh-sichang-coupons-by-shop.csv"',
+      'cache-control': 'private, no-store',
+    });
   });
 
   act('/quest-coupons', ({ by, body }) => {
