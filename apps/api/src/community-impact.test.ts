@@ -127,6 +127,51 @@ describe('community impact', () => {
   });
 });
 
+/*
+  The pilot runs from December 2026 into July 2027. Its targets are one row a
+  figure, stamped with the year they were set in, so asking for the new year
+  found no row and the block went blank on 1 January - on the phone of anybody
+  who opened it, two weeks before the final.
+*/
+describe('the pilot crosses into 2027', () => {
+  const in2027 = (key: string) => {
+    const m = getCommunityImpact(db, 2027).find((x) => x.key === key);
+    assert.ok(m, `${key} is listed in 2027`);
+    return m;
+  };
+
+  test('the new year shows the same figures, against the last targets set', () => {
+    migrate(db);
+    assert.deepEqual(
+      getCommunityImpact(db, 2027).map((m) => [m.key, m.target]),
+      getCommunityImpact(db, 2026).map((m) => [m.key, m.target]),
+    );
+  });
+
+  test('a new year starts its own count, and leaves the old one as it was', () => {
+    user('u_ana'); user('u_ben');
+    verified('u_ana', 'beach', 3.2, '2026-12-20T03:00:00.000Z');
+    verified('u_ben', 'beach', 1.8, '2027-01-09T03:00:00.000Z');
+    assert.equal(metric('wasteCollected').actual, 3.2);
+    assert.equal(in2027('wasteCollected').actual, 1.8);
+    assert.equal(in2027('participants').actual, 1);
+  });
+
+  test('approved just after midnight on the island is the new year, not the old one', () => {
+    user('u_ana'); user('u_ben');
+    verified('u_ana', 'beach', 3.2, '2026-12-31T16:59:59.999Z');
+    verified('u_ben', 'beach', 1.8, '2026-12-31T17:00:00.000Z');
+    assert.equal(metric('wasteCollected').actual, 3.2);
+    assert.equal(in2027('wasteCollected').actual, 1.8);
+  });
+
+  test('a target set in 2027 is the one 2027 is measured against', () => {
+    db.prepare("UPDATE community_metrics SET target = 75, year = 2027 WHERE key = 'activities'").run();
+    assert.equal(in2027('activities').target, 75);
+    assert.equal(in2027('participants').target, 1000, 'the others keep the last target they had');
+  });
+});
+
 describe('the 2026 targets', () => {
   const targets = () => Object.fromEntries(
     getCommunityImpact(db, 2026).map((m) => [m.key, m.target]),
