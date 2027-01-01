@@ -14,16 +14,16 @@ export function adventureCmsPage(input: {
   quests: Array<{ id: string; name: string }>; notice?: string | null; error?: string | null;
 }): string {
   return layout({ title: 'Adventure CMS', locale: input.locale, hostName: input.hostName, reviewer: input.reviewer,
-    signedIn: true, activeNav: 'admin', canModerate: true, canAdmin: true, path: '/console/admin/adventures' }, html`
+    signedIn: true, activeNav: 'adventureCms', canModerate: true, canAdmin: true, path: '/console/admin/adventures' }, html`
     <p><a href="/console/admin">← Administration</a></p>
     <div><p class="kicker">CHIVARGO CONTENT CONTROL</p><h1>Adventure CMS</h1>
       <p class="muted">Draft, validate and publish database-backed adventures. Published content is immutable; clone it before editing.</p></div>
     ${input.notice ? html`<p class="badge badge-ok">${input.notice}</p>` : ''}
     ${input.error ? html`<p class="badge danger">${input.error}</p>` : ''}
 
-    <details open style="border:2px solid var(--color-text);padding:18px;margin:24px 0">
+    <details open style="background:#ffffff;border:1px solid var(--color-brand-200);border-radius:20px;padding:18px;margin:24px 0">
       <summary><strong>Create adventure draft</strong></summary>
-      <form method="post" action="/console/admin/adventures" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px">
+      <form method="post" action="/console/admin/adventures" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;margin-top:16px">
         ${hidden(input.csrf)}
         <label>ID<input name="id" placeholder="koh-sichang-season-02" required></label>
         <label>Area key<input name="areaKey" placeholder="koh-sichang" required></label>
@@ -34,7 +34,7 @@ export function adventureCmsPage(input: {
     </details>
 
     ${input.details.length === 0 ? html`<p class="muted">No Adventure content yet.</p>` : input.details.map((detail) => html`
-      <section style="border:2px solid var(--color-text);padding:18px;margin:20px 0">
+      <section style="background:#ffffff;border:1px solid var(--color-brand-200);border-radius:20px;padding:18px;margin:20px 0">
         <div style="display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap">
           <div><p class="kicker">${detail.arc.areaKey} · VERSION ${detail.arc.version}</p><h2>${detail.arc.titleTh}</h2>
             <p class="muted">${detail.arc.id} · ${detail.arc.status.toUpperCase()} · ${detail.arc.chapterCount} chapters · ${detail.arc.nodeCount} locations</p></div>
@@ -54,7 +54,7 @@ export function adventureCmsPage(input: {
             ${chapter.nodes.map((node) => html`<div class="row"><div><strong>${String(node.title_th)}</strong><div class="muted">${String(node.id)} · ${String(node.place_id)} · ${String(node.verification_kind)}</div></div></div>`)}
             ${detail.arc.status === 'draft' ? html`
               <details style="margin-top:10px"><summary>Add location / clue</summary>
-                <form method="post" action="/console/admin/adventures/${encodeURIComponent(detail.arc.id)}/chapters/${encodeURIComponent(chapter.id)}/nodes" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px">
+                <form method="post" action="/console/admin/adventures/${encodeURIComponent(detail.arc.id)}/chapters/${encodeURIComponent(chapter.id)}/nodes" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;margin-top:12px">
                   ${hidden(input.csrf)}
                   <label>Node ID<input name="id" required></label><label>Position<input name="position" type="number" min="0" required></label>
                   <label>Place<select name="placeId" required>${input.places.map((p) => html`<option value="${p.id}">${p.name}</option>`)}</select></label>
@@ -69,7 +69,7 @@ export function adventureCmsPage(input: {
 
         ${detail.arc.status === 'draft' ? html`
           <details style="margin-top:14px"><summary><strong>Add chapter</strong></summary>
-            <form method="post" action="/console/admin/adventures/${encodeURIComponent(detail.arc.id)}/chapters" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px">
+            <form method="post" action="/console/admin/adventures/${encodeURIComponent(detail.arc.id)}/chapters" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;margin-top:12px">
               ${hidden(input.csrf)}<label>Chapter ID<input name="id" required></label><label>Position<input name="position" type="number" min="0" required></label><span></span>
               ${trilingual('title', 'Title')}${trilingual('summary', 'Summary', true)}
               <button class="btn btn-primary" type="submit" style="grid-column:1/-1">Add chapter</button>

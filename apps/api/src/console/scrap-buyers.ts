@@ -40,8 +40,7 @@ import { esc, html, layout, type Raw } from './html.ts';
 import type { Locale } from './i18n.ts';
 
 /* Borrowed shapes, not borrowed classes: see the note in applications.ts. */
-const BOX = 'border:2px solid var(--color-text);padding:16px 18px;margin:24px 0';
-const BOX_LOUD = 'border:3px solid var(--color-accent);padding:16px 18px;margin:24px 0';
+const BOX_LOUD = 'border:3px solid var(--color-accent);border-radius:20px;background:#ffffff;padding:16px 18px;margin:24px 0';
 const LEDE = 'font-size:16px;line-height:1.6;max-width:62ch';
 
 const both = (copy: Localised): Raw => html`<span lang="th">${copy.th}</span>
@@ -119,7 +118,7 @@ export function applyBuyerPage(args: {
       are signing up to be paid by this app should find out while they can
       still stop reading.
     -->
-    <section style="${BOX}">
+    <section class="sheet">
       <p style="margin:0">${both(BUYER_IS_NOT_A_SALE)}</p>
     </section>
 
@@ -214,7 +213,7 @@ export function applyBuyerPage(args: {
       title: 'ลงทะเบียนผู้รับซื้อของเก่า · Buy what the island clears',
       locale: args.locale,
       hostName: 'ลงทะเบียนผู้รับซื้อของเก่า',
-      publicPage: true,
+      publicPage: true, door: 'wide',
     },
     body,
   );
@@ -227,7 +226,7 @@ export function applyBuyerSentPage(args: { locale: Locale; id: string }): string
       title: 'ส่งแล้ว · Sent',
       locale: args.locale,
       hostName: 'ส่งแล้ว · Sent',
-      publicPage: true,
+      publicPage: true, door: 'wide',
     },
     html`
       <h1><span lang="th">ได้รับแบบฟอร์มแล้ว</span> <span lang="en">· We have it</span></h1>
@@ -294,7 +293,7 @@ const quoteLines = (buyer: ScrapBuyer, today: string): Raw => html`
  */
 function pendingRow(buyer: ScrapBuyer, csrf: string, today: string): Raw {
   return html`
-    <section style="${BOX}">
+    <section class="sheet">
       <h3 style="margin:0">${esc(buyer.businessName)}</h3>
       <p class="muted" style="margin:4px 0 12px">
         ${esc(buyer.whereLabel)} — ${esc(buyer.submittedAt.slice(0, 10))}
@@ -347,7 +346,7 @@ export function scrapBuyersPage(args: {
       by the applicant and checked by nobody.</span>
     </p>
 
-    <section style="${BOX}">
+    <section class="sheet">
       <p style="margin:0">${both(BUYER_IS_NOT_A_SALE)}</p>
     </section>
 

@@ -123,14 +123,13 @@ describe('the stylesheet every console page links', () => {
 
 describe('authentication gate', () => {
   test('every page sends you to sign in when signed out', async () => {
-    // To the app's sign-in, carrying where to come back to: an operator has an
-    // account already and should not meet a second set of credentials. Staff
-    // still sign in with a key at /console/login, which is excluded from this
-    // gate and so is never redirected.
+    // Staff to the page that takes their key, an operator to the app where its
+    // account is, both carrying where to come back to (sign-in.test.ts).
     for (const [path, target] of [
-      ['/', '/?signin=%2F'],
-      ['/history', '/?signin=%2Fhistory'],
-      ['/proof/p-muni', '/?signin=%2Fproof%2Fp-muni'],
+      ['/', '/console/login'],
+      ['/history', '/console/login?next=%2Fhistory'],
+      ['/proof/p-muni', '/console/login?next=%2Fproof%2Fp-muni'],
+      ['/inquiries', '/?signin=%2Finquiries'],
     ]) {
       const res = await app.request(path);
       assert.equal(res.status, 303, path);
@@ -1013,7 +1012,7 @@ describe('the statement page', () => {
   test('signed out, it is the sign-in redirect like every other page', async () => {
     const res = await app.request('/statement');
     assert.equal(res.status, 303);
-    assert.equal(res.headers.get('location'), '/?signin=%2Fstatement');
+    assert.equal(res.headers.get('location'), '/console/login?next=%2Fstatement');
   });
 
   /**
@@ -1133,7 +1132,7 @@ describe('the statement page', () => {
     assert.equal(res.status, 303);
     // The query comes along: it names which pack, so losing it would send
     // somebody back to a page that cannot answer.
-    assert.equal(res.headers.get('location'), '/?signin=%2Fevidence%3Fid%3DCG-2026-AAAAAA');
+    assert.equal(res.headers.get('location'), '/console/login?next=%2Fevidence%3Fid%3DCG-2026-AAAAAA');
   });
 });
 
@@ -1240,7 +1239,7 @@ describe('the stories page', () => {
     assert.equal((await post(muni, `/stories/${storyId}/hide`, csrf)).status, 303);
     const after = await storiesText(muni);
     assert.doesNotMatch(liveSection(after), /low tide/);
-    const hidden = after.split('id="hidden-stories"')[1]!;
+    const hidden = after.split('id="hidden-stories"')[1]!.split('</main>')[0]!;
     assert.match(hidden, /low tide/);
     assert.match(hidden, new RegExp(`action="/console/stories/${storyId}/approve"`));
     assert.doesNotMatch(hidden, /<img/, 'nobody is served a hidden picture, the console included');
@@ -1658,7 +1657,7 @@ describe('quests and their agreed indicator', () => {
   test('signed out, it is the sign-in redirect like every other page', async () => {
     const res = await app.request('/quests');
     assert.equal(res.status, 303);
-    assert.equal(res.headers.get('location'), '/?signin=%2Fquests');
+    assert.equal(res.headers.get('location'), '/console/login?next=%2Fquests');
   });
 });
 
@@ -1768,7 +1767,7 @@ describe('reviewing a declared file', () => {
   test('signed out, it is the sign-in redirect like every other page', async () => {
     const res = await app.request('/review');
     assert.equal(res.status, 303);
-    assert.equal(res.headers.get('location'), '/?signin=%2Freview');
+    assert.equal(res.headers.get('location'), '/console/login?next=%2Freview');
   });
 });
 

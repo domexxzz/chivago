@@ -100,8 +100,15 @@ import { readAdventureEvidencePhotoForHost, readPhotoForHost } from '../uploads.
 import { questCountsFor, resolveVerification } from '../quest-service.ts';
 import { recordAssistAtDecision } from '../assist-service.ts';
 import {
-  adventureReviewPage, assistFragment, assistPending, detailPage, historyPage, loginPage, messagePage, queuePage,
+  adventureReviewPage, assistFragment, assistPending, detailPage, historyPage, messagePage,
 } from './views.ts';
+import { CONSOLE_ART, type ConsoleArt } from './console-art.ts';
+import { guidesPage, shopReviewsPage, type PendingGuide, type ReportedShopReview } from './guide-desk.ts';
+import { homePage, menuPage } from './home.ts';
+import { loginPage } from './sign-in.ts';
+import { asViewer, type Viewer } from './viewer.ts';
+import { waitingFor } from './waiting.ts';
+import { campusOf } from '../host-quest-service.ts';
 import { sosDeskPage } from './sos-desk.ts';
 import { acknowledgeAlert, liveAlerts, recentAlerts, resolveAlert } from '../sos-service.ts';
 import { escalationsFor } from '../escalation-service.ts';
@@ -280,6 +287,15 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
       'cache-control': 'no-cache',
     }));
 
+  /** The app's own pictures, small (console-art.ts). Named by what they show, so a changed one may take a day to arrive. */
+  app.get('/assets/art/:file', (c) => {
+    const name = c.req.param('file').replace(/\.webp$/, '');
+    if (!Object.hasOwn(CONSOLE_ART, name)) return c.text('Not found', 404);
+    return c.body(new Uint8Array(Buffer.from(CONSOLE_ART[name as ConsoleArt], 'base64')), 200, {
+      'content-type': 'image/webp', 'cache-control': 'public, max-age=86400',
+    });
+  });
+
   const currentSession = (c: { req: { header: (n: string) => string | undefined } }) =>
     resolveSession(db, readCookie(c.req.header('cookie'), SESSION_COOKIE));
 
@@ -420,7 +436,16 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     return c.html(inviteWelcomePage(locale, invite.hostName, accepted.key));
   });
 
-  app.get('/login', (c) => c.html(loginPage(localeFor(c))));
+  /** One of this console's own pages, or its first one. Never an address somebody else chose. */
+  const safeNext = (value: unknown): string => {
+    const next = String(value ?? '').trim();
+    return /^\/console(?:[/?]|$)/.test(next) ? next : '/console';
+  };
+
+  app.get('/login', (c) => {
+    const next = safeNext(c.req.query('next'));
+    return currentSession(c) ? c.redirect(next, 303) : c.html(loginPage(localeFor(c), { next }));
+  });
 
   app.post('/login', publicForm, async (c) => {
     // Every attempt costs a scrypt derivation PER HOST (the check is
@@ -438,10 +463,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     }
     const key = String(form.key ?? '').trim();
     const username = String(form.username ?? '').trim() || null;
-    const requestedNext = String(form.next ?? '').trim();
-    const next = requestedNext.startsWith('/console') && !requestedNext.startsWith('//')
-      ? requestedNext
-      : '/console';
+    const next = safeNext(form.next);
     const reviewerTyped = String(form.reviewer ?? '').trim();
     const reviewer = reviewerTyped || username;
     // An access key is shared by an organisation, so the key says WHICH
@@ -449,7 +471,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     // reads "—" where the person vouching for the work belongs. Asked before
     // the key is checked, so this answer says nothing about the key.
     if (key && !username && !reviewerTyped) {
-      return c.html(loginPage(localeFor(c), 'reviewer'), 400);
+      return c.html(loginPage(localeFor(c), { next, error: 'reviewer' }), 400);
     }
 
     pruneSessions(db);
@@ -459,7 +481,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     if (!session) {
       // Deliberately vague: naming which half was wrong helps an attacker
       // enumerate valid keys.
-      return c.html(loginPage(localeFor(c), true), 401);
+      return c.html(loginPage(localeFor(c), { next, error: 'refused', way: username ? 'name' : 'key' }), 401);
     }
 
     c.header(
@@ -639,29 +661,34 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     /^\/accommodations\/[^/]+\/rooms\/[^/]+\/(status|remove|housekeeping)$/,
   ];
 
+  /** Mounted under /console, the path still carries the prefix. */
+  const consolePath = (path: string): string => path.replace(/^\/console(?=\/|$)/, '') || '/';
+
   /**
    * WHERE SOMEBODY WITHOUT A SESSION IS SENT.
    *
-   * An operator reaching a console page is not a stranger - they have an
-   * account, they are very likely signed in to the app already, and the
-   * credentials this console used to ask for are a second set that nobody
-   * issued them. So they go to the app's own sign-in, which then hands them
-   * back here through `/account/console-session`.
+   * To whichever sign-in knows them. An operator asking for its questions or
+   * its rooms has an account in the app, and is very likely signed in there
+   * already, so it goes to the app's own sign-in, which hands it back here
+   * through `/account/console-session`.
    *
-   * ONLY A GET. A form post has no page to resume and no body that would
-   * survive the trip, so it still lands on `/console/login`, where staff sign
-   * in with a key and where an operator ends up if the app is not there to
-   * send them to.
+   * Everybody else who works here holds an access key or a team username, and
+   * the app knows neither. They used to be sent there as well, so a reviewer
+   * who typed the console's address met a form asking for an e-mail address
+   * they never gave. They go straight to the page that takes their key.
    *
-   * The path is carried as a parameter and is always one of this console's
-   * own, built here from the request rather than taken from anything the
-   * caller sent. The app checks it again before it follows it: an open
+   * ONLY A GET carries where to come back to: a form post has no page to
+   * resume. The path is always one of this console's own, built here from the
+   * request, and both sign-ins check it again before they follow it: an open
    * redirect out of a sign-in page is worth refusing twice.
    */
   const signInPathFor = (c: { req: { method: string; url: string; path: string } }): string => {
     if (c.req.method !== 'GET') return '/console/login';
     const here = new URL(c.req.url);
-    return `/?signin=${encodeURIComponent(`${here.pathname}${here.search}`)}`;
+    const wanted = encodeURIComponent(`${here.pathname}${here.search}`);
+    const path = consolePath(c.req.path);
+    if (path === '/' || path === '/logout') return '/console/login';
+    return OPERATOR_PATHS.some((allowed) => allowed.test(path)) ? `/?signin=${wanted}` : `/console/login?next=${wanted}`;
   };
 
   app.use('*', async (c, next) => {
@@ -687,15 +714,21 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
     const session = currentSession(c);
     if (!session) return c.redirect(signInPathFor(c), 303);
     if (marketplaceOnly(session)) {
-      // Mounted under /console, the path still carries the prefix.
-      const path = c.req.path.replace(/^\/console(?=\/|$)/, '') || '/';
+      const path = consolePath(c.req.path);
       // The console opens on the review queue; an operator's opens on its questions.
       if (path === '/') return c.redirect('/console/inquiries', 303);
       if (!OPERATOR_PATHS.some((allowed) => allowed.test(path))) {
-        return c.html(messagePage(localeFor(c), 'operatorOnlyTitle', 'operatorOnly', '/console/inquiries'), 403);
+        return c.html(messagePage(localeFor(c), 'operatorOnlyTitle', 'operatorOnly', '/console/inquiries', true), 403);
       }
     }
-    return next();
+    return asViewer(viewerOf(session), next);
+  });
+
+  /** Asked once here, so every page's menu agrees about who is looking (viewer.ts). */
+  const viewerOf = (session: HostSession): Viewer => ({
+    hostName: session.hostName, reviewer: session.reviewer, marketplaceOnly: marketplaceOnly(session),
+    canModerate: canModerate(session), canAdmin: canAdmin(session),
+    debrisDesk: debrisDeskScope(db, session).length > 0, area: campusOf(db, session.hostId),
   });
 
   const requireAdmin = (c: Parameters<typeof currentSession>[0]): HostSession | null => {
@@ -912,15 +945,17 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
 
   app.get('/', (c) => {
     const session = currentSession(c)!;
-    if (canAdmin(session)) return c.redirect('/console/admin', 303);
-    const items = pendingQueue(db, session.hostId);
-    const stats = queueStats(db, session.hostId);
-    return c.html(
-      queuePage(
-        localeFor(c), session.hostName, session.reviewer, items, stats,
-        canModerate(session), debrisDeskScope(db, session).length > 0,
-      ),
-    );
+    return c.html(homePage({
+      locale: localeFor(c), hostName: session.hostName, reviewer: session.reviewer,
+      items: pendingQueue(db, session.hostId), stats: queueStats(db, session.hostId),
+      others: waitingFor(db, session), alerts: liveAlerts(db).length,
+    }));
+  });
+
+  /** The whole menu, one line each. What a phone's last tab opens. */
+  app.get('/menu', (c) => {
+    const session = currentSession(c)!;
+    return c.html(menuPage(localeFor(c), viewerOf(session), queueStats(db, session.hostId).pending));
   });
 
   /**
@@ -2501,22 +2536,10 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
   app.get('/shop-reviews', (c) => {
     const session = requireModerator(c);
     if (!session) return c.html(messagePage(localeFor(c), 'moderatorsOnly', 'moderatorsOnlyBlurb'), 403);
-    const escape = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
     const reports = db.prepare(`SELECT p.id,p.reason,p.created_at,r.body,r.rating,r.id AS review_id,s.name AS shop_name
       FROM local_shop_review_reports p JOIN local_shop_reviews r ON r.id=p.review_id
-      JOIN local_shops s ON s.id=r.shop_id WHERE p.status='pending' ORDER BY p.created_at DESC LIMIT 100`).all() as unknown as {
-      id: string; reason: string; created_at: string; body: string; rating: number; review_id: string; shop_name: string;
-    }[];
-    const entries = reports.map((r) => `<article style="background:white;border-radius:16px;padding:16px;margin:12px 0">
-      <strong>${escape(r.shop_name)} · ${r.rating} ดาว</strong><p>${escape(r.body)}</p>
-      <p>รายงาน: ${escape(r.reason)} · ${escape(r.created_at)}</p>
-      <form method="post" action="/console/shop-reviews/${encodeURIComponent(r.id)}/decide">
-        <input type="hidden" name="csrf" value="${escape(csrfFor(session))}">
-        <button name="decision" value="hide">ซ่อนรีวิว</button>
-        <button name="decision" value="dismiss">ยกเลิกรายงาน</button>
-      </form></article>`).join('');
-    const en = localeFor(c) === 'en';
-    return c.html(`<!doctype html><html lang="${en ? 'en' : 'th'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${en ? 'Shop review reports' : 'รายงานรีวิวร้านค้า'}</title><link rel="stylesheet" href="/console/assets/modernist.css"></head><body style="padding:24px;max-width:900px;margin:auto;background:#edf6f9"><a href="/console/reviews">← ${en ? 'Place reviews' : 'รีวิวสถานที่'}</a> · <a href="/console/guides">${en ? 'Guide approvals' : 'อนุมัติไกด์'}</a><h1>${en ? 'Shop review reports' : 'รายงานรีวิวร้านค้า'}</h1>${entries || `<p>${en ? 'No reports waiting for review.' : 'ไม่มีรายงานค้างตรวจ'}</p>`}</body></html>`);
+      JOIN local_shops s ON s.id=r.shop_id WHERE p.status='pending' ORDER BY p.created_at DESC LIMIT 100`).all() as unknown as ReportedShopReview[];
+    return c.html(shopReviewsPage({ locale: localeFor(c), hostName: session.hostName, reviewer: session.reviewer, csrf: csrfFor(session) }, reports));
   });
   app.post('/shop-reviews/:id/decide', async (c) => {
     const session = requireModerator(c);
@@ -2609,25 +2632,10 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
   app.get('/guides', (c) => {
     const session = requireModerator(c);
     if (!session) return c.html(messagePage(localeFor(c), 'moderatorsOnly', 'moderatorsOnlyBlurb'), 403);
-    const en = localeFor(c) === 'en';
-    const escape = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
     const guides = db.prepare(`SELECT s.id,s.name,s.area_key,s.description,s.guide_languages,s.guide_skills,s.guide_tour_styles,s.line_id AS guide_line_id,s.created_at,d.id AS document_id,p.id AS profile_photo_id
       FROM local_shops s LEFT JOIN local_guide_documents d ON d.shop_id=s.id LEFT JOIN local_guide_profile_photos p ON p.shop_id=s.id
-      WHERE s.service_type='guide' AND s.guide_status='pending' ORDER BY s.created_at ASC LIMIT 100`).all() as unknown as {
-      id: string; name: string; area_key: string; description: string; guide_languages: string; guide_skills: string; guide_tour_styles: string; guide_line_id: string; created_at: string; document_id: string | null; profile_photo_id: string | null;
-    }[];
-    const entries = guides.map((g) => { let skills: string[] = []; try { const parsed: unknown = JSON.parse(g.guide_skills); if (Array.isArray(parsed)) skills = parsed.filter((v): v is string => typeof v === 'string'); } catch { /* older profiles have no skills */ }
-      return `<article style="background:white;border-radius:16px;padding:18px;margin:14px 0;box-shadow:0 2px 12px #123b6418">
-      <h2 style="margin:0 0 8px">${escape(g.name)}</h2><p><strong>${en ? 'Area' : 'พื้นที่'}:</strong> ${escape(g.area_key)} · <strong>${en ? 'Languages' : 'ภาษา'}:</strong> ${escape(g.guide_languages)}</p>
-      ${g.profile_photo_id ? `<img src="/shops/guide-photos/${encodeURIComponent(g.profile_photo_id)}" alt="${en ? 'Guide profile photo' : 'รูปโปรไฟล์ไกด์'}" style="width:96px;height:96px;border-radius:50%;object-fit:cover">` : ''}
-      <p><strong>${en ? 'Skills' : 'ความสามารถ'}:</strong> ${skills.length ? `<ul>${skills.map((skill) => `<li>${escape(skill)}</li>`).join('')}</ul>` : '—'}</p><p><strong>${en ? 'Tour styles' : 'สไตล์ทัวร์'}:</strong> ${escape(g.guide_tour_styles)}</p><p><strong>LINE ID:</strong> ${escape(g.guide_line_id || '—')}</p><p>${escape(g.description)}</p>
-      ${g.document_id ? `<p><a href="/console/guides/${encodeURIComponent(g.id)}/license" target="_blank" rel="noopener">${en ? 'View private license image' : 'ดูภาพใบอนุญาต (ข้อมูลส่วนตัว)'}</a></p>` : `<p style="color:#b91c1c">${en ? 'License image has not been uploaded; approval is unavailable.' : 'ยังไม่มีภาพใบอนุญาต จึงยังอนุมัติไม่ได้'}</p>`}
-      <form method="post" action="/console/guides/${encodeURIComponent(g.id)}/decide"><input type="hidden" name="csrf" value="${escape(csrfFor(session))}">
-      <button name="decision" value="approve" ${g.document_id ? '' : 'disabled'}>${en ? 'Approve and publish profile' : 'อนุมัติและเผยแพร่โปรไฟล์'}</button>
-      <button name="decision" value="reject">${en ? 'Reject · request changes' : 'ปฏิเสธ · ให้แก้ไขข้อมูล'}</button></form>
-      <small>${en ? 'Submitted' : 'ส่งเมื่อ'}: ${escape(g.created_at)}</small></article>`;
-    }).join('');
-    return c.html(`<!doctype html><html lang="${en ? 'en' : 'th'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${en ? 'Guide approvals' : 'ตรวจสอบโปรไฟล์ไกด์'}</title><link rel="stylesheet" href="/console/assets/modernist.css"></head><body style="padding:24px;max-width:900px;margin:auto;background:#edf6f9"><nav><a href="/console/shop-reviews">← ${en ? 'Shop review reports' : 'รายงานรีวิวร้านค้า'}</a></nav><h1>${en ? 'Guide profiles awaiting approval' : 'โปรไฟล์ไกด์ที่รอตรวจสอบ'}</h1><p>${en ? 'Approval does NOT control visibility. A guide profile is public as soon as its owner marks it active, whether it was approved, rejected, or never reviewed — approving or rejecting here records your decision and changes nothing a traveller sees. To take a profile down, deactivate it. License images are private and accessible to moderators only.' : 'การอนุมัติ “ไม่ได้” ควบคุมการแสดงผล โปรไฟล์ไกด์จะเป็นสาธารณะทันทีที่เจ้าของตั้งเป็น active ไม่ว่าจะอนุมัติ ปฏิเสธ หรือยังไม่เคยตรวจ — การกดอนุมัติหรือปฏิเสธที่นี่เป็นการบันทึกการตัดสินใจของคุณ และไม่เปลี่ยนสิ่งที่นักท่องเที่ยวเห็น หากต้องการเอาโปรไฟล์ลง ให้ปิดสถานะ active ภาพใบอนุญาตเป็นข้อมูลส่วนตัวและผู้ดูแลเท่านั้นที่เปิดดูได้'}</p>${entries || `<p>${en ? 'No guide profiles are waiting for review. Expect this list to stay empty: nothing in the app can add to it any more, because the licence and profile-photo upload screens were removed. An empty list does not mean every guide has been checked.' : 'ไม่มีโปรไฟล์ไกด์ที่รอตรวจสอบ และรายการนี้มีแนวโน้มจะว่างตลอด เพราะไม่มีส่วนใดในแอปที่เพิ่มเข้ามาได้อีก หน้าจออัปโหลดใบอนุญาตและรูปโปรไฟล์ถูกถอดออกไปแล้ว รายการว่างไม่ได้หมายความว่าไกด์ทุกคนถูกตรวจแล้ว'}</p>`}</body></html>`);
+      WHERE s.service_type='guide' AND s.guide_status='pending' ORDER BY s.created_at ASC LIMIT 100`).all() as unknown as PendingGuide[];
+    return c.html(guidesPage({ locale: localeFor(c), hostName: session.hostName, reviewer: session.reviewer, csrf: csrfFor(session) }, guides));
   });
   app.get('/guides/:id/license', async (c) => {
     if (!requireModerator(c)) return c.html(messagePage(localeFor(c), 'moderatorsOnly', 'moderatorsOnlyBlurb'), 403);

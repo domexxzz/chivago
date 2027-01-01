@@ -33,8 +33,7 @@ import type { Locale } from './i18n.ts';
   and a key shown once - carry their own borders. Adding the missing classes
   to the shared stylesheet would restyle a page nobody asked me to touch.
 */
-const BOX = 'border:2px solid var(--color-text);padding:16px 18px;margin:24px 0';
-const BOX_LOUD = 'border:3px solid var(--color-accent);padding:16px 18px;margin:24px 0';
+const BOX_LOUD = 'border:3px solid var(--color-accent);border-radius:20px;background:#ffffff;padding:16px 18px;margin:24px 0';
 const LEDE = 'font-size:16px;line-height:1.6;max-width:62ch';
 
 /** Thai first, English under it, in the one shape every label on these pages uses. */
@@ -88,7 +87,7 @@ export function applyPage(args: {
       less than a sign-up form usually does, and somebody who thinks they are
       opening an account should find that out while they can still stop.
     -->
-    <section style="${BOX}">
+    <section class="sheet">
       <p style="margin:0">${both(APPLICATION_NOT_A_YES)}</p>
     </section>
 
@@ -176,7 +175,7 @@ export function applyPage(args: {
       title: 'ลงทะเบียนผู้ประกอบการ · List your business',
       locale: args.locale,
       hostName: 'ลงทะเบียนผู้ประกอบการ',
-      publicPage: true,
+      publicPage: true, door: 'wide',
     },
     body,
   );
@@ -189,7 +188,7 @@ export function applySentPage(args: { locale: Locale; id: string }): string {
       title: 'ส่งแล้ว · Sent',
       locale: args.locale,
       hostName: 'ส่งแล้ว · Sent',
-      publicPage: true,
+      publicPage: true, door: 'wide',
     },
     html`
       <h1><span lang="th">ได้รับแบบฟอร์มแล้ว</span> <span lang="en">· We have it</span></h1>
@@ -225,7 +224,7 @@ const detail = (label: Bilingual, value: string): Raw => html`
  */
 function pendingRow(app: OperatorApplication, csrf: string): Raw {
   return html`
-    <section style="${BOX}">
+    <section class="sheet">
       <h3 style="margin:0">${esc(app.businessName)}</h3>
       <p class="muted" style="margin:4px 0 12px">
         ${LISTING_KIND_LABEL[app.kind].th} · ${LISTING_KIND_LABEL[app.kind].en}

@@ -111,6 +111,14 @@ describe('the reward is what the quest actually gives', () => {
     assert.match(queue, /\+200 EXP/);
     assert.match(queue, /\+150 แต้มสีเขียว/);
   });
+
+  test('the first line and the oldest job tell the same wait, also when it is under an hour', async () => {
+    db.prepare("UPDATE proofs SET submitted_at = ? WHERE id = 'p-exp'").run(iso(25.2));
+    const queue = await (await app.request('/', thai(await signIn()))).text();
+    const hero = /<section class="wave-hero">[\s\S]*?<\/section>/.exec(queue)?.[0] ?? '';
+    assert.match(hero, /งานที่รอนานที่สุด ส่งเมื่อ 25 นาทีที่ผ่านมา/);
+    assert.match(queue.slice(queue.indexOf('<a class="job"')), /25 นาทีที่ผ่านมา/);
+  });
 });
 
 describe('a Thai screen speaks Thai', () => {
@@ -129,12 +137,12 @@ describe('a Thai screen speaks Thai', () => {
 });
 
 describe('the menu on a phone', () => {
-  test('the menu and the language buttons stack, left-aligned, under the host name', async () => {
+  test('the work comes before the menu: tabs at the bottom, everything else one press away', async () => {
     const token = await signIn();
     const page = await (await app.request('/', thai(token))).text();
-    assert.match(page, /<div class="bar-tools">/);
-    const phone = page.slice(page.lastIndexOf('@media (max-width:720px){'));
-    assert.match(phone, /\.bar-tools \{ flex-direction:column; align-items:flex-start;/);
-    assert.match(page, /\.nav \{ justify-content:flex-start;/);
+    assert.ok(page.indexOf('href="/console/proof/p-exp"') < page.indexOf('<nav class="tabs"'));
+    assert.match(page, /\.tabs \{ position:fixed; inset:auto 0 0;/);
+    assert.match(page, /\.side \{ display:none; \}/);
+    assert.match(page, /<a href="\/console\/menu"/);
   });
 });

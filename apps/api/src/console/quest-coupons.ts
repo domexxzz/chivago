@@ -15,8 +15,7 @@ import type { OfferableReward, QuestCouponLine, QuestCouponReport } from '../que
 import { html, layout, type Raw } from './html.ts';
 import type { Locale } from './i18n.ts';
 
-const BOX = 'border:2px solid var(--color-text);padding:16px 18px;margin:24px 0';
-const BOX_LOUD = 'border:3px solid var(--color-accent);padding:16px 18px;margin:24px 0';
+const BOX_LOUD = 'border:3px solid var(--color-accent);border-radius:20px;background:#ffffff;padding:16px 18px;margin:24px 0';
 
 export interface QuestCouponForm {
   questId: string; offerId: string; expiresDays: string; limit: string; fundedByOrg: string;
@@ -93,7 +92,7 @@ export function questCouponsPage(args: {
 
     ${args.problem ? html`<p style="${BOX_LOUD}" role="alert">${named(args.problem)}</p>` : ''}
 
-    <section style="${BOX}">
+    <section class="sheet">
       <h2 style="margin:0">${say('ผูกภารกิจกับร้าน', 'Tie a quest to a shop')}</h2>
       ${args.rewards.length === 0 ? html`<p>${say(
         'ยังไม่มีร้านไหนเปิดของรางวัล ให้ร้านเพิ่มของรางวัลในแอปก่อน ที่หน้าแก้ไขร้านค้า',
