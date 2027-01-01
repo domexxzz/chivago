@@ -9,9 +9,10 @@
 import { REJECTION_REASONS, REJECTION_REASON_KEYS, weighsRubbish } from '@chivago/core';
 import { esc, html, layout, raw, type Raw } from './html.ts';
 import {
-  formatDateTime, formatNumber, formatWaiting, t, tf, type Locale,
+  formatDateTime, formatNumber, formatWaiting, loc, t, tf, type Locale,
 } from './i18n.ts';
-import type { DecidedItem, ReviewCheck, ReviewItem } from '../review-service.ts';
+import { PRACTICE_PATH, PRACTICE_WORDS } from './review-practice-words.ts';
+import type { DecidedItem, ReviewCheck, ReviewItem, ReviewPhoto } from '../review-service.ts';
 import type { HostAdventureEvidence } from '../activity-verification-service.ts';
 
 /** The quest's own Thai name and place on a Thai screen; English otherwise. */
@@ -263,6 +264,11 @@ export function queuePage(
     </div>
 
     <p><a class="btn" href="/console/adventure/reviews">${locale === 'th' ? 'ตรวจหลักฐาน Adventure' : 'Review Adventure evidence'}</a></p>
+    <div style="display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap;margin:20px 0;padding:16px;
+                border:1px solid var(--color-brand-400);border-radius:var(--radius-md)">
+      <div style="flex:1 1 240px">${loc(PRACTICE_WORDS.offer, locale)}</div>
+      <a class="btn btn-primary" style="padding:12px 20px" href="${PRACTICE_PATH}">${loc(PRACTICE_WORDS.title, locale)}</a>
+    </div>
 
     ${
       items.length === 0
@@ -398,19 +404,36 @@ export function adventureReviewPage(
 
 // ---------------------------------------------------------------------------
 
-export function detailPage(
-  locale: Locale,
-  hostName: string,
-  reviewer: string | null,
-  item: ReviewItem,
-  pendingCount: number,
-  csrf: string,
-  canModerate = false,
-): string {
+/** One proof picture, with how far from the site and when it was taken underneath. */
+export function photoFigure(photo: ReviewPhoto, item: ReviewItem, locale: Locale): Raw {
   const tr = (k: Parameters<typeof t>[0]) => t(k, locale);
-  const body = html`
-    <p><a href="/console">&larr; ${tr('backToQueue')}</a></p>
+  return html`
+    <figure class="photo">
+      <img src="${photo.url}" alt="${tr('photosHeading')} — ${questNameFor(item, locale)}" loading="lazy">
+      <figcaption>
+        ${
+          photo.distanceM !== null
+            ? `${formatNumber(Math.round(photo.distanceM), locale)} m ${tr('fromSite')}`
+            : tr('noLocation')
+        }
+        ${photo.takenAt ? ` · ${formatDateTime(photo.takenAt, locale)}` : ''}
+        ${/* Where the figure came from. A distance read out of the
+             file itself is worth more than one the app reported,
+             and the reviewer is the one who should know which. */
+          photo.locationFromFile ? html`<span class="src">· ${tr('readFromFile')}</span>` : ''}
+      </figcaption>
+    </figure>
+  `;
+}
 
+/**
+ * What a reviewer judges: the job, the pictures, and what the numbers say.
+ * The practice page (review-practice.ts) draws its made-up jobs with this
+ * same function, so what somebody learns there is the page they will meet.
+ */
+export function proofEvidence(item: ReviewItem, locale: Locale): Raw {
+  const tr = (k: Parameters<typeof t>[0]) => t(k, locale);
+  return html`
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:24px;flex-wrap:wrap">
       <div>
         <div class="kicker">${tr('quest')} · <span dir="ltr">${item.questCode}</span></div>
@@ -464,31 +487,66 @@ export function detailPage(
       item.photos.length === 0
         ? html`<p class="muted">${tr('noPhotos')}</p>`
         : html`<div class="photos">
-            ${item.photos.map(
-              (p) => html`
-                <figure class="photo">
-                  <img src="${p.url}" alt="${tr('photosHeading')} — ${questNameFor(item, locale)}" loading="lazy">
-                  <figcaption>
-                    ${
-                      p.distanceM !== null
-                        ? `${formatNumber(Math.round(p.distanceM), locale)} m ${tr('fromSite')}`
-                        : tr('noLocation')
-                    }
-                    ${p.takenAt ? ` · ${formatDateTime(p.takenAt, locale)}` : ''}
-                    ${/* Where the figure came from. A distance read out of the
-                         file itself is worth more than one the app reported,
-                         and the reviewer is the one who should know which. */
-                      p.locationFromFile ? html`<span class="src">· ${tr('readFromFile')}</span>` : ''}
-                  </figcaption>
-                </figure>
-              `,
-            )}
+            ${item.photos.map((photo) => photoFigure(photo, item, locale))}
           </div>`
     }
 
     <h4 style="margin-top:32px">${tr('automaticChecks')}</h4>
     <p class="muted" style="max-width:64ch">${tr('checksBlurb')}</p>
     ${item.checks.filter((c) => c.key !== 'ai').map((c) => checkRow(c, locale))}
+  `;
+}
+
+/** The reasons, the note and the two buttons. Inside a form that says where they go. */
+export function decisionFields(item: ReviewItem, locale: Locale): Raw {
+  const tr = (k: Parameters<typeof t>[0]) => t(k, locale);
+  return html`
+    <div style="display:flex;gap:12px;align-items:center;margin-bottom:16px;flex-wrap:wrap">
+      <label for="reason" class="kicker">${tr('reasonIfRejecting')}</label>
+      <select id="reason" name="reason">
+        <option value="">${tr('selectPlaceholder')}</option>
+        ${
+          // Rendered in the REVIEWER's language, stored as a KEY, and shown to
+          // the volunteer in theirs. See REJECTION_REASONS in core.
+          REJECTION_REASON_KEYS.map(
+            (key) => html`<option value="${key}">${REJECTION_REASONS[key][locale]}</option>`,
+          )
+        }
+      </select>
+    </div>
+
+    <label for="note" class="kicker">${tr('noteToVolunteer')}</label>
+    <textarea id="note" name="note" maxlength="500"
+      placeholder="${tr('notePlaceholder')}"></textarea>
+    <p class="muted" style="margin-top:6px;max-width:64ch">${tr('noteNotTranslated')}</p>
+
+    <div class="actions">
+      <button class="btn btn-primary" type="submit" name="decision" value="approve"
+        style="padding:12px 20px">
+        ${tr('approveAndRelease')} <span>${rewardText(item, locale)}</span>
+      </button>
+      <button class="btn danger" type="submit" name="decision" value="reject"
+        style="padding:12px 20px">
+        ${tr('reject')}
+      </button>
+    </div>
+  `;
+}
+
+export function detailPage(
+  locale: Locale,
+  hostName: string,
+  reviewer: string | null,
+  item: ReviewItem,
+  pendingCount: number,
+  csrf: string,
+  canModerate = false,
+): string {
+  const tr = (k: Parameters<typeof t>[0]) => t(k, locale);
+  const body = html`
+    <p><a href="/console">&larr; ${tr('backToQueue')}</a></p>
+
+    ${proofEvidence(item, locale)}
     <div id="assist-block">${assistFragment(item, locale)}</div>
     ${assistPending(item) ? assistPoll(item.proofId) : ''}
 
@@ -499,35 +557,7 @@ export function detailPage(
       <input type="hidden" name="assistSeen"
         value="${item.checks.find((c) => c.key === 'ai')?.status ?? ''}">
 
-      <div style="display:flex;gap:12px;align-items:center;margin-bottom:16px;flex-wrap:wrap">
-        <label for="reason" class="kicker">${tr('reasonIfRejecting')}</label>
-        <select id="reason" name="reason">
-          <option value="">${tr('selectPlaceholder')}</option>
-          ${
-            // Rendered in the REVIEWER's language, stored as a KEY, and shown to
-            // the volunteer in theirs. See REJECTION_REASONS in core.
-            REJECTION_REASON_KEYS.map(
-              (key) => html`<option value="${key}">${REJECTION_REASONS[key][locale]}</option>`,
-            )
-          }
-        </select>
-      </div>
-
-      <label for="note" class="kicker">${tr('noteToVolunteer')}</label>
-      <textarea id="note" name="note" maxlength="500"
-        placeholder="${tr('notePlaceholder')}"></textarea>
-      <p class="muted" style="margin-top:6px;max-width:64ch">${tr('noteNotTranslated')}</p>
-
-      <div class="actions">
-        <button class="btn btn-primary" type="submit" name="decision" value="approve"
-          style="padding:12px 20px">
-          ${tr('approveAndRelease')} <span>${rewardText(item, locale)}</span>
-        </button>
-        <button class="btn danger" type="submit" name="decision" value="reject"
-          style="padding:12px 20px">
-          ${tr('reject')}
-        </button>
-      </div>
+      ${decisionFields(item, locale)}
       <p class="muted" style="margin-top:12px">
         ${tr('approveWarning')} ${esc(hostName)}. ${tr('cannotUndo')}
       </p>

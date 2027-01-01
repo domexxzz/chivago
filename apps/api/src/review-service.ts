@@ -126,7 +126,7 @@ const hoursBetween = (from: string, to: Date): number =>
  * penalising a volunteer for their privacy settings would be both unfair and a
  * good way to lose volunteers.
  */
-function geotagCheck(photos: ReviewPhoto[], radiusM: number): ReviewCheck {
+export function geotagCheck(photos: ReviewPhoto[], radiusM: number): ReviewCheck {
   const located = photos.filter((p) => p.distanceM !== null);
   if (located.length === 0) {
     return { key: 'geotag', status: 'unknown', detailKey: 'geotagNone', params: {} };
@@ -153,7 +153,7 @@ function geotagCheck(photos: ReviewPhoto[], radiusM: number): ReviewCheck {
  * A photo timestamped before arrival is a photo from somewhere else, or from a
  * previous day.
  */
-function timingCheck(photos: ReviewPhoto[], arrivedAt: string | null): ReviewCheck {
+export function timingCheck(photos: ReviewPhoto[], arrivedAt: string | null): ReviewCheck {
   const timed = photos.filter((p) => p.takenAt);
   if (!arrivedAt || timed.length === 0) {
     return { key: 'timing', status: 'unknown', detailKey: 'timingNone', params: {} };
