@@ -2921,6 +2921,7 @@ export function consoleRoutes(database: DB | (() => DB), hooks: ConsoleHooks = {
       approved,
       reasonKey,
       reviewedBy: session.reviewer,
+      reviewedByHost: session.hostId,
       reviewNote: note || null,
     });
     // What the host SAW: the page carries the AI status it rendered, since

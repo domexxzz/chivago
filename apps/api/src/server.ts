@@ -4048,7 +4048,9 @@ app.post('/internal/verify', async (c) => {
   if (proof.user_id !== body.userId || proof.quest_id !== body.questId) {
     return fail(c, 'PROOF_MISMATCH', 'Proof does not belong to that traveller and quest.', 403);
   }
-  const result = resolveVerification(db, { ...body, reviewedBy: body.hostId });
+  // The secret is the operator's, so it shows who was named and not that they
+  // decided: the phone credits no organisation. Set after the body on purpose.
+  const result = resolveVerification(db, { ...body, reviewedBy: body.hostId, reviewedByHost: null });
   flushNotifications();
   return ok(c, result);
 });
