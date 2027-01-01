@@ -169,10 +169,8 @@ describe('operators asking to list', () => {
   test('the queue needs a session like every other page', async () => {
     const res = await app.request('/applications');
     assert.equal(res.status, 303);
-    // To the app's sign-in, carrying where to come back to. An operator has an
-    // account already; the console's own key form is for staff and is still at
-    // /console/login for them.
-    assert.equal(res.headers.get('location'), '/?signin=%2Fapplications');
+    // This queue is the team's, so to the page that takes a key (sign-in.test.ts).
+    assert.equal(res.headers.get('location'), '/console/login?next=%2Fapplications');
   });
 
   test('the queue is hidden from a host who is not a moderator', async () => {

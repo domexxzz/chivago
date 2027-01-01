@@ -30,7 +30,7 @@ const answerWords = (answer: Answer, locale: Locale): string =>
   (answer === 'approve' ? loc(W.approve, locale) : loc(W.reject, locale).replace('{why}', loc(REJECTION_REASONS[answer], locale)));
 
 function drawn(reader: Reader, path: string, title: string, body: Raw): string {
-  return layout({ ...reader, title, path, signedIn: true, activeNav: 'queue' }, body);
+  return layout({ ...reader, title, path, signedIn: true, activeNav: 'practice' }, body);
 }
 
 /** Said at the top of every practice job, in a box of its own, so nobody takes one for a real person's. */
@@ -57,7 +57,7 @@ export function practiceJobPage(reader: Reader, job: PracticeJob, given: readonl
   return drawn(reader, practiceAddress(`/${n}`, given), filled(W.jobOf, locale, { n, all: PRACTICE_COUNT }), html`
     ${madeUpBox(n, locale)}
     ${proofEvidence(job.item, locale)}
-    <form method="post" action="${PRACTICE_PATH}/${n}" id="decide" style="margin-top:32px">
+    <form method="post" action="${PRACTICE_PATH}/${n}" id="decide" class="sheet">
       <input type="hidden" name="given" value="${writeGiven(given)}">
       ${needsReason ? html`<p role="alert" style="color:var(--color-accent-700);max-width:64ch"><strong>${loc(W.needReason, locale)}</strong></p>` : ''}
       ${decisionFields(job.item, locale)}

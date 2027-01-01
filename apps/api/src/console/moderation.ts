@@ -110,7 +110,7 @@ function reviewCard(item: ModerationItem, locale: Locale, csrf: string): Raw {
   const hidden = item.hiddenAt !== null;
 
   return html`
-    <article style="border:2px solid var(--color-text);padding:18px;margin-top:18px;
+    <article style="background:#ffffff;border:1px solid var(--color-brand-200);border-radius:20px;padding:18px;margin-top:18px;
                     ${hidden ? 'opacity:.72;border-color:var(--color-neutral-400)' : ''}">
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:16px">
         <div>
@@ -305,7 +305,7 @@ function appealBlock(item: ModerationItem, locale: Locale, csrf: string): Raw {
   const appeal = item.appeal!;
 
   return html`
-    <div style="border:2px solid var(--color-text);padding:14px;margin-top:16px">
+    <div style="background:#ffffff;border:1px solid var(--color-brand-200);border-radius:20px;padding:14px;margin-top:16px">
       <p class="kicker">${tr('appealHeading')}
         <span class="muted"> · ${formatDateTime(appeal.createdAt, locale)}</span></p>
       <p style="margin-top:8px;white-space:pre-wrap">${appeal.message}</p>
@@ -520,7 +520,7 @@ function batchCard(
   const isOwn = batch.proposedBy === (reviewer ?? '');
 
   return html`
-    <article style="border:2px solid var(--color-text);padding:18px;margin-top:18px">
+    <article style="background:#ffffff;border:1px solid var(--color-brand-200);border-radius:20px;padding:18px;margin-top:18px">
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:16px">
         <div>
           <span class="kicker">${MODERATION_REASONS[batch.reasonKey][locale]}</span>

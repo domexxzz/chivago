@@ -185,6 +185,7 @@ export function reviewDeclaredPage(args: {
     hostName,
     title: 'Review a declared file',
     signedIn: true,
+    activeNav: 'reviewDeclared',
     canModerate: true,
     path: '/console/review',
   }, html`

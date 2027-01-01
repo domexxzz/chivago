@@ -14,7 +14,7 @@ const say = (locale: Locale, th: string, en: string): string => (locale === 'th'
 
 export function invitePage(locale: Locale, invite: OpenInvite, nameMissing = false): string {
   return layout(
-    { title: say(locale, 'คำเชิญเป็นผู้รับรอง', 'Invitation to verify'), locale, path: '/console/login', publicPage: true },
+    { title: say(locale, 'คำเชิญเป็นผู้รับรอง', 'Invitation to verify'), locale, path: '/console/login', publicPage: true, door: 'narrow' },
     html`
       <h3>${say(locale, `${invite.hostName} ได้รับเชิญให้เป็นผู้รับรองกิจกรรม`, `${invite.hostName} is invited to verify activities`)}</h3>
       <p class="muted" style="max-width:60ch">${say(locale,
@@ -39,11 +39,11 @@ export function invitePage(locale: Locale, invite: OpenInvite, nameMissing = fal
 
 export function inviteWelcomePage(locale: Locale, hostName: string, key: string): string {
   return layout(
-    { title: say(locale, 'ยินดีต้อนรับ', 'Welcome'), locale, path: '/console/login', publicPage: true },
+    { title: say(locale, 'ยินดีต้อนรับ', 'Welcome'), locale, path: '/console/login', publicPage: true, door: 'narrow' },
     html`
       <h3>${say(locale, `ยินดีต้อนรับ ${hostName}`, `Welcome, ${hostName}`)}</h3>
       <p>${say(locale, 'คุณเข้าสู่ระบบแล้ว ด้านล่างคือรหัสเข้าใช้งาน (Access Key) ของหน่วยงาน ใช้เข้าสู่ระบบจากเครื่องอื่นได้', 'You are signed in. Below is your organisation\'s access key, for signing in on another device.')}</p>
-      <p style="font-family:monospace;font-size:18px;padding:12px;border:2px solid var(--color-text);word-break:break-all" dir="ltr">${key}</p>
+      <p style="font-family:monospace;font-size:18px;padding:12px;background:#ffffff;border:1px solid var(--color-brand-200);border-radius:20px;word-break:break-all" dir="ltr">${key}</p>
       <p style="color:var(--color-accent-700)"><strong>${say(locale, 'รหัสนี้แสดงครั้งเดียว กรุณาบันทึกไว้ในที่ปลอดภัย และอย่าส่งต่อในกลุ่มแชท', 'This key is shown once. Keep it somewhere safe and do not post it in a group chat.')}</strong></p>
       <p><a class="btn btn-primary" href="/console">${say(locale, 'ไปที่คิวรอตรวจ', 'Go to the review queue')}</a></p>
     `,
@@ -57,7 +57,7 @@ export function inviteClosedPage(locale: Locale, state: 'used' | 'expired' | 'un
       ? say(locale, 'ลิงก์นี้หมดอายุแล้ว', 'This link has expired.')
       : say(locale, 'ไม่พบคำเชิญนี้', 'This invitation does not exist.');
   return layout(
-    { title: say(locale, 'ลิงก์ใช้ไม่ได้', 'Link not valid'), locale, path: '/console/login', publicPage: true },
+    { title: say(locale, 'ลิงก์ใช้ไม่ได้', 'Link not valid'), locale, path: '/console/login', publicPage: true, door: 'narrow' },
     html`<h3>${why}</h3><p class="muted">${say(locale, 'ติดต่อทีม ChivarGo เพื่อขอลิงก์ใหม่', 'Ask the ChivarGo team for a new link.')}</p>`,
   );
 }

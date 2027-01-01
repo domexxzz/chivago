@@ -9,16 +9,15 @@
 import { REJECTION_REASONS, REJECTION_REASON_KEYS, weighsRubbish } from '@chivago/core';
 import { esc, html, layout, raw, type Raw } from './html.ts';
 import {
-  formatDateTime, formatNumber, formatWaiting, loc, t, tf, type Locale,
+  formatDateTime, formatNumber, formatWaiting, t, tf, type Locale,
 } from './i18n.ts';
-import { PRACTICE_PATH, PRACTICE_WORDS } from './review-practice-words.ts';
 import type { DecidedItem, ReviewCheck, ReviewItem, ReviewPhoto } from '../review-service.ts';
 import type { HostAdventureEvidence } from '../activity-verification-service.ts';
 
 /** The quest's own Thai name and place on a Thai screen; English otherwise. */
-const questNameFor = (q: { questName: string; questNameTh: string | null }, locale: Locale): string =>
+export const questNameFor = (q: { questName: string; questNameTh: string | null }, locale: Locale): string =>
   (locale === 'th' && q.questNameTh?.trim() ? q.questNameTh : q.questName);
-const questWhereFor = (q: { questWhere: string; questWhereTh: string | null }, locale: Locale): string =>
+export const questWhereFor = (q: { questWhere: string; questWhereTh: string | null }, locale: Locale): string =>
   (locale === 'th' && q.questWhereTh?.trim() ? q.questWhereTh : q.questWhere);
 
 /**
@@ -26,7 +25,7 @@ const questWhereFor = (q: { questWhere: string; questWhereTh: string | null }, l
  * EXP and no points used to read "+0 Green Points", which told a reviewer
  * their approval was worth nothing. Points name their currency; EXP is EXP.
  */
-function rewardText(
+export function rewardText(
   r: { rewardPoints: number; rewardCurrency: 'trip' | 'green'; rewardExp: number }, locale: Locale,
 ): string {
   const parts: string[] = [];
@@ -59,6 +58,9 @@ const CHECK_LABEL: Record<string, Parameters<typeof t>[0]> = {
   ai: 'checkAi',
 };
 
+/** A check's name, or its key when it has none yet. */
+export const checkLabel = (key: string, locale: Locale): string => (CHECK_LABEL[key] ? t(CHECK_LABEL[key], locale) : key);
+
 /** Concern keys from the AI check, in words. An unknown key stays a key. */
 function concernWords(keys: string, locale: Locale): string {
   return keys
@@ -66,66 +68,6 @@ function concernWords(keys: string, locale: Locale): string {
     .filter(Boolean)
     .map((k) => tf(`concern_${k}`, locale))
     .join(', ');
-}
-
-// ---------------------------------------------------------------------------
-
-/** `true` for a refused key; 'reviewer' when the name was left out. */
-export function loginPage(locale: Locale, error?: boolean | 'reviewer'): string {
-  const tr = (k: Parameters<typeof t>[0]) => t(k, locale);
-  const welcome = locale === 'th' ? 'ยินดีต้อนรับกลับ' : locale === 'zh' ? '欢迎回来' : 'Welcome back';
-  const intro = locale === 'th'
-    ? 'เข้าสู่ระบบเพื่อจัดการที่พักและข้อมูลของคุณ'
-    : locale === 'zh'
-      ? '登录以管理您的住宿与相关信息。'
-      : 'Sign in to manage your accommodation and account.';
-  return layout(
-    { title: tr('signIn'), locale, path: '/console/login' },
-    html`
-      <h3>${welcome}</h3>
-      <p class="muted" style="max-width:56ch">${intro}</p>
-      ${
-        error
-          ? html`<p style="color:var(--color-accent-700)"><strong>${tr(error === 'reviewer' ? 'reviewerRequired' : 'signInFailed')}</strong></p>`
-          : ''
-      }
-      <form method="post" action="/console/login" style="max-width:420px;margin-top:24px">
-        <div class="field">
-          <label for="username">${locale === 'th' ? 'ชื่อผู้ใช้' : locale === 'zh' ? '用户名' : 'Username'}</label>
-          <input class="input" type="text" id="username" name="username"
-                 autocomplete="username" required style="width:100%">
-        </div>
-        <div class="field" style="margin-top:16px">
-          <label for="key">${locale === 'th' ? 'รหัสผ่าน' : locale === 'zh' ? '密码' : 'Password'}</label>
-          <input class="input" type="password" id="key" name="key"
-                 autocomplete="current-password"
-                 required style="width:100%" dir="ltr">
-        </div>
-        <button class="btn btn-primary btn-block" type="submit" style="margin-top:20px">
-          ${tr('signIn')}
-        </button>
-      </form>
-      <details style="max-width:420px;margin-top:18px">
-        <summary class="muted" style="cursor:pointer">${locale === 'th' ? 'เข้าสู่ระบบด้วย Access Key' : locale === 'zh' ? '使用访问密钥登录' : 'Sign in with an access key'}</summary>
-        <form method="post" action="/console/login" style="margin-top:16px;padding:16px;border:1px solid var(--color-border);border-radius:14px">
-          <div class="field">
-            <label for="access-key">${locale === 'th' ? 'Access Key' : locale === 'zh' ? '访问密钥' : 'Access key'}</label>
-            <input class="input" type="password" id="access-key" name="key"
-                   autocomplete="current-password" required style="width:100%" dir="ltr">
-          </div>
-          <div class="field" style="margin-top:16px">
-            <label for="reviewer">${tr('reviewerName')}</label>
-            <input class="input" type="text" id="reviewer" name="reviewer" autocomplete="name"
-                   required maxlength="80" style="width:100%">
-            <p class="muted">${tr('reviewerHint')}</p>
-          </div>
-          <button class="btn btn-secondary btn-block" type="submit" style="margin-top:16px">
-            ${tr('signIn')}
-          </button>
-        </form>
-      </details>
-    `,
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -235,104 +177,6 @@ function assistCard(item: ReviewItem, locale: Locale): Raw | '' {
   `;
 }
 
-export function queuePage(
-  locale: Locale,
-  hostName: string,
-  reviewer: string | null,
-  items: ReviewItem[],
-  stats: { pending: number; overdue: number; oldestHours: number },
-  canModerate = false,
-  debrisDesk = false,
-): string {
-  const tr = (k: Parameters<typeof t>[0]) => t(k, locale);
-  const body = html`
-    <div class="grid">
-      <div>
-        <div class="stat">${formatNumber(stats.pending, locale)}</div>
-        <div class="kicker">${tr('awaitingReview')}</div>
-      </div>
-      <div>
-        <div class="stat" style="color:${stats.overdue > 0 ? 'var(--color-accent-700)' : 'inherit'}">
-          ${formatNumber(stats.overdue, locale)}
-        </div>
-        <div class="kicker">${tr('pastSla')}</div>
-      </div>
-      <div>
-        <div class="stat">${formatNumber(stats.oldestHours, locale)}h</div>
-        <div class="kicker">${tr('oldestWaiting')}</div>
-      </div>
-    </div>
-
-    <p><a class="btn" href="/console/adventure/reviews">${locale === 'th' ? 'ตรวจหลักฐาน Adventure' : 'Review Adventure evidence'}</a></p>
-    <div style="display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap;margin:20px 0;padding:16px;
-                border:1px solid var(--color-brand-400);border-radius:var(--radius-md)">
-      <div style="flex:1 1 240px">${loc(PRACTICE_WORDS.offer, locale)}</div>
-      <a class="btn btn-primary" style="padding:12px 20px" href="${PRACTICE_PATH}">${loc(PRACTICE_WORDS.title, locale)}</a>
-    </div>
-
-    ${
-      items.length === 0
-        ? html`<div class="empty">
-            <h4>${tr('nothingToReview')}</h4>
-    <p><button id="notify-me" type="button" class="btn" style="min-height:44px">${tr('notifyMe')}</button></p>
-            <p class="muted">${tr('nothingToReviewBlurb')}</p>
-          </div>`
-        : items.map(
-            (item) => html`
-              <div class="row">
-                <div class="code" dir="ltr">${item.questCode}</div>
-                <div style="flex:1">
-                  <a href="/console/proof/${item.proofId}"
-                     style="font-weight:800;font-size:17px;text-decoration:none">
-                    ${questNameFor(item, locale)}
-                  </a>
-                  <div class="muted" style="margin-top:4px">
-                    ${questWhereFor(item, locale)} ·
-                    ${formatNumber(item.photos.length, locale)}
-                    ${item.photos.length === 1 ? tr('photo') : tr('photos')}${
-                      item.weightKg !== null ? ` · ${formatNumber(item.weightKg, locale)} kg` : ''
-                    }
-                  </div>
-                  <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-                    <span class="badge ${item.overdue ? 'badge-overdue' : 'badge-ok'}">
-                      ${formatWaiting(item.waitingHours, locale)}
-                    </span>
-                    ${item.checks
-                      .filter((c) => c.status === 'fail' || c.status === 'warn')
-                      .map((c) => {
-                        const label = CHECK_LABEL[c.key];
-                        return html`<span class="badge badge-ok"
-                          style="border-color:var(--color-accent);color:var(--color-accent-700)"
-                          >${label ? t(label, locale) : c.key}</span>`;
-                      })}
-                    ${
-                      item.priorRejections > 0
-                        ? html`<span class="badge badge-ok"
-                            >${formatNumber(item.priorRejections, locale)} ${tr('priorRejections')}</span>`
-                        : ''
-                    }
-                  </div>
-                </div>
-                <div style="text-align:right">
-                  <div class="stat" style="font-size:22px;color:${rewardColour(item)}">
-                    ${rewardText(item, locale)}
-                  </div>
-                </div>
-              </div>
-            `,
-          )
-    }
-  `;
-  return layout(
-    {
-      title: tr('queue'), locale, hostName, reviewer,
-      signedIn: true, activeNav: 'queue', pendingCount: stats.pending, path: '/console',
-      canModerate, debrisDesk,
-    },
-    body,
-  );
-}
-
 export function adventureReviewPage(
   locale: Locale,
   hostName: string,
@@ -398,7 +242,7 @@ export function adventureReviewPage(
   `;
   return layout({
     title: th ? 'ตรวจหลักฐาน Adventure' : 'Adventure evidence', locale, hostName, reviewer,
-    signedIn: true, activeNav: 'queue', pendingCount, path: '/console/adventure/reviews',
+    signedIn: true, activeNav: 'adventure', pendingCount, path: '/console/adventure/reviews',
   }, body);
 }
 
@@ -434,7 +278,7 @@ export function photoFigure(photo: ReviewPhoto, item: ReviewItem, locale: Locale
 export function proofEvidence(item: ReviewItem, locale: Locale): Raw {
   const tr = (k: Parameters<typeof t>[0]) => t(k, locale);
   return html`
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:24px;flex-wrap:wrap">
+    <div class="sheet stake">
       <div>
         <div class="kicker">${tr('quest')} · <span dir="ltr">${item.questCode}</span></div>
         <h3 style="margin-top:6px">${questNameFor(item, locale)}</h3>
@@ -442,7 +286,7 @@ export function proofEvidence(item: ReviewItem, locale: Locale): Raw {
           ${questWhereFor(item, locale)} · ${tr('fence')} ${formatNumber(item.geofenceRadiusM, locale)} m
         </p>
       </div>
-      <div style="text-align:right">
+      <div>
         <div class="stat" style="color:${rewardColour(item)}">
           ${rewardText(item, locale)}
         </div>
@@ -482,7 +326,7 @@ export function proofEvidence(item: ReviewItem, locale: Locale): Raw {
       </div>
     </div>` : ''}
 
-    <h4 style="margin-top:32px">${tr('photosHeading')}</h4>
+    <h4 style="margin-top:20px">${tr('photosHeading')}</h4>
     ${
       item.photos.length === 0
         ? html`<p class="muted">${tr('noPhotos')}</p>`
@@ -491,9 +335,11 @@ export function proofEvidence(item: ReviewItem, locale: Locale): Raw {
           </div>`
     }
 
-    <h4 style="margin-top:32px">${tr('automaticChecks')}</h4>
-    <p class="muted" style="max-width:64ch">${tr('checksBlurb')}</p>
-    ${item.checks.filter((c) => c.key !== 'ai').map((c) => checkRow(c, locale))}
+    <section class="sheet">
+      <h4>${tr('automaticChecks')}</h4>
+      <p class="muted" style="max-width:64ch">${tr('checksBlurb')}</p>
+      ${item.checks.filter((c) => c.key !== 'ai').map((c) => checkRow(c, locale))}
+    </section>
   `;
 }
 
@@ -550,8 +396,8 @@ export function detailPage(
     <div id="assist-block">${assistFragment(item, locale)}</div>
     ${assistPending(item) ? assistPoll(item.proofId) : ''}
 
-    <h4 style="margin-top:32px">${tr('decision')}</h4>
-    <form method="post" action="/console/decide">
+    <form class="sheet" method="post" action="/console/decide">
+      <h4>${tr('decision')}</h4>
       <input type="hidden" name="csrf" value="${csrf}">
       <input type="hidden" name="proofId" value="${item.proofId}">
       <input type="hidden" name="assistSeen"
@@ -643,9 +489,10 @@ export function messagePage(
   titleKey: Parameters<typeof t>[0],
   messageKey: Parameters<typeof t>[0],
   backHref = '/console',
+  marketplaceOnly = false,
 ): string {
   return layout(
-    { title: t(titleKey, locale), locale, path: backHref },
+    { title: t(titleKey, locale), locale, path: backHref, marketplaceOnly },
     html`<h3>${t(titleKey, locale)}</h3>
       <p class="muted">${t(messageKey, locale)}</p>
       <p><a href="${backHref}">${t('back', locale)}</a></p>`,
