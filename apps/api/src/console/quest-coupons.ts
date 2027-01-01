@@ -44,27 +44,27 @@ export function couponSettings(
   const say = sayIn(locale);
   const named = (name: Bilingual): string => say(name.th, name.en);
   const settingRow = (line: QuestCouponLine): Raw => html`
-    <tr>
-      <td><strong>${named(line.questName)}</strong></td>
-      <td data-label="${say('ร้านและของรางวัล', 'Shop and reward')}"><div>${line.shopName}<br><span class="muted">${line.rewardName}${baht(line.valueTHB)}</span></div></td>
-      <td data-label="${say('ออกแล้ว', 'Given')}"><div>${line.issued}${line.limit === null ? '' : ` / ${line.limit}`}${line.given > line.issued ? html`<br><span class="muted">${say(
+    <tr role="row">
+      <td role="cell"><strong>${named(line.questName)}</strong></td>
+      <td role="cell" data-label="${say('ร้านและของรางวัล', 'Shop and reward')}"><div>${line.shopName}<br><span class="muted">${line.rewardName}${baht(line.valueTHB)}</span></div></td>
+      <td role="cell" data-label="${say('ออกแล้ว', 'Given')}"><div>${line.issued}${line.limit === null ? '' : ` / ${line.limit}`}${line.given > line.issued ? html`<br><span class="muted">${say(
         `หักจากจำนวนที่ตกลงแล้ว ${line.given} ใบ รวมใบของเจ้าของร้านและบัญชีที่ลบไปแล้ว`,
         `${line.given} off the limit, with the owner’s own and deleted accounts’`)}</span>` : ''}</div></td>
-      <td data-label="${say('ใช้แล้ว', 'Used')}">${line.used}</td>
-      <td data-label="${say('ใครออกเงิน', 'Who pays')}">${line.fundedByOrg === null ? say('ร้านออกเอง', 'The shop') : funders.get(line.fundedByOrg) ?? line.fundedByOrg}</td>
-      <td data-label="${say('สถานะ', 'Status')}"><div>${statusOf(line, say)}${line.setBy ? html`<br><span class="muted">${line.setBy} · ${line.setAt?.slice(0, 10) ?? ''}</span>` : ''}</div></td>
-      ${stop ? html`<td>${line.current ? stop(line) : ''}</td>` : ''}
+      <td role="cell" data-label="${say('ใช้แล้ว', 'Used')}">${line.used}</td>
+      <td role="cell" data-label="${say('ใครออกเงิน', 'Who pays')}">${line.fundedByOrg === null ? say('ร้านออกเอง', 'The shop') : funders.get(line.fundedByOrg) ?? line.fundedByOrg}</td>
+      <td role="cell" data-label="${say('สถานะ', 'Status')}"><div>${statusOf(line, say)}${line.setBy ? html`<br><span class="muted">${line.setBy} · ${line.setAt?.slice(0, 10) ?? ''}</span>` : ''}</div></td>
+      ${stop ? html`<td role="cell">${line.current ? stop(line) : ''}</td>` : ''}
     </tr>`;
   return html`
-    <h2>${say('ที่ตั้งไว้ และผลที่ได้', 'What is set, and what came of it')}</h2>
+    <h2 class="part">${say('ที่ตั้งไว้ และผลที่ได้', 'What is set, and what came of it')}</h2>
     ${lines.length === 0 ? html`<p class="empty muted">${say('ยังไม่ได้ผูกภารกิจไหน', 'Nothing is tied yet.')}</p>` : html`
-    <div style="overflow-x:auto"><table class="table stack">
-      <thead><tr>
-        <th>${say('ภารกิจ', 'Quest')}</th><th>${say('ร้านและของรางวัล', 'Shop and reward')}</th>
-        <th>${say('ออกแล้ว', 'Given')}</th><th>${say('ใช้แล้ว', 'Used')}</th>
-        <th>${say('ใครออกเงิน', 'Who pays')}</th><th>${say('สถานะ', 'Status')}</th>${stop ? html`<th></th>` : ''}
+    <div style="overflow-x:auto"><table class="table stack" role="table">
+      <thead role="rowgroup"><tr role="row">
+        <th role="columnheader">${say('ภารกิจ', 'Quest')}</th><th role="columnheader">${say('ร้านและของรางวัล', 'Shop and reward')}</th>
+        <th role="columnheader">${say('ออกแล้ว', 'Given')}</th><th role="columnheader">${say('ใช้แล้ว', 'Used')}</th>
+        <th role="columnheader">${say('ใครออกเงิน', 'Who pays')}</th><th role="columnheader">${say('สถานะ', 'Status')}</th>${stop ? html`<th role="columnheader"></th>` : ''}
       </tr></thead>
-      <tbody>${lines.map(settingRow)}</tbody>
+      <tbody role="rowgroup">${lines.map(settingRow)}</tbody>
     </table></div>`}`;
 }
 
@@ -72,7 +72,7 @@ export function couponSettings(
 export function couponMonths(months: readonly ShopMonth[], locale: Locale): Raw {
   const say = sayIn(locale);
   return html`
-    <h2>${say('คูปองที่ใช้จริง รายเดือน', 'Coupons used, by month')}</h2>
+    <h2 class="part">${say('คูปองที่ใช้จริง รายเดือน', 'Coupons used, by month')}</h2>
     <p class="muted">${say(
       'นับเฉพาะใบที่ร้านกดรับ ไม่นับใบที่เจ้าของร้านใช้เอง ตัวเลขนี้ยังไม่ได้บอกว่าถ้าไม่มีคูปองลูกค้าจะมาหรือไม่ และถ้าคนที่ใช้คูปองลบบัญชี ยอดของคนนั้นจะหายไป',
       'Only coupons a shop marked used, and never the owner’s own. It does not say whether the customer would have come without one, and a person who deletes their account takes theirs off the count.')}</p>

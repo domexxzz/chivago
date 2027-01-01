@@ -149,6 +149,14 @@ describe('what it shows', () => {
     }
   });
 
+  test('a table that becomes cards on a phone is still a table to a screen reader', async () => {
+    for (const path of ['/sample/history', '/sample/coupons']) {
+      const table = /<table class="table stack"[\s\S]*?<\/table>/.exec(await page('team', path))?.[0] ?? '';
+      assert.match(table, /^<table class="table stack" role="table">/, path);
+      assert.doesNotMatch(table, /<(tr|th|td|thead|tbody)(?! role=)[ >]/, path);
+    }
+  });
+
   test('coupons are the team’s page, so a host is shown no way to them', async () => {
     assert.doesNotMatch(main(await page('host', '/sample')), /sample\/coupons/);
     assert.equal(local((await open('host', '/sample/coupons')).headers.get('location')), '/sample');
@@ -177,6 +185,10 @@ describe('pressing a button in it', () => {
     const back = await press(3, { decision: 'reject', reason: '', note: '  ' });
     assert.equal(back, '/sample/job/3?need=reason#decide');
     assert.match(main(await page('host', back.replace('#decide', ''))), /role="alert"/);
+  });
+
+  test('the words that ask why are not left under the bar and the band', async () => {
+    assert.match(await page('host', '/sample/job/3?need=reason'), /\.sample-band ~ \[id\][^}]*scroll-margin-top:136px/);
   });
 
   test('an address that means nothing goes back to the start', async () => {

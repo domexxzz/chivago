@@ -431,20 +431,20 @@ export function decisionTable(decisions: DecidedItem[], locale: Locale): Raw {
     ${
       decisions.length === 0
         ? html`<div class="empty"><p class="muted">${tr('noDecisions')}</p></div>`
-        : html`<table class="table stack">
-            <thead>
-              <tr>
-                <th>${tr('colQuest')}</th><th>${tr('colVolunteer')}</th>
-                <th>${tr('colDecision')}</th><th>${tr('colReviewer')}</th><th>${tr('colWhen')}</th>
+        : html`<table class="table stack" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader">${tr('colQuest')}</th><th role="columnheader">${tr('colVolunteer')}</th>
+                <th role="columnheader">${tr('colDecision')}</th><th role="columnheader">${tr('colReviewer')}</th><th role="columnheader">${tr('colWhen')}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               ${decisions.map(
                 (d) => html`
-                  <tr>
-                    <td>${questNameFor(d, locale)}</td>
-                    <td data-label="${tr('colVolunteer')}"><span dir="ltr">${d.userId}</span></td>
-                    <td data-label="${tr('colDecision')}"><div style="color:${d.approved ? 'var(--color-ok-700)' : 'var(--color-accent-700)'}">
+                  <tr role="row">
+                    <td role="cell">${questNameFor(d, locale)}</td>
+                    <td role="cell" data-label="${tr('colVolunteer')}"><span dir="ltr">${d.userId}</span></td>
+                    <td role="cell" data-label="${tr('colDecision')}"><div style="color:${d.approved ? 'var(--color-ok-700)' : 'var(--color-accent-700)'}">
                       ${
                         d.approved
                           ? html`${tr('approved')} <span>${rewardText(d, locale)}</span>`
@@ -459,8 +459,8 @@ export function decisionTable(decisions: DecidedItem[], locale: Locale): Raw {
                       }
                       ${d.reviewNote ? html`<div class="muted">${d.reviewNote}</div>` : ''}
                     </div></td>
-                    <td data-label="${tr('colReviewer')}">${d.reviewedBy ?? '—'}</td>
-                    <td data-label="${tr('colWhen')}">${formatDateTime(d.reviewedAt, locale)}</td>
+                    <td role="cell" data-label="${tr('colReviewer')}">${d.reviewedBy ?? '—'}</td>
+                    <td role="cell" data-label="${tr('colWhen')}">${formatDateTime(d.reviewedAt, locale)}</td>
                   </tr>
                 `,
               )}

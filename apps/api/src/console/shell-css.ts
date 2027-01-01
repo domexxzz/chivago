@@ -104,8 +104,11 @@ export const SHELL_CSS = `
                  border-radius:14px; background:var(--color-warn-500); color:var(--color-text); font-size:15px; line-height:1.5; box-shadow:0 4px 14px rgba(14,42,79,.16); }
   .sample-band a { color:inherit; font-weight:600; }
   .desk .sample-band + .nav { border:0; padding:0; margin:0 0 14px; }
+  /* What an address points at is not left under the bar, nor under the band. */
+  .desk .page [id] { scroll-margin-top:80px; } .desk .sample-band ~ [id], .desk .sample-band ~ * [id] { scroll-margin-top:136px; }
 
-  /* A table on a white card. On a phone each row of a .stack is a card of its own, and says what each figure is. */
+  .desk h2.part { margin-top:28px; }
+  /* A table on a white card. On a phone each row of a .stack is a card of its own, and says what each figure is; the roles keep it a table for a screen reader. */
   .desk .table.stack, .desk .table.whole { width:100%; margin:12px 0 20px; border-collapse:separate; border-spacing:0; border-radius:18px; background:#ffffff; box-shadow:0 2px 12px rgba(14,42,79,.06); }
   .desk :is(.stack, .whole) :is(th, td) { padding:12px 14px; text-align:left; vertical-align:top; } .desk :is(.stack, .whole) tr:last-child td { border-bottom:0; } .desk .stack td:first-child { font-weight:800; }
 
