@@ -495,17 +495,20 @@ export function submitProof(
     ).run(now, userId, questId);
 
     // Each present member rides this proof: joined and arrived if they had
-    // not, and waiting on the same host with the submitter.
+    // not, and waiting on the same host with the submitter. An arrival made
+    // here was checked by `partyPresentAt`, and says so as any other does.
     for (const m of present) {
       db.prepare(
-        `INSERT INTO quest_progress (user_id, quest_id, stage, joined_at, arrived_at, proof_submitted_at)
-         VALUES (?, ?, 'host_verification', ?, ?, ?)
+        `INSERT INTO quest_progress (user_id, quest_id, stage, joined_at, arrived_at, proof_submitted_at, fence_enforced)
+         VALUES (?, ?, 'host_verification', ?, ?, ?, ?)
          ON CONFLICT(user_id, quest_id) DO UPDATE SET
            stage = 'host_verification',
+           fence_enforced = CASE WHEN quest_progress.arrived_at IS NULL
+             THEN excluded.fence_enforced ELSE quest_progress.fence_enforced END,
            arrived_at = COALESCE(quest_progress.arrived_at, excluded.arrived_at),
            proof_submitted_at = excluded.proof_submitted_at,
            rejected_at = NULL, rejection_reason = NULL, rejection_reason_key = NULL`,
-      ).run(m.userId, questId, now, now, now);
+      ).run(m.userId, questId, now, now, now, fenceOff() ? 0 : 1);
     }
     return { progress: getProgress(db, userId, questId)!, proofId, partyPresent: present };
   });
