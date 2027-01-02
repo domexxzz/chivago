@@ -18,14 +18,15 @@
  * property is whichever one the signed-in operator owns. A property id in
  * the request body would be a way to ask about somebody else's hotel.
  */
-import type { DB } from './db.ts';
+import { rows, type DB } from './db.ts';
 import { stayPropertyOf } from './stay-operations.ts';
 import { stayRates, stayRooms, type StayRatesView, type StayRoomsView } from './stay-sections.ts';
 import {
-  addRatePlan, addRoomType, InvalidAccommodation, policiesOf, propertyOf,
+  addPropertyPhoto, addRatePlan, addRoomType, addRoomTypePhoto, InvalidAccommodation,
+  policiesOf, propertyOf,
   publishProblems, publishProperty, removeRatePlan, removeRoomType,
   setRateAndAvailability, updateFacilities, updateLocation, updatePropertyInfo,
-  updateRoomTypeBasics, type PublishBlocker,
+  removePhoto, roomTypesOf, updateRoomTypeBasics, type PublishBlocker,
 } from './accommodation-service.ts';
 import type { AccommodationProperty } from '@chivago/core';
 
@@ -243,4 +244,94 @@ export function stayPublish(db: DB, userId: string, now = new Date()): StayProfi
   const { hostId, propertyId } = stayPropertyOf(db, userId, now);
   publishProperty(db, hostId, propertyId, now);
   return stayProfile(db, userId, now);
+}
+
+/* ----------------------------------------------------------- photographs
+
+   THE FIRST WAY IN FOR AN ACCOMMODATION PHOTOGRAPH, anywhere.
+
+   `addRoomTypePhoto` has existed for a while and was wired to no route at
+   all - not in this console, not in the web one. So "a photo for each
+   room" sat on the publish checklist with nothing in any interface able to
+   clear it, and the only property photos possible were ones already
+   hosted somewhere else, passed to `updateFacilities` as a URL.
+
+   The bytes are checked by their own magic bytes in `sniff`, go to the
+   blob store, and the row holds a URL. Nothing base64 goes near the
+   database. Both writes read the property from the signed-in operator, so
+   no request can name somebody else's.
+*/
+
+export interface StayPhoto {
+  id: string;
+  url: string;
+  category: string;
+  /** Null for a photo of the property itself. */
+  roomTypeId: string | null;
+  roomName: string | null;
+}
+
+export interface StayPhotosView {
+  property: StayPhoto[];
+  rooms: StayPhoto[];
+  /** roomTypeId → name, so a room's photos can be headed without a second fetch. */
+  roomNames: Record<string, string>;
+}
+
+export function stayPhotos(db: DB, userId: string, now = new Date()): StayPhotosView {
+  const { hostId, propertyId } = stayPropertyOf(db, userId, now);
+  const names: Record<string, string> = {};
+  for (const room of roomTypesOf(db, hostId, propertyId)) names[room.id] = room.name;
+  return {
+    property: rows<{ id: string; source_url: string; category: string }>(db.prepare(
+      'SELECT id,source_url,category FROM accommodation_property_photos WHERE property_id=? ORDER BY sort_order',
+    ).all(propertyId)).map((p) => ({
+      id: p.id, url: p.source_url, category: p.category, roomTypeId: null, roomName: null,
+    })),
+    rooms: rows<{ id: string; source_url: string; category: string; room_type_id: string }>(db.prepare(
+      `SELECT p.id,p.source_url,p.category,p.room_type_id FROM accommodation_room_photos p
+       JOIN accommodation_room_types r ON r.id=p.room_type_id
+       WHERE r.property_id=? ORDER BY p.sort_order`,
+    ).all(propertyId)).map((p) => ({
+      id: p.id, url: p.source_url, category: p.category,
+      roomTypeId: p.room_type_id, roomName: names[p.room_type_id] ?? null,
+    })),
+    roomNames: names,
+  };
+}
+
+export async function stayAddPropertyPhoto(
+  db: DB, userId: string, bytes: Buffer, category: unknown, now = new Date(),
+): Promise<StayPhotosView> {
+  const { hostId, propertyId } = stayPropertyOf(db, userId, now);
+  await addPropertyPhoto(db, hostId, propertyId, bytes, category);
+  return stayPhotos(db, userId, now);
+}
+
+export async function stayAddRoomPhoto(
+  db: DB, userId: string, roomTypeId: unknown, bytes: Buffer, now = new Date(),
+): Promise<StayPhotosView> {
+  const { hostId, propertyId } = stayPropertyOf(db, userId, now);
+  const id = typeof roomTypeId === 'string' ? roomTypeId.trim() : '';
+  if (!id) throw new InvalidAccommodation('Choose which room type this photo is of.');
+  await addRoomTypePhoto(db, hostId, propertyId, id, bytes);
+  return stayPhotos(db, userId, now);
+}
+
+/*
+  Deleting takes the ROW out, and the file stops being served the moment it
+  does - `readAccommodationPhoto` resolves nothing without a row. The blob
+  is left where it is rather than deleted here, which is what `removePhoto`
+  has always done: a blob with no row is unreachable, and deleting it would
+  be a second write that can fail on its own and leave the two disagreeing.
+*/
+export function stayRemovePhoto(
+  db: DB, userId: string, input: Record<string, unknown>, now = new Date(),
+): StayPhotosView {
+  const { hostId, propertyId } = stayPropertyOf(db, userId, now);
+  const photoId = typeof input.photoId === 'string' ? input.photoId.trim() : '';
+  if (!photoId) throw new InvalidAccommodation('Choose which photo to remove.');
+  const scope = input.scope === 'property' ? 'property' : 'room';
+  removePhoto(db, hostId, propertyId, scope, photoId);
+  return stayPhotos(db, userId, now);
 }

@@ -183,6 +183,15 @@ export function fakeFetch(
       ok: true,
       status: 200,
       json: async () => ({ ok: true, data }),
+      /*
+        READING A LOCAL FILE IS A FETCH TOO. On the web the app turns a
+        photo's `blob:` or `file:` address into bytes with
+        `fetch(uri).then(r => r.blob())`, and this stood in for every
+        fetch without offering `.blob()` - so an upload test could only
+        ever hit the "photo could not be read" branch. A JPEG header, so
+        anything that sniffs the type sees a real one.
+      */
+      blob: async () => new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: 'image/jpeg' }),
     } as Response;
   }) as typeof fetch;
 
@@ -298,6 +307,24 @@ export function server(routes: Record<string, Reply>): {
       : isForm(init.body) ? Object.fromEntries(init.body)
         : JSON.parse(String(init.body));
     calls.push({ method, path: full, body });
+
+    /*
+      READING A LOCAL FILE IS A FETCH TOO, AND IS NOT A ROUTE.
+
+      On the web the app turns a photo's `blob:` or `file:` address into
+      bytes with `fetch(uri).then(r => r.blob())`. That is the browser
+      reading a file, not a call to the API - so it is answered with bytes
+      here, and NOT counted as a missing route, which would make every
+      upload test report a route it never wanted. A JPEG header, so
+      anything that sniffs the type sees a real one.
+    */
+    if (/^(blob:|file:|data:)/.test(url)) {
+      return {
+        ok: true,
+        status: 200,
+        blob: async () => new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: 'image/jpeg' }),
+      } as unknown as Response;
+    }
 
     const key = [`${method} ${full}`, `${method} ${bare}`, full, bare]
       .find((k) => Object.prototype.hasOwnProperty.call(answered, k));

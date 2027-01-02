@@ -278,6 +278,22 @@ export interface StayProfileView {
   published: boolean;
 }
 
+/** One photograph the operator has put up. */
+export interface StayPhoto {
+  id: string;
+  url: string;
+  category: string;
+  /** Null for a photo of the property itself. */
+  roomTypeId: string | null;
+  roomName: string | null;
+}
+
+export interface StayPhotosView {
+  property: StayPhoto[];
+  rooms: StayPhoto[];
+  roomNames: Record<string, string>;
+}
+
 /** The sidebar. `soon` is drawn but not reachable, as the console draws it. */
 export type StaySection =
   | 'desk' | 'frontdesk' | 'board' | 'bookings' | 'rooms' | 'rates' | 'guests' | 'messages'

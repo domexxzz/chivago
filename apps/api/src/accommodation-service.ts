@@ -51,14 +51,65 @@ export async function addRoomTypePhoto(
   }
 }
 
-/** Resolve only files that still have a database photo row. */
+/*
+  THE PROPERTY'S OWN PHOTOGRAPHS, as bytes.
+
+  `updateFacilities` has always taken a `photoUrl`, which is a photograph
+  that lives somewhere else and that this app does not hold. That is fine
+  for a console where somebody already has the picture on a web server, and
+  no use at all to an owner holding a phone with the picture on it. This is
+  the same shape as `addRoomTypePhoto` directly above, for the same reason:
+  one way in, with the file's own magic bytes deciding what it is.
+
+  The bytes go to the blob store and the ROW HOLDS A URL, never the image
+  itself. If the row fails to write, the blob is taken back out, so a
+  failure cannot leave a file nobody can reach or delete.
+*/
+export async function addPropertyPhoto(
+  db:DB, operatorId:string, propertyId:string, bytes:Buffer,
+  category:unknown='other', store:BlobStore=blobStore(),
+):Promise<AccommodationPublicPhoto> {
+  const property=propertyOf(db, operatorId, propertyId);
+  const {mime,ext}=sniff(bytes);
+  void mime;
+  const kind=fromSet(category, PROPERTY_PHOTO_CATEGORIES, 'other', 'property photo category');
+  const id=randomUUID(); const key=accommodationPhotoKey(id,ext);
+  const sourceUrl=`/accommodation-media/${id}.${ext}`;
+  await store.put(key,bytes);
+  try {
+    const sort=row<{n:number}>(db.prepare(
+      'SELECT COALESCE(MAX(sort_order)+1,0) n FROM accommodation_property_photos WHERE property_id=?',
+    ).get(propertyId))?.n??0;
+    const altText=`${property.nameEn||property.nameTh} ${kind}`;
+    db.prepare(`INSERT INTO accommodation_property_photos
+      (id,property_id,source_url,category,alt_text,sort_order) VALUES (?,?,?,?,?,?)`).run(
+      id,propertyId,sourceUrl,kind,altText,sort,
+    );
+    return {id,url:sourceUrl,category:kind,altText};
+  } catch(error) {
+    await store.delete(key).catch(()=>undefined);
+    throw error;
+  }
+}
+
+/**
+ * Resolve only files that still have a database photo row.
+ *
+ * BOTH TABLES. This used to look in the room photos alone, which was true
+ * while room photos were the only ones with bytes behind them. A property
+ * photo uploaded through `addPropertyPhoto` is served on the same path, so
+ * a file is reachable while EITHER table still points at it - and gone
+ * from the web the moment neither does.
+ */
 export async function readAccommodationPhoto(
   db:DB, filename:string, store:BlobStore=blobStore(),
 ):Promise<{bytes:Uint8Array;mime:string}|null> {
   const match=/^([0-9a-f-]{36})\.(jpg|png|webp)$/.exec(filename);
   if(!match) return null;
   const sourceUrl=`/accommodation-media/${filename}`;
-  if(!row(db.prepare('SELECT id FROM accommodation_room_photos WHERE source_url=?').get(sourceUrl))) return null;
+  const known=row(db.prepare('SELECT id FROM accommodation_room_photos WHERE source_url=?').get(sourceUrl))
+    ?? row(db.prepare('SELECT id FROM accommodation_property_photos WHERE source_url=?').get(sourceUrl));
+  if(!known) return null;
   const bytes=await store.get(accommodationPhotoKey(match[1]!,match[2]!));
   if(!bytes) return null;
   const mime=match[2]==='jpg'?'image/jpeg':`image/${match[2]}`;

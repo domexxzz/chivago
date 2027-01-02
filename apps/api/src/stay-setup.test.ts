@@ -15,11 +15,11 @@ import { beforeEach, describe, test } from 'node:test';
 import { openTestDb, type DB } from './db-node.ts';
 import { openStay, stayHostFor, StayDeskRefused } from './stay-desk-service.ts';
 import {
-  addRoomType, addRoomTypePhoto, InvalidAccommodation, savePolicies,
+  addRoomType, addRoomTypePhoto, InvalidAccommodation, readAccommodationPhoto, savePolicies,
 } from './accommodation-service.ts';
 import { stayRates, stayRooms } from './stay-sections.ts';
 import {
-  stayProfile, stayPublish, staySaveFacilities, staySaveInfo, staySaveLocation,
+  stayAddPropertyPhoto, stayAddRoomPhoto, stayPhotos, stayProfile, stayPublish, stayRemovePhoto, staySaveFacilities, staySaveInfo, staySaveLocation,
   stayAddRatePlan, stayAddRoomType, stayEditRoomType,
   stayRemoveRoomType, staySetRates,
 } from './stay-setup.ts';
@@ -533,5 +533,135 @@ describe('the six-step editor', () => {
 
     const after = stayPublish(db, me.user, NOW);
     assert.equal(after.published, true);
+  });
+});
+
+describe('photographs', () => {
+  /* A real JPEG header, so `sniff` recognises it the way it would a camera's. */
+  const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+  const PNG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]);
+
+  test('a property photo lands, and the row holds a URL rather than the image', async () => {
+    const me = owner('u-ph1', 'เดิม');
+    const view = await stayAddPropertyPhoto(db, me.user, JPEG, 'exterior', NOW);
+
+    assert.equal(view.property.length, 1);
+    assert.match(view.property[0]!.url, /^\/accommodation-media\/[0-9a-f-]{36}\.jpg$/);
+    assert.equal(view.property[0]!.category, 'exterior');
+  });
+
+  /*
+    THE WHOLE POINT OF STORING A URL. A row carrying base64 would make the
+    database grow with every photograph and would be sent in full with
+    every list of them.
+  */
+  test('NO IMAGE BYTES ARE WRITTEN INTO THE DATABASE ROW', async () => {
+    const me = owner('u-ph2', 'เดิม');
+    await stayAddPropertyPhoto(db, me.user, JPEG, 'exterior', NOW);
+
+    const stored = db.prepare(
+      'SELECT * FROM accommodation_property_photos WHERE property_id=?',
+    ).get(me.propertyId) as Record<string, unknown>;
+    for (const [column, value] of Object.entries(stored)) {
+      assert.ok(
+        typeof value !== 'object' || value === null,
+        `${column} holds a blob; photographs belong in the store, not the row`,
+      );
+      if (typeof value === 'string') {
+        assert.ok(value.length < 200, `${column} is long enough to be an encoded image`);
+      }
+    }
+  });
+
+  /*
+    WHAT A FILE IS, IS DECIDED BY THE FILE. A phone can say anything in the
+    name or the content-type; `sniff` reads the first bytes.
+  */
+  test('A FILE THAT IS NOT AN IMAGE IS REFUSED, whatever it is called', async () => {
+    const me = owner('u-ph3', 'เดิม');
+
+    await assert.rejects(
+      () => stayAddPropertyPhoto(db, me.user, Buffer.from('<?php echo 1; ?>'), 'exterior', NOW),
+    );
+    assert.deepEqual(stayPhotos(db, me.user, NOW).property, [], 'and nothing was recorded');
+  });
+
+  test('a PNG is taken too', async () => {
+    const me = owner('u-ph4', 'เดิม');
+    const view = await stayAddPropertyPhoto(db, me.user, PNG, 'pool', NOW);
+
+    assert.match(view.property[0]!.url, /\.png$/);
+  });
+
+  test('a room photo is filed against its room, with the room named', async () => {
+    const me = owner('u-ph5', 'เดิม');
+    const { roomTypeId } = stayAddRoomType(db, me.user, { ...ROOM }, NOW);
+    const view = await stayAddRoomPhoto(db, me.user, roomTypeId, JPEG, NOW);
+
+    assert.equal(view.rooms.length, 1);
+    assert.equal(view.rooms[0]!.roomTypeId, roomTypeId);
+    assert.equal(view.rooms[0]!.roomName, 'ห้องวิวทะเล');
+  });
+
+  /*
+    The room id travels in the body, so unlike every other write here it IS
+    a value a request can tamper with. The service checks the room belongs
+    to the property it was given, and the property comes from the caller.
+  */
+  test('A ROOM PHOTO CANNOT BE FILED AGAINST ANOTHER OPERATOR\u2019S ROOM', async () => {
+    const mine = owner('u-ph6', 'ของฉัน');
+    const theirs = owner('u-ph7', 'ของเขา');
+    const { roomTypeId } = stayAddRoomType(db, theirs.user, { ...ROOM }, NOW);
+
+    await assert.rejects(
+      () => stayAddRoomPhoto(db, mine.user, roomTypeId, JPEG, NOW),
+      (err: unknown) => err instanceof InvalidAccommodation,
+    );
+    assert.deepEqual(stayPhotos(db, theirs.user, NOW).rooms, [], 'nothing reached their room');
+  });
+
+  test('a photo is listed, then removed', async () => {
+    const me = owner('u-ph8', 'เดิม');
+    const added = await stayAddPropertyPhoto(db, me.user, JPEG, 'exterior', NOW);
+    const after = stayRemovePhoto(
+      db, me.user, { photoId: added.property[0]!.id, scope: 'property' }, NOW,
+    );
+
+    assert.deepEqual(after.property, []);
+  });
+
+  test('ONE OPERATOR CANNOT DELETE ANOTHER\u2019S PHOTO', async () => {
+    const mine = owner('u-ph9', 'ของฉัน');
+    const theirs = owner('u-ph10', 'ของเขา');
+    const added = await stayAddPropertyPhoto(db, theirs.user, JPEG, 'exterior', NOW);
+
+    assert.throws(
+      () => stayRemovePhoto(db, mine.user, { photoId: added.property[0]!.id, scope: 'property' }, NOW),
+      (err: unknown) => err instanceof InvalidAccommodation,
+    );
+    assert.equal(stayPhotos(db, theirs.user, NOW).property.length, 1, 'theirs is still there');
+  });
+
+  /*
+    A PHOTO STOPS BEING SERVED THE MOMENT ITS ROW GOES. The blob is left
+    where it is, so this is what makes a removed photograph actually
+    unreachable rather than merely unlisted.
+  */
+  test('A REMOVED PHOTO IS NO LONGER SERVED, not merely unlisted', async () => {
+    const me = owner('u-ph11', 'เดิม');
+    const added = await stayAddPropertyPhoto(db, me.user, JPEG, 'exterior', NOW);
+    const file = added.property[0]!.url.split('/').pop()!;
+
+    assert.ok(await readAccommodationPhoto(db, file), 'served while the row is there');
+    stayRemovePhoto(db, me.user, { photoId: added.property[0]!.id, scope: 'property' }, NOW);
+    assert.equal(await readAccommodationPhoto(db, file), null, 'and gone once it is not');
+  });
+
+  test('uploading a photo clears the property-photo blocker', async () => {
+    const me = owner('u-ph12', 'เดิม');
+
+    assert.ok(stayProfile(db, me.user, NOW).blockers.includes('property_photo'));
+    await stayAddPropertyPhoto(db, me.user, JPEG, 'exterior', NOW);
+    assert.ok(!stayProfile(db, me.user, NOW).blockers.includes('property_photo'));
   });
 });
