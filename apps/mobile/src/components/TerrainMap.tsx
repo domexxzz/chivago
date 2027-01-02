@@ -59,7 +59,7 @@ import type { CoastalDriftPoint } from './coastal-drift.ts';
 import { t } from '../i18n/locale.ts';
 import { hourFrom, mix } from './island-clock.ts';
 import {
-  CLOUD_PX, DRIFT, FOG_PX, HERO, MAX_PITCH, QUEST_MARK_OFFSET, REVEAL_FEATHER, ROUTE_PHASES,
+  CLOUD_PX, DRIFT, FOG_PX, HERO, QUEST_MARK_OFFSET, REVEAL_FEATHER, ROUTE_PHASES, cameraLimits,
   TIDE_FPS, boundsOf, EXPAND_BUTTON_CLEAR_PX, GROUND_LAYERS, campusZoom, chivagoStyle, cloudField, cornersOf, crowdOffsets, islandExaggeration,
   fogBounds, heroPose, introPose, paletteFor,
   questOffsets, revealedPoints, reveals, rgba, routeDash, settleEasing, surfBreath, type MapPalette, type Pose,
@@ -703,7 +703,29 @@ export function TerrainMap({
     if (!holder.current || map.current) return;
     ensureMarkCss();
 
-    const still = prefersReducedMotion() || !interactive;
+    /*
+      A PLAN, NOT A VIEW.
+
+      The hero looks at the island from 72 degrees, turned 18 off north, and
+      goes on turning slowly until somebody touches it. That is a photograph
+      of a place, and it is the right thing for a traveller deciding where to
+      go.
+
+      It is the wrong thing entirely for an operator putting a pin on their
+      own shop. Tilted, the ground under the cursor is not the ground the
+      click lands on by any amount they can judge; turned, north is not up
+      and the street they know does not run the way they know it; drifting,
+      the building they were aiming at moves while they aim. Three different
+      reasons the pin ends up somewhere they did not mean, and the pin is the
+      whole point of this screen.
+
+      So a map that is taking a pin is flat, north-up and still - and the
+      tilt and rotate gestures are off, not merely unused, because a pinch
+      that tilts the map by accident puts them back in all three.
+    */
+    const plan = Boolean(onPickCoordinate);
+    const limits = cameraLimits({ interactive, plan });
+    const still = prefersReducedMotion() || !interactive || plan;
     let hour = hourNow();
     /*
       The campus (docs/43). Its box from the OpenStreetMap outline, a little
@@ -777,7 +799,7 @@ export function TerrainMap({
       // Flat, first: the flat fit is the one thing that scales honestly with
       // the width of the screen, and the pose is lifted from it below.
       bounds: box,
-      fitBoundsOptions: { padding: HERO.fitPadding, bearing: HERO.bearing, pitch: 0 },
+      fitBoundsOptions: { padding: HERO.fitPadding, bearing: limits.bearing, pitch: 0 },
       // The hero is a view of one island, not a world map. Locking the frame
       // stops a stray scroll landing somebody in the Gulf of Thailand with no
       // way back.
@@ -790,14 +812,22 @@ export function TerrainMap({
       // drawing. Ko Sichang answers 9 and 18.5, which is both.
       minZoom: campusFrame ? 14 : 9,
       maxZoom: campus ? 18.5 : 15.5,
-      maxPitch: MAX_PITCH,
+      maxPitch: limits.maxPitch,
       interactive,
-      dragRotate: interactive,
+      dragRotate: limits.dragRotate,
       touchZoomRotate: interactive,
-      touchPitch: interactive,
+      touchPitch: limits.touchPitch,
       // Added by hand below, so it can be folded.
       attributionControl: false,
     });
+    /*
+      Pinch to zoom, but not to spin. `touchZoomRotate` is one handler for
+      both, so switching it off to stop the spin would take the zoom with it,
+      and a pin-dropping map that cannot be zoomed in on is worse than one
+      that can be turned.
+    */
+    if (plan) m.touchZoomRotate?.disableRotation?.();
+
     const movePickerMarker = (point: { lat: number; lng: number }) => {
       if (!Number.isFinite(point.lng) || !Number.isFinite(point.lat)) return;
       if (!pickerMarker.current) {
@@ -1011,7 +1041,14 @@ export function TerrainMap({
       so the buildings read as buildings, and an intro that turns in place
       rather than approaching from the sea it does not have.
     */
-    let settled: Pose = campusFrame && area
+    let settled: Pose = plan
+      /*
+        The flat fit the constructor already made, left exactly where it is.
+        `still` above means nothing flies anywhere, so this is only what the
+        refit and the focus flights read back as "home".
+      */
+      ? { zoom: m.getZoom(), pitch: 0, bearing: 0, center: [m.getCenter().lng, m.getCenter().lat] }
+      : campusFrame && area
       // Sixty rather than fifty-five: the buildings still read as buildings,
       // and the ridge behind them now has somewhere to be. Bearing from the
       // south-west, which is the side the campus climbs from. The zoom is
