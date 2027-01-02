@@ -44,36 +44,38 @@ describe('the desk holds its shape on a wide screen', () => {
   });
 
   /*
-    The section bar is a flex child between the header and the body. It used
-    to scroll sideways and so was given a stated height of 60, because a flex
-    child with no height of its own is handed the leftover space and squashed,
-    which cut the chips in half across the middle.
+    The bar is a flex child beside or below the page, so without a say in its
+    own size it is handed the leftover space and squashed - which, when it was
+    a row of chips across the top, cut them in half across the middle.
 
-    IT WRAPS NOW, so a stated height would be the wrong instrument: the bar is
-    one line on a wide screen and three on a phone, and 60 would clip the two
-    it cannot show. What still has to hold is the half that was ever doing the
-    work - that the bar is not squeezed by the page below it - and `flexShrink:
-    0` is what says that, whatever height the chips add up to.
+    It has been three shapes now: a sideways-scrolling row with a stated
+    height of 60, then a wrapping row with none, and now five tabs across the
+    bottom of a phone. Every shape needed the same one thing, which is why
+    this test outlived all three: `flexShrink: 0`, so the page below cannot
+    squeeze the bar into its own words.
+
+    A stated height is NOT asserted. It was right only for the scrolling row;
+    on tabs the height comes from the icon and the word under it, and pinning
+    a number here would just be this test repeating the stylesheet.
   */
-  test('THE SECTION BAR WRAPS AND IS NOT SQUASHED BY THE PAGE BELOW', async () => {
+  test('THE BAR IS NOT SQUASHED BY THE PAGE BESIDE IT', async () => {
     restore = server({ '/stay': DESK, '/stay/calendar': { total: { days: [] } } }).restore;
     const ui = await mountScreen(h(StayDeskScreen, { onBack: noop, onOpenAccount: noop }));
 
-    const chip = ui.find(/หน้าหลัก/);
-    assert.ok(chip, 'the bar is on screen to begin with');
+    const tab = ui.find(/^ภาพรวม$/);
+    assert.ok(tab, 'the bar is on screen to begin with');
 
-    // Walk out of the chip until the band that lays the chips out.
-    let node = chip.parent;
+    // Walk out of the tab until the band that lays the tabs out.
+    let node = tab.parent;
     let band: Record<string, unknown> | null = null;
     while (node && !band) {
       const style = node.props.style as Record<string, unknown> | undefined;
-      if (style && style.flexWrap === 'wrap' && style.flexDirection === 'row') band = style;
+      if (style && style.flexShrink === 0 && style.flexDirection === 'row') band = style;
       node = node.parent;
     }
 
-    assert.ok(band, 'the chips wrap onto as many lines as they need');
-    assert.equal(band.flexShrink, 0, 'and the bar is not allowed to shrink into its own chips');
-    assert.equal(band.height, undefined, 'no stated height, which would clip the wrapped lines');
+    assert.ok(band, 'the tabs sit in a row that will not shrink');
+    assert.equal(band.flexShrink, 0, 'the page below cannot squeeze the bar into its own words');
     ui.unmount();
   });
 });

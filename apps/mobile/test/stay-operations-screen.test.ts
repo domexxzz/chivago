@@ -80,7 +80,7 @@ describe('the front desk', () => {
   });
 
   test('it shows who is due and offers to check them in', async () => {
-    const ui = await openSection(/^แผนกต้อนรับ$/, {
+    const ui = await openSection(/^ผู้เข้าพัก$/, {
       '/stay/front-desk': day(), '/stay/folio': UNPAID_FOLIO,
     });
 
@@ -97,7 +97,7 @@ describe('the front desk', () => {
     booking's status, decides which buttons exist.
   */
   test('A GUEST WHO HAS NOT ARRIVED IS NOT OFFERED CHECK-OUT', async () => {
-    const ui = await openSection(/^แผนกต้อนรับ$/, {
+    const ui = await openSection(/^ผู้เข้าพัก$/, {
       '/stay/front-desk': day(), '/stay/folio': UNPAID_FOLIO,
     });
 
@@ -107,7 +107,7 @@ describe('the front desk', () => {
   });
 
   test('a guest already in the room is offered check-out, and the undo', async () => {
-    const ui = await openSection(/^แผนกต้อนรับ$/, {
+    const ui = await openSection(/^ผู้เข้าพัก$/, {
       '/stay/front-desk': day({
         arrivals: [],
         inHouse: [entry({ status: 'checked_in', state: 'in_house', checkedInAt: '2026-12-18T07:00:00.000Z' })],
@@ -123,7 +123,7 @@ describe('the front desk', () => {
   });
 
   test('a quiet day says so rather than drawing an empty desk', async () => {
-    const ui = await openSection(/^แผนกต้อนรับ$/, {
+    const ui = await openSection(/^ผู้เข้าพัก$/, {
       '/stay/front-desk': day({ arrivals: [], awaitingCheckIn: 0 }),
     });
     assert.match(ui.text(), /วันนี้ไม่มีใครเข้าออก/);
@@ -142,7 +142,7 @@ describe('the front desk', () => {
     });
     restore = stub.restore;
     const ui = await mountScreen(h(StayDeskScreen, { onBack: noop, onOpenAccount: noop }));
-    await ui.press(/^แผนกต้อนรับ$/);
+    await ui.press(/^ผู้เข้าพัก$/);
     await ui.press(/^เช็กอิน$/);
     await settle();
 
@@ -161,7 +161,7 @@ describe('a booking\'s bill', () => {
   };
 
   test('it says what is owed and offers to write down a payment', async () => {
-    const ui = await openSection(/^แผนกต้อนรับ$/, {
+    const ui = await openSection(/^ผู้เข้าพัก$/, {
       '/stay/front-desk': day, '/stay/folio': UNPAID_FOLIO,
     });
 
@@ -175,7 +175,7 @@ describe('a booking\'s bill', () => {
     where the money is entered is the only place it cannot be missed.
   */
   test('IT SAYS ON THE SCREEN THAT IT IS NOT TAKING PAYMENT', async () => {
-    const ui = await openSection(/^แผนกต้อนรับ$/, {
+    const ui = await openSection(/^ผู้เข้าพัก$/, {
       '/stay/front-desk': day, '/stay/folio': UNPAID_FOLIO,
     });
     assert.match(ui.text(), /ไม่ใช่การรับชำระเงินในแอป/);
@@ -187,7 +187,7 @@ describe('a booking\'s bill', () => {
     would read as settled, which is the opposite of the truth.
   */
   test('AN UNPRICED BOOKING ASKS FOR A PRICE, IT DOES NOT READ AS PAID', async () => {
-    const ui = await openSection(/^แผนกต้อนรับ$/, {
+    const ui = await openSection(/^ผู้เข้าพัก$/, {
       '/stay/front-desk': day,
       '/stay/folio': { ...UNPAID_FOLIO, totalTHB: null, dueTHB: 0 },
     });
