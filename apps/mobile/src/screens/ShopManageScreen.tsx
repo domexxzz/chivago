@@ -1,7 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { AREAS, type AreaKey, type PromoteProfile } from '@chivago/core';
+import { AREAS, DEFAULT_AREA, type AreaKey, type PromoteProfile } from '@chivago/core';
 import { ArrowLeft, Camera, ChevronDown, ChevronRight, MapPin, Plus, Ship, Store, UserRound } from 'lucide-react-native';
 import { api, type OperatorBusinessType } from '../api/client.ts';
 import { SHOP_CATEGORIES, shopImageUri, type Shop, type ShopInput } from '../api/shops.ts';
@@ -31,9 +31,10 @@ const BUSINESS_TYPE_LABELS: Record<OperatorBusinessType, { en: string; th: strin
   activity: { en: 'Activity / attraction', th: 'กิจกรรม / สถานที่ท่องเที่ยว', zh: '活动 / 景点' },
   other: { en: 'Other services', th: 'บริการอื่น ๆ', zh: '其他服务' },
 };
-const blank = (areaKey: AreaKey = 'samui', businessType?: OperatorBusinessType | null, businessName = ''): ShopManageForm => {
+/* A new business starts in the pilot's area, like the rest of the app. The list still offers every area. */
+const blank = (businessType?: OperatorBusinessType | null, businessName = ''): ShopManageForm => {
   const category = categoryForBusinessType(businessType);
-  return { name: businessName, category, areaKey, description: '', address: '', lat: Number.NaN,
+  return { name: businessName, category, areaKey: DEFAULT_AREA, description: '', address: '', lat: Number.NaN,
     lng: Number.NaN, phone: '', email: '', openingHours: '', amenities: [], active: true,
     serviceType: category === 'ไกด์นำเที่ยว' ? 'guide' : 'business', guideLanguages: [], guideSkills: [], guideTourStyles: [], lineId: '', guideStatus: 'not_required', guideProfilePhotoUrl: null };
 };
@@ -81,7 +82,7 @@ export function ShopManageScreen({ initialShopId, initialBusinessType, initialBu
 }) {
   const mine = useAsync(() => api.shops({ owner: 'me' }), []);
   const [editing, setEditing] = React.useState<string | 'new' | null>(initialShopId ?? (startNew && initialBusinessType ? 'new' : null));
-  const [form, setForm] = React.useState<ShopManageForm>(blank('samui', initialBusinessType, initialBusinessName ?? ''));
+  const [form, setForm] = React.useState<ShopManageForm>(blank(initialBusinessType, initialBusinessName ?? ''));
   const [lat, setLat] = React.useState('');
   const [lng, setLng] = React.useState('');
   const [pickingCoordinates, setPickingCoordinates] = React.useState(false);
@@ -140,7 +141,7 @@ export function ShopManageScreen({ initialShopId, initialBusinessType, initialBu
   }, [editing, mine.data]);
   React.useEffect(() => {
     if (editing !== 'new' || !initialBusinessType || form.category) return;
-    setForm(blank('samui', initialBusinessType, initialBusinessName ?? ''));
+    setForm(blank(initialBusinessType, initialBusinessName ?? ''));
   }, [editing, form.category, initialBusinessName, initialBusinessType]);
   const reloadImages = React.useCallback(async (id: string) => {
     const result = await api.shop(id);
@@ -148,7 +149,7 @@ export function ShopManageScreen({ initialShopId, initialBusinessType, initialBu
   }, []);
   React.useEffect(() => { if (editing && editing !== 'new') void reloadImages(editing); else setImages([]); }, [editing, reloadImages]);
   const update = (key: keyof ShopManageForm, value: unknown) => setForm((prev) => ({ ...prev, [key]: value }));
-  const openNew = () => { const next = blank('samui', initialBusinessType, initialBusinessName ?? ''); setForm(next); setLat(''); setLng(''); setAmenities(''); setLanguageQuery(''); setOpenDropdown(null); setSkillDraft(''); setPendingGuidePhoto(null); setPendingCoverPhoto(null); setPendingDetailPhotos([]); setMessage(null); setConfirmDelete(false); setEditing('new'); };
+  const openNew = () => { const next = blank(initialBusinessType, initialBusinessName ?? ''); setForm(next); setLat(''); setLng(''); setAmenities(''); setLanguageQuery(''); setOpenDropdown(null); setSkillDraft(''); setPendingGuidePhoto(null); setPendingCoverPhoto(null); setPendingDetailPhotos([]); setMessage(null); setConfirmDelete(false); setEditing('new'); };
   const save = async () => {
     setBusy(true); setMessage(null); setSaveConfirmation(null);
     const data = { ...form, serviceType: form.category === 'ไกด์นำเที่ยว' ? 'guide' as const : 'business' as const,
