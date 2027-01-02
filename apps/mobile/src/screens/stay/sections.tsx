@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { TextInput, View } from 'react-native';
 import {
   BedDouble, CalendarDays, MessageSquare, Settings, Wallet,
 } from 'lucide-react-native';
@@ -94,6 +94,32 @@ const copy = {
 
   // settings
   settings: { en: 'Property settings', th: 'ตั้งค่าที่พัก', zh: '住宿设置' },
+  takeBookings: { en: 'Taking bookings', th: 'การรับจองในแอพ', zh: '接受预订' },
+  bookingOpen: { en: 'Open', th: 'เปิดรับจอง', zh: '已开启' },
+  bookingShut: { en: 'Not taking bookings', th: 'ยังไม่รับจอง', zh: '未开启' },
+  bookingOpenNote: {
+    en: 'Travellers can book a room here. Check new bookings every day.',
+    th: 'ผู้เข้าพักจองห้องที่นี่ได้แล้ว อย่าลืมเปิดดูการจองใหม่ทุกวัน',
+    zh: '旅客现在可以在此预订房间。请每天查看新预订。',
+  },
+  bookingStoppedNote: {
+    en: 'You stopped taking bookings. The rooms are still listed and guests can still ask.',
+    th: 'คุณหยุดรับจองไว้ ห้องยังแสดงอยู่และผู้เข้าพักยังสอบถามได้',
+    zh: '您已停止接受预订。房间仍在展示，客人仍可咨询。',
+  },
+  bookingShutNote: {
+    en: 'Travellers can see your rooms and ask questions, but cannot book one yet.',
+    th: 'ผู้เข้าพักเห็นห้องและสอบถามได้ แต่ยังกดจองไม่ได้',
+    zh: '旅客可以查看房间并咨询，但还不能预订。',
+  },
+  publishFirst: {
+    en: 'Publish the property, and the rooms open for booking straight away.',
+    th: 'เผยแพร่ที่พักก่อน แล้วห้องจะเปิดให้จองทันที',
+    zh: '发布住宿后，房间即可立即接受预订。',
+  },
+  startBookings: { en: 'Start taking bookings', th: 'เปิดรับจอง', zh: '开始接受预订' },
+  stopBookings: { en: 'Stop taking bookings', th: 'หยุดรับจอง', zh: '停止接受预订' },
+
   published: { en: 'Published', th: 'เผยแพร่แล้ว', zh: '已发布' },
   draft: { en: 'Draft', th: 'ฉบับร่าง', zh: '草稿' },
   stillNeeded: { en: 'Still needed before publishing', th: 'ยังต้องทำก่อนเผยแพร่', zh: '发布前仍需完成' },
@@ -531,6 +557,20 @@ export function SettingsSection() {
     setProblem(result.error);
   };
 
+  /*
+    One press each way. The server treats a published property as open
+    unless it has been stopped, so re-opening is the same shape as stopping
+    and neither asks for anything extra.
+  */
+  const setBookings = async (open: boolean) => {
+    setBusy(true);
+    setProblem(null);
+    const result = await api.setStayTakesBookings({ open });
+    setBusy(false);
+    if (result.ok) { data.reload(); return; }
+    setProblem(result.error);
+  };
+
   return (
     <>
       <Panel title={t(copy.settings)} icon={Settings}>
@@ -564,6 +604,47 @@ export function SettingsSection() {
             ))}
           </View>
         )}
+      </Panel>
+
+      {/*
+        WHAT PUBLISHING MEANS, SAID OUT LOUD.
+
+        Publishing is what opens the rooms to bookings now - there is no
+        second screen and nothing to tick. That makes this panel's job to
+        say what is already true rather than to ask for a decision, and to
+        keep the one press that stops the selling without taking the
+        listing down.
+      */}
+      <Panel title={t(copy.takeBookings)}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Pill
+            text={view.takesBookings ? t(copy.bookingOpen) : t(copy.bookingShut)}
+            tone={view.takesBookings ? 'good' : 'mute'}
+          />
+        </View>
+        {view.takesBookings ? (
+          <>
+            <Note>{t(copy.bookingOpenNote)}</Note>
+            <Button
+              label={t(copy.stopBookings)}
+              variant="secondary"
+              onPress={() => { void setBookings(false); }}
+              disabled={busy}
+            />
+          </>
+        ) : (
+          <>
+            <Note>{view.published ? t(copy.bookingStoppedNote) : t(copy.publishFirst)}</Note>
+            {view.published ? (
+              <Button
+                label={t(copy.startBookings)}
+                onPress={() => { void setBookings(true); }}
+                disabled={busy}
+              />
+            ) : null}
+          </>
+        )}
+        {problem ? <Label size={11} colour={color.coralDeep}>{problem}</Label> : null}
       </Panel>
 
       <Panel title={t(copy.policies)}>

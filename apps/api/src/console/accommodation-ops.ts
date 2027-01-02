@@ -242,7 +242,7 @@ export function saleStatusPanel(
 ): Raw {
   const open = status.rooms.filter((room) => room.sellable);
   const ready = status.published && open.length > 0;
-  const takesBookings = p.takesBookingsSince !== null;
+  const takesBookings = p.takesBookings;
   const bookable = ready && takesBookings && status.bookingOpen;
   return html`<section class="sale-status ${bookable ? 'on' : 'off'}">
     <header>

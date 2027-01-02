@@ -220,3 +220,103 @@ describe('the Book button', () => {
     assert.match(text, /฿\s*1,800/, 'the price is still worth reading');
   });
 });
+
+/*
+  THE FORM OPENS WITH WHAT THEY ALREADY TOLD US.
+
+  Asking somebody to type their own name, phone and email again, at the
+  moment they are trying to hold a room before it goes, is three chances to
+  mistype and one more reason to give up. What these hold is that it is
+  filled in, that it is still a form, and that a booking for somebody else is
+  still the easy thing to do.
+*/
+describe('who the booking is for', () => {
+  const ACCOUNT = {
+    userId: 'u1', accountType: 'traveller', businessName: null, businessType: null,
+    fullName: 'Pim Srisai', displayName: 'Pim', email: 'pim@example.com', phone: '0899998888',
+    username: 'pim', bio: null, profilePhotoUrl: null, devices: [],
+  };
+
+  const open = async (account: unknown = ACCOUNT) => {
+    const s = server({
+      'GET /account': account,
+      'POST /accommodation/quote': QUOTE,
+      'POST /accommodation/holds': hold(),
+    });
+    const ui = await mountScreen(h(StayBookingScreen, {
+      stay: STAY, propertyName: 'Seaview', roomName: 'Deluxe', onBack: () => {}, onDone: () => {}, onToast: () => {},
+    }));
+    await settle();
+    await ui.press('Continue');
+    return { ui, s };
+  };
+
+  it('the name, phone and email are already there', async () => {
+    const { ui, s } = await open();
+    try {
+      const text = ui.text();
+      assert.match(text, /Pim Srisai/);
+      assert.match(text, /0899998888/);
+      assert.match(text, /pim@example\.com/);
+      ui.unmount();
+    } finally { s.restore(); }
+  });
+
+  it('and it says where they came from, and that they can be changed', async () => {
+    const { ui, s } = await open();
+    try {
+      assert.match(ui.text(), /Filled in from your account/);
+      assert.match(ui.text(), /somebody else/, 'booking for a friend is the normal case, not an edge one');
+      ui.unmount();
+    } finally { s.restore(); }
+  });
+
+  it('TYPING OVER IT IS WHAT GETS SENT - the room can be in another name', async () => {
+    const { ui, s } = await open();
+    try {
+      await ui.type('Somchai Jaidee', 'Name on the booking');
+      await ui.press('Hold this room');
+      await settle();
+      const held = s.calls.find((call) => call.path.endsWith('/accommodation/holds'));
+      assert.equal((held?.body as { guestName: string }).guestName, 'Somchai Jaidee');
+      assert.equal(
+        (held?.body as { guestPhone: string }).guestPhone, '0899998888',
+        'the rest of the account details stand unless they are changed too',
+      );
+      ui.unmount();
+    } finally { s.restore(); }
+  });
+
+  it('an account with nothing in it leaves an empty form, and no claim about it', async () => {
+    const { ui, s } = await open({ ...ACCOUNT, fullName: null, displayName: null, email: null, phone: null });
+    try {
+      assert.doesNotMatch(ui.text(), /Filled in from your account/);
+      ui.unmount();
+    } finally { s.restore(); }
+  });
+
+  /*
+    Not being able to read the account is a reason to leave the form blank,
+    which is where it started, and never a reason to stop somebody booking.
+  */
+  it('a refusal from the account is silent, and the room can still be held', async () => {
+    const s = server({
+      'GET /account': refuses('UNAUTHENTICATED', 'Sign in on this device to continue.'),
+      'POST /accommodation/quote': QUOTE,
+      'POST /accommodation/holds': hold(),
+    });
+    try {
+      const ui = await mountScreen(h(StayBookingScreen, {
+        stay: STAY, propertyName: 'Seaview', roomName: 'Deluxe', onBack: () => {}, onDone: () => {}, onToast: () => {},
+      }));
+      await settle();
+      await ui.press('Continue');
+      assert.doesNotMatch(ui.text(), /Sign in on this device/, 'the booking form says nothing about it');
+      await ui.type('Ana', 'Name on the booking');
+      await ui.press('Hold this room');
+      await settle();
+      assert.ok(s.calls.some((call) => call.path.endsWith('/accommodation/holds')));
+      ui.unmount();
+    } finally { s.restore(); }
+  });
+});

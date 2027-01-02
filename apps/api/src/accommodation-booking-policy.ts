@@ -35,12 +35,78 @@ export const stayBookingIsOpen = (env: Env = process.env): boolean =>
   env.CHIVAGO_STAY_BOOKING === '1';
 
 /**
- * Whether this property has said, for itself, that it takes bookings made in
- * the app (accommodation-opening.ts). ChivarGo's switch above is not enough:
- * the person at the desk is the one who has to expect the guest.
+ * What is wrong with this deployment's booking configuration, in sentences,
+ * or an empty list.
+ *
+ * CHECKED AT STARTUP SO IT IS NOT DISCOVERED BY A GUEST. The two settings
+ * below disagree quietly and in opposite directions, and both disagreements
+ * are only visible at the moment somebody tries to pay:
+ *
+ *   booking on + demo payments on, somewhere real
+ *       every "paid" is make-believe. A guest's card is never charged, the
+ *       hotel's own screens say the stay is settled, and the first anybody
+ *       hears of it is at check-out.
+ *
+ *   booking on + demo payments off, with no provider
+ *       there is no online method left at all, so the flow dead-ends on the
+ *       payment step for every traveller who does not pick pay-at-property.
+ *       Not dangerous, but worth saying out loud rather than fielding as a
+ *       bug report.
+ *
+ * It REPORTS; it does not decide. Refusing to start would take a running
+ * deployment down over a setting that only matters on the booking path, and
+ * the path itself is already closed unless somebody turned it on. What it
+ * must never do is let the first case pass without a word.
+ */
+export function bookingConfigProblems(env: Env = process.env): string[] {
+  if (!stayBookingIsOpen(env)) return [];
+  const problems: string[] = [];
+  const demo = (env.CHIVAGO_DEMO_PAYMENTS ?? '1') !== '0';
+  const live = env.NODE_ENV === 'production' || env.CHIVAGO_ENV === 'production';
+  if (demo && live) {
+    problems.push(
+      'CHIVAGO_STAY_BOOKING=1 with demo payments on, in production: every online payment would be '
+      + 'pretend while the desk is told it was paid. Set CHIVAGO_DEMO_PAYMENTS=0, or close booking.',
+    );
+  } else if (demo) {
+    problems.push(
+      'Booking is open with DEMO payments: no money moves, and only the team door can settle an '
+      + 'online payment. Fine for a pilot, never for real guests.',
+    );
+  } else {
+    problems.push(
+      'Booking is open with demo payments off and no payment provider wired in: pay-at-property is '
+      + 'the only method travellers can complete.',
+    );
+  }
+  return problems;
+}
+
+/**
+ * Whether this property takes bookings made in the app: PUBLISHED, AND NOT
+ * TURNED OFF.
+ *
+ * It used to be an opt-in on a screen of its own, with three promises to
+ * tick, and that is where every property stopped. An operator who had
+ * already filled in rooms, rates, nights, photos and policies, and pressed
+ * publish, was still not open, and nothing on their screen said so - the
+ * rooms were out there with prices and no way to book them.
+ *
+ * So publishing is the decision now. It is not a weak one: `publishProblems`
+ * refuses until the property has a description, an address, a photograph,
+ * room types with their counts confirmed, a photograph of each, a rate plan
+ * with prices, nights open for sale, and all seven policies written. A
+ * listing that passes that is a hotel that means to sell rooms.
+ *
+ * What is lost, said plainly: nobody is asked, in those words, whether
+ * somebody will be at the desk to read the booking. That question moves to
+ * the screen that shows what publishing will do.
+ *
+ * Turning it off keeps the listing up and stops the selling, which is the
+ * state a hotel wants when it is full or short-staffed.
  */
 export const propertyTakesBookings = (db: DB, propertyId: string): boolean => row(db.prepare(
-  'SELECT 1 FROM accommodation_properties WHERE id=? AND takes_bookings_since IS NOT NULL',
+  "SELECT 1 FROM accommodation_properties WHERE id=? AND status='published' AND bookings_closed_at IS NULL",
 ).get(propertyId)) !== undefined;
 
 /**
@@ -50,7 +116,8 @@ export const propertyTakesBookings = (db: DB, propertyId: string): boolean => ro
  */
 export function closeToBookings(db: DB, propertyId: string, now: Date): void {
   transact(db, () => {
-    db.prepare('UPDATE accommodation_properties SET takes_bookings_since=NULL WHERE id=?').run(propertyId);
+    db.prepare('UPDATE accommodation_properties SET bookings_closed_at=? WHERE id=?')
+      .run(now.toISOString(), propertyId);
     db.prepare(`UPDATE accommodation_payments SET status='failed',failure_reason=?
       WHERE status='pending' AND hold_id IN
         (SELECT id FROM accommodation_booking_holds WHERE property_id=? AND status='pending')`)

@@ -149,7 +149,7 @@ import {
 } from './accommodation-service.ts';
 import { StayDeskRefused, openStay, stayCalendar, stayDesk, stayHostFor } from './stay-desk-service.ts';
 import {
-  answerStayMessage, saveStayPolicies, stayBookings, stayMessages, stayRates, stayRooms, staySettings,
+  answerStayMessage, saveStayPolicies, setStayTakesBookings, stayBookings, stayMessages, stayRates, stayRooms, staySettings,
 } from './stay-sections.ts';
 import {
   stayAssignRoom, stayAutoAssign, stayBoard, stayCheckIn, stayCheckOut, stayConfirmBooking,
@@ -4325,7 +4325,37 @@ app.post('/accommodation/payments/:id/settle', async (c) => {
   const body = await c.req.json().catch(() => ({})) as { outcome?: unknown };
   const outcome = body.outcome === 'failed' ? 'failed' : 'paid';
   try {
-    return ok(c, settlePayment(db, userId(c), c.req.param('id'), outcome));
+    // 'traveller': this is the device that owes the money. See settledByTraveller.
+    return ok(c, settlePayment(db, userId(c), c.req.param('id'), outcome, new Date(), 'traveller'));
+  } catch (err) { return bookingFailure(c, err); }
+});
+
+/*
+  THE SEAM A PAYMENT PROVIDER WILL BE WIRED INTO.
+
+  Not a payment rail, and not pretending to be one: nothing here talks to a
+  bank, verifies a signature or sees an amount it did not already know. It is
+  the one caller allowed to say an ONLINE payment landed, kept behind the
+  team's own secret so that the device which owes the money cannot say it.
+
+  The day a provider is added, this handler is what its webhook replaces, and
+  the work is signature checking, amount and currency matching, and
+  idempotency on the provider's event id - not a change to who is trusted,
+  because that was decided here.
+
+  It names the payment's own user rather than taking one, so a caller holding
+  the secret still cannot settle one traveller's payment onto another's.
+*/
+app.post('/internal/accommodation/payments/:id/settle', async (c) => {
+  const refused = operatorRefused(c);
+  if (refused) return refused;
+  const body = await c.req.json().catch(() => ({})) as { outcome?: unknown };
+  const outcome = body.outcome === 'failed' ? 'failed' : 'paid';
+  const owner = row<{ user_id: string }>(db.prepare(`SELECT h.user_id FROM accommodation_payments p
+    JOIN accommodation_booking_holds h ON h.id=p.hold_id WHERE p.id=?`).get(c.req.param('id')));
+  if (!owner) return fail(c, 'PAYMENT_NOT_FOUND', 'No payment has that id.', 404);
+  try {
+    return ok(c, settlePayment(db, owner.user_id, c.req.param('id'), outcome, new Date(), 'provider'));
   } catch (err) { return bookingFailure(c, err); }
 });
 
@@ -4384,6 +4414,18 @@ app.get('/stay/settings', (c) => {
 app.post('/stay/settings/policies', async (c) => {
   const body = await c.req.json().catch(() => ({})) as Record<string, unknown>;
   try { return ok(c, saveStayPolicies(db, userId(c), body)); } catch (err) { return stayFailure(c, err); }
+});
+
+/*
+  The property's own half of the two switches that decide whether a Book
+  button is drawn (accommodation-booking-policy.ts). The rules - published
+  first, all three promises - live in accommodation-opening.ts and are not
+  repeated here. The web console has its own door to the same function; this
+  is the one an operator running their hotel from the app can reach.
+*/
+app.post('/stay/settings/bookings', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as Record<string, unknown>;
+  try { return ok(c, setStayTakesBookings(db, userId(c), body)); } catch (err) { return stayFailure(c, err); }
 });
 /*
   RUNNING THE HOTEL, not just reading it. Each of these calls a service that

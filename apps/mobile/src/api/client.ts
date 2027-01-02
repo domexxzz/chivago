@@ -856,6 +856,9 @@ export const api = {
   staySettings: () => get<StaySettingsView>('/stay/settings'),
   saveStayPolicies: (body: Record<string, string>) =>
     post<StaySettingsView>('/stay/settings/policies', body),
+  /** The property's own half of the two switches. See apps/api/src/stay-sections.ts. */
+  setStayTakesBookings: (body: { open: boolean } & Record<string, unknown>) =>
+    post<StaySettingsView>('/stay/settings/bookings', body),
 
   /* Running the hotel. See apps/api/src/stay-operations.ts. */
   stayFrontDesk: (date?: string) =>

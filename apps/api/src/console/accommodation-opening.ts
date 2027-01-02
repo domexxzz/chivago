@@ -27,15 +27,26 @@ const PROMISE_TEXT: Record<BookingPromise, Words> = {
     '房间数量、价格和取消条款均属实，且在售房间未在其他渠道重复销售。'],
 };
 
+/*
+  WHAT IS SHOWN AFTER A STOP, which is the only time this form appears now.
+
+  It used to be the gate: a published hotel saw it before it had ever sold
+  anything, and had to tick three boxes to get past. The three sentences are
+  still here, because they are the truest description of what taking an app
+  booking means at this stage - no email when one arrives, money collected at
+  the desk, rooms that are really free - but they are told to the operator,
+  not demanded back from them. Publishing was the decision.
+*/
 const startForm = (propertyId: string, csrf: string, locale: Locale): Raw => html`<div class="sale-opening">
-    <h3>${say(locale, ['เปิดรับจองในแอป', 'Take bookings in the app', '在 App 内接受预订'])}</h3>
-    <p>${say(locale, ['ลูกค้าที่จองจะมาที่เคาน์เตอร์ตามวันที่จองจริง ยืนยัน 3 ข้อนี้ก่อนเปิด',
-      'A guest who books will be at your desk on that date. Confirm these three first.',
-      '预订的客人会在当天到达前台。开启前请确认以下三项。'])}</p>
+    <h3>${say(locale, ['เปิดรับจองอีกครั้ง', 'Take bookings again', '重新接受预订'])}</h3>
+    <p>${say(locale, ['ลูกค้าที่จองจะมาที่เคาน์เตอร์ตามวันที่จองจริง ตอนนี้หมายความว่า',
+      'A guest who books will be at your desk on that date. Right now that means:',
+      '预订的客人会在当天到达前台。目前这意味着：'])}</p>
+    <ul>
+      ${BOOKING_PROMISES.map((promise) => html`<li>${say(locale, PROMISE_TEXT[promise])}</li>`)}
+    </ul>
     <form method="post" action="/console/accommodations/${propertyId}/take-bookings">
       <input type="hidden" name="csrf" value="${csrf}">
-      ${BOOKING_PROMISES.map((promise) => html`<label><input type="checkbox" name="${promise}" value="1" required>
-        <span>${say(locale, PROMISE_TEXT[promise])}</span></label>`)}
       <button class="btn btn-primary" type="submit">${say(locale, ['เปิดรับจอง', 'Start taking bookings', '开始接受预订'])}</button>
     </form>
   </div>`;
@@ -54,7 +65,7 @@ const stopForm = (propertyId: string, since: string, csrf: string, locale: Local
 
 /** Nothing for a draft: it has to be published before it can promise anything. */
 export function bookingSwitch(p: AccommodationProperty, csrf: string, locale: Locale): Raw | '' {
-  if (p.takesBookingsSince) return stopForm(p.id, p.takesBookingsSince, csrf, locale);
+  if (p.takesBookings) return stopForm(p.id, p.takesBookingsSince ?? p.publishedAt ?? '', csrf, locale);
   return p.status === 'published' ? startForm(p.id, csrf, locale) : '';
 }
 

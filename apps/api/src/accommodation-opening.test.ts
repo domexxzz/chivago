@@ -11,9 +11,16 @@ import { InvalidAccommodation, propertyOf, publicAccommodationDetail, publishPro
 import { answerInquiry, recordBooking, sendInquiry } from './inquiry-service.ts';
 
 /**
- * One switch used to open every published hotel at once, so the first one
- * ready had to wait for the last. Now a property says for itself that it takes
- * bookings, and what it has promised by saying so.
+ * PUBLISHED MEANS SELLABLE, and stopping is the thing a property decides.
+ *
+ * It was the other way round: a hotel finished its listing, went out to
+ * travellers with prices on every room, and still took no booking until
+ * somebody found a second screen and ticked three promises. Every property
+ * in the system stopped there, and none of their screens said so. So the
+ * rule is inverted - publishing, which already refuses until the rooms,
+ * prices, nights, photographs and policies are all in, is the decision - and
+ * what is left here is the stop: a hotel that is full, or short-staffed,
+ * keeping its listing up while it sells nothing.
  */
 
 let hotel: HotelFixture;
@@ -33,11 +40,12 @@ after(() => {
 
 beforeEach(() => {
   hotel = hotelFixture();
-  // The shared hotel already takes bookings, because most tests are about one that does.
-  hotel.db.prepare('UPDATE accommodation_properties SET takes_bookings_since=NULL').run();
+  // The shared hotel is published, so it sells. The first group stops it.
+  hotel.db.prepare('UPDATE accommodation_properties SET bookings_closed_at=?')
+    .run(FIXTURE_NOW.toISOString());
 });
 
-describe('a property that has not said it takes bookings', () => {
+describe('a property that has stopped taking bookings', () => {
   test('is published, priced, and cannot be booked', () => {
     assert.throws(() => quoteStay(hotel.db, hotel.stay(), FIXTURE_NOW), closed);
     assert.throws(() => holdStay(hotel.db, 'ana', hotel.stay(), FIXTURE_NOW), closed);
@@ -70,12 +78,23 @@ describe('saying yes', () => {
     assert.equal(hotel.book('ana').status, 'confirmed');
   });
 
-  test('needs every promise, not most of them', () => {
-    for (const missing of BOOKING_PROMISES) {
-      assert.throws(() => start({ ...promises, [missing]: '' }), InvalidAccommodation, missing);
-      assert.throws(() => start({ ...promises, [missing]: 'on' }), InvalidAccommodation, `${missing}: one spelling`);
-    }
-    assert.equal(propertyTakesBookings(hotel.db, hotel.propertyId), false);
+  /*
+    The promises used to be a gate here, and a caller that left one out was
+    refused. They are not a gate any more - the console still asks them, and
+    nothing is refused for leaving them out, because publishing was the
+    decision. This is the test that USED to prove the gate, kept pointing at
+    what replaced it so the change is visible rather than silently gone.
+  */
+  test('no longer turns on a missing promise, because there is no gate left', () => {
+    start({});
+    assert.equal(propertyTakesBookings(hotel.db, hotel.propertyId), true, 'one press, nothing to tick');
+    assert.equal(hotel.book('ana').status, 'confirmed');
+  });
+
+  test('a published property that was never stopped is already selling', () => {
+    const fresh = hotelFixture();
+    assert.equal(propertyTakesBookings(fresh.db, fresh.propertyId), true);
+    assert.equal(fresh.book('cal').status, 'confirmed');
   });
 
   test('twice keeps the first date', () => {
@@ -146,12 +165,26 @@ describe('stopping', () => {
     assert.equal(openHolds(other.db, 'ana', later(3))[0]!.id, hold.id);
   });
 
-  test('happens by itself when the property is unpublished, so publishing again asks again', () => {
+  /*
+    Unpublishing still stops everything, holds included. What changed is the
+    far side: publishing again SELLS again, because publishing is the
+    decision now. The hold is still gone - it was let go when the listing
+    came down, and the room went back on sale for everybody.
+  */
+  test('happens by itself when the property is unpublished, and publishing again sells again', () => {
     const hold = holdStay(hotel.db, 'ana', hotel.stay(), later(1));
     unpublishProperty(hotel.db, hotel.operatorId, hotel.propertyId, later(2));
-    publishProperty(hotel.db, hotel.operatorId, hotel.propertyId, later(3));
     assert.equal(propertyTakesBookings(hotel.db, hotel.propertyId), false);
-    assert.throws(() => startPayment(hotel.db, 'ana', hold.id, 'promptpay', later(4)), closed);
+    assert.throws(() => startPayment(hotel.db, 'ana', hold.id, 'promptpay', later(3)), closed);
+
+    publishProperty(hotel.db, hotel.operatorId, hotel.propertyId, later(4));
+    assert.equal(propertyTakesBookings(hotel.db, hotel.propertyId), true);
+    assert.throws(
+      () => startPayment(hotel.db, 'ana', hold.id, 'promptpay', later(5)),
+      (error: unknown) => error instanceof InvalidBooking && error.code === 'HOLD_CLOSED',
+      'the old hold does not come back with the listing',
+    );
+    assert.equal(hotel.book('bo').status, 'confirmed', 'but the room is sellable again');
   });
 
   test('does not lose a booking that was already paid for', () => {

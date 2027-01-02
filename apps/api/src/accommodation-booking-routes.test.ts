@@ -13,6 +13,14 @@ import { after, before, describe, test } from 'node:test';
 delete process.env.CHIVAGO_OPEN_IDENTITY;
 process.env.CHIVAGO_DB = ':memory:';
 process.env.CHIVAGO_STAY_BOOKING = '1';
+/*
+  An online payment is settled by the provider's door, never by the traveller
+  who owes the money (accommodation-booking.ts, `settledByTraveller`). There
+  is no provider yet, so the team's own door stands in for one, and these
+  tests need its secret to walk the happy path at all. A local string: it
+  exists only inside this process.
+*/
+process.env.CHIVAGO_HOST_SECRET = 'test-host-secret-for-routes';
 
 const { app, db } = await import('./server-node.ts');
 const service = await import('./accommodation-service.ts');
@@ -96,12 +104,20 @@ const book = async (key: string, extra: Record<string, unknown> = {}) => {
     `/accommodation/holds/${hold.data.id}/payment`, { method: 'promptpay' }, key,
   ));
   assert.ok(payment.ok, payment.error);
-  const settled = await json(await post(
-    `/accommodation/payments/${payment.data.id}/settle`, { outcome: 'paid' }, key,
-  ));
+  const settled = await json(await asProvider(payment.data.id, 'paid'));
   assert.ok(settled.ok, settled.error);
   return settled.data;
 };
+
+/** The seam a payment provider's webhook will replace. See server.ts. */
+const asProvider = (paymentId: string, outcome: 'paid' | 'failed' = 'paid') => app.request(
+  `/internal/accommodation/payments/${paymentId}/settle`,
+  {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-host-secret': process.env.CHIVAGO_HOST_SECRET ?? '' },
+    body: JSON.stringify({ outcome }),
+  },
+);
 
 describe('quoting over the wire', () => {
   test('the price comes back priced from the rates', async () => {

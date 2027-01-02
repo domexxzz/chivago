@@ -739,6 +739,16 @@ const EXACT: Readonly<Record<string, Localised>> = {
     'ชำระเงินไม่สำเร็จ ยังไม่ได้จองห้อง ลองอีกครั้งหรือเลือกวิธีอื่น',
     '付款未成功，房间尚未预订。请重试或更换付款方式。',
   ),
+  /*
+    Seen when the app tries to confirm an online payment itself. It is not a
+    failure the guest caused and there is nothing for them to fix, so it says
+    who confirms it instead of asking them to try again.
+  */
+  PAYMENT_NOT_CONFIRMED_HERE: message(
+    'Payment is confirmed by the payment provider, not in the app. Nothing has been taken.',
+    'การชำระเงินต้องยืนยันจากผู้ให้บริการชำระเงิน ไม่ใช่ในแอพ ยังไม่มีการตัดเงิน',
+    '付款由支付服务商确认，而非在应用内确认。尚未扣款。',
+  ),
   PAYMENT_CLOSED: message(
     'This payment is closed. Please try again.',
     'รายการชำระเงินนี้ปิดแล้ว กรุณาลองอีกครั้ง',

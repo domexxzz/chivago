@@ -28,6 +28,7 @@ import { onPrimary } from './primary.ts';
 import { startSweepTimers } from './sweeps.ts';
 import { FFMPEG, transcoderAvailable } from './transcode.ts';
 import { app, scheduledSweeps, useDatabase } from './server.ts';
+import { bookingConfigProblems } from './accommodation-booking-policy.ts';
 
 // Before anything is served. The routes read this binding, not a copy.
 useDatabase(openDb());
@@ -140,6 +141,17 @@ function startNodeServer(): void {
     IMPORTING this file started six timers.
   */
   startSweepTimers(scheduledSweeps().map((s) => ({ ...s, run: onPrimary(() => void s.run()) })));
+
+  /*
+    Say at the door what the booking switches are set to.
+
+    Silence here is how a deployment ends up taking bookings it cannot honour
+    or settling payments nobody made: both settings are invisible until a
+    guest is already standing in the flow. Said before `serve`, unlike the
+    ffmpeg probe below, because this costs nothing to read and is the one
+    thing worth seeing at the top of an empty console.
+  */
+  for (const problem of bookingConfigProblems()) console.warn(`[chivago] BOOKING: ${problem}`);
 
   const port = Number(process.env.PORT ?? 8787);
   serve({ fetch: app.fetch, port }, (info) => {
