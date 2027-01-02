@@ -428,7 +428,9 @@ CREATE TABLE IF NOT EXISTS camera_incident_evidence (
 // 56: charter_requests.direction (which way the boat goes) and cancelled_by - a yes can be called off.
 // 57: wrong_attempts - wrong sign-ins and party codes, counted until their window is over.
 // 58: hosts.name and places.photo_credit take the app's present name.
-export const SCHEMA_VERSION = 59;
+// 59: proofs.reviewed_by_host and quest_progress.verified_by_host - which organisation decided.
+// 60: accommodation_properties.bookings_closed_at - a published property that stopped taking bookings.
+export const SCHEMA_VERSION = 60;
 
 /**
  * Open the API's database on Durable Object storage, building the schema and
