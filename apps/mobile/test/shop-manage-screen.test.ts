@@ -1,8 +1,9 @@
 import { strict as assert } from 'node:assert';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { createElement as h } from 'react';
+import { Dimensions, StyleSheet } from 'react-native';
 import { ShopManageScreen } from '../src/screens/ShopManageScreen.tsx';
-import { mountScreen, server, settle } from './interact.ts';
+import { mountScreen, server, settle, type Mounted } from './interact.ts';
 import { __setLocaleForTests } from '../src/i18n/locale.ts';
 import { control, resetControl } from './stubs/native.mjs';
 
@@ -268,6 +269,94 @@ describe('operator dashboard after registration', () => {
       assert.equal(ui.text().includes('พิมพ์ชนก'), false);
       // an empty shop and a broken request are different things, and must read differently
       assert.equal(ui.text().includes('ยังไม่มีรีวิวจากนักเดินทาง'), false);
+      ui.unmount();
+    } finally { net.restore(); }
+  });
+});
+
+/*
+  THE LIST OF AREAS, ON A PHONE. The name and the area sit side by side on a
+  wide screen and one above the other on a phone. Both used to be told to take
+  an equal share of the height, so the open list was cut to half of it and the
+  rest ran under the description box. The row underneath was Ko Sichang: a shop
+  on the island could not say where it was.
+*/
+describe('choosing where the business is', () => {
+  const before = Dimensions.get('window');
+  const onScreen = (width: number): void => Dimensions.set({ window: { ...before, width, height: 812 } });
+  afterEach(() => Dimensions.set({ window: before }));
+
+  const openForm = async (): Promise<Mounted> => {
+    const ui = await mountScreen(h(ShopManageScreen, {
+      initialBusinessType: 'restaurant', initialBusinessName: 'ร้านทดลอง', startNew: true,
+      onBack: () => {}, onOpenShop: () => {},
+    }));
+    await ui.press('พื้นที่ให้บริการ: เกาะสมุย');
+    return ui;
+  };
+
+  /** The two halves of the row that holds the name and the area. */
+  const halves = (ui: Mounted) => {
+    let node = ui.find('พื้นที่ให้บริการ: เกาะสมุย')!.parent;
+    while (node && StyleSheet.flatten(node.props.style)?.gap !== 12) node = node.parent;
+    assert.ok(node, 'the row with the name and the area');
+    const row = StyleSheet.flatten(node.props.style);
+    const children = [node.props.children].flat() as { props: { style?: unknown } }[];
+    return { direction: row.flexDirection, styles: children.map((child) => StyleSheet.flatten(child.props.style as never) ?? {}) };
+  };
+
+  it('ON A PHONE THE OPEN LIST KEEPS ITS OWN HEIGHT, so its last row can be pressed', async () => {
+    onScreen(375);
+    const net = server({ 'GET /shops': [] });
+    try {
+      const ui = await openForm();
+      const { direction, styles } = halves(ui);
+      assert.equal(direction, 'column');
+      assert.equal(styles.length, 2);
+      for (const style of styles) assert.equal((style as { flex?: number }).flex, undefined, 'a share of the height cuts the list');
+      ui.unmount();
+    } finally { net.restore(); }
+  });
+
+  it('a wide screen still shows the two side by side, in equal halves', async () => {
+    onScreen(1100);
+    const net = server({ 'GET /shops': [] });
+    try {
+      const ui = await openForm();
+      const { direction, styles } = halves(ui);
+      assert.equal(direction, 'row');
+      assert.deepEqual(styles.map((style) => (style as { flex?: number }).flex), [1, 1]);
+      ui.unmount();
+    } finally { net.restore(); }
+  });
+
+  /* The same fault on the hotel's page: the last tiles hung out of their card. */
+  it('THE HOTEL CARDS, STACKED, ARE AS TALL AS WHAT IS IN THEM', async () => {
+    for (const [width, shares] of [[375, [undefined, undefined, undefined, undefined]], [1100, [0.88, 1.12, 1.35, 0.65]]] as const) {
+      onScreen(width);
+      const net = server({ 'GET /shops': [] });
+      try {
+        const ui = await mountScreen(h(ShopManageScreen, {
+          initialBusinessType: 'accommodation', initialBusinessName: 'ที่พักทดลอง', onBack: () => {}, onOpenShop: () => {},
+        }));
+        const cards = ui.root.findAll((n) => typeof n.type !== 'string')
+          .flatMap((n) => [n.props.children].flat())
+          .map((child) => StyleSheet.flatten((child as { props?: { style?: never } } | null)?.props?.style))
+          .map((style) => style as { borderRadius?: number; padding?: number; flex?: number } | undefined)
+          .filter((style) => style?.borderRadius === 21 && style.padding === 18);
+        assert.deepEqual(cards.map((style) => style!.flex), shares, `at ${width} px`);
+        ui.unmount();
+      } finally { net.restore(); }
+    }
+  });
+
+  it('a shop on Ko Sichang can say so', async () => {
+    onScreen(375);
+    const net = server({ 'GET /shops': [] });
+    try {
+      const ui = await openForm();
+      await ui.pressText('เกาะสีชัง');
+      assert.ok(ui.find('พื้นที่ให้บริการ: เกาะสีชัง'));
       ui.unmount();
     } finally { net.restore(); }
   });
