@@ -103,13 +103,35 @@ describe('the stay desk once there is a property', () => {
     ui.unmount();
   });
 
-  test('a published property reads as bookable', async () => {
-    restore = server({
-      '/stay': desk({ property: { ...desk().property, status: 'published' } }),
-    }).restore;
+  const said = async (over: Record<string, unknown>, status = 'published'): Promise<string> => {
+    restore = server({ '/stay': desk({ property: { ...desk().property, status }, blockers: [], ...over }) }).restore;
     const ui = await mountScreen(h(StayDeskScreen, { onBack: noop, onOpenAccount: noop }));
-    assert.match(ui.text(), /จองได้แล้ว/);
+    const text = ui.text();
     ui.unmount();
+    return text;
+  };
+
+  test('a published property reads as bookable', async () => {
+    assert.match(await said({ takesBookings: true, bookingOpen: true }), /จองได้แล้ว/);
+  });
+
+  test('BUT NOT WHILE IN-APP BOOKING IS OFF, WHEN NOBODY CAN BOOK ANYWHERE', async () => {
+    const text = await said({ takesBookings: true, bookingOpen: false });
+    assert.match(text, /รอเปิดระบบจอง/);
+    assert.doesNotMatch(text, /จองได้แล้ว/);
+  });
+
+  test('nor after the property stopped taking bookings', async () => {
+    const text = await said({ takesBookings: false, bookingOpen: true });
+    assert.match(text, /หยุดรับจองอยู่/);
+    assert.doesNotMatch(text, /จองได้แล้ว/);
+  });
+
+  test('a finished draft is promised bookings only when booking is open', async () => {
+    assert.match(await said({ bookingOpen: true }, 'draft'), /กดเผยแพร่เพื่อเริ่มรับจอง/);
+    const text = await said({ bookingOpen: false }, 'draft');
+    assert.match(text, /ข้อมูลครบแล้ว/);
+    assert.doesNotMatch(text, /เพื่อเริ่มรับจอง/);
   });
 
   /*

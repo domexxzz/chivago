@@ -195,6 +195,23 @@ describe('the desk once there is a property', () => {
     }
   });
 
+  test('the desk is told both booking switches, so it never says "bookable" on one', () => {
+    const before = process.env.CHIVAGO_STAY_BOOKING;
+    process.env.CHIVAGO_STAY_BOOKING = '0';
+    try {
+      const draft = stayDesk(db, user, NOW);
+      assert.deepEqual([draft.takesBookings, draft.bookingOpen], [false, false]);
+
+      db.prepare("UPDATE accommodation_properties SET status = 'published' WHERE id = ?").run(draft.property!.id);
+      process.env.CHIVAGO_STAY_BOOKING = '1';
+      const live = stayDesk(db, user, NOW);
+      assert.deepEqual([live.takesBookings, live.bookingOpen], [true, true]);
+    } finally {
+      if (before === undefined) delete process.env.CHIVAGO_STAY_BOOKING;
+      else process.env.CHIVAGO_STAY_BOOKING = before;
+    }
+  });
+
   test('the blockers are codes, so the app can say them in the reader\'s language', () => {
     const view = stayDesk(db, user, NOW);
     for (const blocker of view.blockers) {

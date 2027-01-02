@@ -1002,7 +1002,7 @@ export function unpublishProperty(
     }
     db.prepare("UPDATE accommodation_properties SET status='draft',updated_at=? WHERE id=? AND operator_id=?")
       .run(now.toISOString(), propertyId, operatorId);
-    /* What it promised was about the rooms as they were. Published again, it is asked again. */
+    /* Nobody is left paying for a room on a listing that is gone. Publishing again opens it. */
     closeToBookings(db, propertyId, now);
   });
   return propertyOf(db, operatorId, propertyId);

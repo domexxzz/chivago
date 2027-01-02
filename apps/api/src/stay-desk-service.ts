@@ -48,6 +48,7 @@ import {
   reservationsOf, roomTypesOf,
   type AccommodationReservation, type PublishBlocker,
 } from './accommodation-service.ts';
+import { propertyTakesBookings, stayBookingIsOpen } from './accommodation-booking-policy.ts';
 import { roomSaleReadiness } from './accommodation-sale.ts';
 
 /** Refused for a reason the caller should hear, not a bug. */
@@ -146,6 +147,10 @@ export interface StayDeskView {
     id: string; nameTh: string; nameEn: string; propertyType: string;
     status: string; province: string;
   } | null;
+  /** The property's own switch: published, and not stopped. */
+  takesBookings: boolean;
+  /** ChivarGo's switch, for every property at once. A guest can book only when both are true. */
+  bookingOpen: boolean;
   rooms: StayRoomLine[];
   /** Codes, not sentences: the app owns the wording and the language. */
   blockers: PublishBlocker[];
@@ -172,7 +177,7 @@ export interface StayDeskView {
 }
 
 const EMPTY: Omit<StayDeskView, 'today' | 'suggestedName'> = {
-  property: null, rooms: [], blockers: [], blockerStep: BLOCKER_STEP,
+  property: null, takesBookings: false, bookingOpen: false, rooms: [], blockers: [], blockerStep: BLOCKER_STEP,
   counts: { confirmed: 0, inHouse: 0, occupancy: null, roomsOnSale: 0, roomsTotal: 0, waitingNights: 0 },
   stays: [],
 };
@@ -225,6 +230,8 @@ export function stayDesk(db: DB, userId: string, now = new Date()): StayDeskView
       id: property.id, nameTh: property.nameTh, nameEn: property.nameEn,
       propertyType: property.propertyType, status: property.status, province: property.province,
     },
+    takesBookings: propertyTakesBookings(db, property.id),
+    bookingOpen: stayBookingIsOpen(),
     rooms: lines,
     blockers: publishProblems(db, hostId, property.id),
     blockerStep: BLOCKER_STEP,
