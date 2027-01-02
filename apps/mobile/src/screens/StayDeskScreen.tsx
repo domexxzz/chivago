@@ -86,6 +86,8 @@ const copy = {
     zh: '预订、住客，以及还缺什么 — 一屏看全。',
   },
   published: { en: 'Open for booking', th: 'จองได้แล้ว', zh: '可预订' },
+  waits: { en: 'Published, waiting for in-app booking', th: 'เผยแพร่แล้ว รอเปิดระบบจอง', zh: '已发布，等待开放应用内预订' },
+  stopped: { en: 'Not taking bookings', th: 'หยุดรับจองอยู่', zh: '已停止接受预订' },
   draft: { en: 'Not bookable yet', th: 'ยังจองไม่ได้', zh: '尚不可预订' },
   confirmed: { en: 'Confirmed bookings', th: 'การจองยืนยันแล้ว', zh: '已确认预订' },
   inHouse: { en: 'Guests in house', th: 'กำลังเข้าพัก', zh: '在住' },
@@ -122,6 +124,11 @@ const copy = {
     en: 'Everything is filled in. Publish to start taking bookings.',
     th: 'ข้อมูลครบแล้ว กดเผยแพร่เพื่อเริ่มรับจอง',
     zh: '资料已齐全，发布后即可接受预订。',
+  },
+  allDoneWaits: {
+    en: 'Everything is filled in and ready to publish. Guests can book once in-app booking opens.',
+    th: 'ข้อมูลครบแล้ว เผยแพร่ได้เลย ผู้เข้าพักจะจองได้เมื่อระบบจองในแอปเปิด',
+    zh: '资料已齐全，可以发布。应用内预订开放后，客人即可预订。',
   },
   roomOnSale: { en: 'On sale', th: 'เปิดขายอยู่', zh: '在售' },
   roomNeedsRate: { en: 'No price set', th: 'ยังไม่ได้ตั้งราคา', zh: '未设价格' },
@@ -566,6 +573,12 @@ function Desk({ view, onGo, listing, listingLoaded, onPromote }: {
 }) {
   const property = view.property!;
   const live = property.status === 'published';
+  /*
+    Published is not yet bookable: a guest needs the property's switch AND
+    ChivarGo's. A hotel told "bookable" a day early tells its guests the same.
+  */
+  const bookable = live && view.takesBookings && view.bookingOpen;
+  const status = !live ? copy.draft : !view.takesBookings ? copy.stopped : bookable ? copy.published : copy.waits;
 
   return (
     <>
@@ -574,10 +587,10 @@ function Desk({ view, onGo, listing, listingLoaded, onPromote }: {
         {property.province ? <Label size={11} colour="#7B8FA3">{property.province}</Label> : null}
         <View style={{
           alignSelf: 'flex-start', marginTop: 4, paddingHorizontal: 11, paddingVertical: 6,
-          borderRadius: 999, backgroundColor: live ? '#DCF8E7' : '#FFF0C5',
+          borderRadius: 999, backgroundColor: bookable ? '#DCF8E7' : '#FFF0C5',
         }}>
-          <Label size={11} colour={live ? '#16824C' : '#8B6200'}>
-            {live ? t(copy.published) : t(copy.draft)}
+          <Label size={11} colour={bookable ? '#16824C' : '#8B6200'}>
+            {t(status)}
           </Label>
         </View>
         <Body size={13} colour="#7B8FA3">{t(copy.lead)}</Body>
@@ -616,7 +629,7 @@ function Desk({ view, onGo, listing, listingLoaded, onPromote }: {
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
               <CheckCircle2 size={18} color="#16824C" />
               <Body size={13} colour="#16824C" style={{ flex: 1 }}>
-                {live ? t(copy.published) : t(copy.allDone)}
+                {t(live ? status : view.bookingOpen ? copy.allDone : copy.allDoneWaits)}
               </Body>
             </View>
           )

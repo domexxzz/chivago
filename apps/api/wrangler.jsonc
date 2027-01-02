@@ -164,9 +164,9 @@
     "CHIVAGO_OPENING_TRIP": "0",
     "CHIVAGO_OPENING_GREEN": "0",
 
-    // BOOKING A ROOM IN THE APP IS OFF. "1" opens it, for every property that
-    // has published rooms and nights AND has pressed "take bookings" in its own
-    // console. Each booking is a person arriving at a real desk: docs/105.
+    // BOOKING A ROOM IN THE APP IS OFF. "1" opens it at once for EVERY published
+    // property that has not stopped taking bookings: publishing is what opens a
+    // property now, and nobody is asked again. Ask each of them first: docs/105.
     "CHIVAGO_STAY_BOOKING": "0",
 
     // MUSIC FROM EPIDEMIC SOUND IS OFF. "1" offers its music to film to, and

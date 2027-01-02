@@ -58,6 +58,10 @@ export interface StayReservation {
 export interface StayDeskView {
   /** Null on the first day: the screen offers to open a property instead. */
   property: StayProperty | null;
+  /** The property's own switch: published, and not stopped. */
+  takesBookings: boolean;
+  /** ChivarGo's switch, for every property at once. A guest can book only when both are true. */
+  bookingOpen: boolean;
   rooms: StayRoomLine[];
   blockers: StayBlocker[];
   blockerStep: Record<string, number>;
@@ -198,6 +202,8 @@ export interface StaySettingsView {
   published: boolean;
   /** Whether this property takes bookings made in the app. Not the same as published. */
   takesBookings: boolean;
+  /** Whether ChivarGo has opened in-app booking at all. Both must be true before a guest can book. */
+  bookingOpen: boolean;
   info: {
     name: string;
     description: string;

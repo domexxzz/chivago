@@ -345,6 +345,7 @@ describe('the settings section', () => {
     blockers: ['policies', 'rate_plan'],
     published: false,
     takesBookings: false,
+    bookingOpen: false,
     info: {
       name: 'บ้านสวนสีชัง', description: '', province: 'ชลบุรี',
       propertyType: 'resort', photoCount: 2,
@@ -417,6 +418,7 @@ describe('the switch that opens the rooms to app bookings', () => {
     blockers: [],
     published: true,
     takesBookings: false,
+    bookingOpen: true,
     info: {
       name: 'บ้านสวนสีชัง', description: '', province: 'ชลบุรี',
       propertyType: 'resort', photoCount: 2,
@@ -462,6 +464,35 @@ describe('the switch that opens the rooms to app bookings', () => {
     assert.match(text, /เปิดรับจอง/);
     assert.match(text, /หยุดรับจอง/, 'closing again is one press away');
     assert.doesNotMatch(text, /ยังกดจองไม่ได้/);
+    ui.unmount();
+  });
+
+  /*
+    The property's switch is one of two. While ChivarGo's own is off nobody can
+    book anywhere, and a hotel told "guests can book here now" will tell its
+    guests the same.
+  */
+  test('WHILE IN-APP BOOKING IS OFF, nobody is told that guests can book', async () => {
+    const ui = await openSection(/ตั้งค่าที่พัก/, {
+      '/stay/settings': { ...SHUT, takesBookings: true, bookingOpen: false },
+    });
+    const text = ui.text();
+
+    assert.match(text, /รอเปิดระบบจอง/);
+    assert.match(text, /ระบบจองในแอพยังไม่เปิด/);
+    assert.doesNotMatch(text, /จองห้องที่นี่ได้แล้ว/);
+    assert.match(text, /หยุดรับจอง/, 'their own switch still works');
+    ui.unmount();
+  });
+
+  test('and an unpublished property is not promised bookings straight away', async () => {
+    const ui = await openSection(/ตั้งค่าที่พัก/, {
+      '/stay/settings': { ...SHUT, published: false, blockers: ['policies'], bookingOpen: false },
+    });
+    const text = ui.text();
+
+    assert.match(text, /เผยแพร่ที่พักก่อน/);
+    assert.doesNotMatch(text, /เปิดให้จองทันที/);
     ui.unmount();
   });
 });

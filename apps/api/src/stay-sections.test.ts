@@ -384,6 +384,25 @@ describe('the property says for itself whether it takes bookings', () => {
     assert.equal(propertyTakesBookings(db, propertyId), false);
   });
 
+  test('the settings say whether ChivarGo has opened in-app booking at all', () => {
+    const { user, hostId, propertyId } = openedStay();
+    readyToPublish(hostId, propertyId);
+    publishProperty(db, hostId, propertyId, NOW);
+
+    for (const [flag, open] of [['0', false], ['1', true]] as const) {
+      const before = process.env.CHIVAGO_STAY_BOOKING;
+      process.env.CHIVAGO_STAY_BOOKING = flag;
+      try {
+        const view = staySettings(db, user, NOW);
+        assert.equal(view.takesBookings, true, 'their own switch does not move');
+        assert.equal(view.bookingOpen, open);
+      } finally {
+        if (before === undefined) delete process.env.CHIVAGO_STAY_BOOKING;
+        else process.env.CHIVAGO_STAY_BOOKING = before;
+      }
+    }
+  });
+
   test('somebody with no property of their own is told to open one first', () => {
     const user = account('u-no-stay', 'operator');
     assert.throws(() => setStayTakesBookings(db, user, { open: true, ...PROMISES }, NOW), StayDeskRefused);
