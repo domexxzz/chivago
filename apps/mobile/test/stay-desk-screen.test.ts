@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, test } from 'node:test';
 import { createElement as h } from 'react';
 
 import { StayDeskScreen } from '../src/screens/StayDeskScreen.tsx';
-import { mountScreen, server } from './interact.ts';
+import { mountScreen, server, settle } from './interact.ts';
 import { __setLocaleForTests } from '../src/i18n/locale.ts';
 
 const noop = () => {};
@@ -218,5 +218,143 @@ describe('the stay desk once there is a property', () => {
   test('with no bookings it says so rather than showing nothing', async () => {
     restore = server({ '/stay': desk({ stays: [] }) }).restore;
     assert.match((await mountScreen(h(StayDeskScreen, { onBack: noop, onOpenAccount: noop }))).text(), /ยังไม่มีการจอง/);
+  });
+});
+
+/*
+  THE BLOCKER LIST IS A SET OF DOORS, NOT A SET OF SENTENCES.
+
+  Naming the fault and hiding the remedy is the original complaint -
+  "ตั้งหมดแล้วก็ยังจองไม่ได้" - repeated one level up: the dashboard agreed that
+  the rooms had no price and then left the owner to guess which of ten
+  sections held the prices. Each line now goes where it is fixed.
+*/
+describe('getting from the blocker to the fix', () => {
+  const RATES = { plans: [], roomNames: {}, calendar: { total: { days: [] } }, today: '2026-12-18' };
+  const ROOMS = { rooms: [], today: '2026-12-18' };
+  const SETTINGS = {
+    info: { name: 'บ้านสวนสีชัง', province: 'ชลบุรี', photoCount: 0 },
+    published: false, takesBookings: false, blockers: ['policies'], policies: null,
+  };
+
+  const deskWith = (blockers: string[]) => server({
+    '/stay': desk({ blockers, blockerStep: {} }),
+    '/stay/rates': RATES,
+    '/stay/rooms': ROOMS,
+    '/stay/settings': SETTINGS,
+  });
+
+  /*
+    WHICH SECTION IS OPEN, read off the bar rather than off the page.
+
+    Asserting on the section's own heading looked right and proved nothing:
+    every section's title is also the word on its chip, and all ten chips are
+    on screen at all times now that the bar wraps. So a test that looked for
+    "ราคาและห้องว่าง" passed whether or not the press had gone anywhere. The
+    selected chip is the one thing that moves.
+  */
+  const openSectionName = (ui: { find: (l: RegExp) => { props: Record<string, unknown> } | undefined }) => {
+    for (const [name, label] of Object.entries({
+      desk: /^หน้าหลัก$/, frontdesk: /^แผนกต้อนรับ$/, board: /^สถานะห้อง$/, bookings: /^การจอง$/,
+      rooms: /^ห้องพัก$/, rates: /^ราคาและห้องว่าง$/, guests: /^ทะเบียนผู้เข้าพัก$/,
+      messages: /^ข้อความจากลูกค้า/, reports: /^รายงาน$/, settings: /^ตั้งค่าที่พัก$/,
+    })) {
+      const chip = ui.find(label);
+      const state = chip?.props.accessibilityState as { selected?: boolean } | undefined;
+      if (state?.selected) return name;
+    }
+    return 'none';
+  };
+
+  test('every blocker says it can be pressed, rather than only naming the fault', async () => {
+    restore = deskWith(['rate_plan', 'policies']).restore;
+    const ui = await mountScreen(h(StayDeskScreen, { onBack: noop, onOpenAccount: noop }));
+
+    assert.match(ui.text(), /กดเพื่อไปแก้/);
+    assert.ok(ui.find(/เพิ่มแพ็กเกจราคา.*กดเพื่อไปแก้/), 'the price line is a button');
+    assert.ok(ui.find(/กรอกนโยบายของที่พัก.*กดเพื่อไปแก้/), 'and so is the policy line');
+    ui.unmount();
+  });
+
+  test('A PRICE BLOCKER OPENS THE PRICES, not some other section', async () => {
+    restore = deskWith(['rate_plan']).restore;
+    const ui = await mountScreen(h(StayDeskScreen, { onBack: noop, onOpenAccount: noop }));
+
+    assert.equal(openSectionName(ui), 'desk', 'it starts on the dashboard');
+    await ui.press(/เพิ่มแพ็กเกจราคา.*กดเพื่อไปแก้/);
+    await settle();
+
+    assert.equal(openSectionName(ui), 'rates');
+    assert.doesNotMatch(ui.text(), /สิ่งที่ยังต้องทำ/, 'and the dashboard is behind it');
+    ui.unmount();
+  });
+
+  test('a room blocker opens the rooms', async () => {
+    restore = deskWith(['no_room_type']).restore;
+    const ui = await mountScreen(h(StayDeskScreen, { onBack: noop, onOpenAccount: noop }));
+
+    await ui.press(/เพิ่มห้องพักอย่างน้อย.*กดเพื่อไปแก้/);
+    await settle();
+
+    assert.equal(openSectionName(ui), 'rooms');
+    ui.unmount();
+  });
+
+  test('a policy blocker opens the settings, where policies really are editable', async () => {
+    restore = deskWith(['policies']).restore;
+    const ui = await mountScreen(h(StayDeskScreen, { onBack: noop, onOpenAccount: noop }));
+
+    await ui.press(/กรอกนโยบายของที่พัก.*กดเพื่อไปแก้/);
+    await settle();
+
+    assert.equal(openSectionName(ui), 'settings');
+    ui.unmount();
+  });
+
+  /*
+    description, location and property_photo are console-only today. Sending
+    them to settings is still right, because that page says so in those words
+    - which is more than the dashboard could tell them.
+  */
+  test('a console-only blocker still lands somewhere that explains itself', async () => {
+    restore = deskWith(['description']).restore;
+    const ui = await mountScreen(h(StayDeskScreen, { onBack: noop, onOpenAccount: noop }));
+
+    await ui.press(/เขียนคำอธิบายที่พัก.*กดเพื่อไปแก้/);
+    await settle();
+
+    assert.equal(openSectionName(ui), 'settings');
+    assert.match(ui.text(), /คอมพิวเตอร์/, 'and that page is the one that says where it is done');
+    ui.unmount();
+  });
+
+  test('with nothing blocking, there is nothing to press', async () => {
+    restore = deskWith([]).restore;
+    const ui = await mountScreen(h(StayDeskScreen, { onBack: noop, onOpenAccount: noop }));
+
+    assert.doesNotMatch(ui.text(), /กดเพื่อไปแก้/);
+    ui.unmount();
+  });
+});
+
+/*
+  THE SECTION BAR SHOWS ALL TEN SECTIONS AT ONCE.
+
+  It used to scroll sideways, which on a phone meant about three were visible
+  and the last - "ตั้งค่าที่พัก" - could only be found by dragging the row and
+  reading as it went past.
+*/
+describe('the section bar', () => {
+  test('every section is on screen, the last one included', async () => {
+    restore = server({ '/stay': desk({}) }).restore;
+    const ui = await mountScreen(h(StayDeskScreen, { onBack: noop, onOpenAccount: noop }));
+
+    for (const label of [
+      /^หน้าหลัก$/, /^แผนกต้อนรับ$/, /^สถานะห้อง$/, /^การจอง$/, /^ห้องพัก$/,
+      /^ราคาและห้องว่าง$/, /^ทะเบียนผู้เข้าพัก$/, /^ข้อความจากลูกค้า/, /^รายงาน$/, /^ตั้งค่าที่พัก$/,
+    ]) {
+      assert.ok(ui.find(label), `${label} is reachable without scrolling sideways`);
+    }
+    ui.unmount();
   });
 });

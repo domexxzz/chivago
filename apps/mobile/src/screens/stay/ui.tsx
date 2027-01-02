@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import {
   BedDouble, Building2, CalendarDays, LogIn, MessageSquare, Settings, Sparkles, TrendingUp, Users,
   Wallet,
@@ -67,31 +67,38 @@ const ITEMS: ReadonlyArray<{
   { key: 'settings', icon: Settings, label: copy.settings },
 ];
 
-/** The section bar. `waiting` puts the unanswered count on guest messages. */
+/**
+ * The section bar. `waiting` puts the unanswered count on guest messages.
+ *
+ * IT WRAPS NOW INSTEAD OF SCROLLING SIDEWAYS.
+ *
+ * Ten chips in a row that scrolls sideways means a phone shows about three of
+ * them. The other seven are not hidden behind a menu an owner could learn -
+ * they are simply off the edge, and the only way to find "ตั้งค่าที่พัก", which
+ * is last, is to drag the row and read as it goes past. Somebody standing at
+ * their own front desk with one hand free should not have to hunt.
+ *
+ * Wrapping costs nothing on a wide screen, where all ten still sit on one
+ * line exactly as before, and on a narrow one it spends two more rows of
+ * height to make every section visible at once. That trade is worth taking:
+ * the height is paid once at the top of the screen, while the hunt was paid
+ * every single time somebody wanted a section that was not the first three.
+ *
+ * The explicit height had to go with the ScrollView, since the row's height
+ * now depends on how many lines the chips take. `flexShrink: 0` stays, and is
+ * what keeps a tall wrapped bar from being squeezed by the page below it.
+ */
 export function StayNav({ section, waiting, onGo }: {
   section: StaySection;
   waiting: number;
   onGo: (next: StaySection) => void;
 }) {
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{
-        paddingHorizontal: gutter, gap: 8, paddingVertical: 10, alignItems: 'center',
-      }}
-      /*
-        flexGrow 0 AND AN EXPLICIT HEIGHT.
-
-        A horizontal ScrollView sitting between the header and the page body is
-        a flex child like any other, so without this it is handed whatever
-        height is left over and squashed - which on a wide window cut the chips
-        in half across the middle. The height is the chip (40) plus its padding
-        (10 above and below), stated rather than inferred so the row is the
-        same height whether it has six items or one.
-      */
+    <View
       style={{
-        flexGrow: 0, flexShrink: 0, height: 60,
+        flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
+        paddingHorizontal: gutter, gap: 8, paddingVertical: 10,
+        flexShrink: 0,
         backgroundColor: '#F2F8FD', borderBottomWidth: 1, borderBottomColor: '#DCEAF4',
       }}
     >
@@ -117,7 +124,7 @@ export function StayNav({ section, waiting, onGo }: {
           </Pressable>
         );
       })}
-    </ScrollView>
+    </View>
   );
 }
 

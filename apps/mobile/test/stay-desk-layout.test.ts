@@ -44,29 +44,36 @@ describe('the desk holds its shape on a wide screen', () => {
   });
 
   /*
-    The section bar is a flex child between the header and the body. Without a
-    height of its own it is handed the leftover space and squashed, which cut
-    the chips in half across the middle.
+    The section bar is a flex child between the header and the body. It used
+    to scroll sideways and so was given a stated height of 60, because a flex
+    child with no height of its own is handed the leftover space and squashed,
+    which cut the chips in half across the middle.
+
+    IT WRAPS NOW, so a stated height would be the wrong instrument: the bar is
+    one line on a wide screen and three on a phone, and 60 would clip the two
+    it cannot show. What still has to hold is the half that was ever doing the
+    work - that the bar is not squeezed by the page below it - and `flexShrink:
+    0` is what says that, whatever height the chips add up to.
   */
-  test('THE SECTION BAR HAS A HEIGHT OF ITS OWN AND WILL NOT BE SQUASHED', async () => {
+  test('THE SECTION BAR WRAPS AND IS NOT SQUASHED BY THE PAGE BELOW', async () => {
     restore = server({ '/stay': DESK, '/stay/calendar': { total: { days: [] } } }).restore;
     const ui = await mountScreen(h(StayDeskScreen, { onBack: noop, onOpenAccount: noop }));
 
     const chip = ui.find(/หน้าหลัก/);
     assert.ok(chip, 'the bar is on screen to begin with');
 
-    // Walk out of the chip until the scrolling band that holds it.
+    // Walk out of the chip until the band that lays the chips out.
     let node = chip.parent;
     let band: Record<string, unknown> | null = null;
     while (node && !band) {
       const style = node.props.style as Record<string, unknown> | undefined;
-      if (style && typeof style.height === 'number') band = style;
+      if (style && style.flexWrap === 'wrap' && style.flexDirection === 'row') band = style;
       node = node.parent;
     }
 
-    assert.ok(band, 'the bar sets its own height rather than taking what is left');
-    assert.equal(band.flexGrow, 0, 'and does not grow');
-    assert.equal(band.flexShrink, 0, 'and is not allowed to shrink into its own chips');
+    assert.ok(band, 'the chips wrap onto as many lines as they need');
+    assert.equal(band.flexShrink, 0, 'and the bar is not allowed to shrink into its own chips');
+    assert.equal(band.height, undefined, 'no stated height, which would clip the wrapped lines');
     ui.unmount();
   });
 });
