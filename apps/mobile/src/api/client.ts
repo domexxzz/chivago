@@ -22,7 +22,7 @@ import type {
   DeskMethod,
   StayBoardView, StayBookingsView, StayCalendarDay, StayDashboardView, StayDeskEntry, StayDeskView,
   StayFolio, StayFrontDeskView, StayGuestsView, StayMessage, StayMessagesView, StayProperty,
-  StayRatesView, StayReportView, StayRoomUnit, StayRoomsView, StaySettingsView, StayType,
+  StayRatesView, StayReportView, StayRoomUnit, StayRoomDraft, StayRoomsView, StaySettingsView, StayType,
 } from './stay.ts';
 import { adoptKey, forgetKey, loadDeviceKey, registrationRefused } from './account.ts';
 import { t } from '../i18n/locale.ts';
@@ -847,6 +847,22 @@ export const api = {
   stayCalendar: () => get<{ total: { days: StayCalendarDay[] } }>('/stay/calendar'),
   stayBookings: () => get<StayBookingsView>('/stay/bookings'),
   stayRooms: () => get<StayRoomsView>('/stay/rooms'),
+  /*
+    SETTING THE PLACE UP FROM THE PHONE.
+
+    Each answers with the WHOLE rooms view rather than the row that changed,
+    because the number on sale, the blockers and the photo counts are all
+    derived from the set: a caller that patched one row would leave those
+    showing the state before the edit. The screen reloads after a write
+    rather than reading this reply, so the reply is a convenience for other
+    callers and the screen's truth is always a fresh GET.
+  */
+  addStayRoomType: (body: StayRoomDraft) =>
+    post<StayRoomsView & { roomTypeId: string }>('/stay/rooms/add', body),
+  editStayRoomType: (body: StayRoomDraft & { roomTypeId: string }) =>
+    post<StayRoomsView>('/stay/rooms/edit', body),
+  removeStayRoomType: (body: { roomTypeId: string }) =>
+    post<StayRoomsView>('/stay/rooms/remove', body),
   stayRates: () => get<StayRatesView>('/stay/rates'),
   stayMessages: () => get<StayMessagesView>('/stay/messages'),
   answerStayMessage: (body: { inquiryId: string; answer: string; quoteTHB: number | null }) =>
