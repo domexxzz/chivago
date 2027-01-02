@@ -11,6 +11,8 @@
  * codes, translated at each end, keeps them honest.
  */
 
+import type { AccommodationProperty } from '@chivago/core';
+
 /** Why a property cannot be published yet. Matches PublishBlocker in the API. */
 export type StayBlocker =
   | 'description' | 'location' | 'property_photo' | 'no_room_type' | 'room_count'
@@ -261,10 +263,25 @@ export interface StaySettingsView {
   };
 }
 
+/*
+  THE SIX-STEP EDITOR.
+
+  The property as it can be edited, plus what still stands between it and
+  being published. The shape is the server's own AccommodationProperty, not
+  a trimmed copy: a form that edits a field has to be able to read it back,
+  and every trimmed version of this that has existed so far lost a field
+  the form then wiped on save.
+*/
+export interface StayProfileView {
+  property: AccommodationProperty;
+  blockers: StayBlocker[];
+  published: boolean;
+}
+
 /** The sidebar. `soon` is drawn but not reachable, as the console draws it. */
 export type StaySection =
   | 'desk' | 'frontdesk' | 'board' | 'bookings' | 'rooms' | 'rates' | 'guests' | 'messages'
-  | 'reports' | 'settings';
+  | 'reports' | 'settings' | 'editor';
 
 /* ============================================ running the hotel, day to day
 

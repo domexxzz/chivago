@@ -22,9 +22,12 @@ import type { DB } from './db.ts';
 import { stayPropertyOf } from './stay-operations.ts';
 import { stayRates, stayRooms, type StayRatesView, type StayRoomsView } from './stay-sections.ts';
 import {
-  addRatePlan, addRoomType, InvalidAccommodation, policiesOf, removeRatePlan,
-  removeRoomType, setRateAndAvailability, updateRoomTypeBasics,
+  addRatePlan, addRoomType, InvalidAccommodation, policiesOf, propertyOf,
+  publishProblems, publishProperty, removeRatePlan, removeRoomType,
+  setRateAndAvailability, updateFacilities, updateLocation, updatePropertyInfo,
+  updateRoomTypeBasics, type PublishBlocker,
 } from './accommodation-service.ts';
+import type { AccommodationProperty } from '@chivago/core';
 
 /** The id a caller named, or a refusal. Never a silent no-op. */
 function roomTypeId(input: Record<string, unknown>): string {
@@ -172,4 +175,72 @@ export function stayRemoveRatePlan(
   */
   const outcome = removeRatePlan(db, hostId, propertyId, id, now);
   return { outcome, ...stayRates(db, userId, now) };
+}
+
+/* --------------------------------------------------- the six-step editor
+
+   Steps four and five of the designed wizard - room types, and prices with
+   availability - are already whole pages of this console, built and walked
+   through. The wizard does NOT get its own copies of them: a second room
+   form would be a second place for the rules to drift, and the one that
+   drifted would be the one an operator was looking at. The screen shows the
+   existing sections in those two steps, and what follows here is only what
+   had no way in from the phone at all: the property's own details, where it
+   is, what it has, and the act of publishing.
+*/
+
+export interface StayProfileView {
+  property: AccommodationProperty;
+  /** What still stands between this property and being published. */
+  blockers: PublishBlocker[];
+  published: boolean;
+}
+
+export function stayProfile(db: DB, userId: string, now = new Date()): StayProfileView {
+  const { hostId, propertyId } = stayPropertyOf(db, userId, now);
+  const property = propertyOf(db, hostId, propertyId);
+  return {
+    property,
+    blockers: publishProblems(db, hostId, propertyId),
+    published: property.status === 'published',
+  };
+}
+
+export function staySaveInfo(
+  db: DB, userId: string, input: Record<string, unknown>, now = new Date(),
+): StayProfileView {
+  const { hostId, propertyId } = stayPropertyOf(db, userId, now);
+  updatePropertyInfo(db, hostId, propertyId, input, now);
+  return stayProfile(db, userId, now);
+}
+
+export function staySaveLocation(
+  db: DB, userId: string, input: Record<string, unknown>, now = new Date(),
+): StayProfileView {
+  const { hostId, propertyId } = stayPropertyOf(db, userId, now);
+  updateLocation(db, hostId, propertyId, input, now);
+  return stayProfile(db, userId, now);
+}
+
+export function staySaveFacilities(
+  db: DB, userId: string, input: Record<string, unknown>, now = new Date(),
+): StayProfileView {
+  const { hostId, propertyId } = stayPropertyOf(db, userId, now);
+  updateFacilities(db, hostId, propertyId, input, now);
+  return stayProfile(db, userId, now);
+}
+
+/*
+  PUBLISHING IS THE SERVER'S DECISION, not the button's.
+
+  The screen draws the checklist and greys the button out while anything is
+  missing, which is kindness, not a control: a greyed button is a picture.
+  `publishProperty` runs `publishProblems` again and refuses if anything is
+  outstanding, so a request that skipped the screen is refused on the same
+  rules. Nothing here re-checks what it already checks.
+*/
+export function stayPublish(db: DB, userId: string, now = new Date()): StayProfileView {
+  const { hostId, propertyId } = stayPropertyOf(db, userId, now);
+  publishProperty(db, hostId, propertyId, now);
+  return stayProfile(db, userId, now);
 }

@@ -42,7 +42,7 @@ export const PAGES: Record<StayPage, StaySection> = {
 };
 
 /** Reachable from the overview, but not from the bar. See the comment above. */
-export const ASIDE: StaySection[] = ['guests', 'board', 'messages', 'reports', 'settings'];
+export const ASIDE: StaySection[] = ['editor', 'guests', 'board', 'messages', 'reports', 'settings'];
 
 /** The page a section belongs to, so a link to a section still picks the right tab. */
 export const PAGE_OF: Record<StaySection, StayPage | null> = {
@@ -53,6 +53,7 @@ export const PAGE_OF: Record<StaySection, StayPage | null> = {
   frontdesk: 'guests',
   /* Null means "has a screen, has no tab": the screen opens it over the page. */
   guests: null,
+  editor: null,
   board: null,
   messages: null,
   reports: null,

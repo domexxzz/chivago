@@ -14,9 +14,12 @@ import { beforeEach, describe, test } from 'node:test';
 
 import { openTestDb, type DB } from './db-node.ts';
 import { openStay, stayHostFor, StayDeskRefused } from './stay-desk-service.ts';
-import { addRoomType, InvalidAccommodation, savePolicies } from './accommodation-service.ts';
+import {
+  addRoomType, addRoomTypePhoto, InvalidAccommodation, savePolicies,
+} from './accommodation-service.ts';
 import { stayRates, stayRooms } from './stay-sections.ts';
 import {
+  stayProfile, stayPublish, staySaveFacilities, staySaveInfo, staySaveLocation,
   stayAddRatePlan, stayAddRoomType, stayEditRoomType,
   stayRemoveRoomType, staySetRates,
 } from './stay-setup.ts';
@@ -330,5 +333,205 @@ describe('setup refusals are the kind the routes can render', () => {
       () => stayEditRoomType(db, me.user, { name: 'x', totalRooms: 1 }, NOW),
       (err: unknown) => err instanceof InvalidAccommodation,
     );
+  });
+});
+
+describe('the six-step editor', () => {
+  const INFO = {
+    nameTh: 'บ้านสวนสีชัง', nameEn: 'Baan Suan Sichang', propertyType: 'hotel',
+    descriptionTh: 'ที่พักริมทะเล', descriptionEn: 'A seafront stay',
+  };
+  const WHERE = {
+    province: 'ชลบุรี', district: 'เกาะสีชัง', addressLine: '1 หมู่ 1',
+    postalCode: '20120', lat: 13.1562, lng: 100.8072, phone: '0812345678',
+  };
+  const TIMES = { checkInFrom: '14:00', checkInUntil: '22:00', checkOutUntil: '12:00' };
+
+  test('the property details save, in both languages', () => {
+    const me = owner('u-w1', 'เดิม');
+    const view = staySaveInfo(db, me.user, INFO, NOW);
+
+    assert.equal(view.property.nameTh, 'บ้านสวนสีชัง');
+    assert.equal(view.property.nameEn, 'Baan Suan Sichang');
+    assert.equal(view.property.descriptionTh, 'ที่พักริมทะเล');
+  });
+
+  test('a name in only one language is refused', () => {
+    const me = owner('u-w2', 'เดิม');
+
+    assert.throws(
+      () => staySaveInfo(db, me.user, { ...INFO, nameEn: '' }, NOW),
+      (err: unknown) => err instanceof InvalidAccommodation,
+    );
+  });
+
+  test('where it is, and how to reach it, save together', () => {
+    const me = owner('u-w3', 'เดิม');
+    const view = staySaveLocation(db, me.user, WHERE, NOW);
+
+    assert.equal(view.property.province, 'ชลบุรี');
+    assert.equal(view.property.lat, 13.1562);
+    assert.equal(view.property.phone, '0812345678');
+  });
+
+  /*
+    A pin with only one half is worse than no pin: it puts the property on
+    the equator or the prime meridian without saying so.
+  */
+  test('HALF A MAP PIN IS REFUSED, rather than saved as a point in the sea', () => {
+    const me = owner('u-w4', 'เดิม');
+
+    assert.throws(
+      () => staySaveLocation(db, me.user, { ...WHERE, lng: undefined }, NOW),
+      (err: unknown) => err instanceof InvalidAccommodation,
+    );
+  });
+
+  test('amenities save, and the times with them', () => {
+    const me = owner('u-w5', 'เดิม');
+    const view = staySaveFacilities(
+      db, me.user, { ...TIMES, amenity_wifi: true, amenity_pool: true }, NOW,
+    );
+
+    assert.deepEqual([...view.property.amenities].sort(), ['pool', 'wifi']);
+    assert.equal(view.property.checkInFrom, '14:00');
+  });
+
+  /*
+    THE TRAP IN updateFacilities: it counts an amenity as wanted when the key
+    is merely PRESENT, so sending `amenity_pool: false` would turn the pool
+    ON. The screen must leave unticked keys out of the body entirely. This
+    test is written from the server's side, so it fails if that contract is
+    ever loosened.
+  */
+  test('AN AMENITY SENT AS false IS STILL SET - so the screen must omit it, not send false', () => {
+    const me = owner('u-w6', 'เดิม');
+    const view = staySaveFacilities(
+      db, me.user, { ...TIMES, amenity_wifi: false }, NOW,
+    );
+
+    assert.deepEqual(view.property.amenities, ['wifi'],
+      'presence is the signal; if this ever changes, the screen can send false safely');
+  });
+
+  test('unticking an amenity removes it', () => {
+    const me = owner('u-w7', 'เดิม');
+    staySaveFacilities(db, me.user, { ...TIMES, amenity_wifi: true, amenity_pool: true }, NOW);
+    const view = staySaveFacilities(db, me.user, { ...TIMES, amenity_wifi: true }, NOW);
+
+    assert.deepEqual(view.property.amenities, ['wifi']);
+  });
+
+  test('a check-in time that is not a clock is refused', () => {
+    const me = owner('u-w8', 'เดิม');
+
+    assert.throws(
+      () => staySaveFacilities(db, me.user, { ...TIMES, checkInFrom: 'บ่ายสอง' }, NOW),
+      (err: unknown) => err instanceof InvalidAccommodation,
+    );
+  });
+
+  /*
+    Each of the three writes goes to the property of whoever is asking. The
+    body has nowhere to name another one, and that is the point: there is no
+    field to tamper with.
+  */
+  /*
+    A FIRST VERSION OF THIS TEST HAD NO TEETH. It saved as one operator and
+    then checked the other's property was untouched - but it never put the
+    other's property id in the body, so a server that happily trusted one
+    would have passed. A test for tampering has to do the tampering. Each of
+    the three writes is tried here with somebody else's property id in the
+    body, which is the shape a real attempt would take.
+  */
+  test('ONE OPERATOR CANNOT EDIT ANOTHER OPERATOR\u2019S PROPERTY, even naming it outright', () => {
+    const mine = owner('u-w9', 'ของฉัน');
+    const theirs = owner('u-w10', 'ของเขา');
+    staySaveInfo(db, theirs.user, { ...INFO, nameTh: 'ของเขา', nameEn: 'Theirs' }, NOW);
+    staySaveLocation(db, theirs.user, { ...WHERE, province: 'ภูเก็ต' }, NOW);
+
+    const target = { propertyId: theirs.propertyId };
+    staySaveInfo(db, mine.user, { ...INFO, ...target, nameTh: 'ยึดมา', nameEn: 'Taken' }, NOW);
+    staySaveLocation(db, mine.user, { ...WHERE, ...target, province: 'ยึดมา' }, NOW);
+    staySaveFacilities(db, mine.user, { ...TIMES, ...target, amenity_pool: true }, NOW);
+
+    const victim = stayProfile(db, theirs.user, NOW).property;
+    assert.equal(victim.nameTh, 'ของเขา', 'their name is untouched');
+    assert.equal(victim.province, 'ภูเก็ต', 'their address is untouched');
+    assert.deepEqual(victim.amenities, [], 'and nothing was added to their property');
+
+    const attacker = stayProfile(db, mine.user, NOW).property;
+    assert.equal(attacker.nameTh, 'ยึดมา', 'the write landed on MY property instead');
+  });
+
+  test('and cannot publish another operator\u2019s property', () => {
+    const mine = owner('u-w9b', 'ของฉัน');
+    const theirs = owner('u-w10b', 'ของเขา');
+
+    assert.throws(
+      () => stayPublish(db, mine.user, NOW),
+      (err: unknown) => err instanceof InvalidAccommodation,
+      'my own is not ready, so this refuses',
+    );
+    assert.equal(stayProfile(db, theirs.user, NOW).published, false,
+      'and theirs was never a candidate: no request can name it');
+  });
+
+  test('the checklist says what is still missing, and publishing is refused while it does', () => {
+    const me = owner('u-w11', 'เดิม');
+    const before = stayProfile(db, me.user, NOW);
+
+    assert.ok(before.blockers.length > 0, 'a fresh property is not ready');
+    assert.equal(before.published, false);
+    assert.throws(
+      () => stayPublish(db, me.user, NOW),
+      (err: unknown) => err instanceof InvalidAccommodation,
+    );
+    assert.equal(stayProfile(db, me.user, NOW).published, false, 'and it stayed a draft');
+  });
+
+  /*
+    Walking the whole wizard and publishing at the end is the only test that
+    says the six steps ADD UP - that doing each one in turn actually clears
+    the checklist, rather than each passing on its own while the property
+    stays unpublishable.
+  */
+  test('DOING ALL SIX STEPS CLEARS THE CHECKLIST AND PUBLISHES', async () => {
+    const me = owner('u-w12', 'เดิม');
+    staySaveInfo(db, me.user, INFO, NOW);
+    staySaveLocation(db, me.user, WHERE, NOW);
+    staySaveFacilities(db, me.user, {
+      ...TIMES, amenity_wifi: true, photoUrl: 'https://example.com/a.jpg',
+    }, NOW);
+
+    const { roomTypeId } = stayAddRoomType(db, me.user, { ...ROOM }, NOW);
+    /*
+      The room photo is the one step the phone still cannot do, so the test
+      does it the way the web console does - through the real service, with
+      real bytes and a blob store held in memory. Faking a row here would
+      have let the walk "pass" over a step that does not work.
+    */
+    const objects = new Map<string, Uint8Array>();
+    await addRoomTypePhoto(
+      db, me.hostId, me.propertyId, roomTypeId,
+      Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]),
+      {
+        async put(key, bytes) { objects.set(key, new Uint8Array(bytes)); },
+        async get(key) { return objects.get(key) ?? null; },
+        async delete(key) { objects.delete(key); },
+      },
+    );
+    savePolicies(db, me.hostId, me.propertyId, POLICIES, NOW);
+    const { ratePlanId } = stayAddRatePlan(db, me.user, { roomTypeId, name: 'ราคาปกติ' }, NOW);
+    staySetRates(db, me.user, {
+      roomTypeId, ratePlanId, startDate: '2026-12-20', endDate: '2026-12-26',
+      roomsForSale: 2, priceTHB: 1200, minStay: 1,
+    }, NOW);
+
+    const ready = stayProfile(db, me.user, NOW);
+    assert.deepEqual(ready.blockers, [], 'nothing is left on the checklist');
+
+    const after = stayPublish(db, me.user, NOW);
+    assert.equal(after.published, true);
   });
 });

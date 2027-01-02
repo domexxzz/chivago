@@ -25,7 +25,8 @@ import {
   spelled out where it is rendered. A map rather than a chain of ternaries:
   there are nine of them now, and a chain that long hides a missing one.
 */
-const SECTIONS: Record<Exclude<StaySection, 'desk'>, () => React.ReactElement | null> = {
+/* The editor is left out on purpose: it is rendered below with a prop. */
+const SECTIONS: Record<Exclude<StaySection, 'desk' | 'editor'>, () => React.ReactElement | null> = {
   frontdesk: FrontDeskSection,
   board: BoardSection,
   bookings: BookingsSection,
@@ -36,6 +37,7 @@ const SECTIONS: Record<Exclude<StaySection, 'desk'>, () => React.ReactElement | 
   reports: ReportsSection,
   settings: SettingsSection,
 };
+import { StayWizard } from './stay/wizard.tsx';
 import { CLIPS_DOOR_CLEAR } from '../components/ClipsDoor.tsx';
 import { PromoteChecklist } from '../components/PromoteChecklist.tsx';
 import type { PromoteProfile } from '@chivago/core';
@@ -217,6 +219,7 @@ const BLOCKER_SECTION: Record<StayBlocker, StaySection> = {
 
 /** The ones that have a screen but no tab. See the comment where they are drawn. */
 const ASIDE_TEXT: Record<string, { en: string; th: string; zh: string }> = {
+  editor: { en: 'Edit property', th: 'แก้ไขข้อมูลที่พัก', zh: '编辑住宿信息' },
   guests: { en: 'Guest book', th: 'ทะเบียนผู้เข้าพัก', zh: '住客名册' },
   board: { en: 'Room board', th: 'สถานะห้อง', zh: '房态板' },
   messages: { en: 'Guest messages', th: 'ข้อความจากลูกค้า', zh: '住客消息' },
@@ -228,6 +231,7 @@ const asideLabel = (key: string, waiting: number): string =>
   `${t(ASIDE_TEXT[key]!)}${key === 'messages' && waiting > 0 ? ` · ${formatInteger(waiting)}` : ''}`;
 
 const ASIDE_ICON: Record<string, typeof BedDouble> = {
+  editor: Building2,
   guests: Users,
   board: Sparkles,
   messages: MessageSquare,
@@ -417,8 +421,12 @@ export function StayDeskScreen({ onBack, onOpenAccount, onPromote }: {
                   ? <Opener suggestedName={desk.data?.suggestedName ?? ''} onOpened={desk.reload} />
                   : (() => {
                     const showing = aside ?? PAGES[page];
+                    /* Not in SECTIONS: the wizard takes a way out to the policies page. */
+                    if (showing === 'editor') {
+                      return <StayWizard onOpenSettings={() => goSection('settings')} />;
+                    }
                     if (showing !== 'desk') {
-                      return React.createElement(SECTIONS[showing as Exclude<StaySection, 'desk'>]);
+                      return React.createElement(SECTIONS[showing as Exclude<StaySection, 'desk' | 'editor'>]);
                     }
                     return (
                       <Desk
