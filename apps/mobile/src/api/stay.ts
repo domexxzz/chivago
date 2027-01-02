@@ -198,6 +198,8 @@ export interface StaySettingsView {
   published: boolean;
   /** Whether this property takes bookings made in the app. Not the same as published. */
   takesBookings: boolean;
+  /** Whether ChivarGo has opened in-app booking at all. Both must be true before a guest can book. */
+  bookingOpen: boolean;
   info: {
     name: string;
     description: string;

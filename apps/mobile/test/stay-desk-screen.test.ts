@@ -234,7 +234,7 @@ describe('getting from the blocker to the fix', () => {
   const ROOMS = { rooms: [], today: '2026-12-18' };
   const SETTINGS = {
     info: { name: 'บ้านสวนสีชัง', province: 'ชลบุรี', photoCount: 0 },
-    published: false, takesBookings: false, blockers: ['policies'], policies: null,
+    published: false, takesBookings: false, bookingOpen: false, blockers: ['policies'], policies: null,
   };
 
   const deskWith = (blockers: string[]) => server({

@@ -41,7 +41,7 @@ import type { DB } from './db.ts';
 import { answerInquiry, inquiriesForOperator } from './inquiry-service.ts';
 import { StayDeskRefused, stayHostFor } from './stay-desk-service.ts';
 import { startTakingBookings, stopTakingBookings } from './accommodation-opening.ts';
-import { propertyTakesBookings } from './accommodation-booking-policy.ts';
+import { propertyTakesBookings, stayBookingIsOpen } from './accommodation-booking-policy.ts';
 
 /** The one property this operator owns, or a refusal naming what to do first. */
 function theProperty(db: DB, userId: string, now: Date): { hostId: string; propertyId: string } {
@@ -218,6 +218,8 @@ export interface StaySettingsView {
   published: boolean;
   /** Whether the property takes bookings made in the app. Not the same as published. */
   takesBookings: boolean;
+  /** Whether ChivarGo has opened in-app booking at all. Both must be true before a guest can book. */
+  bookingOpen: boolean;
   /* Everything the phone cannot edit, shown so the operator can check it. */
   info: { name: string; description: string; province: string; propertyType: string; photoCount: number };
 }
@@ -231,12 +233,13 @@ export function staySettings(db: DB, userId: string, now = new Date()): StaySett
     blockers: publishProblems(db, hostId, property.id),
     published: property.status === 'published',
     /*
-      Published and taking bookings are NOT the same thing, and the screen
-      has to be able to say so. A published property is visible and can be
-      asked a question; it takes a booking only once somebody at the desk
-      has said they will honour one.
+      Two switches, and the screen is told both. The first is the property's:
+      published, and not stopped. The second is ChivarGo's, for every property
+      at once. Sending only the first had the phone telling a hotel its guests
+      could book while nobody could book anywhere.
     */
     takesBookings: propertyTakesBookings(db, property.id),
+    bookingOpen: stayBookingIsOpen(),
     info: {
       name: property.nameTh || property.nameEn,
       description: property.descriptionTh || property.descriptionEn || '',

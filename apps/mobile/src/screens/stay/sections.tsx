@@ -97,6 +97,12 @@ const copy = {
   takeBookings: { en: 'Taking bookings', th: 'การรับจองในแอพ', zh: '接受预订' },
   bookingOpen: { en: 'Open', th: 'เปิดรับจอง', zh: '已开启' },
   bookingShut: { en: 'Not taking bookings', th: 'ยังไม่รับจอง', zh: '未开启' },
+  bookingWaits: { en: 'Waiting for in-app booking', th: 'รอเปิดระบบจอง', zh: '等待开放应用内预订' },
+  bookingWaitsNote: {
+    en: 'Your property is ready, but in-app booking is not open yet. Travellers see your rooms and can ask, but cannot book one.',
+    th: 'ที่พักของคุณพร้อมแล้ว แต่ระบบจองในแอพยังไม่เปิด ผู้เข้าพักเห็นห้องและสอบถามได้ แต่ยังกดจองไม่ได้',
+    zh: '您的住宿已准备好，但应用内预订尚未开放。旅客可以查看房间并咨询，但还不能预订。',
+  },
   bookingOpenNote: {
     en: 'Travellers can book a room here. Check new bookings every day.',
     th: 'ผู้เข้าพักจองห้องที่นี่ได้แล้ว อย่าลืมเปิดดูการจองใหม่ทุกวัน',
@@ -116,6 +122,11 @@ const copy = {
     en: 'Publish the property, and the rooms open for booking straight away.',
     th: 'เผยแพร่ที่พักก่อน แล้วห้องจะเปิดให้จองทันที',
     zh: '发布住宿后，房间即可立即接受预订。',
+  },
+  publishFirstWaits: {
+    en: 'Publish the property first. Guests can book once in-app booking opens.',
+    th: 'เผยแพร่ที่พักก่อน ผู้เข้าพักจะจองได้เมื่อระบบจองในแอพเปิด',
+    zh: '请先发布住宿。应用内预订开放后，客人即可预订。',
   },
   startBookings: { en: 'Start taking bookings', th: 'เปิดรับจอง', zh: '开始接受预订' },
   stopBookings: { en: 'Stop taking bookings', th: 'หยุดรับจอง', zh: '停止接受预订' },
@@ -614,17 +625,20 @@ export function SettingsSection() {
         say what is already true rather than to ask for a decision, and to
         keep the one press that stops the selling without taking the
         listing down.
+
+        ChivarGo's own switch comes first in the words: until it is on, no
+        guest can book anywhere, whatever this property has pressed.
       */}
       <Panel title={t(copy.takeBookings)}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Pill
-            text={view.takesBookings ? t(copy.bookingOpen) : t(copy.bookingShut)}
-            tone={view.takesBookings ? 'good' : 'mute'}
+            text={t(!view.takesBookings ? copy.bookingShut : view.bookingOpen ? copy.bookingOpen : copy.bookingWaits)}
+            tone={view.takesBookings && view.bookingOpen ? 'good' : 'mute'}
           />
         </View>
         {view.takesBookings ? (
           <>
-            <Note>{t(copy.bookingOpenNote)}</Note>
+            <Note>{t(view.bookingOpen ? copy.bookingOpenNote : copy.bookingWaitsNote)}</Note>
             <Button
               label={t(copy.stopBookings)}
               variant="secondary"
@@ -634,7 +648,7 @@ export function SettingsSection() {
           </>
         ) : (
           <>
-            <Note>{view.published ? t(copy.bookingStoppedNote) : t(copy.publishFirst)}</Note>
+            <Note>{t(view.published ? copy.bookingStoppedNote : view.bookingOpen ? copy.publishFirst : copy.publishFirstWaits)}</Note>
             {view.published ? (
               <Button
                 label={t(copy.startBookings)}
