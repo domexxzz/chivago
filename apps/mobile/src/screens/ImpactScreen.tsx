@@ -25,6 +25,7 @@ import { Button } from '../components/Button.tsx';
 import { OceanBackdrop, TravelHeroBackdrop } from '../components/Shell.tsx';
 import { ErrorState, LoadingState } from '../components/States.tsx';
 import { GentleSteps } from '../components/GentleSteps.tsx';
+import { IslandResultsLink } from '../components/IslandResultsLink.tsx';
 import { t } from '../i18n/locale.ts';
 import { RiseRows } from '../components/motion/RiseIn.tsx';
 import { formatInteger } from '../i18n/format.ts';
@@ -229,6 +230,9 @@ export function ImpactScreen({
           })}
         </View>
       ) : null}
+
+      {/* Outside the card: it opens whether or not the totals above loaded. */}
+      <IslandResultsLink />
 
       <View
         style={[

@@ -5209,6 +5209,18 @@ export function migrate(db: DB): string[] {
   }
   if (renamed > 0) applied.push(`app name (${renamed} rows)`);
 
+  /*
+    Which organisation decided, kept when it decides. A quest moves to another
+    host the day somebody accepts an invitation, so `quests.host_id` cannot
+    answer this later. On the proof for both answers; and on the progress of
+    everybody who was paid, since a group shares one proof and only one of
+    them owns it. Decisions made before this stay NULL: nobody wrote down who.
+  */
+  if (addColumn(db, 'proofs', 'reviewed_by_host', 'TEXT REFERENCES hosts(id)')) applied.push('proofs.reviewed_by_host');
+  if (addColumn(db, 'quest_progress', 'verified_by_host', 'TEXT REFERENCES hosts(id)')) {
+    applied.push('quest_progress.verified_by_host');
+  }
+
   return applied;
 }
 

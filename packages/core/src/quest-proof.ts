@@ -55,3 +55,21 @@ const WALKS: Readonly<Record<string, QuestWalk>> = {
 };
 
 export const questWalk = (code: string): QuestWalk | null => WALKS[code.toUpperCase()] ?? null;
+
+/**
+ * What a finished job leaves behind, in words somebody can picture.
+ *
+ * "Six jobs verified" says nothing to a shopkeeper; four cups and two walks do.
+ * `other` is an honest remainder: a meal, a story, a visit. A quest a host
+ * wrote lands there too, because its code says nothing about what was done.
+ */
+export type QuestDeed = 'cup' | 'walk' | 'cleanup' | 'other';
+
+const OURS = /^S[GC]-\d+$/;
+
+export const deedOf = (code: string): QuestDeed => {
+  const known = code.toUpperCase();
+  if (known === 'SG-12') return 'cup';
+  if (questWalk(known)) return 'walk';
+  return OURS.test(known) && weighsRubbish({ code: known }) ? 'cleanup' : 'other';
+};

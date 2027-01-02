@@ -15,64 +15,12 @@ import {
   htmlLang, LOCALE_NAMES, LOCALES, t, type ConsoleStringKey, type Locale,
 } from './i18n.ts';
 import { CHIVAGO_FRONTEND_LOGO } from './brand.ts';
+import { esc, html, raw, Raw } from './escape.ts';
+import { doorShell, staffShell } from './shell.ts';
+import { SHELL_CSS } from './shell-css.ts';
+import { currentViewer, type Viewer } from './viewer.ts';
 
-/**
- * Escape text for HTML.
- *
- * Everything interpolated into a page goes through this. Quest names, review
- * notes and user ids all originate outside the console, and a review note is
- * literally free text typed by a person - exactly the shape of an injection.
- */
-export function esc(value: unknown): string {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-/**
- * A string that is already safe HTML.
- *
- * This type is the whole escaping boundary. `html` returns one, so a nested
- * template composes instead of being escaped into visible tag soup - which is
- * exactly what happened the first time the photo gallery rendered. Anything
- * that is NOT a Raw is treated as untrusted text, so the default is safe and
- * the unsafe path has to be spelled out.
- */
-export class Raw {
-  readonly value: string;
-  constructor(value: string) {
-    this.value = value;
-  }
-  toString(): string {
-    return this.value;
-  }
-}
-
-/**
- * Mark a string as already-safe HTML.
- * Only ever call this on markup this codebase produced. Never on input.
- */
-export const raw = (value: string): Raw => new Raw(value);
-
-/** Render one interpolated value. Raw passes through; arrays recurse. */
-function renderValue(v: unknown): string {
-  if (v instanceof Raw) return v.value;
-  if (Array.isArray(v)) return v.map(renderValue).join('');
-  if (v === null || v === undefined || v === false) return '';
-  return esc(v);
-}
-
-/** Tagged template that escapes every interpolation by default. */
-export function html(strings: TemplateStringsArray, ...values: unknown[]): Raw {
-  let out = strings[0] ?? '';
-  for (let i = 0; i < values.length; i += 1) {
-    out += renderValue(values[i]) + (strings[i + 1] ?? '');
-  }
-  return new Raw(out);
-}
+export { esc, html, raw, Raw };
 
 interface LayoutOptions {
   title: string;
@@ -97,7 +45,9 @@ interface LayoutOptions {
       and a moderator goes and looks before travellers can pay it.
     */
     | 'boatChecks'
-    | 'admin' | 'debris';
+    | 'admin' | 'debris'
+    /* Pages with a line in the menu (menu.ts) and no tab of their own before. */
+    | 'menu' | 'practice' | 'sample' | 'sos' | 'adventure' | 'guides' | 'shopReviews' | 'adventureCms' | 'seasonCms';
   pendingCount?: number;
   /** Shows the Reviews tab. Moderators only - see place-review-service.ts. */
   canModerate?: boolean;
@@ -123,18 +73,43 @@ interface LayoutOptions {
    * slot shows who the page is about rather than "Sign in".
    */
   publicPage?: boolean;
+  /** Before there is a session: sign-in, an invitation, an application (shell.ts). */
+  door?: 'narrow' | 'wide';
+}
+
+/**
+ * The member of staff this page is for, if it is for one: whoever the gate in
+ * `routes.ts` let in, or, for a page drawn outside a request, what its caller
+ * said. Hidden, not merely disabled: a line a host can see but not open
+ * invites them to ask why, and the answer is a boundary they cannot cross.
+ */
+function staffViewer(options: LayoutOptions): Viewer | null {
+  if (options.publicPage || options.door || options.marketplaceOnly) return null;
+  const viewer = currentViewer();
+  if (viewer) return viewer.marketplaceOnly ? null : viewer;
+  if (!options.signedIn) return null;
+  return {
+    hostName: options.hostName ?? '', reviewer: options.reviewer ?? null, marketplaceOnly: false,
+    canModerate: options.canModerate ?? false, canAdmin: options.canAdmin ?? false,
+    debrisDesk: options.debrisDesk ?? false, area: null,
+  };
 }
 
 export function layout(options: LayoutOptions, body: Raw | string): string {
   const { title, locale, hostName, reviewer, signedIn, activeNav, pendingCount } = options;
-  // Hidden, not merely disabled: a tab a host can see but not open invites
-  // them to ask why, and the answer is a permission boundary they cannot
-  // cross. Better it simply is not theirs.
-  const canModerate = options.canModerate ?? false;
-  const canAdmin = options.canAdmin ?? false;
   const marketplaceOnly = options.marketplaceOnly ?? false;
   const tr = (key: ConsoleStringKey) => t(key, locale);
   const returnTo = options.path ?? '/console';
+  const content = body instanceof Raw ? body : raw(esc(body));
+  const staff = staffViewer(options);
+  // A message to somebody with no session ("that page is not here") is met at the door too.
+  const isStranger = !staff && !options.signedIn && !options.publicPage && !marketplaceOnly && !currentViewer();
+  const door = options.door ?? (isStranger ? 'narrow' : undefined);
+  const frame = staff
+    ? staffShell({ viewer: staff, locale, active: activeNav ?? '', waiting: pendingCount ?? 0, returnTo }, content)
+    : door
+      ? doorShell({ locale, returnTo, withLanguages: !options.publicPage, wide: door === 'wide' }, content)
+      : null;
   return `<!doctype html>
 <html lang="${htmlLang(locale)}">
 <head>
@@ -277,9 +252,11 @@ export function layout(options: LayoutOptions, body: Raw | string): string {
     button { min-height:44px; }
   }
   #pending-badge:empty, #stay-badge:empty { display:none; }
+  ${frame ? SHELL_CSS : ''}
 </style>
 </head>
-<body>
+${frame ? `<body class="${staff ? 'desk' : 'door-page'}">
+${frame.value}` : `<body>
 <header class="bar">
   <div class="brand-lockup">
     <span class="brand-mark"><img src="${CHIVAGO_FRONTEND_LOGO.replaceAll('+', '%2B')}" alt="ChivarGo"></span>
@@ -299,35 +276,6 @@ export function layout(options: LayoutOptions, body: Raw | string): string {
              <a href="/console/listings" class="${activeNav === 'listings' ? 'on' : ''}">${locale === 'en' ? 'Tours & activities' : locale === 'zh' ? '旅游团与活动' : 'ทัวร์และกิจกรรม'}</a>
              <a href="/console/logout">${tr('signOut')}</a>
            </nav>`
-        : signedIn
-        ? `<nav class="nav">
-             <a href="/console" class="${activeNav === 'queue' ? 'on' : ''}">${tr('queue')}<span id="pending-badge">${
-               pendingCount ? ` · ${pendingCount}` : ''
-             }</span></a>
-             <a href="/console/history" class="${activeNav === 'history' ? 'on' : ''}">${tr('history')}</a>
-             ${canModerate ? `<a href="/console/reviews" class="${activeNav === 'moderation' ? 'on' : ''}">${tr('moderation')}</a>` : ''}
-             ${canModerate ? `<a href="/console/guides" class="${activeNav === 'guides' ? 'on' : ''}">${locale === 'en' ? 'Guide approvals' : 'อนุมัติไกด์'}</a>` : ''}
-             ${canModerate ? `<a href="/console/boat-checks" class="${activeNav === 'boatChecks' ? 'on' : ''}">${locale === 'en' ? 'Boat checks' : locale === 'zh' ? '船只核实' : 'ตรวจเรือ'}</a>` : ''}
-             ${canModerate ? `<a href="/console/review" class="${activeNav === 'reviewDeclared' ? 'on' : ''}">${tr('reviewDeclared')}</a>` : ''}
-             ${canModerate ? `<a href="/console/organisations" class="${activeNav === 'organisations' ? 'on' : ''}">${tr('organisations')}</a>` : ''}
-             ${canModerate ? `<a href="/console/applications" class="${activeNav === 'applications' ? 'on' : ''}">${tr('applications')}</a>` : ''}
-             ${canModerate ? `<a href="/console/scrap-buyers" class="${activeNav === 'scrapBuyers' ? 'on' : ''}">${locale === 'en' ? 'Scrap buyers' : locale === 'zh' ? '废品收购' : 'ผู้รับซื้อของเก่า'}</a>` : ''}
-             ${canAdmin ? `<a href="/console/admin" class="${activeNav === 'admin' ? 'on' : ''}">ADMIN</a>` : ''}
-             ${canModerate || options.debrisDesk ? `<a href="/console/debris" class="${activeNav === 'debris' ? 'on' : ''}">${locale === 'en' ? 'Debris' : locale === 'zh' ? '垃圾报告' : 'รายงานขยะ'}</a>` : ''}
-             <a href="/console/quest-desk" class="${activeNav === 'questDesk' ? 'on' : ''}">${tr('questDesk')}</a>
-             ${canModerate ? `<a href="/console/quest-coupons" class="${activeNav === 'questCoupons' ? 'on' : ''}">${locale === 'en' ? 'Quest coupons' : locale === 'zh' ? '任务优惠券' : 'คูปองภารกิจ'}</a>` : ''}
-             <a href="/console/quests" class="${activeNav === 'quests' ? 'on' : ''}">${tr('quests')}</a>
-             <a href="/console/sponsor" class="${activeNav === 'sponsor' ? 'on' : ''}">${tr('sponsor')}</a>
-             <a href="/console/esg" class="${activeNav === 'esg' ? 'on' : ''}">${tr('esg')}</a>
-             <a href="/console/coastal" class="${activeNav === 'coastal' ? 'on' : ''}">${locale === 'en' ? 'Shoreline' : 'ชายฝั่ง'}</a>
-             <a href="/console/statement" class="${activeNav === 'statement' ? 'on' : ''}">${tr('statement')}</a>
-             <a href="/console/stories" class="${activeNav === 'stories' ? 'on' : ''}">${tr('stories')}</a>
-             <a href="/console/inquiries" class="${activeNav === 'inquiries' ? 'on' : ''}">${tr('inquiries')}</a>
-             <a href="/console/accommodations" class="${activeNav === 'accommodations' ? 'on' : ''}">${locale === 'en' ? 'Accommodation' : locale === 'zh' ? '住宿' : 'ที่พัก'}<span id="stay-badge"></span></a>
-             <a href="/console/listings" class="${activeNav === 'listings' ? 'on' : ''}">${locale === 'en' ? 'Tours & activities' : locale === 'zh' ? '旅游团与活动' : 'ทัวร์และกิจกรรม'}</a>
-             <a href="/console/sos" style="border-color:var(--color-accent);color:var(--color-accent-700)">SOS</a>
-             <a href="/console/logout">${tr('signOut')}</a>
-           </nav>`
         : ''
     }
     ${options.publicPage ? '' : `<div class="lang">
@@ -341,8 +289,8 @@ export function layout(options: LayoutOptions, body: Raw | string): string {
   </div>
 </header>
 ${reviewer ? `<p class="muted">${esc(tr('signedInAs'))} ${esc(reviewer)}</p>` : ''}
-${body instanceof Raw ? body.value : esc(body)}
-${signedIn ? `<script>
+${content.value}`}
+${signedIn || staff ? `<script>
 (function(){
   // Doubled backslashes: this is a template string, which would otherwise eat
   // them and ship /^(d+) / - a regex that matches nothing, so every poll put
@@ -356,8 +304,10 @@ ${signedIn ? `<script>
   // guest who cancels a booking nobody has seen yet: one line before and after.
   var newestStay = '';
   function mark(id, n){
-    var badge = document.getElementById(id);
-    if (badge) badge.textContent = n ? ' · ' + n : '';
+    ['', '-side', '-line'].forEach(function(where){
+      var badge = document.getElementById(id + where);
+      if (badge) badge.textContent = n ? (badge.className === 'count' ? '' : ' · ') + n : '';
+    });
   }
   function show(pending, stays){
     var n = pending + stays;

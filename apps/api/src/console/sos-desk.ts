@@ -283,7 +283,7 @@ export function sosDeskPage(
   return layout(
     {
       title: 'SOS desk', locale, hostName, reviewer, signedIn: true,
-      path: '/console/sos', canModerate,
+      activeNav: 'sos', path: '/console/sos', canModerate,
     },
     body,
   );

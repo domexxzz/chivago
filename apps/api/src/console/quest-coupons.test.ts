@@ -93,8 +93,40 @@ describe('tying a quest to a shop’s reward', () => {
     assert.equal((await app.request('/quest-coupons')).status, 303);
   });
 
+  test('says, before the tie is saved, that the reward stops being sold for points', async () => {
+    const team = await signIn(KEY.team);
+    assert.match(await page(team), /can no longer be bought with Trip Points, even after you stop/);
+    assert.match(await page(team, 'th'), /แลกด้วยแต้มทริปไม่ได้อีก แม้หยุดแจกแล้ว/);
+  });
+
   test('says so when no shop has a reward up', async () => {
     db.prepare('UPDATE offers SET available = 0').run();
     assert.match(await page(await signIn(KEY.team), 'th'), /ยังไม่มีร้านไหนเปิดของรางวัล/);
+  });
+});
+
+describe('the monthly file, shop by shop', () => {
+  test('a moderator gets it, a plain host does not', async () => {
+    const at = '2027-01-09T03:00:00.000Z';
+    db.prepare("INSERT INTO users(id,display_name,created_at) VALUES('u_ana','Ana',?)").run(at);
+    db.prepare("INSERT INTO quest_progress(user_id,quest_id,stage,joined_at,fence_enforced) VALUES('u_ana',?,'complete',?,1)").run(questId, at);
+    db.prepare("INSERT INTO proofs(id,user_id,quest_id,photos,submitted_at,reviewed_at,approved) VALUES('p1','u_ana',?,'[]',?,?,1)").run(questId, at, at);
+    db.prepare(`INSERT INTO vouchers(id,offer_id,user_id,merchant,code,cost_points,issued_at,expires_at,redeemed_at,status,source_kind,source_ref)
+      VALUES('v1','r1','u_ana','Bird','CG-1',0,?,?,?,'redeemed','quest',?)`).run(at, '2027-03-01T00:00:00.000Z', at, `quest:${questId}`);
+    const get = (token: string) => app.request('/quest-coupons/monthly.csv', { headers: { cookie: cookie(token) } });
+    const res = await get(await signIn(KEY.team));
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('cache-control') ?? '', /no-store/);
+    const text = await res.text();
+    assert.match(text, /2027-01,Bird's <Cafe>,1,1/);
+    assert.doesNotMatch(text, /Ana|CG-1/);
+    assert.equal((await get(await signIn(KEY.host))).status, 404);
+  });
+
+  test('the page links to the file and to the page anybody can open', async () => {
+    const shown = await page(await signIn(KEY.team));
+    assert.match(shown, /href="\/console\/quest-coupons\/monthly\.csv"/);
+    assert.match(shown, /href="\/results\/en"/);
+    assert.match(await page(await signIn(KEY.team), 'th'), /href="\/results\/th"/);
   });
 });

@@ -521,6 +521,23 @@ describe('a party on one proof', () => {
     assert.equal(movements(ANN).filter((e) => e.kind === 'quest_reward').length, 1);
   });
 
+  test('an arrival made by riding a proof says whether the location was checked, and one already made keeps its own', () => {
+    const fenceOf = (id: string) =>
+      (db.prepare('SELECT fence_enforced AS f FROM quest_progress WHERE user_id = ? AND quest_id = ?').get(id, QUEST) as { f: number | null }).f;
+    const CAT = 'u4';
+    addUser(ANN, 'Ann'); addUser(BOB, 'Bob'); addUser(CAT, 'Cat');
+    party(USER, ANN, BOB, CAT);
+    const at = afterDwell();
+    for (const id of [ANN, BOB, CAT]) fixAt(id, SITE.lat, SITE.lng, new Date(at.getTime() - 5 * 60_000));
+    for (const id of [USER, BOB]) { joinQuest(db, id, QUEST); arriveAtQuest(db, id, QUEST, SITE); }
+    joinQuest(db, CAT, QUEST);
+    db.prepare('UPDATE quest_progress SET fence_enforced = 0 WHERE user_id = ?').run(BOB);
+    submitProof(db, USER, QUEST, { photos: PHOTO, weightKg: null }, at);
+    assert.equal(fenceOf(ANN), 1, 'a last position inside the fence is what let Ann ride');
+    assert.equal(fenceOf(CAT), 1, 'joined before, but arrives by riding');
+    assert.equal(fenceOf(BOB), 0, 'arrived before, when nobody checked');
+  });
+
   test('a member whose last fix is too old is not present, however close it was', () => {
     addUser(ANN, 'Ann');
     party(USER, ANN);

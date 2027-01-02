@@ -147,12 +147,16 @@ describe('the machine verification path must name its host', () => {
       `INSERT INTO proof_assists (proof_id,status,result_json,created_at) VALUES ('p-machine','done',?,?)`,
     ).run(JSON.stringify({ work: 'shown', weight: null, concerns: [], suggestedReason: null, photos: [], summary: { en: 'x', th: 'ก' } }), now);
     const raw = await post('/internal/verify', {
-      userId: 'u-machine', questId: 'q-a', proofId: 'p-machine', approved: true, hostId: 'h-a',
+      userId: 'u-machine', questId: 'q-a', proofId: 'p-machine', approved: true, hostId: 'h-a', reviewedByHost: 'h-a',
     }, { 'x-host-secret': 'test-host-secret-at-least-32-characters' });
     assert.equal(raw.status, 200);
-    const p = db.prepare("SELECT approved, assist_at_decision FROM proofs WHERE id='p-machine'").get() as Record<string, unknown>;
+    const p = db.prepare("SELECT approved, assist_at_decision, reviewed_by_host FROM proofs WHERE id='p-machine'").get() as Record<string, unknown>;
     assert.equal(p.approved, 1);
     assert.equal(p.assist_at_decision, null);
+    // Nor does it credit the organisation named: only our own secret was shown.
+    assert.equal(p.reviewed_by_host, null);
+    const told = db.prepare("SELECT stage, verified_by_host FROM quest_progress WHERE user_id='u-machine'").get() as Record<string, unknown>;
+    assert.deepEqual({ ...told }, { stage: 'complete', verified_by_host: null });
   });
 
   test('an unknown rejection reason is a 400, not a stored key nobody can render', async () => {

@@ -40,6 +40,7 @@ export * from './smart-route.ts';
 export * from './wellness.ts';
 export * from './gentle.ts';
 export * from './seed.ts';
+export * from './verifier-role.ts';
 export * from './place-words.ts';
 export * from './shore-pins.ts';
 export * from './quest-proof.ts';

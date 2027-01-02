@@ -176,7 +176,7 @@ import {
 import { AREAS, DEFAULT_AREA, areaByKey, inArea, isAreaKey, isHostQuestArea, piersIn, type AreaKey, type TravelLocation } from '@chivago/core';
 import { openArea, pinsBehindSeed, refreshPhotos, refreshPins, refreshText } from './area-opening.ts';
 import { TEN_PULL_SIZE } from '@chivago/core';
-import { isLang } from '@chivago/core';
+import { isLang, islandYear } from '@chivago/core';
 import { DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, UNNAMED, cleanDisplayName } from '@chivago/core';
 import { statementMissingPage, verifyPage } from './console/statement.ts';
 import { usesOf } from './statement-use-service.ts';
@@ -223,6 +223,7 @@ import {
   GUIDE_AREA, GUIDE_DEFAULT_LANG, GUIDE_LANGS, guideIndexPage, guideIndexPath,
   guideSitemap, inGuide, isGuideLang, placePage, type GuidePlace,
 } from './guide-pages.ts';
+import { mountIslandResults } from './island-results-routes.ts';
 import { bootstrapKohSichangAdventure } from './adventure-bootstrap.ts';
 import { adventureOverviewFor } from './adventure-service.ts';
 import {
@@ -1089,6 +1090,10 @@ app.get('/guide/:lang/:id', (c) => {
   return c.html(placePage(guideOrigin(c), lang, place), 200, GUIDE_HEADERS);
 });
 
+// What was done on the island: `/results`. Read through a function, because
+// the database is assigned after this line runs.
+mountIslandResults(app, () => db);
+
 /**
  * AN AREA'S ADDRESS FOR A READER, rather than for the app.
  *
@@ -1296,6 +1301,8 @@ const PUBLIC_PREFIXES = [
     robots.txt itself used to answer 401 for want of being on a list.
   */
   '/guide',
+  // The island's results, for the same strangers: offices, shops, sponsors.
+  '/results',
   /*
     A summon receipt is checkable BY A STRANGER or it is not checkable at all
     (docs/68). The route said "public, deliberately" in a comment above it and
@@ -4041,7 +4048,9 @@ app.post('/internal/verify', async (c) => {
   if (proof.user_id !== body.userId || proof.quest_id !== body.questId) {
     return fail(c, 'PROOF_MISMATCH', 'Proof does not belong to that traveller and quest.', 403);
   }
-  const result = resolveVerification(db, { ...body, reviewedBy: body.hostId });
+  // The secret is the operator's, so it shows who was named and not that they
+  // decided: the phone credits no organisation. Set after the body on purpose.
+  const result = resolveVerification(db, { ...body, reviewedBy: body.hostId, reviewedByHost: null });
   flushNotifications();
   return ok(c, result);
 });
@@ -5255,9 +5264,15 @@ app.get('/impact/trees', (c) => {
  * The design's bar percentages (83%, 67%, 74%, 50%, 40%) are placeholders. The
  * client computes actual/target from this payload, so correcting a target is a
  * database update, not an app release.
+ *
+ * The app never sends a year, so the default is what everybody sees: the
+ * island's year, not the server's. Anything that is not a year gone by is
+ * answered with this one, and the answer says which year it is.
  */
 app.get('/impact/community', (c) => {
-  const year = num(c.req.query('year'), new Date().getFullYear());
+  const thisYear = islandYear(new Date());
+  const asked = num(c.req.query('year'), thisYear);
+  const year = Number.isInteger(asked) && asked > 0 && asked <= thisYear ? asked : thisYear;
   return ok(c, { year, metrics: getCommunityImpact(db, year) });
 });
 

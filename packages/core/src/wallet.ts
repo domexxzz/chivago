@@ -54,6 +54,19 @@ export const islandDateKey = (d: Date): string =>
     day: '2-digit',
   }).format(d);
 
+/** The year on the island's calendar. A server on UTC is seven hours behind it. */
+export const islandYear = (d: Date): number => Number(islandDateKey(d).slice(0, 4));
+
+/**
+ * The instant an island year begins, in the form rows are stamped with.
+ *
+ * Asia/Bangkok is UTC+7 all year, so this is 17:00 UTC on 31 December. Comparing
+ * against `2027-01-01T00:00Z` instead would file the first seven hours of every
+ * new year under the old one.
+ */
+export const islandYearStart = (year: number): string =>
+  new Date(Date.UTC(year, 0, 1) - 7 * 3_600_000).toISOString();
+
 /** Calendar day number in the island timezone, for day-difference arithmetic. */
 function islandDayNumber(d: Date): number {
   const [y, m, day] = islandDateKey(d).split('-').map(Number);

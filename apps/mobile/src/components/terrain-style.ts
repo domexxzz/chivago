@@ -1314,6 +1314,39 @@ export const islandExaggeration = (box: Box): number => {
  */
 export const MAX_PITCH = 75;
 
+/**
+ * How far the camera may be moved, and from where it starts.
+ *
+ * TWO MAPS LIVE IN ONE COMPONENT. One is a view of a place, for somebody
+ * deciding where to go: tilted to 72, turned 18 off north, and drifting
+ * slowly until touched. The other is a map somebody is putting a pin on -
+ * an operator marking their own shop - and every one of those three is a
+ * reason their pin lands somewhere they did not mean:
+ *
+ *   tilted, the ground under the cursor is not the ground the click lands
+ *   on by any amount a person can judge;
+ *   turned, north is not up and the street they know does not run the way
+ *   they know it;
+ *   drifting, what they were aiming at moves while they aim.
+ *
+ * So a map taking a pin is a PLAN: flat, north-up, still. The tilt and
+ * rotate gestures go with it - not merely unused, because a pinch that
+ * tilts the map by accident puts all three back.
+ *
+ * `interactive` is the separate question of whether it may be moved at all;
+ * a still thumbnail is not a plan, and a plan is not a thumbnail.
+ */
+export function cameraLimits(
+  { interactive, plan }: { interactive: boolean; plan: boolean },
+): { maxPitch: number; bearing: number; dragRotate: boolean; touchPitch: boolean } {
+  return {
+    maxPitch: plan ? 0 : MAX_PITCH,
+    bearing: plan ? 0 : HERO.bearing,
+    dragRotate: interactive && !plan,
+    touchPitch: interactive && !plan,
+  };
+}
+
 export const DRIFT = {
   degrees: 16,
   ms: 45_000,

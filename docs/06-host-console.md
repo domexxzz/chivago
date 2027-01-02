@@ -37,13 +37,44 @@ The reviewer types their **name** alongside the key. That name is written to
 every decision, so an award can be attributed to a person later, not just to an
 organisation.
 
+`/console` without a session goes to `/console/login`, where the access key is
+the first thing asked for and the username form is one press away. The page
+somebody had opened is carried along (`?next=`) and opened once they are in.
+An operator's own pages (`/console/inquiries`, `/accommodations`, `/listings`)
+go to the app's sign-in instead, because that is where its account is.
+
+---
+
+## The shell
+
+Everything round a page for staff is drawn by `console/shell.ts`, in the app's
+look: a menu at the side on a desk, and the app's tab bar on a phone with the
+whole menu one press away at `/console/menu`. An operator keeps the shorter bar
+in `console/html.ts`.
+
+- **The menu** is one list, `console/menu.ts`: what is in it, in which group,
+  for whom, and what each line is for. Who is looking is decided once a
+  request (`console/viewer.ts`), so a page cannot show its own version of it.
+  `menu.test.ts` walks every line as each kind of account.
+- **The sample**, `/console/sample`, is this console with work in it: made-up
+  jobs, decisions and coupons, drawn by the real pages' own functions. An empty
+  queue offers it. Its rows live in `console/sample-data.ts` and nowhere else;
+  nothing there reads or writes the database, every page carries a band that
+  stays on the screen, and every shop and person in it is called a sample.
+- **The pictures** are small copies of the app's, in `public/console-art`.
+  Change one there and run `node scripts/build-console-art.mjs`.
+- **The names** of the lines are on printed sheets reviewers hold. Change a
+  hint freely; change a name and the paper is wrong.
+
 ---
 
 ## What a reviewer sees
 
-**Queue** — pending submissions, oldest first. Newest-first would quietly starve
-the oldest item forever, and the design promises review within 24 hours.
-Counters show pending, past-SLA, and how long the oldest has waited.
+**Queue** — the first page. Pending submissions, oldest first, each with its
+picture. Newest-first would quietly starve the oldest item forever, and the
+design promises review within 24 hours. It says how many wait, how many are
+past that, and how long the oldest has waited. The team also sees which of its
+other desks have somebody in them (`console/waiting.ts`).
 
 **Detail** — the photos, the volunteer, the weight, and three automatic checks.
 
@@ -277,7 +308,7 @@ hotel that also sponsors an NGO's cleanup has the ESG page for that. See
 
 **ครั้งแรก: เปิดสิทธิ์ให้คนเขียน** (ผู้ดูแลระบบ ทำครั้งเดียว)
 
-1. เข้า `/console/admin` แล้วเลื่อนไปหัวข้อ "ใครลงกิจกรรมได้"
+1. เข้า `/console/admin` แล้วแตะหัวข้อ "ใครลงกิจกรรมได้"
 2. เลือกพื้นที่ให้หน่วยงาน เช่น ทีมบนเกาะเลือก "เกาะสีชัง" แล้วกดบันทึก
 
 บัญชีร้านค้า (`operator`) กับผู้ดูแลระบบไม่อยู่ในรายการ ร้านขายของ ไม่ได้จัดกิจกรรม และผู้ดูแลระบบ

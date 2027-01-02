@@ -83,8 +83,8 @@ async function signInConsole(address, username, password) {
 }
 
 /** The cells of every row of every table on a page, as a person reads them. */
-const tableRows = (html) => [...html.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(([, row]) =>
-  [...row.matchAll(/<td>([\s\S]*?)<\/td>/g)].map(([, cell]) => cell.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()));
+const tableRows = (html) => [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g)].map(([, row]) =>
+  [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map(([, cell]) => cell.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()));
 
 /** The proof is in the queue, and its page shows the photograph that was sent. Answers with the form's token. */
 async function seeProof(reviewer, proofId) {

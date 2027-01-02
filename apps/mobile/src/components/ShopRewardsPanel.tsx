@@ -25,14 +25,18 @@ import { CodeScanner } from './CodeScanner.tsx';
 
 const blue = '#0077B6';
 const ink = '#123B64';
-const input = { borderWidth: 1, borderColor: '#CDE3EA', borderRadius: 12, backgroundColor: '#F7FBFC', padding: 11, fontSize: 15, color: ink } as const;
+const input = { minWidth: 0, borderWidth: 1, borderColor: '#CDE3EA', borderRadius: 12, backgroundColor: '#F7FBFC', padding: 11, fontSize: 15, color: ink } as const;
 
 /** The published bounds, repeated here only as hints - the server refuses outside them. */
 const MIN_POINTS = 50;
 const MAX_POINTS = 5000;
 
-type Draft = { id?: string; name: string; costPoints: string; valueTHB: string; available: boolean };
-const emptyDraft = (): Draft => ({ name: '', costPoints: '', valueTHB: '', available: true });
+type Draft = { id?: string; name: string; costPoints: string; valueTHB: string; available: boolean; questOnly: boolean };
+const emptyDraft = (): Draft => ({ name: '', costPoints: '', valueTHB: '', available: true, questOnly: false });
+const draftOf = (r: ShopReward): Draft => ({
+  id: r.id, name: r.name, costPoints: String(r.costPoints), valueTHB: r.valueTHB === null ? '' : String(r.valueTHB),
+  available: r.available, questOnly: r.questOnly,
+});
 
 const statusText = (v: CounterVoucher): { text: string; ok: boolean } => {
   if (v.status === 'active') return { ok: true, text: t({ en: 'Valid · not used yet', th: 'ใช้ได้ · ยังไม่ถูกใช้', zh: '有效 · 尚未使用' }) };
@@ -66,9 +70,7 @@ export function ShopRewardsPanel({ shopId }: { shopId: string }) {
     rewards.reload();
   };
 
-  const toggle = (r: ShopReward) => void saveDraft({
-    id: r.id, name: r.name, costPoints: String(r.costPoints), valueTHB: r.valueTHB === null ? '' : String(r.valueTHB), available: !r.available,
-  });
+  const toggle = (r: ShopReward) => void saveDraft({ ...draftOf(r), available: !r.available });
 
   /*
     `given` exists because of the camera.
@@ -225,12 +227,14 @@ export function ShopRewardsPanel({ shopId }: { shopId: string }) {
             <View style={{ flex: 1 }}>
               <Text style={{ color: ink, fontWeight: '700' }}>{r.name}</Text>
               <Text style={{ color: '#4B6478', fontSize: 13 }}>
-                {t({ en: `${r.costPoints} Trip Points`, th: `${r.costPoints} แต้มทริป`, zh: `${r.costPoints} 旅行积分` })}
+                {r.questOnly
+                  ? t({ en: 'For people who did a quest, not sold for points', th: 'เฉพาะคนทำภารกิจ แลกแต้มไม่ได้', zh: '仅供完成任务的人，不能用积分兑换' })
+                  : t({ en: `${r.costPoints} Trip Points`, th: `${r.costPoints} แต้มทริป`, zh: `${r.costPoints} 旅行积分` })}
                 {r.valueTHB !== null ? ` · ฿${r.valueTHB}` : ''}
                 {r.available ? '' : ` · ${t({ en: 'Hidden', th: 'ซ่อนอยู่', zh: '已隐藏' })}`}
               </Text>
             </View>
-            <Pressable onPress={() => setDraft({ id: r.id, name: r.name, costPoints: String(r.costPoints), valueTHB: r.valueTHB === null ? '' : String(r.valueTHB), available: r.available })} accessibilityRole="button">
+            <Pressable onPress={() => setDraft(draftOf(r))} accessibilityRole="button">
               <Text style={{ color: blue }}>{t({ en: 'Edit', th: 'แก้ไข', zh: '编辑' })}</Text>
             </Pressable>
             <Pressable onPress={() => toggle(r)} disabled={busy} accessibilityRole="switch" accessibilityState={{ checked: r.available }}>
@@ -242,8 +246,11 @@ export function ShopRewardsPanel({ shopId }: { shopId: string }) {
           <View style={{ backgroundColor: '#fff', borderRadius: 14, padding: 12, gap: 8, borderWidth: 1, borderColor: '#9CD3E4' }}>
             <TextInput value={draft.name} onChangeText={(v) => setDraft({ ...draft, name: v })} placeholder={t({ en: 'Reward name, e.g. Iced coffee', th: 'ชื่อของรางวัล เช่น กาแฟเย็น 1 แก้ว', zh: '奖励名称，例如：冰咖啡一杯' })} style={input} />
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <TextInput value={draft.costPoints} onChangeText={(v) => setDraft({ ...draft, costPoints: v.replace(/[^0-9]/g, '') })} keyboardType="number-pad"
-                placeholder={t({ en: `Trip Points (${MIN_POINTS}-${MAX_POINTS})`, th: `แต้มทริป (${MIN_POINTS}-${MAX_POINTS})`, zh: `旅行积分（${MIN_POINTS}-${MAX_POINTS}）` })} style={[input, { flex: 1 }]} />
+              {/* No price box on a reward points cannot buy: it would look like a thing to set. */}
+              {draft.questOnly ? null : (
+                <TextInput value={draft.costPoints} onChangeText={(v) => setDraft({ ...draft, costPoints: v.replace(/[^0-9]/g, '') })} keyboardType="number-pad"
+                  placeholder={t({ en: `Trip Points (${MIN_POINTS}-${MAX_POINTS})`, th: `แต้มทริป (${MIN_POINTS}-${MAX_POINTS})`, zh: `旅行积分（${MIN_POINTS}-${MAX_POINTS}）` })} style={[input, { flex: 1 }]} />
+              )}
               <TextInput value={draft.valueTHB} onChangeText={(v) => setDraft({ ...draft, valueTHB: v.replace(/[^0-9]/g, '') })} keyboardType="number-pad"
                 placeholder={t({ en: 'Worth ฿ (optional)', th: 'มูลค่า บาท (ไม่บังคับ)', zh: '价值 ฿（选填）' })} style={[input, { flex: 1 }]} />
             </View>

@@ -28,6 +28,7 @@ import { type Lang, localise } from './localise.ts';
 // One rule for where Thai and Chinese need a space, written beside the turn
 // instructions it was first needed for.
 import { gapAfter } from './navigation.ts';
+import type { VerifierRole } from './verifier-role.ts';
 
 const t = (en: string, th: string, zh: string): Localised => ({ en, th, zh });
 
@@ -892,6 +893,14 @@ export const strings = {
     // wherever a person stands behind something. ตรวจสอบ is inspection, and
     // it belongs to the safety labels, which is where it now stays.
     verified: t('Verified', 'ยืนยันแล้ว', '已验证'),
+    /** Who did the checking: a role, never somebody's name. See verifier-role.ts. */
+    verifiedBy: {
+      team: t('Checked by the ChivarGo team', 'ตรวจโดยทีม ChivarGo', '由 ChivarGo 团队审核'),
+      municipality: t('Checked by the municipality', 'ตรวจโดยเทศบาล', '由市政府审核'),
+      community: t('Checked by the local community', 'ตรวจโดยชุมชนในพื้นที่', '由当地社区审核'),
+      ngo: t('Checked by a non-profit organisation', 'ตรวจโดยองค์กรไม่แสวงกำไร', '由非营利组织审核'),
+      hotel: t('Checked by a local hotel', 'ตรวจโดยโรงแรมในพื้นที่', '由当地酒店审核'),
+    } satisfies Record<VerifierRole, Localised>,
     /**
      * The weight is the one on the proof the host approved, or nothing. A
      * number the app does not hold is not printed: this panel used to say
@@ -1306,6 +1315,8 @@ export const strings = {
       'ชั่วโมงที่เจ้าภาพรับรองแล้วจะถูกรวมในรายงานผลกระทบ ESG ที่ผู้สนับสนุนนำไปใช้ได้',
       '经主办方核实的时长会计入赞助方可提交的 ESG 成效报告。',
     ),
+    /** Opens the island's own page, outside the app. It is written in Thai and English only. */
+    islandResults: t('What was done on Koh Sichang', 'ดูผลของเกาะสีชัง รายเดือน', '查看锡昌岛每月成果（英文）'),
     exportCard: t('Export my impact card', 'ส่งออกการ์ดผลลัพธ์', '导出我的成效卡'),
     exported: t('Impact card exported', 'ส่งออกการ์ดแล้ว', '成效卡已导出'),
     stats: {

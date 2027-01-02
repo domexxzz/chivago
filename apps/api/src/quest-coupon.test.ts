@@ -15,8 +15,9 @@ import {
   QuestCouponRefused, offerableRewards, questCouponReport, questCouponsFor, setQuestCoupon, shopQuestCoupons,
   stopQuestCoupon,
 } from './quest-coupon-service.ts';
+import { getOffer, listOffers } from './repo.ts';
 import { issueQuestCoupon, questVoucherOf, vouchersOf } from './reward-voucher-service.ts';
-import { redeemShopVoucher } from './shop-reward-service.ts';
+import { listShopRewards, redeemShopVoucher, saveShopReward } from './shop-reward-service.ts';
 
 let db: DB;
 const NOW = new Date('2027-02-10T03:00:00.000Z');
@@ -50,6 +51,55 @@ beforeEach(() => {
   offer.run('partner-spa', 'Spa', 1, 900, null);
   db.prepare(`INSERT INTO organisations(id,name_en,name_th,kind,created_at) VALUES('org1','A sponsor','ผู้สนับสนุน','company',?)`)
     .run(NOW.toISOString());
+});
+
+/*
+  The shop says "ten at most". The same reward used to stay on sale for Trip
+  Points as well, where nothing counts, so ten was never the most.
+*/
+describe('the number a shop agreed to is the whole number', () => {
+  const onSale = () => listOffers(db).filter((o) => o.shopId === 'shop1').map((o) => o.id);
+  const buyable = (id = OFFER) => getOffer(db, id)!.available;
+  const shownToVisitors = () => listShopRewards(db, 'ana', 'shop1').map((r) => r.id).sort();
+  const ownersView = () => listShopRewards(db, 'owner', 'shop1').find((r) => r.id === OFFER)!;
+
+  test('a reward given by a quest is not for sale for points, in the market or on the shop\'s page', () => {
+    assert.ok(buyable());
+    assert.equal(ownersView().questOnly, false);
+    set();
+    assert.equal(buyable(), false);
+    assert.deepEqual(onSale(), ['shop-reward-unpriced']);
+    assert.deepEqual(shownToVisitors(), ['shop-reward-unpriced']);
+    assert.equal(issueQuestCoupon(db, 'ana', QUEST, NOW)?.offerId, OFFER, 'the quest still gives it');
+  });
+
+  test('its owner still has it, told apart from the ones that points buy', () => {
+    set();
+    assert.equal(ownersView().questOnly, true);
+    assert.equal(ownersView().available, true, 'not hidden: hiding is how the shop stops it');
+    const saved = saveShopReward(db, 'owner', 'shop1', { name: 'ชาเย็น 1 แก้ว', costPoints: 100, valueTHB: 45 }, OFFER);
+    assert.equal(saved.questOnly, true, 'a new name does not put it back on sale');
+    assert.equal(buyable(), false);
+  });
+
+  test('stopping it does not quietly put it on sale', () => {
+    set();
+    stopQuestCoupon(db, QUEST, 'Nok', NOW);
+    assert.equal(buyable(), false);
+  });
+
+  test('nor does the quest moving to another reward, once one was given', () => {
+    set();
+    issueQuestCoupon(db, 'ana', QUEST, NOW);
+    set({ offerId: 'shop-reward-unpriced' });
+    assert.equal(buyable(), false);
+    assert.equal(buyable('shop-reward-unpriced'), false);
+  });
+
+  test('a partner\'s offer, which no shop here agreed a number for, is left as it was', () => {
+    db.prepare("INSERT INTO quest_coupon_rewards(quest_id, offer_id) VALUES(?, 'partner-spa')").run(QUEST);
+    assert.ok(buyable('partner-spa'));
+  });
 });
 
 describe('what the team may set', () => {
