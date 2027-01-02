@@ -22,6 +22,7 @@ import type {
   DeskMethod,
   StayBoardView, StayBookingsView, StayCalendarDay, StayDashboardView, StayDeskEntry, StayDeskView,
   StayFolio, StayFrontDeskView, StayGuestsView, StayMessage, StayMessagesView, StayProperty,
+  StayRateEdit,
   StayRatesView, StayReportView, StayRoomUnit, StayRoomDraft, StayRoomsView, StaySettingsView, StayType,
 } from './stay.ts';
 import { adoptKey, forgetKey, loadDeviceKey, registrationRefused } from './account.ts';
@@ -864,6 +865,13 @@ export const api = {
   removeStayRoomType: (body: { roomTypeId: string }) =>
     post<StayRoomsView>('/stay/rooms/remove', body),
   stayRates: () => get<StayRatesView>('/stay/rates'),
+  addStayRatePlan: (body: { roomTypeId: string; name: string }) =>
+    post<StayRatesView & { ratePlanId: string }>('/stay/rates/plan', body),
+  /* Answers with how many nights it wrote, so the screen can say what it did. */
+  setStayRates: (body: StayRateEdit) =>
+    post<StayRatesView & { nights: number }>('/stay/rates/set', body),
+  removeStayRatePlan: (body: { ratePlanId: string }) =>
+    post<StayRatesView & { outcome: 'deleted' | 'retired' }>('/stay/rates/plan/remove', body),
   stayMessages: () => get<StayMessagesView>('/stay/messages'),
   answerStayMessage: (body: { inquiryId: string; answer: string; quoteTHB: number | null }) =>
     post<StayMessage>('/stay/messages', body),

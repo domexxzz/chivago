@@ -20,28 +20,34 @@
  */
 import type { DB } from './db.ts';
 import { stayPropertyOf } from './stay-operations.ts';
-import { stayRooms, type StayRoomsView } from './stay-sections.ts';
-import { addRoomType, removeRoomType, updateRoomTypeBasics } from './accommodation-service.ts';
+import { stayRates, stayRooms, type StayRatesView, type StayRoomsView } from './stay-sections.ts';
+import {
+  addRatePlan, addRoomType, InvalidAccommodation, policiesOf, removeRatePlan,
+  removeRoomType, setRateAndAvailability, updateRoomTypeBasics,
+} from './accommodation-service.ts';
 
 /** The id a caller named, or a refusal. Never a silent no-op. */
 function roomTypeId(input: Record<string, unknown>): string {
   const id = typeof input.roomTypeId === 'string' ? input.roomTypeId.trim() : '';
-  if (!id) throw new InvalidStaySetup('Choose which room type to change.');
+  if (!id) throw new InvalidAccommodation('Choose which room type to change.');
   return id;
 }
 
-/**
- * A refusal shaped like the other stay refusals, so `stayFailure` turns it
- * into the same JSON and the app's error strings already cover it.
- */
-export class InvalidStaySetup extends Error {
-  readonly status = 400;
-  readonly code = 'INVALID_STAY';
-  constructor(message: string) {
-    super(message);
-    this.name = 'InvalidStaySetup';
-  }
-}
+/*
+  REFUSALS ARE THE CONSOLE'S OWN, not a second kind.
+
+  This module first had a class of its own, with a `code` and a `status` that
+  looked right. They did nothing: `stayFailure` in server.ts recognises
+  `StayDeskRefused` and `InvalidAccommodation` and sends everything else
+  through the generic handler, so a perfectly good refusal - "write your
+  policies first" - reached the owner as "the system is down, try again".
+  Caught by pressing the button, not by a test; the unit tests were asserting
+  that it threw, and it did.
+
+  So setup refusals ARE `InvalidAccommodation`, the same class the services
+  underneath throw. One kind of refusal, one place that renders it.
+*/
+export { InvalidAccommodation } from './accommodation-service.ts';
 
 /**
  * Each of these ends by returning the whole rooms view rather than just the
@@ -92,4 +98,78 @@ export function stayRemoveRoomType(
   const { hostId, propertyId } = stayPropertyOf(db, userId, now);
   removeRoomType(db, hostId, propertyId, roomTypeId(input));
   return stayRooms(db, userId, now);
+}
+
+/* ------------------------------------------------- rates and availability */
+
+/**
+ * WHAT A RATE PLAN IS FOR, and why a short form can make one.
+ *
+ * A price does not hang off a room type - it hangs off a rate plan, which is
+ * the thing a traveller actually books: this room, on these cancellation and
+ * payment terms, with breakfast or without. The console asks for all of that
+ * because a hotel with four plans per room needs to tell them apart.
+ *
+ * Most owners on the island have one plan per room and no intention of ever
+ * having two. So the phone makes that one, with the property's own policies
+ * carried onto it rather than invented here: an owner who has written their
+ * cancellation policy once should not be made to write it again to get a
+ * price on screen. If they have not written one, this refuses rather than
+ * making a policy up, because a cancellation policy nobody wrote is a
+ * promise nobody made.
+ */
+const PLAN_DEFAULTS = {
+  breakfastIncluded: false, includedGuests: 2, minAdvanceDays: 0, minNights: 1,
+} as const;
+
+export function stayAddRatePlan(
+  db: DB, userId: string, input: Record<string, unknown>, now = new Date(),
+): StayRatesView & { ratePlanId: string } {
+  const { hostId, propertyId } = stayPropertyOf(db, userId, now);
+  const policies = policiesOf(db, hostId, propertyId);
+  if (!policies) {
+    throw new InvalidAccommodation('Write your cancellation and payment policies before adding a price.');
+  }
+  const id = addRatePlan(db, hostId, propertyId, {
+    ...PLAN_DEFAULTS,
+    cancellationPolicy: policies.cancellation,
+    paymentPolicy: policies.payment,
+    ...input,
+  }, now);
+  return { ratePlanId: id, ...stayRates(db, userId, now) };
+}
+
+/**
+ * Price and how many rooms are open, over a run of dates.
+ *
+ * This is the one an owner uses weekly - high season, a long weekend, a week
+ * they want to close - so it takes a range rather than a day. Every rule
+ * about what may go in it is `setRateAndAvailability`'s: that the rooms for
+ * sale cannot exceed the rooms that exist, that the physical count must be
+ * confirmed first, that the plan must belong to the room. It returns the
+ * number of nights it wrote so the screen can say what it did rather than
+ * only that it worked.
+ */
+export function staySetRates(
+  db: DB, userId: string, input: Record<string, unknown>, now = new Date(),
+): StayRatesView & { nights: number } {
+  const { hostId, propertyId } = stayPropertyOf(db, userId, now);
+  const nights = setRateAndAvailability(db, hostId, propertyId, input);
+  return { nights, ...stayRates(db, userId, now) };
+}
+
+export function stayRemoveRatePlan(
+  db: DB, userId: string, input: Record<string, unknown>, now = new Date(),
+): StayRatesView & { outcome: 'deleted' | 'retired' } {
+  const { hostId, propertyId } = stayPropertyOf(db, userId, now);
+  const id = typeof input.ratePlanId === 'string' ? input.ratePlanId.trim() : '';
+  if (!id) throw new InvalidAccommodation('Choose which rate plan to remove.');
+  /*
+    `removeRatePlan` RETIRES a plan a booking still points at instead of
+    deleting it, and says which it did. That word is passed on rather than
+    swallowed: an owner who pressed delete and got "retired" needs to know
+    the plan is still attached to somebody's booking.
+  */
+  const outcome = removeRatePlan(db, hostId, propertyId, id, now);
+  return { outcome, ...stayRates(db, userId, now) };
 }

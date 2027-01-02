@@ -37,7 +37,7 @@ import {
   type AccommodationPolicies, type AccommodationRatePlan, type AccommodationRoomType,
   type InquiryView,
 } from '@chivago/core';
-import type { DB } from './db.ts';
+import { rows, type DB } from './db.ts';
 import { answerInquiry, inquiriesForOperator } from './inquiry-service.ts';
 import { StayDeskRefused, stayHostFor } from './stay-desk-service.ts';
 
@@ -134,6 +134,19 @@ export interface StayRatesView {
   plans: AccommodationRatePlan[];
   roomNames: Record<string, string>;
   calendar: AccommodationCalendar;
+  /*
+    WHAT A NIGHT COSTS, per plan, for the days on the board.
+
+    The calendar says how many rooms are open; it has never said what they
+    cost, because a price belongs to a rate plan and the calendar is drawn
+    per room type. So the two are sent side by side and the screen puts them
+    together: ratePlanId → date → baht.
+
+    Days with no price are simply absent rather than present as 0 - a night
+    nobody has priced is not a night that costs nothing, and the difference
+    is what the publish blocker `rate_price` is about.
+  */
+  prices: Record<string, Record<string, number>>;
   today: string;
 }
 
@@ -142,12 +155,18 @@ export function stayRates(db: DB, userId: string, now = new Date()): StayRatesVi
   const today = islandDateKey(now);
   const roomNames: Record<string, string> = {};
   for (const room of roomTypesOf(db, hostId, propertyId)) roomNames[room.id] = room.name;
-  return {
-    plans: ratePlansOf(db, hostId, propertyId),
-    roomNames,
-    calendar: accommodationCalendar(db, hostId, propertyId, today, 14),
-    today,
-  };
+  const calendar = accommodationCalendar(db, hostId, propertyId, today, 14);
+  const plans = ratePlansOf(db, hostId, propertyId);
+  const last = calendar.dates[calendar.dates.length - 1] ?? today;
+  const prices: Record<string, Record<string, number>> = {};
+  for (const plan of plans) {
+    const forPlan: Record<string, number> = {};
+    for (const r of rows<{ stay_date: string; price_thb: number }>(db.prepare(
+      'SELECT stay_date, price_thb FROM accommodation_room_rates WHERE rate_plan_id=? AND stay_date BETWEEN ? AND ?',
+    ).all(plan.id, today, last))) forPlan[r.stay_date] = r.price_thb;
+    prices[plan.id] = forPlan;
+  }
+  return { plans, roomNames, calendar, prices, today };
 }
 
 /* ---------------------------------------------------------------- messages */

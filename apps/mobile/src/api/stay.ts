@@ -172,17 +172,50 @@ export interface StayRatePlan {
 /** One night on the 14-day board. `state` is the server's word, not ours. */
 export interface StayCalendarDay {
   date: string;
-  state: 'available' | 'low' | 'full' | 'closed' | 'pending';
+  state: 'available' | 'low' | 'full' | 'closed' | 'pending' | 'unverified';
   available: number | null;
   totalRooms: number;
+  /** How many of those rooms are already taken, so the board can say so. */
+  manualBooked: number;
+  channelBooked: number;
+  stopSell: boolean;
+}
+
+/*
+  THE BOARD, PER ROOM TYPE.
+
+  The server has always sent one row per room type as well as the total; the
+  type declared only the total, so the screen could say the hotel was half
+  full but not WHICH rooms were. That is the view an owner needs to price
+  one room type and leave the others alone.
+*/
+export interface StayCalendarRow {
+  roomTypeId: string | null;
+  roomTypeName: string;
+  verified: boolean;
+  days: StayCalendarDay[];
 }
 
 export interface StayRatesView {
   plans: StayRatePlan[];
   /** roomTypeId → name, so a plan never shows as a bare id. */
   roomNames: Record<string, string>;
-  calendar: { total: { days: StayCalendarDay[] } };
+  calendar: { total: StayCalendarRow; rooms: StayCalendarRow[]; dates: string[] };
+  /** ratePlanId → date → baht. A night nobody priced is absent, never 0. */
+  prices: Record<string, Record<string, number>>;
   today: string;
+}
+
+/** What the phone sends to price a run of nights and say how many are open. */
+export interface StayRateEdit {
+  roomTypeId: string;
+  ratePlanId: string;
+  startDate: string;
+  endDate: string;
+  roomsForSale: number;
+  priceTHB: number;
+  minStay: number;
+  stopSell: boolean;
 }
 
 /** A traveller's question, as the operator's desk sees it. */

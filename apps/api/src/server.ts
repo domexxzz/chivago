@@ -158,7 +158,10 @@ import {
   stayRecordPayment, stayRefund, stayReport, stayRoomChoices, stayUnassignRoom, stayUndoCheckIn,
   stayWalkIn,
 } from './stay-operations.ts';
-import { stayAddRoomType, stayEditRoomType, stayRemoveRoomType } from './stay-setup.ts';
+import {
+  stayAddRatePlan, stayAddRoomType, stayEditRoomType, stayRemoveRatePlan,
+  stayRemoveRoomType, staySetRates,
+} from './stay-setup.ts';
 import {
   InvalidBooking, cancelTravellerBooking, holdStay, openHolds, quoteStay, settlePayment,
   startPayment, travellerBookings,
@@ -4409,6 +4412,9 @@ stayPost('/stay/edit-booking', (c, body) => stayEditBooking(db, userId(c), body)
 stayPost('/stay/rooms/add', (c, body) => stayAddRoomType(db, userId(c), body));
 stayPost('/stay/rooms/edit', (c, body) => stayEditRoomType(db, userId(c), body));
 stayPost('/stay/rooms/remove', (c, body) => stayRemoveRoomType(db, userId(c), body));
+stayPost('/stay/rates/plan', (c, body) => stayAddRatePlan(db, userId(c), body));
+stayPost('/stay/rates/set', (c, body) => staySetRates(db, userId(c), body));
+stayPost('/stay/rates/plan/remove', (c, body) => stayRemoveRatePlan(db, userId(c), body));
 
 stayGet('/stay/board', (c) => stayBoard(db, userId(c), c.req.query('date')));
 stayPost('/stay/housekeeping', (c, body) => stayHousekeeping(db, userId(c), body));

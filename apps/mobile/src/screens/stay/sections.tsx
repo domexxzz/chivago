@@ -1,11 +1,11 @@
 import React from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import {
   BedDouble, CalendarDays, MessageSquare, Settings, Wallet,
 } from 'lucide-react-native';
 import { api } from '../../api/client.ts';
 import type {
-  StayCalendarDay, StayMessage, StayRoomFull,
+  StayCalendarDay, StayMessage, StayRatesView, StayRoomFull,
 } from '../../api/stay.ts';
 import { Button } from '../../components/Button.tsx';
 import { Body, Heading, Label } from '../../components/Type.tsx';
@@ -60,8 +60,21 @@ const copy = {
   howManyRooms: { en: 'Rooms', th: 'จำนวนห้อง', zh: '房间数' },
   howManyPeople: { en: 'Guests', th: 'รับได้กี่คน', zh: '可住人数' },
   nightlyPrice: { en: 'Price per night (THB)', th: 'ราคาต่อคืน (บาท)', zh: '每晚价格（泰铢）' },
+  notVerified: { en: 'not confirmed', th: 'ยังไม่ยืนยัน', zh: '未确认' },
   noPriceYet: { en: 'no price yet', th: 'ยังไม่ตั้งราคา', zh: '尚未定价' },
   bahtPerNight: { en: 'THB/night', th: 'บาท/คืน', zh: '泰铢/晚' },
+  addPlan: { en: 'Add a price plan', th: 'เพิ่มแผนราคา', zh: '新增价格方案' },
+  planName: { en: 'Plan name', th: 'ชื่อแผนราคา', zh: '方案名称' },
+  addRoomFirst: { en: 'Add a room type first, then it can be priced.', th: 'เพิ่มประเภทห้องก่อน แล้วจึงตั้งราคาได้', zh: '请先新增房型，然后才能定价。' },
+  editRates: { en: 'Set price and rooms open', th: 'แก้ราคาและห้องว่าง', zh: '设置价格与可售房量' },
+  fromDate: { en: 'From (YYYY-MM-DD)', th: 'ตั้งแต่ (ปปปป-ดด-วว)', zh: '起始日 (YYYY-MM-DD)' },
+  toDate: { en: 'To (YYYY-MM-DD)', th: 'ถึง (ปปปป-ดด-วว)', zh: '结束日 (YYYY-MM-DD)' },
+  priceEachNight: { en: 'Price per night', th: 'ราคาต่อคืน', zh: '每晚价格' },
+  roomsOpen: { en: 'Rooms open', th: 'เปิดขายกี่ห้อง', zh: '可售房量' },
+  minStayWord: { en: 'Minimum nights', th: 'พักขั้นต่ำ (คืน)', zh: '最少入住晚数' },
+  stopSell: { en: 'Closed for sale', th: 'ปิดขายช่วงนี้', zh: '停售' },
+  on: { en: 'on', th: 'เปิดอยู่', zh: '已开启' },
+  savedNights: { en: 'Saved', th: 'บันทึกแล้ว', zh: '已保存' },
   save: { en: 'Save', th: 'บันทึก', zh: '保存' },
   cancel: { en: 'Cancel', th: 'ยกเลิก', zh: '取消' },
   onSale: { en: 'On sale', th: 'เปิดขายแล้ว', zh: '在售' },
@@ -454,46 +467,228 @@ const DAY_TONE: Record<StayCalendarDay['state'], { bg: string; fg: string; word:
   full: { bg: '#FFE6E8', fg: '#A52C3C', word: copy.full },
   closed: { bg: '#EDF3F8', fg: '#5E7A92', word: copy.closed },
   pending: { bg: '#EDF3F8', fg: '#5E7A92', word: copy.pending },
+  /*
+    Not a state of the night - a state of the ROOM. The physical count has
+    not been confirmed, so the server declines to say how many are free
+    rather than guessing. It reads the same as pending because from the
+    board's point of view it is the same thing: nothing to show yet, and a
+    reason that lives on the rooms page.
+  */
+  unverified: { bg: '#EDF3F8', fg: '#5E7A92', word: copy.notVerified },
+};
+
+/*
+  THE PRICE AND AVAILABILITY FORM.
+
+  One form does both, because on this screen they are one action. An owner
+  does not think "set December 28th to 30th to 1,500 baht" and then, as a
+  separate job, "open four rooms on December 28th to 30th" - they think
+  "high season, four rooms, fifteen hundred". Splitting it would mean typing
+  the date range twice and would let the two drift apart, which is how a
+  night ends up priced but closed.
+
+  The range is the thing to get right. `setRateAndAvailability` writes every
+  night from start to end inclusive, so this says how many nights that was
+  afterwards rather than only that it saved - the difference between
+  pricing three nights and pricing three hundred is one typed character.
+*/
+type RateForm = {
+  roomTypeId: string; ratePlanId: string; startDate: string; endDate: string;
+  roomsForSale: string; priceTHB: string; minStay: string; stopSell: boolean;
+};
+
+const rateFormFor = (view: StayRatesView): RateForm => {
+  const plan = view.plans[0];
+  return {
+    roomTypeId: plan?.roomTypeId ?? '',
+    ratePlanId: plan?.id ?? '',
+    startDate: view.today,
+    endDate: view.today,
+    roomsForSale: '', priceTHB: '', minStay: '1', stopSell: false,
+  };
 };
 
 export function RatesSection() {
   const data = useAsync(() => api.stayRates(), []);
+  const [planName, setPlanName] = React.useState('');
+  const [planRoom, setPlanRoom] = React.useState('');
+  const [form, setForm] = React.useState<RateForm | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [failed, setFailed] = React.useState<string | null>(null);
+  const [wrote, setWrote] = React.useState<number | null>(null);
+
+  const addPlan = async (view: StayRatesView) => {
+    setBusy(true); setFailed(null);
+    const roomTypeId = planRoom || Object.keys(view.roomNames)[0] || '';
+    const res = await api.addStayRatePlan({ roomTypeId, name: planName.trim() });
+    setBusy(false);
+    if (!res.ok) { setFailed(res.error); return; }
+    setPlanName(''); setPlanRoom('');
+    data.reload();
+  };
+
+  const saveRates = async () => {
+    if (!form) return;
+    setBusy(true); setFailed(null); setWrote(null);
+    const res = await api.setStayRates({
+      roomTypeId: form.roomTypeId,
+      ratePlanId: form.ratePlanId,
+      startDate: form.startDate.trim(),
+      endDate: form.endDate.trim(),
+      roomsForSale: Number(form.roomsForSale),
+      priceTHB: Number(form.priceTHB),
+      minStay: Number(form.minStay),
+      stopSell: form.stopSell,
+    });
+    setBusy(false);
+    if (!res.ok) { setFailed(res.error); return; }
+    setWrote(res.data.nights);
+    setForm(null);
+    data.reload();
+  };
+
   if (data.loading) return <LoadingState />;
   if (data.error) return <ErrorState message={data.error} onRetry={data.reload} />;
   const view = data.data;
   if (!view) return null;
 
+  const field = (
+    label: { en: string; th: string; zh: string },
+    value: string,
+    onText: (next: string) => void,
+    numeric = false,
+    basis = 120,
+  ) => (
+    <View key={t(label)} style={{ flexGrow: 1, flexBasis: basis, gap: 4 }}>
+      <Label size={10} colour="#5E7A92">{t(label)}</Label>
+      <TextInput
+        accessibilityLabel={t(label)}
+        value={value}
+        onChangeText={onText}
+        keyboardType={numeric ? 'number-pad' : 'default'}
+        style={{
+          minHeight: 44, paddingHorizontal: 12, borderRadius: radius.sm,
+          backgroundColor: '#fff', borderWidth: 1, borderColor: '#CFE3F1', color: '#123',
+        }}
+      />
+    </View>
+  );
+
   return (
     <>
+      {/*
+        THE BOARD, ONE ROW PER ROOM TYPE, scrolling sideways.
+
+        Fourteen columns do not fit across a phone and never will, so the
+        table scrolls horizontally while the page scrolls down - the one
+        place sideways scrolling is right, because a calendar IS wider than
+        a phone and squeezing it into one would make every figure unreadable.
+        The room name travels with the row rather than sitting in a frozen
+        first column, so a scrolled row still says what it is about.
+      */}
       <Panel title={t(copy.board)} icon={CalendarDays}>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          {view.calendar.total.days.map((day) => {
-            const tone = DAY_TONE[day.state] ?? DAY_TONE.pending;
-            return (
-              <View
-                key={day.date}
-                accessibilityLabel={`${day.date} ${t(tone.word)}`}
-                style={{
-                  flexGrow: 1, flexBasis: '13%', minWidth: 58, alignItems: 'center',
-                  gap: 2, paddingVertical: 8, borderRadius: radius.md, backgroundColor: tone.bg,
-                }}
-              >
-                <Label size={11} colour={tone.fg}>{dayLabel(day.date)}</Label>
-                <Label size={10} colour={tone.fg}>
-                  {day.available === null
-                    ? '—'
-                    : `${formatInteger(day.available)}/${formatInteger(day.totalRooms)}`}
-                </Label>
-                <Label size={9} colour={tone.fg}>{t(tone.word)}</Label>
-              </View>
-            );
-          })}
-        </View>
+        {view.calendar.rooms.length === 0 ? <Empty title={t(copy.noRooms)} /> : (
+          <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ gap: 14 }}>
+            <View style={{ gap: 10 }}>
+              {view.calendar.rooms.map((room) => {
+                const plan = view.plans.find((p) => p.roomTypeId === room.roomTypeId);
+                const prices = plan ? view.prices[plan.id] ?? {} : {};
+                return (
+                  <View key={room.roomTypeId ?? room.roomTypeName} style={{ gap: 4 }}>
+                    <Label size={11} colour="#2B5876">{room.roomTypeName}</Label>
+                    <View style={{ flexDirection: 'row', gap: 4 }}>
+                      {room.days.map((day) => {
+                        const tone = DAY_TONE[day.state] ?? DAY_TONE.pending;
+                        const price = prices[day.date];
+                        return (
+                          <View
+                            key={day.date}
+                            accessibilityLabel={`${room.roomTypeName} ${day.date} ${t(tone.word)}`}
+                            style={{
+                              width: 62, alignItems: 'center', gap: 2,
+                              paddingVertical: 8, borderRadius: radius.md, backgroundColor: tone.bg,
+                            }}
+                          >
+                            <Label size={11} colour={tone.fg}>{dayLabel(day.date)}</Label>
+                            <Label size={10} colour={tone.fg}>
+                              {day.available === null
+                                ? '—'
+                                : `${formatInteger(day.available)}/${formatInteger(day.totalRooms)}`}
+                            </Label>
+                            {/*
+                              A night with no price shows a dash, not 0 - the
+                              gate that stops publishing is "nobody set a
+                              price", and 0 would read like a free room.
+                            */}
+                            <Label size={9} colour={tone.fg}>
+                              {price === undefined ? '—' : formatInteger(price)}
+                            </Label>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          </ScrollView>
+        )}
       </Panel>
 
       <Panel title={t(copy.rates)} icon={Wallet}>
-        <Note>{t(copy.onComputer)}</Note>
-        {view.plans.length === 0 ? <Empty title={t(copy.noPlans)} /> : (
+        {wrote !== null ? (
+          <Note>{`${t(copy.savedNights)} ${formatInteger(wrote)} ${t(copy.nights)}`}</Note>
+        ) : null}
+        {failed ? <Note>{failed}</Note> : null}
+
+        {view.plans.length === 0 ? (
+          <View style={{ gap: 10 }}>
+            <Empty title={t(copy.noPlans)} />
+            {Object.keys(view.roomNames).length === 0 ? (
+              <Note>{t(copy.addRoomFirst)}</Note>
+            ) : (
+              <View style={{ gap: 10 }}>
+                {/*
+                  Which room the plan is for only needs asking when there is
+                  more than one room type. With one, asking would be a
+                  question with a single possible answer.
+                */}
+                {Object.keys(view.roomNames).length > 1 ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    {Object.entries(view.roomNames).map(([id, name]) => {
+                      const on = (planRoom || Object.keys(view.roomNames)[0]) === id;
+                      return (
+                        <Pressable
+                          key={id}
+                          accessibilityRole="button"
+                          accessibilityLabel={name}
+                          accessibilityState={{ selected: on }}
+                          onPress={() => setPlanRoom(id)}
+                          style={{
+                            minHeight: 44, justifyContent: 'center', paddingHorizontal: 14,
+                            borderRadius: radius.lg, borderWidth: 1,
+                            backgroundColor: on ? color.brand : '#fff',
+                            borderColor: on ? color.brand : '#CFE3F1',
+                          }}
+                        >
+                          <Label size={10} colour={on ? '#fff' : '#2B5876'}>{name}</Label>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : null}
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                  {field(copy.planName, planName, setPlanName, false, 200)}
+                </View>
+                <Button
+                  label={t(copy.addPlan)}
+                  onPress={() => { void addPlan(view); }}
+                  disabled={busy}
+                />
+              </View>
+            )}
+          </View>
+        ) : (
           <View style={{ gap: 10 }}>
             {view.plans.map((plan) => (
               <View
@@ -511,6 +706,75 @@ export function RatesSection() {
                 </Note>
               </View>
             ))}
+
+            {form === null ? (
+              <Button label={t(copy.editRates)} onPress={() => { setWrote(null); setForm(rateFormFor(view)); }} />
+            ) : (
+              <View style={{
+                gap: 10, padding: 12, borderRadius: radius.md, backgroundColor: '#F2F8FD',
+                borderWidth: 1, borderColor: '#CFE3F1',
+              }}
+              >
+                <Body size={14}>{t(copy.editRates)}</Body>
+                {view.plans.length > 1 ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    {view.plans.map((plan) => {
+                      const on = form.ratePlanId === plan.id;
+                      return (
+                        <Pressable
+                          key={plan.id}
+                          accessibilityRole="button"
+                          accessibilityLabel={plan.name}
+                          accessibilityState={{ selected: on }}
+                          onPress={() => setForm({ ...form, ratePlanId: plan.id, roomTypeId: plan.roomTypeId })}
+                          style={{
+                            minHeight: 44, justifyContent: 'center', paddingHorizontal: 14,
+                            borderRadius: radius.lg, borderWidth: 1,
+                            backgroundColor: on ? color.brand : '#fff',
+                            borderColor: on ? color.brand : '#CFE3F1',
+                          }}
+                        >
+                          <Label size={10} colour={on ? '#fff' : '#2B5876'}>{plan.name}</Label>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : null}
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                  {field(copy.fromDate, form.startDate, (v) => setForm({ ...form, startDate: v }), false, 130)}
+                  {field(copy.toDate, form.endDate, (v) => setForm({ ...form, endDate: v }), false, 130)}
+                  {field(copy.priceEachNight, form.priceTHB, (v) => setForm({ ...form, priceTHB: v }), true)}
+                  {field(copy.roomsOpen, form.roomsForSale, (v) => setForm({ ...form, roomsForSale: v }), true)}
+                  {field(copy.minStayWord, form.minStay, (v) => setForm({ ...form, minStay: v }), true)}
+                </View>
+                {/*
+                  Stop sell is a switch rather than a number because it is a
+                  decision, not a quantity: these nights are not for sale at
+                  any price. It writes alongside the price so a closed run
+                  still has its price ready for when it reopens.
+                */}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t(copy.stopSell)}
+                  accessibilityState={{ selected: form.stopSell }}
+                  onPress={() => setForm({ ...form, stopSell: !form.stopSell })}
+                  style={{
+                    alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center',
+                    paddingHorizontal: 14, borderRadius: radius.lg, borderWidth: 1,
+                    backgroundColor: form.stopSell ? '#A52C3C' : '#fff',
+                    borderColor: form.stopSell ? '#A52C3C' : '#CFE3F1',
+                  }}
+                >
+                  <Label size={10} colour={form.stopSell ? '#fff' : '#2B5876'}>
+                    {`${t(copy.stopSell)}${form.stopSell ? ` · ${t(copy.on)}` : ''}`}
+                  </Label>
+                </Pressable>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  <Button label={t(copy.save)} onPress={() => { void saveRates(); }} disabled={busy} />
+                  <Button label={t(copy.cancel)} variant="secondary" onPress={() => setForm(null)} disabled={busy} />
+                </View>
+              </View>
+            )}
           </View>
         )}
       </Panel>
