@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { createElement as h } from 'react';
 import { Dimensions, StyleSheet } from 'react-native';
 import { ShopManageScreen } from '../src/screens/ShopManageScreen.tsx';
-import { mountScreen, server, settle, type Mounted } from './interact.ts';
+import { mountScreen, refuses, server, settle, type Mounted } from './interact.ts';
 import { __setLocaleForTests } from '../src/i18n/locale.ts';
 import { control, resetControl } from './stubs/native.mjs';
 
@@ -291,13 +291,13 @@ describe('choosing where the business is', () => {
       initialBusinessType: 'restaurant', initialBusinessName: 'ร้านทดลอง', startNew: true,
       onBack: () => {}, onOpenShop: () => {},
     }));
-    await ui.press('พื้นที่ให้บริการ: เกาะสมุย');
+    await ui.press('พื้นที่ให้บริการ: เกาะสีชัง');
     return ui;
   };
 
   /** The two halves of the row that holds the name and the area. */
   const halves = (ui: Mounted) => {
-    let node = ui.find('พื้นที่ให้บริการ: เกาะสมุย')!.parent;
+    let node = ui.find('พื้นที่ให้บริการ: เกาะสีชัง')!.parent;
     while (node && StyleSheet.flatten(node.props.style)?.gap !== 12) node = node.parent;
     assert.ok(node, 'the row with the name and the area');
     const row = StyleSheet.flatten(node.props.style);
@@ -350,13 +350,54 @@ describe('choosing where the business is', () => {
     }
   });
 
-  it('a shop on Ko Sichang can say so', async () => {
-    onScreen(375);
+  /*
+    The businesses being signed up are on Ko Sichang. The form used to start on
+    Samui, and a shop that missed the field was filed, and pinned, 400 km away.
+  */
+  it('A NEW BUSINESS STARTS ON KO SICHANG, and that is what is saved', async () => {
+    const net = server({ 'GET /shops': [], 'POST /shops': refuses('INVALID_SHOP', 'not in this test') });
+    try {
+      const ui = await mountScreen(h(ShopManageScreen, {
+        initialBusinessType: 'restaurant', initialBusinessName: 'ร้านทดลอง', startNew: true,
+        onBack: () => {}, onOpenShop: () => {},
+      }));
+      assert.ok(ui.find('พื้นที่ให้บริการ: เกาะสีชัง'));
+      await ui.press('บันทึกข้อมูลโปรไฟล์');
+      const sent = net.calls.find((call) => call.method === 'POST' && call.path.startsWith('/shops'));
+      assert.equal((sent?.body as { areaKey?: string } | undefined)?.areaKey, 'koh-sichang');
+      ui.unmount();
+    } finally { net.restore(); }
+  });
+
+  it('a business anywhere else can still say so', async () => {
     const net = server({ 'GET /shops': [] });
     try {
       const ui = await openForm();
-      await ui.pressText('เกาะสีชัง');
-      assert.ok(ui.find('พื้นที่ให้บริการ: เกาะสีชัง'));
+      await ui.pressText('เกาะสมุย');
+      assert.ok(ui.find('พื้นที่ให้บริการ: เกาะสมุย'));
+      ui.unmount();
+    } finally { net.restore(); }
+  });
+
+  it('A BUSINESS ALREADY ON SAMUI IS NOT MOVED when it is opened and saved', async () => {
+    const onSamui = {
+      id: 'samui-1', name: 'ร้านบนสมุย', category: 'ร้านอาหาร', areaKey: 'samui', description: '', address: '',
+      lat: 9.53, lng: 100.06, phone: '', email: '', openingHours: '', amenities: [], active: true, rating: null, reviewCount: 0,
+      coverUrl: null, guideProfilePhotoUrl: null, owner: true, createdAt: '2026-12-04T00:00:00.000Z', updatedAt: '2026-12-04T00:00:00.000Z',
+      serviceType: 'business', guideLanguages: [], guideSkills: [], guideTourStyles: [], lineId: '', guideStatus: 'not_required', hasGuideDocument: false,
+    };
+    const net = server({
+      'GET /shops': [onSamui], 'GET /shops/samui-1': { ...onSamui, images: [] }, 'PUT /shops/samui-1': refuses('INVALID_SHOP', 'not in this test'),
+    });
+    try {
+      const ui = await mountScreen(h(ShopManageScreen, {
+        initialShopId: 'samui-1', initialBusinessType: 'restaurant', initialBusinessName: 'ร้านบนสมุย', onBack: () => {}, onOpenShop: () => {},
+      }));
+      await settle();
+      assert.ok(ui.find('พื้นที่ให้บริการ: เกาะสมุย'));
+      await ui.press('บันทึกข้อมูลโปรไฟล์');
+      const sent = net.calls.find((call) => call.method === 'PUT')?.body as { areaKey?: string; lat?: number; lng?: number } | undefined;
+      assert.deepEqual([sent?.areaKey, sent?.lat, sent?.lng], ['samui', 9.53, 100.06]);
       ui.unmount();
     } finally { net.restore(); }
   });
